@@ -26,6 +26,7 @@ import (
 	"github.com/madhuneash/farm-manager/internal/db"
 	"github.com/madhuneash/farm-manager/internal/farm"
 	"github.com/madhuneash/farm-manager/internal/farmsync"
+	"github.com/madhuneash/farm-manager/internal/plantnet"
 	"github.com/madhuneash/farm-manager/internal/weather"
 	"github.com/madhuneash/farm-manager/web"
 )
@@ -104,6 +105,12 @@ func main() {
 			log.Error("clean up plant identifications", "err", err)
 		}
 	}
+	var plantNet *plantnet.Client
+	if key := readSecret("FARM_PLANTNET_KEY"); key != "" {
+		// A free Pl@ntNet key: photos are named by a plant-recognition service, not by the chat model.
+		plantNet = plantnet.New(key, os.Getenv("FARM_PLANTNET_URL"))
+		log.Info("Pl@ntNet plant identification enabled")
+	}
 	syncStore, err := farmsync.Open(context.Background(), conn)
 	if err != nil {
 		log.Error("sync", "err", err)
@@ -113,6 +120,7 @@ func main() {
 		Accounts:      account.New(conn),
 		Farms:         farms,
 		Agent:         advisorAgent,
+		PlantNet:      plantNet,
 		WatchAt:       nightlyAt(*watchAt),
 		Static:        static,
 		SecureCookies: *secure,

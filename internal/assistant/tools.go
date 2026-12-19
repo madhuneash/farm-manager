@@ -45,7 +45,7 @@ var tools = map[string]tool{
 		args: map[string]arg{"farm": farmArg()},
 	},
 	"find": {
-		desc: "Find an animal, flock or fish batch, shed or pond, crop plot, house plant or propagation batch by its ID tag (e.g. COW-26-0001), " +
+		desc: "Find an animal, flock or fish batch, shed or pond, crop plot, house plant, propagation batch or beehive by its ID tag (e.g. COW-26-0001), " +
 			"own ear tag, nickname or name. When one animal or batch matches, its full record comes back: age, parents, status, " +
 			"breeding history, health treatments, withdrawal periods still running, offspring and what it has cost and earned.",
 		args: map[string]arg{"query": {kind: "string", max: 60, desc: "Tag, nickname or name, or part of one."}, "farm": farmArg()},
@@ -111,6 +111,12 @@ var tools = map[string]tool{
 		desc: "Land and crop plots: crop, area, day of crop and growth stage, expected harvest, next watering and litres, and fertilizer doses " +
 			"due. Name one plot to get its full watering and fertilizer plan, including fertilizer the farm can make from its own animals.",
 		args: map[string]arg{"plot": {kind: "string", max: 60, desc: "Plot code or name for the full plan."}, "farm": farmArg()},
+	},
+	"apiary": {
+		desc: "Beehives: each colony's kind of bee, box, site, colony and queen age, when the queen is due to be replaced, last inspection " +
+			"(strength, queen cells), next inspection, honey taken per year, honey locked after a treatment, plus the apiary's honey per box " +
+			"per year and, for owners and managers, its investment, costs, income and profit. Name a hive for its full record.",
+		args: map[string]arg{"hive": {kind: "string", max: 60, desc: "Hive code (e.g. HIV-01) or name for its full record."}, "farm": farmArg()},
 	},
 	"house_plants": {
 		desc: "House plants with when each needs watering, feeding and repotting, whether the light suits it, plus propagation batches for sale.",
@@ -427,6 +433,8 @@ func (s *Server) answer(ctx context.Context, name string, args map[string]any) (
 		err = s.crops(ctx, f, str(args, "plot"), out)
 	case "house_plants":
 		err = s.housePlants(ctx, f, out)
+	case "apiary":
+		err = s.apiary(ctx, f, str(args, "hive"), out)
 	case "vaccines":
 		err = s.vaccines(ctx, f, str(args, "tag"), num(args, "days", 30), out)
 	case "disease_alerts":
@@ -580,6 +588,8 @@ func (s *Server) find(ctx context.Context, f account.Farm, q string, out map[str
 		out["record"] = map[string]any{"type": "propagation", "batch": p, "income": moneyFor(f).v(p.IncomeMinor)}
 	case "plot":
 		return s.crops(ctx, f, r.Tag, out)
+	case "hive":
+		return s.apiary(ctx, f, r.Tag, out)
 	}
 	return nil
 }
@@ -773,6 +783,9 @@ func (s *Server) profit(ctx context.Context, f account.Farm, args map[string]any
 func label(key string) string {
 	if key == farm.PlantsKey {
 		return "house plants and nursery"
+	}
+	if key == farm.ApiaryKey {
+		return "apiary (beehives)"
 	}
 	if strings.HasPrefix(key, "crop:") {
 		if c, ok := catalog.GetCrop(strings.TrimPrefix(key, "crop:")); ok {
@@ -1029,6 +1042,59 @@ func (s *Server) buyers(ctx context.Context, f account.Farm, query string, out m
 	out["currency"] = f.Currency
 	if len(rows) == 0 {
 		out["note"] = "no sales with a buyer's name recorded"
+	}
+	return nil
+}
+
+// apiary describes the beehives, or one hive's full record when hive names one.
+func (s *Server) apiary(ctx context.Context, f account.Farm, hive string, out map[string]any) error {
+	a, err := s.Farms.Apiary(ctx, f.ID)
+	if err != nil {
+		return err
+	}
+	m := moneyFor(f)
+	hive = strings.ToLower(strings.TrimSpace(hive))
+	rows := []any{}
+	for _, h := range a.Hives {
+		if hive != "" && strings.ToLower(h.Code) != hive && strings.ToLower(h.Name) != hive {
+			continue
+		}
+		row := map[string]any{"code": h.Code, "name": h.Name, "bee": h.BeeName, "box": a.Boxes[h.BoxType], "site": h.Site, "status": h.Status,
+			"colony_started_on": h.ColonyStartedOn, "colony_age_days": h.ColonyAgeDays, "queen_born_on": h.QueenBornOn, "queen_age_days": h.QueenAgeDays,
+			"queen_mark": h.QueenMark, "requeen_due": h.RequeenDue, "last_inspection": h.LastInspection, "next_inspection": h.NextInspection,
+			"strength": h.Strength, "swarm_risk": h.SwarmRisk, "honey_locked_until": h.HarvestLockTill, "honey_kg_by_year": h.HoneyKgByYear,
+			"honey_kg_total": h.HoneyKgTotal, "wax_kg_total": h.WaxKgTotal, "split_from": h.ParentCode}
+		if hive != "" {
+			logs, err := s.Farms.ListHiveLogs(ctx, f.ID, h.ID)
+			if err != nil {
+				return err
+			}
+			if !canSeeMoney(f) {
+				for i := range logs {
+					delete(logs[i].Data, "cost_minor")
+					delete(logs[i].Data, "price_minor")
+				}
+			}
+			row["history"] = firstN(logs, 30)
+		}
+		rows = append(rows, row)
+	}
+	if hive != "" && len(rows) == 0 {
+		return refuse("no hive called %s", hive)
+	}
+	out["hives"] = rows
+	years := []any{}
+	for _, y := range a.Years {
+		row := map[string]any{"year": y.Year, "honey_kg": y.HoneyKg, "boxes_harvested": y.Boxes, "kg_per_box": y.KgPerBox}
+		if canSeeMoney(f) {
+			row["income"] = m.v(y.IncomeMinor)
+		}
+		years = append(years, row)
+	}
+	out["summary"] = map[string]any{"colonies_kept": a.Kept, "queenless": a.Queenless, "weak": a.Weak, "lost": a.Lost, "honey_kg_total": a.HoneyKgTotal, "by_year": years}
+	if canSeeMoney(f) {
+		out["money"] = map[string]any{"investment": m.v(a.SetupMinor), "running_costs": m.v(a.RunningMinor), "income": m.v(a.IncomeMinor),
+			"profit_after_investment": m.v(a.ProfitMinor), "currency": f.Currency}
 	}
 	return nil
 }

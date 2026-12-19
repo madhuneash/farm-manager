@@ -19,6 +19,7 @@ import (
 	"github.com/madhuneash/farm-manager/internal/agent"
 	"github.com/madhuneash/farm-manager/internal/farm"
 	"github.com/madhuneash/farm-manager/internal/farmsync"
+	"github.com/madhuneash/farm-manager/internal/plantnet"
 )
 
 const sessionCookie = "fm_session"
@@ -33,6 +34,8 @@ type Server struct {
 	Log           *slog.Logger
 	// Agent is the optional local advice agent (nil when none is configured).
 	Agent *agent.Client
+	// PlantNet names plants from photos when the farmer has a Pl@ntNet key (nil otherwise).
+	PlantNet *plantnet.Client
 	// WatchAt is when the nightly check runs ("02:00", the computer's time); "" = only on request.
 	WatchAt string
 	// Hub answers paired phones (the laptop); HubPort is where it listens.
@@ -142,6 +145,13 @@ func (s *Server) Handler() http.Handler {
 	f("PUT /api/farms/{farm}/houseplants/{id}", "manager", s.updateHousePlant)
 	f("POST /api/farms/{farm}/houseplants/{id}/logs", "worker", s.addHousePlantLog)
 	f("POST /api/farms/{farm}/houseplant-logs/{id}/void", "manager", s.voidHousePlantLog)
+	f("GET /api/farms/{farm}/apiary", "worker", s.apiary)
+	f("POST /api/farms/{farm}/hives", "manager", s.createHive)
+	f("GET /api/farms/{farm}/hives/{id}", "worker", s.getHive)
+	f("PUT /api/farms/{farm}/hives/{id}", "manager", s.updateHive)
+	f("POST /api/farms/{farm}/hives/{id}/split", "manager", s.splitHive)
+	f("POST /api/farms/{farm}/hives/{id}/logs", "worker", s.addHiveLog)
+	f("POST /api/farms/{farm}/hive-logs/{id}/void", "manager", s.voidHiveLog)
 	f("POST /api/farms/{farm}/propagations", "manager", s.createPropagation)
 	f("PUT /api/farms/{farm}/propagations/{id}", "worker", s.updatePropagation)
 	f("POST /api/farms/{farm}/propagations/{id}/sell", "manager", s.sellPropagation)

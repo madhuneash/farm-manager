@@ -11,10 +11,10 @@ import (
 
 // Money categories by kind. Users pick from these; "other" is always allowed.
 var MoneyCategories = map[string][]string{
-	"setup": {"land_preparation", "housing", "ponds_tanks", "irrigation", "nursery", "equipment", "utilities", "livestock_purchase", "fencing", "vehicle", "other"},
+	"setup": {"land_preparation", "housing", "ponds_tanks", "irrigation", "nursery", "equipment", "beehives", "bee_colonies", "utilities", "livestock_purchase", "fencing", "vehicle", "other"},
 	"running": {"feed", "medicine", "vet", "labour", "electricity", "water", "transport", "repairs", "insurance",
-		"livestock_purchase", "breeding", "bedding", "rent", "seeds", "fertilizer", "crop_protection", "pots_soil", "plant_purchase", "other"},
-	"income": {"milk", "eggs", "animal_sale", "bird_sale", "fish_sale", "meat_sale", "crop_sale", "plant_sale", "manure", "compost", "breeding_fee", "subsidy", "other"},
+		"livestock_purchase", "breeding", "bedding", "rent", "seeds", "fertilizer", "crop_protection", "pots_soil", "plant_purchase", "bee_feed", "bee_colonies", "other"},
+	"income": {"milk", "eggs", "animal_sale", "bird_sale", "fish_sale", "meat_sale", "crop_sale", "plant_sale", "honey", "beeswax", "bee_products", "pollination", "bee_colony_sale", "manure", "compost", "breeding_fee", "subsidy", "other"},
 }
 
 // MoneyEntry is one cost or income.
@@ -141,8 +141,12 @@ func (s *Store) checkLink(ctx context.Context, q queryer, farmID, linkType, link
 		table = "houseplants"
 	case "propagation":
 		table = "propagations"
+	case "hive":
+		table = "hives"
+	case "apiary":
+		return nil // the apiary as a whole: an extractor, bee suits, a honey room
 	default:
-		return Invalid("link must be animal, batch, location, plot, houseplant, propagation, species or farm")
+		return Invalid("link must be animal, batch, location, plot, houseplant, propagation, hive, apiary, species or farm")
 	}
 	var n int
 	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+table+` WHERE id=? AND farm_id=?`, linkID, farmID).Scan(&n); err != nil {
@@ -155,7 +159,7 @@ func (s *Store) checkLink(ctx context.Context, q queryer, farmID, linkType, link
 }
 
 const moneyCols = `m.id, m.kind, m.category, m.amount_minor, m.currency, m.date, m.description, m.link_type, m.link_id,
-	CASE m.link_type WHEN 'animal' THEN COALESCE(a.tag,'') WHEN 'batch' THEN COALESCE(b.tag,'') WHEN 'location' THEN COALESCE(l.code,'') WHEN 'plot' THEN COALESCE(p.code,'') WHEN 'houseplant' THEN COALESCE(hp.code,'') WHEN 'propagation' THEN COALESCE(pr.code,'')
+	CASE m.link_type WHEN 'animal' THEN COALESCE(a.tag,'') WHEN 'batch' THEN COALESCE(b.tag,'') WHEN 'location' THEN COALESCE(l.code,'') WHEN 'plot' THEN COALESCE(p.code,'') WHEN 'houseplant' THEN COALESCE(hp.code,'') WHEN 'propagation' THEN COALESCE(pr.code,'') WHEN 'hive' THEN COALESCE(hv.code,'') WHEN 'apiary' THEN 'Apiary'
 		WHEN 'species' THEN m.link_id ELSE 'Whole farm' END,
 	m.useful_life_years, m.source_event_id, m.created_by, COALESCE(u.name,''), m.created_at, m.voided_at, m.void_reason`
 const moneyFrom = ` FROM money_entries m LEFT JOIN users u ON u.id=m.created_by
@@ -164,7 +168,8 @@ const moneyFrom = ` FROM money_entries m LEFT JOIN users u ON u.id=m.created_by
 	LEFT JOIN locations l ON m.link_type='location' AND l.id=m.link_id
 	LEFT JOIN plots p ON m.link_type='plot' AND p.id=m.link_id
 	LEFT JOIN houseplants hp ON m.link_type='houseplant' AND hp.id=m.link_id
-	LEFT JOIN propagations pr ON m.link_type='propagation' AND pr.id=m.link_id `
+	LEFT JOIN propagations pr ON m.link_type='propagation' AND pr.id=m.link_id
+	LEFT JOIN hives hv ON m.link_type='hive' AND hv.id=m.link_id `
 
 func scanMoney(sc interface{ Scan(...any) error }) (MoneyEntry, error) {
 	var m MoneyEntry
@@ -384,6 +389,8 @@ func (al *allocator) allocate(m MoneyEntry) map[string]int64 {
 		}
 	case "houseplant", "propagation":
 		return map[string]int64{PlantsKey: m.AmountMinor}
+	case "hive", "apiary":
+		return map[string]int64{ApiaryKey: m.AmountMinor}
 	case "location":
 		if w := al.locWeights[m.LinkID]; len(w) > 0 {
 			return Split(m.AmountMinor, w)

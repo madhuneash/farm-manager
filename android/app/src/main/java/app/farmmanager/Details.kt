@@ -54,20 +54,20 @@ private val Dark: Color get() = Look.ink
 
 /** The sections of a detail page, as a row of chips that scrolls sideways. */
 @Composable
-private fun Sections(names: List<String>, selected: String, pick: (String) -> Unit) {
+internal fun Sections(names: List<String>, selected: String, pick: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         names.forEach { n -> FilterChip(selected = n == selected, onClick = { pick(n) }, colors = chipOnPhoto(), label = { Text(t(n.substringBefore(" (")) + n.removePrefix(n.substringBefore(" ("))) }) }
     }
 }
 
 @Composable
-private fun BackRow(m: AppModel, label: String) {
+internal fun BackRow(m: AppModel, label: String) {
     Row(Modifier.padding(horizontal = 4.dp)) { TextButton({ m.back() }, modifier = Modifier.background(if (Look.pro) Look.card.copy(alpha = 0.9f) else Color.Transparent, RoundedCornerShape(50))) { Text("‹ " + t(label)) } }
 }
 
 /** A heading card: big icon, title lines and an Edit button. */
 @Composable
-private fun Header(icon: String, title: String, lines: List<String>, onEdit: (() -> Unit)?, m: AppModel? = null, photoOf: Pair<String, String>? = null) {
+internal fun Header(icon: String, title: String, lines: List<String>, onEdit: (() -> Unit)?, m: AppModel? = null, photoOf: Pair<String, String>? = null) {
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (m != null) Avatar(m, icon, photoOf?.first, photoOf?.second) else Text(icon, fontSize = 44.sp)

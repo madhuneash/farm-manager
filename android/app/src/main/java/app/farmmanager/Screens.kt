@@ -162,6 +162,7 @@ fun MainScreen(m: AppModel) {
                     is Page.Batch -> BatchDetail(m)
                     is Page.Plant -> PlantDetail(m)
                     is Page.Plot -> PlotDetail(m)
+                    is Page.Hive -> HiveDetail(m)
                     null -> when (m.tab) {
                         Tab.Today -> TodayScreen(m)
                         Tab.Animals -> AnimalsScreen(m)
@@ -180,7 +181,7 @@ fun quickContext(m: AppModel): QuickContext? = when (val p = m.page) {
     null -> when (m.tab) {
         Tab.Plants -> QuickContext(plants = true)
         Tab.Crops -> QuickContext(crops = true)
-        Tab.Animals -> if (m.past) null else QuickContext(species = m.species)
+        Tab.Animals -> if (m.species == "bees") QuickContext(bees = true) else if (m.past) null else QuickContext(species = m.species)
         Tab.Today -> QuickContext()
     }
     is Page.Animal -> m.detail?.optJSONObject("animal")?.takeIf { it.s("id") == p.id && it.s("status") !in gone }?.let {
@@ -188,6 +189,9 @@ fun quickContext(m: AppModel): QuickContext? = when (val p = m.page) {
     }
     is Page.Batch -> m.detail?.optJSONObject("batch")?.takeIf { it.s("id") == p.id && it.s("status") == "active" }?.let {
         QuickContext(it.s("species_id"), "batch", p.id, it.s("tag"))
+    }
+    is Page.Hive -> m.detail?.optJSONObject("hive")?.takeIf { it.s("id") == p.id && it.optBoolean("kept") }?.let {
+        QuickContext(subjectType = "hive", subjectId = p.id, label = it.s("code"), bees = true)
     }
     else -> null
 }
@@ -289,6 +293,7 @@ fun taskPage(r: JSONObject): Page? {
         "batch" -> Page.Batch(id)
         "plot" -> Page.Plot(id)
         "houseplant" -> Page.Plant(id)
+        "hive" -> Page.Hive(id)
         else -> null
     }
 }
@@ -382,6 +387,7 @@ fun AnimalsScreen(m: AppModel) {
         LazyColumn(Modifier.width(78.dp).fillMaxHeight().background(Look.rail), contentPadding = PaddingValues(vertical = 6.dp)) {
             item { RailItem("🐾", t("All"), null, sel == null) { m.species = null } }
             items(kinds) { k -> RailItem(speciesIcon(k), t(speciesName(k)), counts!!.getJSONObject(k).optInt("total"), sel == k) { m.species = k } }
+            item { RailItem("🐝", t("Bees"), m.apiary?.optJSONObject("apiary")?.optInt("kept"), sel == "bees") { m.species = "bees" } }
         }
         val needle = m.query.trim().lowercase()
         val animals = m.animals.list { getJSONObject(it) }.filter { sel == null || it.s("species_id") == sel }
@@ -389,6 +395,7 @@ fun AnimalsScreen(m: AppModel) {
             .filter { sel == null || it.s("species_id") == sel }
             .filter { needle.isEmpty() || it.s("tag").lowercase().contains(needle) || it.s("name").lowercase().contains(needle) }
         LazyColumn(Modifier.weight(1f).fillMaxHeight()) {
+            if (sel == "bees") { beesList(m); return@LazyColumn }
             item {
                 Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(q, { q = it }, label = { Text(t("Tag or name")) }, singleLine = true, modifier = Modifier.weight(1f),

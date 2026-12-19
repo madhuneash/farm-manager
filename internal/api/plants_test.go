@@ -15,6 +15,7 @@ import (
 	"github.com/madhuneash/farm-manager/internal/agent"
 	"github.com/madhuneash/farm-manager/internal/db"
 	"github.com/madhuneash/farm-manager/internal/farm"
+	"github.com/madhuneash/farm-manager/internal/plantnet"
 )
 
 func TestHousePlantsAndIdentify(t *testing.T) {
@@ -95,5 +96,89 @@ func TestHousePlantsAndIdentify(t *testing.T) {
 		if _, ok := got[k]; ok {
 			t.Errorf("agent was sent %q", k)
 		}
+	}
+}
+
+func TestPlantNetIdentify(t *testing.T) {
+	// Stand-ins: Pl@ntNet names the plant in the photo; the agent only gets names, never the photo.
+	answer := `{"results":[{"score":0.93,"species":{"scientificNameWithoutAuthor":"Crassula ovata","commonNames":["Jade plant"],"family":{"scientificNameWithoutAuthor":"Crassulaceae"}}}]}`
+	pn := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if answer == "" {
+			http.Error(w, `{"message":"Species not found"}`, http.StatusNotFound)
+			return
+		}
+		w.Write([]byte(answer))
+	}))
+	defer pn.Close()
+	var asked []map[string]any
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var got map[string]any
+		json.NewDecoder(r.Body).Decode(&got)
+		asked = append(asked, got)
+		json.NewEncoder(w).Encode(map[string]any{"is_plant": true, "matches": []map[string]any{{"common_name": "wrong", "scientific_name": "wrong", "confidence": 0.9}},
+			"care": map[string]any{"name": "Test plant", "scientific": "Testus plantus", "light": "bright", "water_days": []int{7, 10}}})
+	}))
+	defer fake.Close()
+
+	conn, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	ag, _ := agent.New(fake.URL, "")
+	s := &Server{Accounts: account.New(conn), Farms: farm.New(conn), Agent: ag, PlantNet: plantnet.New("k", pn.URL)}
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	c := newClient(t, ts)
+	c.do("POST", "/api/auth/register", map[string]string{"email": "home@x.com", "name": "Home", "password": "longpassword"}, true)
+	_, f := c.do("POST", "/api/farms", map[string]any{"name": "My home", "country": "IN", "species": []string{}}, true)
+	base := "/api/farms/" + f["id"].(string)
+	var buf bytes.Buffer
+	png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 8, 8)))
+	photo := map[string]any{"image_base64": base64.StdEncoding.EncodeToString(buf.Bytes())}
+	identify := func() map[string]any {
+		code, req := c.do("POST", base+"/plant-id", photo, true)
+		if code != 202 {
+			t.Fatalf("identify: %d %v", code, req)
+		}
+		var res map[string]any
+		for i := 0; i < 100; i++ {
+			_, res = c.do("GET", base+"/plant-id/"+req["id"].(string), nil, false)
+			if res["status"] != "pending" {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		return res
+	}
+
+	// In the built-in guide: Pl@ntNet's name and the guide's care, with no agent call at all.
+	res := identify()
+	r, _ := res["result"].(map[string]any)
+	if res["status"] != "done" || r["catalog_id"] != "jade_plant" || r["care"] == nil {
+		t.Fatalf("jade: %v", res)
+	}
+	if m := r["matches"].([]any)[0].(map[string]any); m["common_name"] != "Jade plant" || m["scientific_name"] != "Crassula ovata" {
+		t.Errorf("match: %v", m)
+	}
+	if len(asked) != 0 {
+		t.Errorf("agent asked for a plant in the guide: %v", asked)
+	}
+
+	// Not in the guide: the agent is asked for care by name, and Pl@ntNet's match is kept.
+	answer = `{"results":[{"score":0.8,"species":{"scientificNameWithoutAuthor":"Testus plantus","commonNames":["Test plant"]}}]}`
+	res = identify()
+	r, _ = res["result"].(map[string]any)
+	if res["status"] != "done" || r["care"] == nil || r["matches"].([]any)[0].(map[string]any)["common_name"] != "Test plant" {
+		t.Fatalf("not in guide: %v", res)
+	}
+	if len(asked) != 1 || asked[0]["name"] != "Test plant (Testus plantus)" || asked[0]["image_base64"] != nil {
+		t.Errorf("agent got: %v", asked)
+	}
+
+	// No plant found: a clear failure, and the photo is not handed to a model that may guess.
+	answer = ""
+	if res = identify(); res["status"] != "failed" || len(asked) != 1 {
+		t.Errorf("not found: %v, agent calls %d", res, len(asked))
 	}
 }

@@ -1,0 +1,57 @@
+{
+  "note": "Typical figures for planning. Yields vary a lot with flowering, weather and management, so treat them as a guide and check with your local beekeeping office.",
+  "verified": false,
+  "sources": [
+    {"title": "TNAU Agritech: types of honey bee", "url": "https://agritech.tnau.ac.in/apiculture/fe_api_typesofhoneybee.html"},
+    {"title": "SELCO Foundation: honey value chain (2026)", "url": "https://selcofoundation.org/wp-content/uploads/2026/05/Honey-Value-Chain.pdf"},
+    {"title": "Wikipedia: Tetragonula iridipennis", "url": "https://en.wikipedia.org/wiki/Tetragonula_iridipennis"}
+  ],
+  "bees": [
+    {
+      "id": "apis_cerana", "name": "Indian hive bee", "scientific": "Apis cerana indica", "icon": "🐝",
+      "honey_kg_year": [5, 10],
+      "requeen_months": 12,
+      "inspect_days": [7, 10],
+      "boxes": ["newton", "isi_a", "isi_b"],
+      "notes": "Gentle and well suited to small farms and local flowers. More likely than the Italian bee to swarm or abscond (leave the box), so keep the colony strong, give shade and feed in the lean season.",
+      "watch": ["Thai sacbrood virus", "wax moth", "absconding", "swarming", "ants", "hornets and bee-eater birds"]
+    },
+    {
+      "id": "apis_mellifera", "name": "Italian (European) bee", "scientific": "Apis mellifera", "icon": "🐝",
+      "honey_kg_year": [25, 40],
+      "requeen_months": 24,
+      "inspect_days": [7, 10],
+      "boxes": ["langstroth", "isi_b"],
+      "notes": "Larger colonies and the highest honey yields; often moved to flowering crops (migratory beekeeping). Needs varroa mite checks and feeding in the lean season.",
+      "watch": ["varroa mite", "Tropilaelaps mite", "European foulbrood", "wax moth", "swarming", "hornets and bee-eater birds"]
+    },
+    {
+      "id": "stingless", "name": "Stingless bee", "scientific": "Tetragonula spp.", "icon": "🪰",
+      "honey_kg_year": [0.1, 0.7],
+      "requeen_months": 0,
+      "inspect_days": [14, 30],
+      "boxes": ["stingless_box", "log"],
+      "notes": "Very small yields, but the honey sells at a high price for its medicinal use. Colonies are split rather than requeened. Good pollinators for vegetables and fruit.",
+      "watch": ["ants", "phorid flies", "lizards and spiders", "overheating in direct sun"]
+    },
+    {
+      "id": "other", "name": "Other bee", "scientific": "", "icon": "🐝",
+      "honey_kg_year": [0, 0],
+      "requeen_months": 0,
+      "inspect_days": [7, 14],
+      "boxes": [],
+      "notes": "",
+      "watch": []
+    }
+  ],
+  "boxes": {
+    "newton": "Newton box (small, for Indian bees)",
+    "isi_a": "ISI type A",
+    "isi_b": "ISI type B",
+    "langstroth": "Langstroth",
+    "top_bar": "Top-bar hive",
+    "stingless_box": "Stingless bee box",
+    "log": "Log or pot hive",
+    "other": "Other"
+  }
+}

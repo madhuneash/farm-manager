@@ -40,6 +40,7 @@ var codeKeys = map[string]map[string]string{
 	"plots":        {"PLT": "plot"},
 	"houseplants":  {"HP": "houseplant"},
 	"propagations": {"PRP": "propagation"},
+	"hives":        {"HIV": "hive"},
 }
 
 // CodeColumn names the numbered column of a table, or "" for tables without one.
@@ -47,7 +48,7 @@ func CodeColumn(table string) string {
 	switch table {
 	case "animals", "batches":
 		return "tag"
-	case "locations", "plots", "houseplants", "propagations":
+	case "locations", "plots", "houseplants", "propagations", "hives":
 		return "code"
 	}
 	return ""

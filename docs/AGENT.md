@@ -131,6 +131,29 @@ Answer `200` with:
 
 Any other status is shown to the user as a failure, with the `error` field of a JSON body if there is one. The server trims long fields, keeps at most 15 http(s) sources, and waits up to 5 minutes.
 
+## Naming plants from photos with Pl@ntNet (free, recommended)
+
+General chat models are poor at telling plants apart from a photo, and many local models can't look at
+pictures at all. [Pl@ntNet](https://plantnet.org) is a plant-recognition service run by French research
+institutes and trained on botanist-checked photos. Farm Manager can use it to name the plant, then take
+the care details from the built-in guide, or ask your agent for them by name.
+
+1. Make a free account at [my.plantnet.org](https://my.plantnet.org) and copy your API key from its
+   settings page. The free plan allows 500 identifications a day and never charges.
+2. Save the key in a file next to the database, for example `data/plantnet-key.txt`, and start the server with
+   `FARM_PLANTNET_KEY_FILE=data/plantnet-key.txt` (or put the key itself in `FARM_PLANTNET_KEY`).
+
+What happens to a photo:
+
+- The photo goes to Pl@ntNet, with no names, emails or location. Pl@ntNet's terms say photos are kept
+  only in memory while they are identified, not stored.
+- If Pl@ntNet finds no plant, the app says so and asks for a closer photo of the leaves or a flower.
+  It does not hand the photo to a chat model to guess.
+- If the plant is in the built-in guide, its care comes from the guide and no AI request is made.
+  Otherwise your agent is asked for care by the plant's name.
+- If Pl@ntNet can't be reached or refuses the key, the photo goes to your agent as before.
+- A paired phone sends its photos through the laptop, so the laptop's key covers both.
+
 ## Plant identification: `POST /v1/plant`
 
 The house plants page uses the same agent to identify a plant from a photo, or to look one up by name.

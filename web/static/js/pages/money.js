@@ -70,7 +70,7 @@ export async function moneyPage(el) {
       rep.species.length ? h("div", { class: "table-wrap" }, h("table", null,
         h("thead", null, h("tr", null, ["Species", "Income", "Running", "Depreciation", "Profit", "Cost per unit"].map((t, i) => h("th", { class: i ? "num" : "" }, t)))),
         h("tbody", null, rep.species.map((s) => {
-          const sp = s.species_id === "_farm" ? { icon: "🏡", name: "Whole farm (not split)" } : s.species_id === "plants:all" ? { icon: "🪴", name: "House plants & nursery" } : s.species_id.startsWith("crop:") ? cropLabel(s.species_id) : species(s.species_id);
+          const sp = s.species_id === "_farm" ? { icon: "🏡", name: "Whole farm (not split)" } : s.species_id === "plants:all" ? { icon: "🪴", name: "House plants & nursery" } : s.species_id === "apiary:all" ? { icon: "🐝", name: "Apiary" } : s.species_id.startsWith("crop:") ? cropLabel(s.species_id) : species(s.species_id);
           const cpu = Object.entries(s.cost_per_unit || {}).map(([k, v]) => `${fmt(v)}/${k === "eggs" ? "egg" : k === "milk" ? "litre" : k}`).join(", ");
           return h("tr", null,
             h("td", null, `${sp.icon} ${sp.name}`, h("div", { class: "hbar" }, h("span", { style: { width: `${(s.income / maxAbs) * 100}%`, background: "var(--income)" } }))),
@@ -137,10 +137,11 @@ export async function addMoneyModal(preset = {}) {
   const catWrap = h("div");
   const lifeWrap = h("div");
   const linkTarget = h("div");
-  const [animals, batches, plots] = await Promise.all([api.get(farmPath("/animals")), api.get(farmPath("/batches")), api.get(farmPath("/plots"))]);
+  const [animals, batches, plots, apiary] = await Promise.all([api.get(farmPath("/animals")), api.get(farmPath("/batches")), api.get(farmPath("/plots")), api.get(farmPath("/apiary")).catch(() => null)]);
+  const hives = apiary?.apiary?.hives || [];
 
   const linkSel = h("select", { name: "link_type" },
-    [["farm", "Whole farm (split by head count)"], ["species", "A species"], ["location", "A shed / pond / tank"], ["animal", "One animal"], ["batch", "One batch / flock / lot"], ["plot", "A crop plot"]].map(([v, l]) => h("option", { value: v }, l)));
+    [["farm", "Whole farm (split by head count)"], ["species", "A species"], ["location", "A shed / pond / tank"], ["animal", "One animal"], ["batch", "One batch / flock / lot"], ["plot", "A crop plot"], ["hive", "One beehive"], ["apiary", "The apiary (all hives)"]].map(([v, l]) => h("option", { value: v }, l)));
   const drawTarget = () => {
     clear(linkTarget);
     const t = linkSel.value;
@@ -150,6 +151,7 @@ export async function addMoneyModal(preset = {}) {
     if (t === "animal") opts = animals.map((a) => [a.id, `${species(a.species_id).icon} ${a.tag}${a.nickname ? " · " + a.nickname : ""}`]);
     if (t === "batch") opts = batches.map((b) => [b.id, `${species(b.species_id).icon} ${b.tag}${b.name ? " · " + b.name : ""}`]);
     if (t === "plot") opts = plots.map((p) => [p.id, `${p.icon} ${p.code} · ${p.crop_name}`]);
+    if (t === "hive") opts = hives.map((x) => [x.id, `🐝 ${x.code}${x.name ? " · " + x.name : ""}`]);
     if (opts) linkTarget.append(field("link_id", "Which one", { options: opts.length ? opts : [["", "— none yet —"]], value: preset.link_id }));
   };
   linkSel.addEventListener("change", drawTarget);

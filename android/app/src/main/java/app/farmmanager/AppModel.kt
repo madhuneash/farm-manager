@@ -31,6 +31,7 @@ sealed class Page {
     data class Batch(val id: String) : Page()
     data class Plant(val id: String) : Page()
     data class Plot(val id: String) : Page()
+    data class Hive(val id: String) : Page()
     data object Settings : Page()
     data object Identify : Page()
 }
@@ -74,6 +75,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var plots by mutableStateOf<JSONArray?>(null)
     var query by mutableStateOf("")
     var species by mutableStateOf<String?>(null) // the Animals tab's chosen species, null for all
+    var apiary by mutableStateOf<JSONObject?>(null) // the beehives and the apiary's figures (the Animals tab's Bees)
     var past by mutableStateOf(false) // the Animals tab lists animals no longer on the farm: sold, died, removed
 
     /** Pages opened on top of the tabs, newest last; Back closes the newest. */
@@ -361,6 +363,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             is Page.Batch -> { detail = a.batch(f.id, p.id); detailMoney = moneyFor(a, "batch", p.id); detailPhotos = photosFor(a, "batch", p.id) }
             is Page.Plant -> { detail = a.housePlant(f.id, p.id); detailPhotos = photosFor(a, "houseplant", p.id) }
             is Page.Plot -> detail = a.plot(f.id, p.id)
+            is Page.Hive -> detail = a.getObject("/api/farms/${f.id}/hives/${p.id}")
             else -> {}
         }
     }
@@ -385,6 +388,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 val st = if (past) "past" else ""
                 animals = a.animals(f.id, query.trim(), st)
                 batches = a.batches(f.id, st)
+                apiary = runCatching { a.getObject("/api/farms/${f.id}/apiary") }.getOrDefault(apiary)
             }
             Tab.Plants -> { plants = a.housePlants(f.id); loadIdList(a) }
             Tab.Crops -> plots = a.plots(f.id)
@@ -475,6 +479,20 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         message = saved("✅ " + t("Added %s").format(n.s("tag")))
         refreshNow(a)
         open(Page.Animal(n.getString("id")))
+    }
+
+    fun addHive(body: JSONObject) = work { a ->
+        val n = a.post("/api/farms/${farm!!.id}/hives", body)
+        message = saved("✅ " + t("Added %s").format(n.s("code")))
+        refreshNow(a)
+        open(Page.Hive(n.getString("id")))
+    }
+
+    fun logHive(hiveId: String, type: String, data: JSONObject, notes: String) = work { a ->
+        a.post("/api/farms/${farm!!.id}/hives/$hiveId/logs", JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("type", type).put("date", today()).put("data", data).put("notes", notes))
+        message = saved("✅ " + t("Saved"))
+        apiary = runCatching { a.getObject("/api/farms/${farm!!.id}/apiary") }.getOrDefault(apiary)
+        if (page is Page.Hive) loadDetail(a)
     }
 
     fun addBatch(body: JSONObject) = work { a ->

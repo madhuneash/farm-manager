@@ -16,6 +16,7 @@ import (
 	"github.com/madhuneash/farm-manager/internal/farm"
 	"github.com/madhuneash/farm-manager/internal/farmsync"
 	"github.com/madhuneash/farm-manager/internal/plantcare"
+	"github.com/madhuneash/farm-manager/internal/plantnet"
 )
 
 // houseplantCatalog serves the indoor plant guide. It is public: anyone can read care guides.
@@ -251,9 +252,6 @@ func (s *Server) LinkAsk(ctx context.Context, userID, kind string, body []byte) 
 // startPlantID checks the request and starts an identification; the answer is stored when the agent replies.
 func (s *Server) startPlantID(ctx context.Context, f account.Farm, userID string, raw []byte) (int, any) {
 	bad := func(code int, msg string) (int, any) { return code, map[string]string{"error": msg} }
-	if s.Agent == nil {
-		return bad(http.StatusConflict, "plant identification needs a local agent on this server: see docs/AGENT.md")
-	}
 	var in struct {
 		ImageBase64 string `json:"image_base64"`
 		Name        string `json:"name"`
@@ -263,6 +261,10 @@ func (s *Server) startPlantID(ctx context.Context, f account.Farm, userID string
 		return bad(http.StatusBadRequest, "the photo is too large or the request is malformed (5 MB at most)")
 	}
 	in.Name, in.Note = strings.TrimSpace(in.Name), strings.TrimSpace(in.Note)
+	if s.Agent == nil && (s.PlantNet == nil || in.ImageBase64 == "") {
+		// Pl@ntNet alone can name a plant from a photo; looking one up by name needs the agent.
+		return bad(http.StatusConflict, "plant identification needs a local agent or a Pl@ntNet key on this server: see docs/AGENT.md")
+	}
 	if len(in.Name) > 100 || len(in.Note) > 300 {
 		return bad(http.StatusBadRequest, "the name or note is too long")
 	}
@@ -307,8 +309,20 @@ type plantAnswer struct {
 }
 
 func (s *Server) runPlantID(id string, req agent.PlantRequest) {
-	ctx, cancel := context.WithTimeout(context.Background(), s.Agent.Timeout())
+	timeout := 2 * time.Minute
+	if s.Agent != nil {
+		timeout = s.Agent.Timeout()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
+	if req.ImageBase64 != "" && s.PlantNet != nil {
+		if s.plantNetID(ctx, id, req) {
+			return
+		}
+		if s.Agent == nil {
+			return
+		}
+	}
 	select {
 	case s.adviceSlots <- struct{}{}:
 		defer func() { <-s.adviceSlots }()
@@ -328,6 +342,64 @@ func (s *Server) runPlantID(id string, req agent.PlantRequest) {
 		_ = s.Farms.FinishPlantID(context.Background(), id, nil, msg)
 		return
 	}
+	s.finishPlantID(id, res)
+}
+
+// plantNetID names the plant with Pl@ntNet, then gets care for that name from the built-in guide and
+// the agent. It reports true when it stored an answer; false sends the photo on to the agent instead.
+func (s *Server) plantNetID(ctx context.Context, id string, req agent.PlantRequest) bool {
+	img, err := base64.StdEncoding.DecodeString(req.ImageBase64)
+	if err != nil {
+		_ = s.Farms.FinishPlantID(context.Background(), id, nil, "the photo couldn't be read")
+		return true
+	}
+	pn, err := s.PlantNet.Identify(ctx, img, req.MediaType, "en")
+	if err != nil {
+		s.Log.Warn("Pl@ntNet identification failed", "id", id, "err", err)
+		if errors.Is(err, plantnet.ErrNotFound) || s.Agent == nil {
+			msg := err.Error()
+			if errors.Is(err, plantnet.ErrNotFound) {
+				msg += ": try a clear, close photo of the leaves or a flower, or type the plant's name"
+			}
+			_ = s.Farms.FinishPlantID(context.Background(), id, nil, msg)
+			return true
+		}
+		return false // the key or the service failed: let the agent try the photo
+	}
+	res := agent.PlantResult{IsPlant: true, Sources: []agent.Source{{Title: "Identified by Pl@ntNet", URL: "https://identify.plantnet.org/"}}}
+	for _, m := range pn.Matches {
+		name := m.Scientific
+		if len(m.Common) > 0 {
+			name = m.Common[0]
+		}
+		why := ""
+		if m.Family != "" {
+			why = "family " + m.Family
+		}
+		res.Matches = append(res.Matches, agent.PlantMatch{CommonName: name, ScientificName: m.Scientific, Confidence: m.Score, Why: why})
+	}
+	best := pn.Matches[0]
+	if _, inGuide := catalog.MatchHousePlant(append([]string{best.Scientific}, best.Common...)...); !inGuide && s.Agent != nil {
+		// Not in the built-in guide: ask the agent for care by name, which works even when its model can't see pictures.
+		look := req
+		look.ImageBase64, look.MediaType = "", ""
+		look.Name = best.Scientific
+		if len(best.Common) > 0 {
+			look.Name = best.Common[0] + " (" + best.Scientific + ")"
+		}
+		if care, err := s.Agent.Plant(ctx, look); err == nil {
+			res.Care, res.Model = care.Care, care.Model
+			res.Sources = append(res.Sources, care.Sources...)
+		} else {
+			s.Log.Warn("care look-up after Pl@ntNet failed", "id", id, "err", err)
+		}
+	}
+	s.finishPlantID(id, res)
+	return true
+}
+
+// finishPlantID links the best match to the built-in guide and stores the answer.
+func (s *Server) finishPlantID(id string, res agent.PlantResult) {
 	ans := plantAnswer{PlantResult: res}
 	names := []string{}
 	for _, m := range res.Matches {
@@ -337,10 +409,14 @@ func (s *Server) runPlantID(id string, req agent.PlantRequest) {
 	if res.Care != nil {
 		names = append(names, res.Care.Scientific, res.Care.Name)
 	}
-	if g, ok := catalog.MatchHousePlant(names...); ok {
+	g, inGuide := catalog.MatchHousePlant(names...)
+	if inGuide {
 		ans.CatalogID = g.ID
 	}
 	ans.Care = farm.CleanCare(res.Care)
+	if ans.Care == nil && inGuide {
+		ans.Care = farm.CleanCare(&g) // the built-in guide's care, when no agent wrote any
+	}
 	raw, err := json.Marshal(ans)
 	if err != nil {
 		_ = s.Farms.FinishPlantID(context.Background(), id, nil, "couldn't store the answer")
