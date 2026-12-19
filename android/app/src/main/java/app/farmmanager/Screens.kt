@@ -481,6 +481,10 @@ fun PlantsScreen(m: AppModel) {
                 if (plants.isEmpty()) Text(t("No house plants yet."), color = Color.Gray)
             }
         }
+        if (m.idList.isNotEmpty()) item {
+            // Open the Identify page on that request, so results are always one tap away.
+            RecentIdsLink(m)
+        }
         items(plants) { p ->
             val s = p.optJSONObject("schedule")
             val status = s?.s("water_status").orEmpty()
@@ -604,4 +608,24 @@ fun ListPicture(m: AppModel, key: String, icon: String) {
     val id = m.latestPhotos[key]
     if (id != null) PhotoImage(m, id, Modifier.size(44.dp).clip(CircleShape))
     else Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Text(icon, fontSize = 28.sp) }
+}
+
+
+/** Recent identifications on the Plants tab; a tap opens the result. */
+@Composable
+fun RecentIdsLink(m: AppModel) {
+    Panel("🕘 " + t("Recent identifications")) {
+        m.idList.take(3).forEach { r ->
+            val res = r.optJSONObject("result")
+            val label = when (r.optString("status")) {
+                "pending" -> "⏳ " + t("Identifying…")
+                "failed" -> "⚠️ " + t("Couldn't identify")
+                else -> "✅ " + (res?.optJSONArray("matches")?.optJSONObject(0)?.optString("common_name").orEmpty().ifEmpty { t("Done") })
+            }
+            Row(Modifier.fillMaxWidth().clickable { m.open(Page.Identify); m.showIdentify(r) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(label + " · " + shortDay(r.optString("created_at").take(10)), modifier = Modifier.weight(1f))
+                Text("›", fontSize = 22.sp, color = Color.Gray)
+            }
+        }
+    }
 }

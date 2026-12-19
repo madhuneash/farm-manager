@@ -67,15 +67,6 @@ func main() {
 	if !*noWeather {
 		farms.Weather = weather.New()
 	}
-	if err := farms.FailStaleAdvice(context.Background()); err != nil {
-		log.Error("clean up advice", "err", err)
-	}
-	if err := farms.FailStaleWatch(context.Background()); err != nil {
-		log.Error("clean up disease checks", "err", err)
-	}
-	if err := farms.FailStalePlantIDs(context.Background()); err != nil {
-		log.Error("clean up plant identifications", "err", err)
-	}
 	var advisorAgent *agent.Client
 	if key := readSecret("FARM_CLAUDE_KEY"); key != "" {
 		// The farmer's own Claude API key: Claude does the checks and advice, billed to their Anthropic account.
@@ -101,6 +92,17 @@ func main() {
 	}
 	if advisorAgent != nil {
 		log.Info("local advice agent enabled", "url", advisorAgent.URL, "local_model", advisorAgent.Local())
+		// Work left half-done by a restart can't finish now. Only the device that runs the AI cleans up:
+		// a phone without one hands the work to the laptop, and must not mark the laptop's work as failed.
+		if err := farms.FailStaleAdvice(context.Background()); err != nil {
+			log.Error("clean up advice", "err", err)
+		}
+		if err := farms.FailStaleWatch(context.Background()); err != nil {
+			log.Error("clean up disease checks", "err", err)
+		}
+		if err := farms.FailStalePlantIDs(context.Background()); err != nil {
+			log.Error("clean up plant identifications", "err", err)
+		}
 	}
 	syncStore, err := farmsync.Open(context.Background(), conn)
 	if err != nil {

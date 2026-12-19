@@ -675,10 +675,7 @@ fun Avatar(m: AppModel, icon: String, type: String? = null, subjectId: String? =
     }
     var menu by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf(false) }
-    var framing by remember { mutableStateOf<JSONObject?>(null) }
-    val picker = rememberPhotoPicker(m, type, subjectId)
-    // A new photo becomes the profile picture; offer to frame the head straight away.
-    LaunchedEffect(m.justAdded) { m.justAdded?.let { framing = it; m.justAdded = null } }
+    val picker = rememberPhotoPicker(m, type, subjectId) // a new photo becomes the profile picture
     Box(Modifier.size(64.dp).clip(CircleShape).clickable { menu = true }, contentAlignment = Alignment.Center) {
         if (id != null) PhotoImage(m, id, Modifier.fillMaxSize()) else Text(icon, fontSize = 44.sp)
     }
@@ -695,14 +692,12 @@ fun Avatar(m: AppModel, icon: String, type: String? = null, subjectId: String? =
         Column(Modifier.background(Color.White, RoundedCornerShape(16.dp)).padding(8.dp)) {
             PhotoImage(m, id, Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 480.dp).clip(RoundedCornerShape(12.dp)))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                if (type != "houseplant") TextButton({ viewing = false; framing = m.detailPhotos.firstOrNull() }) { Text("🎯 " + t("Frame the head")) }
                 TextButton({ viewing = false; menu = true }) { Text(t("Change")) }
                 TextButton({ viewing = false }) { Text(t("Close")) }
             }
         }
     }
     picker.problem?.let { m.error = it }
-    framing?.let { p -> FrameDialog(m, p) { framing = null } }
 }
 
 /** Taking a photo with the camera or choosing one from the gallery, for an animal, batch or plant. */
@@ -741,7 +736,6 @@ fun rememberPhotoPicker(m: AppModel, type: String, id: String): PhotoPicker {
 @Composable
 fun PhotosPanel(m: AppModel, type: String, id: String) {
     var big by remember { mutableStateOf<String?>(null) }
-    var framing by remember { mutableStateOf<JSONObject?>(null) }
     val picker = rememberPhotoPicker(m, type, id)
     val camera = picker.camera
     val gallery = picker.gallery
@@ -753,7 +747,7 @@ fun PhotosPanel(m: AppModel, type: String, id: String) {
             photos.forEach { p ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     PhotoImage(m, p.s("id"), Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)).clickable { big = p.s("id") })
-                    Text(shortDay(p.s("taken_on")) + if (type != "houseplant" && focusOf(p) != null) " · 🎯" else "", fontSize = 11.sp, color = Color.Gray)
+                    Text(shortDay(p.s("taken_on")), fontSize = 11.sp, color = Color.Gray)
                 }
             }
         }
@@ -764,13 +758,11 @@ fun PhotosPanel(m: AppModel, type: String, id: String) {
         }
         problem?.let { Text(it, color = Color(0xFFB23B3B)) }
     }
-    framing?.let { p -> FrameDialog(m, p) { framing = null } }
     big?.let { pid ->
         Dialog(onDismissRequest = { big = null }) {
             Column(Modifier.background(Color.White, RoundedCornerShape(16.dp)).padding(8.dp)) {
                 PhotoImage(m, pid, Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 480.dp).clip(RoundedCornerShape(12.dp)))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    if (type != "houseplant") TextButton({ framing = photos.firstOrNull { it.s("id") == pid }; big = null }) { Text("🎯 " + t("Frame the head")) }
                     if (m.farm?.role != "worker") TextButton({ m.deletePhoto(pid); big = null }) { Text(t("Remove"), color = Color(0xFFB23B3B)) }
                     TextButton({ big = null }) { Text(t("Close")) }
                 }
@@ -778,8 +770,6 @@ fun PhotosPanel(m: AppModel, type: String, id: String) {
         }
     }
 }
-
-// (framing dialog shown by PhotosPanel)
 
 // ---------------------------------------------------------------- milk and egg charts
 

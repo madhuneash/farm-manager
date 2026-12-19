@@ -13,6 +13,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -90,6 +91,7 @@ fun IdentifyScreen(m: AppModel) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var note by rememberSaveable { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
     var preview by remember { mutableStateOf<Bitmap?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     val shot = remember { File(ctx.cacheDir, "photos").apply { mkdirs() }.resolve("plant.jpg") }
@@ -113,9 +115,13 @@ fun IdentifyScreen(m: AppModel) {
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) send(uri) }
 
     val run = m.idRun
+    // The photo kept on the phone for the identification being shown.
+    val kept = remember(run?.optString("id")) {
+        run?.optString("id")?.let { m.idPhoto(it) }?.let { b -> runCatching { Base64.decode(b, Base64.DEFAULT).let { BitmapFactory.decodeByteArray(it, 0, it.size) } }.getOrNull() }
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(Modifier.padding(horizontal = 4.dp)) { TextButton({ m.back() }, modifier = Modifier.background(if (Look.pro) Look.card.copy(alpha = 0.9f) else Color.Transparent, RoundedCornerShape(50))) { Text("‹ Back") } }
-        preview?.let {
+        (preview ?: kept)?.let {
             Image(it.asImageBitmap(), "The plant photo", contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).padding(horizontal = 12.dp))
         }
@@ -130,19 +136,34 @@ fun IdentifyScreen(m: AppModel) {
                 problem?.let { Text(it, color = Color(0xFFB23B3B)) }
                 if (m.link == null) Text("This needs the laptop: pair it in ⚙ Settings → Sync first.", fontSize = 13.sp, color = Color(0xFFB26A00))
             }
+        }
+        if (run == null) {
+            Panel("⌨️ " + t("Know its name?")) {
+                Text(t("Type the name and the agent finds how to care for it. This works even when the photo can't be read."), fontSize = 13.sp, color = Color.Gray)
+                OutlinedTextField(name, { name = it.take(100) }, label = { Text(t("Plant name, e.g. Money plant")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(6.dp))
+                FilledTonalButton({ m.identify("", note, name) }, enabled = !m.busy && name.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("🔎 " + t("Look it up")) }
+            }
+            RecentIds(m)
+        }
+        when {
+            run == null -> {}
             run.optString("status") == "pending" -> Panel {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.padding(end = 12.dp), color = Leaf)
                     Column {
                         Text("Identifying…", fontWeight = FontWeight.Bold)
-                        Text("Your laptop's local agent is looking at the photo. This can take a few minutes; you can leave this page and come back from House plants.", fontSize = 13.sp, color = Color.Gray)
+                        Text(t("Your laptop's local agent is working on it. This can take a few minutes. You can leave this page: it stays under Recent identifications here and on the Plants tab."), fontSize = 13.sp, color = Color.Gray)
                     }
                 }
             }
             run.optString("status") == "failed" -> Panel("It couldn't be identified") {
                 Text(run.optString("error").ifEmpty { "Something went wrong." })
                 Spacer(Modifier.height(8.dp))
-                Button({ m.clearIdentify(); preview = null }) { Text("Try another photo") }
+                val id = run.optString("id")
+                if (m.idPhoto(id) != null) Button({ preview = null; m.retryIdentify(id) }, enabled = !m.busy) { Text("🔁 " + t("Try this photo again")) }
+                if (run.optString("kind") == "name" && run.optString("query").isNotEmpty()) Button({ m.identify("", "", run.optString("query")) }, enabled = !m.busy) { Text("🔁 " + t("Look it up again")) }
+                FilledTonalButton({ m.clearIdentify(); preview = null }) { Text(t("Type the name or try another photo")) }
             }
             else -> IdentifyResult(m, run.optJSONObject("result")) { m.clearIdentify(); preview = null }
         }
@@ -192,5 +213,32 @@ private fun IdentifyResult(m: AppModel, res: org.json.JSONObject?, again: () -> 
         }
         Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { TextButton(again) { Text("Identify another") } }
+    }
+}
+
+
+/** The last few identifications, so a slow or failed one can always be opened again. */
+@Composable
+fun RecentIds(m: AppModel, limit: Int = 8) {
+    val list = m.idList.take(limit)
+    if (list.isEmpty()) return
+    Panel("🕘 " + t("Recent identifications")) {
+        list.forEach { r ->
+            val res = r.optJSONObject("result")
+            val label = when (r.optString("status")) {
+                "pending" -> "⏳ " + t("Identifying…")
+                "failed" -> "⚠️ " + t("Couldn't identify")
+                else -> "✅ " + (res?.optJSONArray("matches")?.optJSONObject(0)?.optString("common_name").orEmpty()
+                    .ifEmpty { res?.optJSONObject("care")?.optString("name").orEmpty() }.ifEmpty { t("Done") })
+            }
+            val what = if (r.optString("kind") == "name") "⌨️ " + r.optString("query") else "📷 " + t("Photo")
+            Row(Modifier.fillMaxWidth().clickable { m.showIdentify(r) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(label, fontWeight = FontWeight.Bold)
+                    Text(what + " · " + shortDay(r.optString("created_at").take(10)), fontSize = 12.sp, color = Color.Gray)
+                }
+                Text("›", fontSize = 22.sp, color = Color.Gray)
+            }
+        }
     }
 }

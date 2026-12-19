@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 /** A farm the account can open. */
 data class Farm(val id: String, val name: String, val currency: String, val role: String)
@@ -90,6 +91,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     var idRun by mutableStateOf<JSONObject?>(null) // the plant identification being shown
     private var idPoll: Job? = null
+    var idList by mutableStateOf<List<JSONObject>>(emptyList()) // recent identifications, newest first
 
     /** The engine's address and the session, for the full app's web view. */
     val engineUrl: String get() = Engine.url
@@ -112,14 +114,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Who answers checks and advice: "Claude", "local model", "agent" or "" for none; and Claude requests this month. */
     var aiName by mutableStateOf("")
     var aiUsage by mutableStateOf<Pair<Int, Int>?>(null)
-    var aiFrames by mutableStateOf(false)
     var aiTest by mutableStateOf<String?>(null)
 
     fun loadAi() = work { a -> readAi(a.getJson("/api/meta")) }
 
     private fun readAi(meta: JSONObject) {
         aiName = meta.optString("agent_name")
-        aiFrames = meta.optBoolean("agent_frames")
         aiUsage = meta.optJSONObject("agent_usage")?.let { it.optInt("requests") to it.optInt("limit") }
     }
 
@@ -386,7 +386,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 animals = a.animals(f.id, query.trim(), st)
                 batches = a.batches(f.id, st)
             }
-            Tab.Plants -> plants = a.housePlants(f.id)
+            Tab.Plants -> { plants = a.housePlants(f.id); loadIdList(a) }
             Tab.Crops -> plots = a.plots(f.id)
         }
         if (page != null) loadDetail(a)
@@ -528,43 +528,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The photo just added, so its page can offer to frame the head straight away. */
-    var justAdded by mutableStateOf<JSONObject?>(null)
 
     fun addPhoto(type: String, id: String, jpegBase64: String) = work { a ->
         val p = a.post("/api/farms/${farm!!.id}/photos", JSONObject().put("subject_type", type).put("subject_id", id).put("image", jpegBase64))
         detailPhotos = photosFor(a, type, id)
-        if (type != "houseplant") justAdded = p
         message = saved("📸 " + t("Photo added"))
         loadSlides(a)
-    }
-
-    /** Saves which part of a photo the slideshow shows (null clears it). */
-    fun setFocus(photoId: String, r: androidx.compose.ui.geometry.Rect?) = work { a ->
-        val body = JSONObject()
-        if (r != null) body.put("x", r.left.toDouble()).put("y", r.top.toDouble()).put("w", r.width.toDouble()).put("h", r.height.toDouble())
-        val p = a.put("/api/farms/${farm!!.id}/photos/$photoId/focus", body)
-        detailPhotos = detailPhotos.map { if (it.s("id") == photoId) p else it }
-        message = saved("🎯 " + t("Frame saved"))
-        loadSlides(a)
-    }
-
-    /** Asks the AI where the head is; nothing is saved until the person presses Save. */
-    fun findHead(photoId: String, done: (androidx.compose.ui.geometry.Rect?, String?) -> Unit) {
-        val a = api ?: return
-        viewModelScope.launch {
-            busy = true
-            try {
-                val r = a.post("/api/farms/${farm!!.id}/photos/$photoId/find-head", JSONObject())
-                if (r.optBoolean("found")) {
-                    val x = r.optDouble("x").toFloat(); val y = r.optDouble("y").toFloat()
-                    done(androidx.compose.ui.geometry.Rect(x, y, x + r.optDouble("w").toFloat(), y + r.optDouble("h").toFloat()), null)
-                } else done(null, null)
-            } catch (e: Exception) {
-                done(null, e.message)
-            } finally {
-                busy = false
-            }
-        }
     }
 
     private suspend fun loadSlides(a: Api) {
@@ -645,22 +614,83 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------------------------------------------------------- plant identification
 
-    /** Sends a photo (a JPEG, base64) to be identified by the laptop's local agent, then waits for the answer. */
-    fun identify(jpegBase64: String, note: String) = work { a ->
+    /** The phone keeps each photo it sends until the plant is added, so a failed one can be tried again. */
+    private val idPhotos: File get() = File(getApplication<Application>().cacheDir, "plant-ids").apply { mkdirs() }
+
+    fun idPhoto(id: String): String? = runCatching { File(idPhotos, "$id.b64").readText() }.getOrNull()
+
+    private var idWatch: Job? = null
+
+    private suspend fun loadIdList(a: Api) {
+        val f = farm?.id ?: return
+        val got = runCatching { a.getArray("/api/farms/$f/plant-id").list { getJSONObject(it) } }.getOrNull()
+        if (got != null) {
+            // Keep a request this phone just sent until its copy arrives from the laptop.
+            val waiting = idList.filter { w -> w.optString("status") == "pending" && got.none { it.optString("id") == w.optString("id") } }
+            idList = waiting + got
+        }
+        // While a request is still being worked on, keep fetching from the laptop so the list updates by itself.
+        if (idList.any { it.optString("status") == "pending" } && link != null && idWatch?.isActive != true) {
+            idWatch = viewModelScope.launch {
+                repeat(90) {
+                    delay(20_000)
+                    runCatching { a.sync() }
+                    val got = runCatching { a.getArray("/api/farms/$f/plant-id").list { getJSONObject(it) } }.getOrNull()
+                    if (got != null) idList = idList.filter { w -> w.optString("status") == "pending" && got.none { it.optString("id") == w.optString("id") } } + got
+                    if (idList.none { it.optString("status") == "pending" }) return@launch
+                }
+            }
+        }
+    }
+
+    /**
+     * Sends a photo (a JPEG, base64) or a plant's name to be identified by the laptop's local agent, then
+     * waits for the answer. The request stays in the recent list, so leaving the page loses nothing.
+     */
+    fun identify(jpegBase64: String, note: String, name: String = "") = work { a ->
         val f = farm!!.id
-        var run = a.post("/api/farms/$f/plant-id", JSONObject().put("image_base64", jpegBase64).put("note", note.trim()))
-        idRun = run
+        val body = JSONObject().put("note", note.trim())
+        if (jpegBase64.isNotEmpty()) body.put("image_base64", jpegBase64) else body.put("name", name.trim())
+        val run = a.post("/api/farms/$f/plant-id", body)
+        if (jpegBase64.isNotEmpty()) {
+            runCatching { File(idPhotos, run.getString("id") + ".b64").writeText(jpegBase64) }
+            idPhotos.listFiles()?.sortedByDescending { it.lastModified() }?.drop(8)?.forEach { it.delete() } // keep the last few
+        }
+        // The request was made on the laptop: show it in the list straight away, then fetch the copy.
+        idList = listOf(run) + idList.filter { it.optString("id") != run.optString("id") }
+        showIdentify(run)
+        if (link != null) runCatching { a.sync() }
+        loadIdList(a)
+    }
+
+    /** Shows one identification, and keeps checking until it is finished. */
+    fun showIdentify(start: JSONObject) {
+        idRun = start
         idPoll?.cancel()
+        val a = api ?: return
+        val f = farm?.id ?: return
         idPoll = viewModelScope.launch {
-            val id = run.getString("id")
+            val id = start.getString("id")
+            var run = start
             var tries = 0
             while (run.optString("status") == "pending" && tries < 400) {
                 delay(8_000)
                 tries++
+                // The answer is made on the laptop and arrives with a sync: fetch it every few checks.
+                if (link != null && tries % 3 == 0) runCatching { a.sync() }
                 run = runCatching { a.getJson("/api/farms/$f/plant-id/$id") }.getOrNull() ?: continue
                 idRun = run
             }
+            loadIdList(a)
+            if (tab == Tab.Plants) plants = runCatching { a.housePlants(f) }.getOrDefault(plants)
         }
+    }
+
+    /** Sends the same photo again. */
+    fun retryIdentify(id: String) {
+        val b64 = idPhoto(id) ?: return
+        File(idPhotos, "$id.b64").delete()
+        identify(b64, "")
     }
 
     fun clearIdentify() {
@@ -682,6 +712,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         work { a ->
             val p = a.post("/api/farms/${farm!!.id}/houseplants", body)
             plants = a.housePlants(farm!!.id)
+            idRun?.optString("id")?.let { File(idPhotos, "$it.b64").delete() }
             clearIdentify()
             stack = stack.dropLast(1) + Page.Plant(p.getString("id"))
             loadDetail(a)

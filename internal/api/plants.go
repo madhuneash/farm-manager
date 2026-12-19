@@ -319,7 +319,13 @@ func (s *Server) runPlantID(id string, req agent.PlantRequest) {
 	res, err := s.Agent.Plant(ctx, req)
 	if err != nil {
 		s.Log.Warn("plant identification failed", "id", id, "err", err)
-		_ = s.Farms.FinishPlantID(context.Background(), id, nil, err.Error())
+		msg := err.Error()
+		if req.ImageBase64 != "" && s.Agent.Local() && ctx.Err() == nil {
+			// A local model without picture support answers in words ("I can't see images") instead of JSON.
+			msg = "Your laptop's AI model couldn't read the photo: it may not be set up to look at pictures. " +
+				"Type the plant's name instead, or see docs/AGENT.md for a model that can read photos."
+		}
+		_ = s.Farms.FinishPlantID(context.Background(), id, nil, msg)
 		return
 	}
 	ans := plantAnswer{PlantResult: res}
