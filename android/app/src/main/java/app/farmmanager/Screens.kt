@@ -231,7 +231,10 @@ private val speciesIcons = mapOf(
     "chicken" to "🐔", "duck" to "🦆", "quail" to "🐦",
 )
 
-fun speciesIcon(id: String): String = speciesIcons[id] ?: "🐟"
+/** Icons from the species catalog (each fish has its own, e.g. 🐠 for ornamental), loaded once per start. */
+internal var catalogIcons by mutableStateOf<Map<String, String>>(emptyMap())
+
+fun speciesIcon(id: String): String = catalogIcons[id]?.takeIf { it.isNotBlank() } ?: speciesIcons[id] ?: "🐟"
 
 fun speciesName(id: String): String = id.replace('_', ' ').replaceFirstChar { it.uppercase() }
 

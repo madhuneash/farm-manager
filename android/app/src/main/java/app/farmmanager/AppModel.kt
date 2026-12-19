@@ -376,6 +376,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val f = farm ?: return
         session.farmId = f.id
         dashboard = a.dashboard(f.id) // the top bar's ticker shows its urgent tasks on every tab
+        if (catalogIcons.isEmpty()) catalogIcons = runCatching { a.getArray("/api/farms/${f.id}/species").list { getJSONObject(it) }.associate { it.s("id") to it.s("icon") } }.getOrDefault(emptyMap())
         if (Look.pro) loadSlides(a)
         when (tab) {
             Tab.Today -> {}

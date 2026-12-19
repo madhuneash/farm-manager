@@ -1,5 +1,7 @@
 package app.farmmanager
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -112,7 +114,7 @@ fun IdentifyScreen(m: AppModel) {
 
     val run = m.idRun
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Row(Modifier.padding(horizontal = 4.dp)) { TextButton({ m.back() }) { Text("‹ Back") } }
+        Row(Modifier.padding(horizontal = 4.dp)) { TextButton({ m.back() }, modifier = Modifier.background(if (Look.pro) Look.card.copy(alpha = 0.9f) else Color.Transparent, RoundedCornerShape(50))) { Text("‹ Back") } }
         preview?.let {
             Image(it.asImageBitmap(), "The plant photo", contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).padding(horizontal = 12.dp))

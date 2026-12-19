@@ -56,13 +56,13 @@ private val Dark: Color get() = Look.ink
 @Composable
 private fun Sections(names: List<String>, selected: String, pick: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        names.forEach { n -> FilterChip(selected = n == selected, onClick = { pick(n) }, label = { Text(t(n.substringBefore(" (")) + n.removePrefix(n.substringBefore(" ("))) }) }
+        names.forEach { n -> FilterChip(selected = n == selected, onClick = { pick(n) }, colors = chipOnPhoto(), label = { Text(t(n.substringBefore(" (")) + n.removePrefix(n.substringBefore(" ("))) }) }
     }
 }
 
 @Composable
 private fun BackRow(m: AppModel, label: String) {
-    Row(Modifier.padding(horizontal = 4.dp)) { TextButton({ m.back() }) { Text("‹ " + t(label)) } }
+    Row(Modifier.padding(horizontal = 4.dp)) { TextButton({ m.back() }, modifier = Modifier.background(if (Look.pro) Look.card.copy(alpha = 0.9f) else Color.Transparent, RoundedCornerShape(50))) { Text("‹ " + t(label)) } }
 }
 
 /** A heading card: big icon, title lines and an Edit button. */

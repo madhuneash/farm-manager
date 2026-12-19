@@ -104,7 +104,7 @@ fun SlideShow() {
             if (p != null) Slide(p)
         }
         // A light veil, so cards and text stay easy to read on top.
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Look.page.copy(alpha = 0.30f), Look.page.copy(alpha = 0.55f), Look.page.copy(alpha = 0.80f)))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Look.page.copy(alpha = 0.45f), Look.page.copy(alpha = 0.62f), Look.page.copy(alpha = 0.82f)))))
     }
 }
 
@@ -209,3 +209,7 @@ fun FramePreview(m: AppModel, photo: JSONObject, modifier: Modifier) {
             dstSize = IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.Medium)
     }
 }
+
+/** Tab chips on top of the slideshow get a solid background, so their text stays readable. */
+@Composable
+fun chipOnPhoto() = androidx.compose.material3.FilterChipDefaults.filterChipColors(containerColor = if (Look.pro) Look.card else Color.Transparent)

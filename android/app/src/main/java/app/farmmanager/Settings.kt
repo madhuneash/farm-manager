@@ -1,5 +1,7 @@
 package app.farmmanager
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
 import android.content.Intent
 import android.provider.Settings as AndroidSettings
 import androidx.compose.foundation.horizontalScroll
@@ -43,11 +45,11 @@ import androidx.compose.ui.unit.sp
 fun SettingsScreen(m: AppModel) {
     var tab by rememberSaveable { mutableStateOf("Sync") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Row(Modifier.padding(horizontal = 4.dp)) { TextButton({ m.back() }) { Text("‹ " + t("Back")) } }
+        Row(Modifier.padding(horizontal = 4.dp)) { TextButton({ m.back() }, modifier = Modifier.background(if (Look.pro) Look.card.copy(alpha = 0.9f) else Color.Transparent, RoundedCornerShape(50))) { Text("‹ " + t("Back")) } }
         Text("⚙️ " + t("Settings"), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Look.ink, modifier = Modifier.padding(horizontal = 16.dp))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("Sync" to "⇅ Sync", "Farm" to "🏡 Farm", "AI" to "🤖 AI", "Look" to "🎨 Look", "Language" to "🌐 Language", "Alerts" to "🔔 Notifications", "About" to "ℹ️ About").forEach { (k, label) ->
-                FilterChip(selected = tab == k, onClick = { tab = k }, label = { Text(t(label)) })
+                FilterChip(selected = tab == k, onClick = { tab = k }, colors = chipOnPhoto(), label = { Text(t(label)) })
             }
         }
         when (tab) {
