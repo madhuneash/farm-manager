@@ -1,0 +1,31 @@
+{
+  "_note": "Typical values for compost and fodder. 'verified: false' means a textbook value that still needs a source check: please open a pull request with a reference. Every farm can change the ready date of each heap or pit.",
+  "kinds": [
+    {"id": "vermicompost", "group": "compost", "name": "Vermicompost bed", "icon": "🪱", "ready_days": 55, "water_every_days": 3,
+     "note": "Keep the bed about as damp as a squeezed sponge (around 40% moisture) and in the shade. Stop watering a few days before harvest so the worms go to the bottom, then take the compost from the top.",
+     "sources": ["https://agritech.tnau.ac.in/org_farm/orgfarm_vermicompost.html"], "verified": false},
+    {"id": "compost", "group": "compost", "name": "Compost heap or pit", "icon": "🍂", "ready_days": 90, "turn_every_days": 21,
+     "note": "Keep it damp (40 to 50% moisture) and turn it every three weeks or so, so air gets in and it heats evenly.",
+     "sources": ["https://eagriorg.github.io/eagri50/SSAC222/lec03.pdf", "https://agritech.tnau.ac.in/org_farm/orgfarm_recycling%20of%20farm%20waste.html"], "verified": false},
+    {"id": "silage", "group": "fodder", "fodder": "green", "name": "Silage pit or bags", "icon": "🛢️", "ready_days": 45,
+     "note": "Pack it tight and seal it so no air gets in. Open it once it has fermented, about six weeks after sealing, and keep it covered between feeds.",
+     "sources": [], "verified": false},
+    {"id": "hay", "group": "fodder", "fodder": "dry", "name": "Hay", "icon": "🌾", "ready_days": 0,
+     "note": "Keep it dry and off the ground. Mouldy hay can make animals ill.", "sources": [], "verified": false},
+    {"id": "straw", "group": "fodder", "fodder": "dry", "name": "Straw or stover (paddy, ragi, maize)", "icon": "🌾", "ready_days": 0,
+     "note": "Dry roughage. Chopping it cuts waste.", "sources": [], "verified": false},
+    {"id": "green_fodder", "group": "fodder", "fodder": "green", "name": "Cut green fodder", "icon": "🌿", "ready_days": 0,
+     "note": "Fresh green fodder keeps only a day or two. Grow it on a fodder plot and cut it as needed.",
+     "sources": ["https://agritech.tnau.ac.in/agriculture/foragecrops_dairy_concen_feed_green_fodder.html"], "verified": false}
+  ],
+  "needs_note": "Rough daily fodder per adult animal, to see how long your fodder lasts. Actual needs depend on weight, milk yield and the rest of the feed. Silage is counted with green fodder.",
+  "needs": [
+    {"species": "cow", "green_kg": 25, "dry_kg": 6},
+    {"species": "buffalo", "green_kg": 30, "dry_kg": 7},
+    {"species": "goat", "green_kg": 4, "dry_kg": 0.5},
+    {"species": "sheep", "green_kg": 3.5, "dry_kg": 0.5},
+    {"species": "horse", "green_kg": 10, "dry_kg": 7},
+    {"species": "rabbit", "green_kg": 0.4, "dry_kg": 0.1}
+  ],
+  "needs_sources": ["https://agritech.tnau.ac.in/agriculture/foragecrops_dairy_feeding_work_bullock.html", "https://agritech.tnau.ac.in/expert_system/sheepgoat/Fodder%20production%20for%20Sheep%20and%20Goat.html"]
+}

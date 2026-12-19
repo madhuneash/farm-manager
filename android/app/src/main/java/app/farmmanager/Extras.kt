@@ -113,7 +113,7 @@ enum class Quick(val icon: String, val label: String) {
 data class QuickContext(
     val species: String? = null, val subjectType: String? = null, val subjectId: String? = null,
     val label: String = "", val female: Boolean = false, val plants: Boolean = false, val crops: Boolean = false,
-    val bees: Boolean = false,
+    val bees: Boolean = false, val storeGroup: String? = null,
 )
 
 internal val mammals = setOf("cow", "buffalo", "goat", "sheep", "pig", "horse", "rabbit", "dog")
@@ -142,6 +142,7 @@ fun quickOptions(c: QuickContext): List<Quick> {
 @Composable
 fun QuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
     if (c.bees) return BeeQuickAdd(m, c, close)
+    if (c.storeGroup != null) return StoreQuickAdd(m, c, close)
     val options = quickOptions(c)
     var kind by remember { mutableStateOf(options.singleOrNull()) }
     LaunchedEffect(Unit) { m.loadQuick() }

@@ -652,10 +652,14 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 		}
 	}
 
-	// House plants: watering, feeding, repotting, and propagation batches that may be ready.
+	// Beehives, compost and fodder.
 	if err := s.apiaryReminders(ctx, farmID, add); err != nil {
 		return nil, err
 	}
+	if err := s.storeReminders(ctx, farmID, add); err != nil {
+		return nil, err
+	}
+	// House plants: watering, feeding, repotting, and propagation batches that may be ready.
 	if err := s.houseplantReminders(ctx, farmID, add); err != nil {
 		return nil, err
 	}

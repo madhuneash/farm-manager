@@ -628,7 +628,8 @@ func (s *Store) Lookup(ctx context.Context, farmID, q string) ([]LookupResult, e
 		UNION ALL SELECT 'houseplant', id, code, CASE WHEN nickname<>'' THEN nickname ELSE custom_name END FROM houseplants WHERE farm_id=? AND (code LIKE ? OR nickname LIKE ? OR custom_name LIKE ? OR plant_id LIKE ? OR room LIKE ?)
 		UNION ALL SELECT 'propagation', id, code, method FROM propagations WHERE farm_id=? AND (code LIKE ? OR custom_name LIKE ? OR plant_id LIKE ?)
 		UNION ALL SELECT 'hive', id, code, name FROM hives WHERE farm_id=? AND (code LIKE ? OR name LIKE ? OR site LIKE ?)
-		LIMIT 30`, farmID, like, like, like, farmID, like, like, farmID, like, like, farmID, like, like, like, like, farmID, like, like, like, like, like, farmID, like, like, like, farmID, like, like, like)
+		UNION ALL SELECT 'store', id, code, name FROM stores WHERE farm_id=? AND (code LIKE ? OR name LIKE ? OR crop LIKE ? OR kind LIKE ?)
+		LIMIT 30`, farmID, like, like, like, farmID, like, like, farmID, like, like, farmID, like, like, like, like, farmID, like, like, like, like, like, farmID, like, like, like, farmID, like, like, like, farmID, like, like, like, like)
 	if err != nil {
 		return nil, err
 	}

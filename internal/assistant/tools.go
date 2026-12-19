@@ -52,10 +52,10 @@ var tools = map[string]tool{
 		req:  []string{"query"},
 	},
 	"list_animals": {
-		desc: "Individually tracked animals (cows, buffalo, goats, pigs, horses, dogs, breeding rabbits), filtered by species, status or sex, " +
+		desc: "Individually tracked animals (cows, buffalo, goats, sheep, pigs, horses, dogs, breeding rabbits), filtered by species, status or sex, " +
 			"plus flocks and fish batches for that species.",
 		args: map[string]arg{
-			"species": {kind: "string", max: 30, desc: "Species id, e.g. cow, buffalo, goat, pig, horse, dog, rabbit, chicken, duck, quail, or a fish id such as tilapia."},
+			"species": {kind: "string", max: 30, desc: "Species id, e.g. cow, buffalo, goat, sheep, pig, horse, dog, rabbit, chicken, duck, quail, or a fish id such as tilapia."},
 			"status":  {kind: "string", max: 20, desc: "on_farm (default), past (sold, died, given away or removed: history kept), all, or one status such as pregnant, lactating, sick, sold, died, removed."},
 			"sex":     {kind: "string", max: 6, enum: []string{"female", "male"}},
 			"limit":   {kind: "int", min: 1, max: 200, desc: "Most animals to return (default 50)."},
@@ -117,6 +117,12 @@ var tools = map[string]tool{
 			"(strength, queen cells), next inspection, honey taken per year, honey locked after a treatment, plus the apiary's honey per box " +
 			"per year and, for owners and managers, its investment, costs, income and profit. Name a hive for its full record.",
 		args: map[string]arg{"hive": {kind: "string", max: 60, desc: "Hive code (e.g. HIV-01) or name for its full record."}, "farm": farmArg()},
+	},
+	"compost_fodder": {
+		desc: "Vermicompost beds, compost heaps and fodder stores (silage, hay, straw, cut green fodder): what is in each, when it is ready, " +
+			"what is left, daily use, when to water or turn a heap, and how many days the green and dry fodder lasts for the farm's animals. " +
+			"Name one (e.g. CMP-01, FOD-02) for its record.",
+		args: map[string]arg{"store": {kind: "string", max: 60, desc: "Code or name of one heap or store for its record."}, "farm": farmArg()},
 	},
 	"house_plants": {
 		desc: "House plants with when each needs watering, feeding and repotting, whether the light suits it, plus propagation batches for sale.",
@@ -435,6 +441,8 @@ func (s *Server) answer(ctx context.Context, name string, args map[string]any) (
 		err = s.housePlants(ctx, f, out)
 	case "apiary":
 		err = s.apiary(ctx, f, str(args, "hive"), out)
+	case "compost_fodder":
+		err = s.compostFodder(ctx, f, str(args, "store"), out)
 	case "vaccines":
 		err = s.vaccines(ctx, f, str(args, "tag"), num(args, "days", 30), out)
 	case "disease_alerts":
@@ -590,6 +598,8 @@ func (s *Server) find(ctx context.Context, f account.Farm, q string, out map[str
 		return s.crops(ctx, f, r.Tag, out)
 	case "hive":
 		return s.apiary(ctx, f, r.Tag, out)
+	case "store":
+		return s.compostFodder(ctx, f, r.Tag, out)
 	}
 	return nil
 }
@@ -1096,5 +1106,51 @@ func (s *Server) apiary(ctx context.Context, f account.Farm, hive string, out ma
 		out["money"] = map[string]any{"investment": m.v(a.SetupMinor), "running_costs": m.v(a.RunningMinor), "income": m.v(a.IncomeMinor),
 			"profit_after_investment": m.v(a.ProfitMinor), "currency": f.Currency}
 	}
+	return nil
+}
+
+func (s *Server) compostFodder(ctx context.Context, f account.Farm, store string, out map[string]any) error {
+	sum, err := s.Farms.Stores(ctx, f.ID)
+	if err != nil {
+		return err
+	}
+	store = strings.ToLower(strings.TrimSpace(store))
+	rows := []any{}
+	for _, st := range sum.Stores {
+		if store != "" && strings.ToLower(st.Code) != store && strings.ToLower(st.Name) != store {
+			continue
+		}
+		row := map[string]any{"code": st.Code, "name": st.Name, "kind": st.KindName, "made_from": st.Crop, "site": st.Site, "stage": st.Stage,
+			"started_on": st.StartedOn, "ready_on": st.ReadyOn, "material_in_kg": st.InputKg, "made_kg": st.MadeKg, "used_kg": st.UsedKg,
+			"sold_kg": st.SoldKg, "spoilt_kg": st.SpoiltKg, "left_kg": st.LeftKg, "use_per_day_kg": st.UsePerDayKg,
+			"next_water": st.NextWater, "next_turn": st.NextTurn}
+		if st.Group == "compost" {
+			row["worms_kg"] = st.WormsKg
+			delete(row, "use_per_day_kg")
+		}
+		if store != "" {
+			logs, err := s.Farms.ListStoreLogs(ctx, f.ID, st.ID)
+			if err != nil {
+				return err
+			}
+			if !canSeeMoney(f) {
+				for i := range logs {
+					delete(logs[i].Data, "cost_minor")
+					delete(logs[i].Data, "price_minor")
+				}
+			}
+			row["history"] = firstN(logs, 30)
+		}
+		rows = append(rows, row)
+	}
+	if store != "" && len(rows) == 0 {
+		return refuse("no compost heap or fodder store called %s", store)
+	}
+	out["stores"] = rows
+	b := sum.Fodder
+	out["fodder"] = map[string]any{"green_need_kg_per_day": b.GreenNeedKg, "dry_need_kg_per_day": b.DryNeedKg, "green_left_kg": b.GreenLeftKg,
+		"dry_left_kg": b.DryLeftKg, "silage_still_fermenting_kg": b.GreenComing, "green_days_left": b.GreenDays, "dry_days_left": b.DryDays,
+		"by_species": b.Needs, "note": b.Note}
+	out["compost"] = map[string]any{"left_kg": b.CompostLeft, "heaps_making": b.CompostSoon, "heaps_ready_to_harvest": b.CompostReady}
 	return nil
 }

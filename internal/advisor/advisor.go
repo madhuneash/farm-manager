@@ -371,7 +371,7 @@ func fertilizer(c catalog.Crop, in Input, p Plan, dayInCycle int) Fertilizer {
 	f.NeedKg = [3]float64{round(need[0], 2), round(need[1], 2), round(need[2], 2)}
 
 	cattle := hasAny(in, "cow", "buffalo")
-	dung := hasAny(in, "cow", "buffalo", "goat", "horse", "rabbit")
+	dung := hasAny(in, "cow", "buffalo", "goat", "sheep", "horse", "rabbit")
 	poultry := hasAny(in, "chicken", "duck", "quail")
 	fish := hasAny(in, "fish_edible")
 	vegetable := c.Category == "vegetable" || c.Category == "fruit"

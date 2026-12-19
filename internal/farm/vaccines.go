@@ -509,7 +509,7 @@ func listTags(tags []string, n int) string {
 
 func plural(s string) string {
 	switch {
-	case s == "" || strings.HasSuffix(s, "s") || s == "fish" || s == "quail" || s == "buffalo":
+	case s == "" || strings.HasSuffix(s, "s") || s == "fish" || s == "quail" || s == "sheep" || s == "buffalo":
 		if s == "buffalo" {
 			return "buffaloes"
 		}

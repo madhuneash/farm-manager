@@ -18,6 +18,7 @@ import { quickEventModal } from "./pages/events.js";
 import { cropsPage, plotProfile, plotModal } from "./pages/crops.js";
 import { plantsPage, houseplantProfile, guidePage, plantModal, plantBook } from "./pages/plants.js";
 import { apiaryPage, hiveProfile } from "./pages/apiary.js";
+import { storesPage, storeProfile } from "./pages/stores.js";
 
 const app = document.getElementById("app");
 
@@ -32,6 +33,7 @@ const NAV = [
   { path: "crops", label: "Crops & land", ico: "🌱" },
   { path: "plants", label: "House plants", ico: "🪴" },
   { path: "apiary", label: "Apiary", ico: "🐝" },
+  { path: "stores", label: "Fodder & compost", ico: "🪱" },
   { path: "farm", label: "Farm setup", ico: "⚙️" },
 ];
 const MOBILE_NAV = ["dashboard", "animals", "crops", "money", "farm"];
@@ -40,7 +42,7 @@ const HOME_NAV = ["dashboard", "plants", "money", "farm"];
 const HOME_HIDE = ["animals", "breeding", "health", "fish", "stock"];
 const homeMode = () => !enabledSpecies().length;
 // SECTION maps a detail route to the menu entry it belongs to.
-const SECTION = { animal: "animals", batch: "animals", plot: "crops", houseplant: "plants", "plant-guide": "plants", hive: "apiary" };
+const SECTION = { animal: "animals", batch: "animals", plot: "crops", houseplant: "plants", "plant-guide": "plants", hive: "apiary", store: "stores" };
 
 const routes = {
   dashboard: dashboardPage,
@@ -59,6 +61,8 @@ const routes = {
   "plant-guide": (el, [id]) => guidePage(el, id),
   apiary: apiaryPage,
   hive: (el, [id]) => hiveProfile(el, id),
+  stores: storesPage,
+  store: (el, [id]) => storeProfile(el, id),
   farm: farmPage,
   scan: scanPage,
   find: (el, [tag]) => findTag(el, decodeURIComponent(tag || "")),

@@ -11,10 +11,10 @@ import (
 
 // Money categories by kind. Users pick from these; "other" is always allowed.
 var MoneyCategories = map[string][]string{
-	"setup": {"land_preparation", "housing", "ponds_tanks", "irrigation", "nursery", "equipment", "beehives", "bee_colonies", "utilities", "livestock_purchase", "fencing", "vehicle", "other"},
+	"setup": {"land_preparation", "housing", "ponds_tanks", "irrigation", "nursery", "equipment", "beehives", "bee_colonies", "compost_beds", "silage_pit", "utilities", "livestock_purchase", "fencing", "vehicle", "other"},
 	"running": {"feed", "medicine", "vet", "labour", "electricity", "water", "transport", "repairs", "insurance",
-		"livestock_purchase", "breeding", "bedding", "rent", "seeds", "fertilizer", "crop_protection", "pots_soil", "plant_purchase", "bee_feed", "bee_colonies", "other"},
-	"income": {"milk", "eggs", "animal_sale", "bird_sale", "fish_sale", "meat_sale", "crop_sale", "plant_sale", "honey", "beeswax", "bee_products", "pollination", "bee_colony_sale", "manure", "compost", "breeding_fee", "subsidy", "other"},
+		"livestock_purchase", "breeding", "bedding", "rent", "seeds", "fertilizer", "crop_protection", "pots_soil", "plant_purchase", "bee_feed", "bee_colonies", "fodder", "compost_material", "worms", "other"},
+	"income": {"milk", "eggs", "animal_sale", "bird_sale", "fish_sale", "meat_sale", "crop_sale", "plant_sale", "honey", "beeswax", "bee_products", "pollination", "bee_colony_sale", "manure", "compost", "vermicompost", "worms", "fodder_sale", "breeding_fee", "subsidy", "other"},
 }
 
 // MoneyEntry is one cost or income.

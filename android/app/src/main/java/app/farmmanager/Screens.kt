@@ -163,6 +163,7 @@ fun MainScreen(m: AppModel) {
                     is Page.Plant -> PlantDetail(m)
                     is Page.Plot -> PlotDetail(m)
                     is Page.Hive -> HiveDetail(m)
+                    is Page.Store -> StoreDetail(m)
                     null -> when (m.tab) {
                         Tab.Today -> TodayScreen(m)
                         Tab.Animals -> AnimalsScreen(m)
@@ -180,7 +181,7 @@ fun MainScreen(m: AppModel) {
 fun quickContext(m: AppModel): QuickContext? = when (val p = m.page) {
     null -> when (m.tab) {
         Tab.Plants -> QuickContext(plants = true)
-        Tab.Crops -> QuickContext(crops = true)
+        Tab.Crops -> if (m.cropsView == "plots") QuickContext(crops = true) else QuickContext(storeGroup = m.cropsView)
         Tab.Animals -> if (m.species == "bees") QuickContext(bees = true) else if (m.past) null else QuickContext(species = m.species)
         Tab.Today -> QuickContext()
     }
@@ -189,6 +190,9 @@ fun quickContext(m: AppModel): QuickContext? = when (val p = m.page) {
     }
     is Page.Batch -> m.detail?.optJSONObject("batch")?.takeIf { it.s("id") == p.id && it.s("status") == "active" }?.let {
         QuickContext(it.s("species_id"), "batch", p.id, it.s("tag"))
+    }
+    is Page.Store -> m.detail?.optJSONObject("store")?.takeIf { it.s("id") == p.id && it.s("stage") != "closed" }?.let {
+        QuickContext(subjectType = "store", subjectId = p.id, label = it.s("code"), storeGroup = it.s("group"))
     }
     is Page.Hive -> m.detail?.optJSONObject("hive")?.takeIf { it.s("id") == p.id && it.optBoolean("kept") }?.let {
         QuickContext(subjectType = "hive", subjectId = p.id, label = it.s("code"), bees = true)
@@ -294,6 +298,7 @@ fun taskPage(r: JSONObject): Page? {
         "plot" -> Page.Plot(id)
         "houseplant" -> Page.Plant(id)
         "hive" -> Page.Hive(id)
+        "store" -> Page.Store(id)
         else -> null
     }
 }
@@ -582,6 +587,14 @@ fun CropsScreen(m: AppModel) {
     val plots = m.plots.list { getJSONObject(it) }
     if (m.plots == null) return Empty("Loading…")
     LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("plots" to "🌱 Plots", "compost" to "🪱 Compost", "fodder" to "🌾 Fodder").forEach { (k, l) ->
+                    FilterChip(selected = m.cropsView == k, onClick = { m.cropsView = k }, label = { Text(t(l)) })
+                }
+            }
+        }
+        if (m.cropsView != "plots") { storesList(m, m.cropsView); return@LazyColumn }
         item { Panel(t("Crop plots") + " (${plots.size})") { if (plots.isEmpty()) Text(t("No plots yet. Add land and plots in ⚙️ Settings → Farm → All features."), color = Color.Gray) else Text(t("Tap a plot for its watering, fertilizer and work log."), fontSize = 12.sp, color = Color.Gray) } }
         items(plots) { p ->
             Panel {

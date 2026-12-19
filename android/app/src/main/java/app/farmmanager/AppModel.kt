@@ -32,6 +32,7 @@ sealed class Page {
     data class Plant(val id: String) : Page()
     data class Plot(val id: String) : Page()
     data class Hive(val id: String) : Page()
+    data class Store(val id: String) : Page()
     data object Settings : Page()
     data object Identify : Page()
 }
@@ -75,6 +76,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var plots by mutableStateOf<JSONArray?>(null)
     var query by mutableStateOf("")
     var species by mutableStateOf<String?>(null) // the Animals tab's chosen species, null for all
+    var stores by mutableStateOf<JSONObject?>(null) // compost beds, fodder stores and the fodder budget (the Crops tab)
+    var cropsView by mutableStateOf("plots") // the Crops tab shows plots, compost or fodder
     var apiary by mutableStateOf<JSONObject?>(null) // the beehives and the apiary's figures (the Animals tab's Bees)
     var past by mutableStateOf(false) // the Animals tab lists animals no longer on the farm: sold, died, removed
 
@@ -364,6 +367,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             is Page.Plant -> { detail = a.housePlant(f.id, p.id); detailPhotos = photosFor(a, "houseplant", p.id) }
             is Page.Plot -> detail = a.plot(f.id, p.id)
             is Page.Hive -> detail = a.getObject("/api/farms/${f.id}/hives/${p.id}")
+            is Page.Store -> detail = a.getObject("/api/farms/${f.id}/stores/${p.id}")
             else -> {}
         }
     }
@@ -391,7 +395,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 apiary = runCatching { a.getObject("/api/farms/${f.id}/apiary") }.getOrDefault(apiary)
             }
             Tab.Plants -> { plants = a.housePlants(f.id); loadIdList(a) }
-            Tab.Crops -> plots = a.plots(f.id)
+            Tab.Crops -> {
+                plots = a.plots(f.id)
+                stores = runCatching { a.getObject("/api/farms/${f.id}/stores") }.getOrDefault(stores)
+            }
         }
         if (page != null) loadDetail(a)
     }
@@ -493,6 +500,20 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         message = saved("✅ " + t("Saved"))
         apiary = runCatching { a.getObject("/api/farms/${farm!!.id}/apiary") }.getOrDefault(apiary)
         if (page is Page.Hive) loadDetail(a)
+    }
+
+    fun addStore(body: JSONObject) = work { a ->
+        val n = a.post("/api/farms/${farm!!.id}/stores", body)
+        message = saved("✅ " + t("Added %s").format(n.s("code")))
+        stores = runCatching { a.getObject("/api/farms/${farm!!.id}/stores") }.getOrDefault(stores)
+        open(Page.Store(n.getString("id")))
+    }
+
+    fun logStore(storeId: String, type: String, qty: Double, data: JSONObject, notes: String) = work { a ->
+        a.post("/api/farms/${farm!!.id}/stores/$storeId/logs", JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("type", type).put("date", today()).put("qty_kg", qty).put("data", data).put("notes", notes))
+        message = saved("✅ " + t("Saved"))
+        stores = runCatching { a.getObject("/api/farms/${farm!!.id}/stores") }.getOrDefault(stores)
+        if (page is Page.Store) loadDetail(a)
     }
 
     fun addBatch(body: JSONObject) = work { a ->
