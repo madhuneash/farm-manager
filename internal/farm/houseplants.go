@@ -228,11 +228,11 @@ func (s *Store) CreateHousePlant(ctx context.Context, farmID, userID string, h H
 	}
 	h.ID = NewID()
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
-		n, err := nextNumber(ctx, tx, farmID, "houseplant", 0)
+		_, code, err := freeNumber(ctx, tx, farmID, "houseplant", 0, "houseplants", "code", func(n int) string { return LocationCode("HP", n) })
 		if err != nil {
 			return err
 		}
-		h.Code = LocationCode("HP", n)
+		h.Code = code
 		if _, err := tx.ExecContext(ctx, `INSERT INTO houseplants(farm_id, `+hpCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, farmID,
 			h.ID, h.Code, h.PlantID, h.CustomName, careJSON(h.Care), h.Nickname, h.Room, h.Light, h.PotCm, h.Purpose, h.Feed, h.AcquiredOn, h.Status, strings.TrimSpace(h.Notes), s.stamp()); err != nil {
 			return err
@@ -633,11 +633,11 @@ func (s *Store) CreatePropagation(ctx context.Context, farmID, userID string, p 
 	}
 	p.ID = NewID()
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
-		n, err := nextNumber(ctx, tx, farmID, "propagation", 0)
+		_, code, err := freeNumber(ctx, tx, farmID, "propagation", 0, "propagations", "code", func(n int) string { return LocationCode("PRP", n) })
 		if err != nil {
 			return err
 		}
-		p.Code = LocationCode("PRP", n)
+		p.Code = code
 		if _, err := tx.ExecContext(ctx, `INSERT INTO propagations(id,farm_id,code,plant_id,custom_name,parent_id,method,started_on,started,rooted,sold,lost,kept,stage,notes,created_at)
 			VALUES (?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?)`, p.ID, farmID, p.Code, p.PlantID, p.CustomName, p.ParentID, p.Method, p.StartedOn, p.Started, p.Rooted, p.Lost, p.Kept, p.Stage, strings.TrimSpace(p.Notes), s.stamp()); err != nil {
 			return err

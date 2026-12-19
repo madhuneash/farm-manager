@@ -623,8 +623,17 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 				add(Reminder{Kind: "fertilizer_due", Level: "warn", Date: d.Date, Title: "Feed " + name + ": " + strings.ToLower(d.Label), SubjectType: "plot", SubjectID: p.ID, SubjectTag: p.Code})
 			}
 		}
-		if w := plan.Water; plan.Planted && !w.Rainfed && !w.Flooded && !w.Skip && w.NextDate != "" && w.NextDate <= today && w.PerWateringL > 0 && plan.Stage.Index < 4 {
-			add(Reminder{Kind: "water_due", Level: "info", Date: today, Title: fmt.Sprintf("Water %s: about %s litres", name, thousands(w.PerWateringL)), SubjectType: "plot", SubjectID: p.ID, SubjectTag: p.Code})
+		if w := plan.Water; plan.Planted && plan.Stage.Index < 4 {
+			switch w.Status {
+			case "water_today":
+				add(Reminder{Kind: "water_due", Level: "info", Date: today, Title: fmt.Sprintf("Water %s today, %s: about %s litres", name, w.Window, thousands(w.PerWateringL)), SubjectType: "plot", SubjectID: p.ID, SubjectTag: p.Code})
+			case "rain_skip":
+				add(Reminder{Kind: "water_skip", Level: "info", Date: today, Title: "Skip watering " + name + " today: rain is expected", SubjectType: "plot", SubjectID: p.ID, SubjectTag: p.Code})
+			case "rainfed":
+				if w.NextDate != "" && w.NextDate <= addDays(today, 2) {
+					add(Reminder{Kind: "water_due", Level: "warn", Date: w.NextDate, Title: fmt.Sprintf("Dry spell: %s may need a life-saving watering (about %s litres)", name, thousands(w.PerWateringL)), SubjectType: "plot", SubjectID: p.ID, SubjectTag: p.Code})
+				}
+			}
 		}
 		if h := plan.Harvest; h != nil && h.DaysLeft <= 7 && h.DaysLeft >= -14 {
 			add(Reminder{Kind: "harvest_due", Level: "info", Date: h.From, Title: h.Label + " of " + name + " from " + h.From, SubjectType: "plot", SubjectID: p.ID, SubjectTag: p.Code})

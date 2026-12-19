@@ -90,7 +90,10 @@ function plotItem(p, unit) {
   const bits = [fmtArea(p.area_m2, unit)];
   if (p.status === "growing") bits.push(`day ${p.day_of_crop}`, p.stage?.name);
   if (p.harvest && p.status === "growing") bits.push(`🧺 ${p.harvest.label.toLowerCase()} ${relDays(p.harvest.from)}`);
-  if (p.next_water) bits.push(`💧 ${p.next_water <= today() ? "water today" : "water " + relDays(p.next_water)}`);
+  if (p.water_status === "water_today") bits.push(`💧 water today${p.water_window ? ", " + p.water_window : ""}`);
+  else if (p.water_status === "rain_skip") bits.push("🌧️ skip watering: rain expected");
+  else if (p.water_status === "watered") bits.push("✅ watered today");
+  else if (p.next_water) bits.push(`💧 water ${relDays(p.next_water)}`);
   return h("a", { class: "item", href: `#/plot/${p.id}` }, h("span", { class: "ico" }, p.icon),
     h("div", { class: "main-text" },
       h("div", { class: "title" }, `${p.code} · ${p.crop_name}`, p.variety ? h("span", { class: "faint" }, ` (${p.variety})`) : null,
@@ -179,6 +182,12 @@ export function plotModal(plot, land, opts = {}) {
       cropSel.value === "custom" ? "The app will still plan watering; ask the local agent for a full plan for this crop." : "";
   };
   cropSel.onchange = syncCrop;
+  const dripKit = h("div", { class: "two" },
+    field("emitters", "Drippers on this plot", { type: "number", min: 0, step: 1, value: p.emitters || "", hint: "Count or estimate: rows × drippers per row. Gives the run time." }),
+    field("emitter_lph", "Flow of one dripper (L/h)", { type: "number", min: 0, step: "any", value: p.emitter_lph || "", hint: "Printed on the dripper or the pipe; 2, 4 or 8 are common. Empty: 4." }));
+  const sprKit = field("sprinkler_mmh", "Sprinkler rate (mm per hour)", { type: "number", min: 0, step: "any", value: p.sprinkler_mmh || "",
+    hint: "Put a few straight-sided cups out, run for 30 minutes and double the depth in mm. Empty: 10 mm/h." });
+  const kit = h("div", null, dripKit, sprKit);
   const status = field("status", "Status", { options: [["planned", "📝 Planned"], ["growing", "🌱 Growing"], ["harvested", "🧺 Harvested"], ["fallow", "🟫 Resting / fallow"]], value: opts.newSeason ? "growing" : p.status });
   const form = h("form", { class: "form" },
     h("div", { class: "two" }, field("name", "Plot name", { value: p.name && p.name !== p.code ? p.name : "", placeholder: editing ? p.code : "e.g. North field, Kitchen garden" }),
@@ -192,10 +201,14 @@ export function plotModal(plot, land, opts = {}) {
     h("div", { class: "three" }, field("method", "Fertilizer approach", { options: METHODS, value: p.method }),
       field("irrigation", "Watering", { options: IRRIGATION, value: p.irrigation }),
       field("soil", "Soil (if different)", { options: [["", `Same as farm${land.soil ? " (" + land.soil + ")" : ""}`], ...SOILS.slice(1)], value: p.soil })),
+    kit,
     field("notes", "Notes", { type: "textarea", value: opts.newSeason ? "" : p.notes }),
     err,
     h("div", { class: "modal-foot" }, h("button", { class: "btn primary" }, opts.newSeason ? "Start new season" : editing ? "Save plot" : "Add plot")));
   syncCrop();
+  const irrSel = form.querySelector("[name=irrigation]");
+  const syncKit = () => { dripKit.style.display = irrSel.value === "drip" ? "" : "none"; sprKit.style.display = irrSel.value === "sprinkler" ? "" : "none"; };
+  irrSel.addEventListener("change", syncKit); syncKit();
   const m = modal({ title: opts.newSeason ? `New season on ${p.code}` : editing ? `Edit ${p.code}` : "Add a plot", icon: "🌱", body: form, wide: true });
   form.onsubmit = (e) => {
     e.preventDefault();
@@ -203,7 +216,8 @@ export function plotModal(plot, land, opts = {}) {
     busy(form.querySelector(".btn.primary"), async () => {
       try {
         const body = { name: d.name, variety: d.variety, area_m2: Number(d.area) * unitM2(unit), crop_id: d.crop_id, crop_name: d.crop_id === "custom" ? d.crop_name : "",
-          status: d.status, planted_on: d.planted_on || null, method: d.method, irrigation: d.irrigation, soil: d.soil, notes: d.notes };
+          status: d.status, planted_on: d.planted_on || null, method: d.method, irrigation: d.irrigation, soil: d.soil, notes: d.notes,
+          emitters: Math.round(Number(d.emitters) || 0), emitter_lph: Number(d.emitter_lph) || 0, sprinkler_mmh: Number(d.sprinkler_mmh) || 0 };
         const saved = editing ? await api.put(farmPath(`/plots/${p.id}`), body) : await api.post(farmPath("/plots"), body);
         m.close();
         toast(editing ? "✅ Plot saved" : `✅ ${saved.code} added`);
@@ -237,8 +251,10 @@ export async function plotProfile(el, id, method = "") {
   else if (p.crop_id) el.append(h("div", { class: "banner" }, `📝 Not sown yet. Set the sowing date (Edit) when you plant ${p.crop_name.toLowerCase()} and the plan will start counting days.`));
 
   const grid = h("div", { class: "grid cols-2", style: { marginTop: "16px" } });
+  if (plan.planted) el.append(irrigationCard(plan, p, land));
   el.append(grid);
-  grid.append(weatherCard(plan, land), waterCard(plan, p));
+  grid.append(weatherCard(plan, land));
+  if (!plan.planted) grid.append(waterCard(plan, p));
   if (plan.care?.length) grid.append(careCard(plan));
   if (data.money) grid.append(moneyCard(data.money));
 
@@ -281,7 +297,7 @@ function weatherCard(plan, land) {
       h("div", { class: "wx-ico" }, ico(d)),
       h("div", null, h("b", null, deg(d.tmax_c)), " ", h("span", { class: "faint" }, deg(d.tmin_c))),
       h("div", { class: "small", style: { color: "var(--info)" } }, d.rain_mm >= 0.5 ? `${d.rain_mm.toFixed(0)} mm` : "—")))),
-    h("p", { class: "faint small", style: { marginTop: "8px" } }, `Rain in the last 7 days: ${w.past.reduce((a, d) => a + d.rain_mm, 0).toFixed(0)} mm · Source: ${w.source}`));
+    h("p", { class: "faint small", style: { marginTop: "8px" } }, `Rain in the last 7 days: ${w.past.slice(-7).reduce((a, d) => a + d.rain_mm, 0).toFixed(0)} mm · Source: ${w.source}`));
 }
 
 function waterCard(plan, p) {
@@ -297,6 +313,96 @@ function waterCard(plan, p) {
     h("p", { class: "faint small", style: { marginTop: "8px" } },
       `Crop uses about ${w.crop_mm_day} mm a day (crop factor ${w.kc} × evaporation ${w.et0_mm} mm)${w.estimated ? ", estimated without local weather" : ""}. Water reaching the roots: ${Math.round(w.efficiency * 100)}%.`),
     plan.planted ? h("button", { class: "btn small", onclick: () => logModal(p, "watering") }, "💧 I watered today") : null);
+}
+
+// ---------- Irrigation schedule ----------
+
+const IRR_STATUS = { water_today: ["💧", "Water today", "warn"], watered: ["✅", "Watered today", ""], rain_skip: ["🌧️", "Skip: rain expected", ""],
+  ok: ["🌱", "No watering today", ""], rainfed: ["🌧️", "Rain-fed", ""], flooded: ["🌊", "Flooded field", ""] };
+
+function irrigationCard(plan, p, land) {
+  const w = plan.water;
+  const [ico, tag, level] = IRR_STATUS[w.status] || ["💧", "Watering", ""];
+  let advice = w.advice.startsWith(w.headline) ? w.advice.slice(w.headline.length).replace(/^[:.]\s*/, "") : w.advice;
+  advice = advice.charAt(0).toUpperCase() + advice.slice(1);
+  const wx = {};
+  for (const d of plan.weather?.forecast || []) wx[d.date] = d;
+  const byDate = {};
+  for (const e of w.schedule || []) byDate[e.date] = e;
+  const held = new Set();
+  for (const pp of w.postponed || []) if (!pp.past) held.add(pp.from);
+  const days = (w.balance || []).filter((b) => b.forecast).map((b) => b.date);
+  if (!days.length) for (const d of plan.weather?.forecast || []) days.push(d.date);
+  if (!days.length) for (const e of w.schedule || []) days.push(e.date);
+  const wkday = (d) => d === today() ? "Today" : new Date(d + "T00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric" });
+  const runText = (e) => e.minutes ? (e.minutes >= 60 ? `${Math.floor(e.minutes / 60)} h ${e.minutes % 60 ? (e.minutes % 60) + " min" : ""}` : `${e.minutes} min`) :
+    e.depth_cm ? `${e.depth_cm} cm deep` : e.cans ? `${e.cans} cans` : "";
+
+  return h("div", { class: "card", style: { marginTop: "16px" } },
+    h("div", { class: "row between" }, h("h2", null, "💧 Irrigation plan"),
+      h("span", { class: `pill ${w.status === "water_today" ? "pregnant" : w.status === "watered" ? "active" : ""}` }, ico, " ", tag)),
+    h("div", { class: `rem ${level}` }, h("span", { class: "ico" }, ico), h("div", null, h("b", null, w.headline), h("div", null, advice))),
+    (w.postponed || []).length ? h("div", { class: "list", style: { marginTop: "8px" } }, w.postponed.map((pp) =>
+      h("div", { class: "rem" }, h("span", { class: "ico" }, "🌧️"), h("div", null, h("b", null, pp.past ? "Moved back by rain that fell" : "Held back for rain in the forecast"), h("div", { class: "small" }, pp.text))))) : null,
+    days.length ? h("div", { class: "irr-strip", style: { marginTop: "12px" } }, days.map((d, i) => {
+      const e = byDate[d], x = wx[d] || {};
+      return h("div", { class: `irr-day${e ? " on" : held.has(d) ? " held" : ""}`, style: { animationDelay: `${i * 50}ms` } },
+        h("div", { class: "faint small" }, wkday(d)),
+        h("div", { class: "small", style: { color: "var(--text-soft)" } }, x.rain_mm >= 0.5 ? `🌧️ ${x.rain_mm.toFixed(0)} mm${x.rain_pct ? " · " + Math.round(x.rain_pct) + "%" : ""}` : x.tmax_c >= 32 ? `🔥 ${Math.round(conv.cOut(x.tmax_c))}°` : "☀️"),
+        e ? [h("div", { class: "irr-drop" }, "💧"), h("b", null, `${Math.round(e.litres).toLocaleString()} L`),
+          h("div", { class: "small" }, e.window), runText(e) ? h("div", { class: "faint small" }, runText(e)) : null,
+          e.pulses === 2 ? h("div", { class: "faint small" }, "split in 2") : null] :
+          h("div", { class: "faint small", style: { marginTop: "14px" } }, held.has(d) ? "held for rain" : "no water"));
+    })) : null,
+    w.balance?.length ? soilChart(w) : null,
+    w.status !== "flooded" && w.taw_mm ? h("div", { class: "facts", style: { marginTop: "10px" } },
+      fact("Soil water now", `${Math.round(w.soil_pct)}%`),
+      fact("Roots reach", `${Math.round(w.root_depth_m * 100)} cm`),
+      fact("Typical cycle", w.interval_days === 1 ? "every day" : `every ${w.interval_days} days`),
+      fact("This week", `${Math.round(w.per_week_l).toLocaleString()} L`)) : null,
+    (w.timing || []).length ? h("ul", { class: "small", style: { margin: "10px 0 0", paddingLeft: "20px" } }, w.timing.map((t) => h("li", null, t))) : null,
+    p.irrigation === "drip" && !w.kit?.emitters && isManager() ? h("p", { class: "hint" }, "Add how many drippers this plot has to get the drip run time. ",
+      h("button", { class: "btn small", onclick: () => plotModal(p, land) }, "Add drippers")) : null,
+    p.irrigation === "sprinkler" && !w.kit?.sprinkler_mmh ? h("p", { class: "hint" }, "Run times use a typical sprinkler rate of 10 mm an hour. Measure yours (Edit plot) for exact times.") : null,
+    h("p", { class: "faint small", style: { marginTop: "8px" } },
+      `The crop uses about ${w.crop_mm_day} mm a day now (crop factor ${w.kc} × evaporation ${w.et0_mm} mm)${w.estimated ? ", estimated without local weather" : ""}. Rain refills the soil and pushes watering back; amounts allow for ${Math.round(w.efficiency * 100)}% of the water reaching the roots.${w.assumed ? " Nothing was logged in the last two weeks, so the start was estimated: tap Watered each time you water." : ""}`),
+    h("button", { class: "btn small", onclick: () => logModal(p, "watering") }, "💧 I watered today"));
+}
+
+// soilChart shows how full the root zone is each day (one series), with the level where watering is due.
+function soilChart(w) {
+  const data = w.balance.map((b) => ({ ...b, pct: b.taw_mm ? Math.max(0, 100 - b.deficit_mm / b.taw_mm * 100) : 100, due: b.taw_mm ? 100 - b.trigger_mm / b.taw_mm * 100 : 0 }));
+  const W = 640, H = 150, top = 14, bottom = 22, left = 30, n = data.length;
+  const bw = (W - left) / n;
+  const y = (v) => top + (1 - v / 100) * (H - top - bottom);
+  const tip = h("div", { class: "chart-tip", style: { display: "none" } });
+  const svg = `<svg viewBox="0 0 ${W} ${H}" class="soil-chart" role="img" aria-label="Soil water in the root zone by day">
+    ${[0, 50, 100].map((v) => `<line x1="${left}" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${left - 4}" y="${y(v) + 4}" class="axis" text-anchor="end">${v}%</text>`).join("")}
+    ${data.map((d, i) => {
+      const x = left + i * bw + 1, bh = Math.max(2, y(0) - y(d.pct));
+      return `<path d="M${x},${y(0)} v${-bh + 4} q0,-4 4,-4 h${bw - 10} q4,0 4,4 v${bh - 4} z" class="bar${d.forecast ? " fc" : ""}" data-i="${i}"/>` +
+        (d.irrig_mm > 0 ? `<text x="${x + (bw - 2) / 2}" y="${y(d.pct) - 3}" text-anchor="middle" class="drop">💧</text>` : "") +
+        (d.date === today() ? `<text x="${x + (bw - 2) / 2}" y="${H - 6}" text-anchor="middle" class="axis today">today</text>` : "");
+    }).join("")}
+    <polyline points="${data.map((d, i) => `${left + i * bw},${y(d.due)} ${left + (i + 1) * bw},${y(d.due)}`).join(" ")}" class="due"/>
+    ${data.map((d, i) => `<rect x="${left + i * bw}" y="0" width="${bw}" height="${H}" fill="transparent" data-i="${i}"/>`).join("")}
+  </svg>`;
+  const box = h("div", { class: "soil-wrap" });
+  box.innerHTML = svg;
+  box.append(tip);
+  box.addEventListener("mousemove", (ev) => {
+    const i = ev.target.dataset?.i;
+    if (i == null) { tip.style.display = "none"; return; }
+    const d = data[+i];
+    tip.textContent = `${fmtDate(d.date)}${d.forecast ? " (forecast)" : ""}: soil ${Math.round(d.pct)}% full · crop used ${d.etc_mm} mm · rain ${d.rain_mm} mm${d.irrig_mm ? " · watered " + d.irrig_mm + " mm" : ""}`;
+    tip.style.display = "";
+    const r = box.getBoundingClientRect();
+    tip.style.left = `${Math.min(r.width - 230, Math.max(0, ev.clientX - r.left - 110))}px`;
+  });
+  box.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+  return h("div", { style: { marginTop: "12px" } },
+    h("div", { class: "small muted" }, "Water left in the root zone. Bars: how full the soil is each day (paler = forecast). Dashed line: watering is due below it."),
+    box);
 }
 
 function fact(k, v) { return h("div", { class: "fact" }, h("div", { class: "faint small" }, k), h("b", null, v)); }
@@ -521,7 +627,7 @@ export async function cropsSummary() {
   const plots = await api.get(farmPath("/plots"));
   if (!plots.length) return null;
   const growing = plots.filter((p) => p.status === "growing");
-  const waterToday = growing.filter((p) => p.next_water && p.next_water <= today());
+  const waterToday = growing.filter((p) => p.water_status === "water_today");
   const due = growing.reduce((a, p) => a + (p.due_doses || 0), 0);
   return h("div", { class: "card" }, h("h2", null, "🌱 Crops", h("span", { class: "spacer" }), h("a", { href: "#/crops", class: "small" }, "Open →")),
     h("div", { class: "facts" }, fact("Growing", String(growing.length)), fact("Water today", String(waterToday.length)), fact("Feeding due", String(due))),

@@ -1,39 +1,44 @@
 package app.farmmanager
 
+import java.time.Instant
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ApiTest {
     @Test
-    fun httpsIsAllowedAnywhere() {
-        assertNull(Api.addressProblem("https://farm.example.com"))
+    fun engineErrorsReadPlainly() {
+        assertEquals("Wrong pairing code", Api.errorMessage("""{"error":"wrong pairing code"}""", 403))
+        assertEquals("Something went wrong (error 500).", Api.errorMessage("not json", 500))
+        assertEquals("Something went wrong (error 502).", Api.errorMessage(null, 502))
     }
 
     @Test
-    fun plainHttpOnlyOnOwnNetwork() {
-        for (ok in listOf("http://192.168.1.20:8080", "http://10.0.2.2:8080", "http://172.20.1.5", "http://127.0.0.1:8080",
-            "http://100.101.102.103:8080", "http://farm-pc.local:8080", "http://localhost:8080")) {
-            assertNull(ok, Api.addressProblem(ok))
-        }
-        for (bad in listOf("http://farm.example.com", "http://8.8.8.8", "http://172.32.0.1", "http://192.169.1.1", "http://100.128.0.1")) {
-            assertNotNull(bad, Api.addressProblem(bad))
-        }
+    fun fingerprintIsSplitForReading() {
+        val fp = "1A2B 3C4D 5E6F 7081 92A3 B4C5 D6E7 F809 1A2B 3C4D 5E6F 7081 92A3 B4C5 D6E7 F809"
+        assertEquals("1A2B 3C4D 5E6F 7081 92A3 B4C5 D6E7 F809\n1A2B 3C4D 5E6F 7081 92A3 B4C5 D6E7 F809", Api.fingerprintLines(fp))
     }
 
     @Test
-    fun oddAddressesAreRefused() {
-        for (bad in listOf("", "192.168.1.20:8080", "ftp://192.168.1.20", "http://", "javascript:alert(1)")) {
-            assertNotNull(bad, Api.addressProblem(bad))
-        }
+    fun syncTimesReadNaturally() {
+        val now = Instant.parse("2026-12-19T12:00:00Z")
+        assertEquals("never", ago(null, now))
+        assertEquals("just now", ago("2026-12-19T11:59:40Z", now))
+        assertEquals("5 min ago", ago("2026-12-19T11:55:00Z", now))
+        assertEquals("3 h ago", ago("2026-12-19T09:00:00Z", now))
+        assertEquals("yesterday", ago("2026-12-18T10:00:00Z", now))
+        assertEquals("4 days ago", ago("2026-12-15T12:00:00Z", now))
     }
 
     @Test
-    fun sessionCookieIsRead() {
-        assertEquals("abc123", Api.sessionFrom("fm_session=abc123; Path=/; HttpOnly; SameSite=Lax"))
-        assertNull(Api.sessionFrom("other=1; Path=/"))
-        assertNull(Api.sessionFrom("fm_session=; Max-Age=0"))
+    fun syncResultsReadNaturally() {
+        assertEquals("⇅ Up to date with the laptop", syncMessage(0, 0))
+        assertEquals("⇅ Synced: 1 change sent, 3 changes received", syncMessage(1, 3))
+    }
+
+    @Test
+    fun engineStartFailureIsShort() {
+        assertEquals("The farm engine stopped at start: SIGSYS: bad system call", Engine.startFailure("\nSIGSYS: bad system call\nPC=0x410e0e m=0\n..."))
+        assertEquals("The farm engine stopped at start.", Engine.startFailure(""))
     }
 
     @Test

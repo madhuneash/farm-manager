@@ -144,41 +144,20 @@ func TestDoneDoseAndLegume(t *testing.T) {
 	}
 }
 
+// wx is a summary around 2026-06-20: 14 dry past days and 7 forecast days with rainNext mm spread over the first 3.
 func wx(rainNext, et0 float64) *weather.Summary {
 	s := &weather.Summary{Today: "2026-06-20"}
+	for i := weather.PastDays; i >= 1; i-- {
+		s.Past = append(s.Past, weather.Day{Date: addDays("2026-06-20", -i), TMaxC: 30, TMinC: 22, ET0MM: et0})
+	}
 	for i := 0; i < 7; i++ {
-		s.Past = append(s.Past, weather.Day{Date: "2026-06-1" + string(rune('3'+i)), TMaxC: 30, TMinC: 22})
-		s.Forecast = append(s.Forecast, weather.Day{Date: "x", TMaxC: 31, TMinC: 22, ET0MM: et0, RainMM: rainNext / 3, RainPct: 100})
+		d := weather.Day{Date: addDays("2026-06-20", i), TMaxC: 31, TMinC: 22, ET0MM: et0, Sunrise: "06:00", Sunset: "18:30"}
+		if i < 3 {
+			d.RainMM, d.RainPct = rainNext/3, 100
+		}
+		s.Forecast = append(s.Forecast, d)
 	}
 	return s
-}
-
-func TestWateringFollowsRain(t *testing.T) {
-	base := Input{Crop: crop(t, "tomato"), AreaM2: 100, PlantedOn: "2026-04-01", Today: "2026-06-20", Method: "organic", Irrigation: "manual", Soil: "loam"}
-	dry := base
-	dry.Weather = wx(0, 6)
-	w := Build(dry).Water
-	if w.Skip || w.Estimated || w.IntervalDays != 3 {
-		t.Fatalf("dry week: %+v", w)
-	}
-	// mid-season tomato: kc 1.15 × 6 mm = 6.9 mm/day; 3 days = 20.7 mm over 100 m² at 70% = ~2957 L
-	if !near(w.CropMMDay, 6.9, 0.05) || !near(w.PerWateringL, 20.7*100/0.7, 2) {
-		t.Errorf("water maths: %+v", w)
-	}
-	wet := base
-	wet.Weather = wx(40, 4)
-	if ww := Build(wet).Water; !ww.Skip || !strings.Contains(ww.Advice, "skip") {
-		t.Errorf("rain ahead should skip watering: %+v", ww)
-	}
-	none := base
-	if wn := Build(none).Water; !wn.Estimated || wn.ET0 != 5 {
-		t.Errorf("no weather should use a typical ET0: %+v", wn)
-	}
-	rice := base
-	rice.Crop = crop(t, "rice")
-	if wr := Build(rice).Water; !wr.Flooded || !strings.Contains(wr.Advice, "standing water") {
-		t.Errorf("rice should get flooded-field advice: %+v", wr)
-	}
 }
 
 func TestFodderRegrowthCycle(t *testing.T) {

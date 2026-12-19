@@ -4,3 +4,4 @@ local.properties
 *.apk
 *.p12
 *.jks
+/app/src/main/jniLibs/

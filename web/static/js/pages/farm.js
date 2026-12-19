@@ -10,17 +10,18 @@ const TABS = [
   ["locations", "📍 Locations"],
   ["species", "🐾 Species"],
   ["team", "👥 Team"],
+  ["phones", "📱 Phones"],
   ["settings", "⚙️ Settings"],
   ["activity", "🧾 Activity log"],
 ];
 
 export async function farmPage(el, [tab = "locations"]) {
   el.append(h("div", { class: "page-head" }, h("div", null, h("h1", null, "⚙️ Farm setup"), h("p", { class: "sub" }, state.farm.name))),
-    h("div", { class: "chips", style: { marginBottom: "16px" } }, TABS.filter(([t]) => t !== "activity" || isOwner()).map(([t, l]) =>
+    h("div", { class: "chips", style: { marginBottom: "16px" } }, TABS.filter(([t]) => (t !== "activity" || isOwner()) && (t !== "phones" || isManager())).map(([t, l]) =>
       h("a", { class: "chip" + (t === tab ? " on" : ""), href: `#/farm/${t}` }, l))));
   const body = h("div");
   el.append(body);
-  await ({ locations, species: speciesTab, team, settings, activity }[tab] || locations)(body);
+  await ({ locations, species: speciesTab, team, phones, settings, activity }[tab] || locations)(body);
 }
 
 const KIND_ICON = { shed: "🏚️", pen: "🚧", pond: "🌊", tank: "🫙", cage: "🐇", incubator: "🥚", field: "🌱", store: "📦" };
@@ -183,4 +184,72 @@ async function activity(el) {
       h("thead", null, h("tr", null, ["When", "Who", "What", "Detail"].map((t) => h("th", null, t)))),
       h("tbody", null, rows.map((r) => h("tr", null, h("td", null, new Date(r.At).toLocaleString()), h("td", null, r.User), h("td", null, label(r.Action.replace(".", " "))), h("td", { class: "faint" }, r.Detail)))))) :
       empty("🧾", "Nothing yet.")));
+}
+
+// ---- Phones: pair the Farm Manager phone app. The phone keeps its own full copy and syncs with this computer.
+
+function ago(iso) {
+  if (!iso) return "never";
+  const t = /[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso.replace(" ", "T") + "Z";
+  const m = Math.round((Date.now() - new Date(t).getTime()) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return m + " min ago";
+  if (m < 1440) return Math.floor(m / 60) + " h ago";
+  return Math.floor(m / 1440) + " days ago";
+}
+
+async function phones(el) {
+  let info;
+  try {
+    info = await api.get("/api/link/phones");
+  } catch (err) {
+    el.append(h("div", { class: "card" }, h("h2", null, "📱 Phones"),
+      h("p", { class: "muted" }, err.status === 404
+        ? "This copy of Farm Manager can't pair phones: either it is the phone app itself, or the phone link was turned off (-link off) when it started."
+        : "Couldn't load the paired phones: " + err.message)));
+    return;
+  }
+  const list = h("div");
+  const draw = () => {
+    clear(list).append(info.phones.length
+      ? h("div", { class: "grid cols-2 stagger" }, info.phones.map((p) => h("div", { class: "fact" },
+          h("div", { class: "row" }, h("span", { style: { fontSize: "1.6rem" } }, "📱"),
+            h("div", null, h("b", null, p.name), h("div", { class: "faint" }, "Paired " + ago(p.paired_at) + " · last sync " + ago(p.last_seen_at))),
+            h("span", { class: "spacer" }),
+            h("button", { class: "btn small", onclick: async () => {
+              if (!(await confirmBox("Forget " + p.name + "?", "It stops syncing with this computer. Its own copy of the farm stays on the phone.", "Forget"))) return;
+              await api.del("/api/link/phones/" + p.id);
+              info.phones = info.phones.filter((x) => x.id !== p.id);
+              toast("Forgot " + p.name);
+              draw();
+            } }, "Forget")))))
+      : empty("📱", "No phones paired yet."));
+  };
+  draw();
+  el.append(h("div", { class: "card" },
+    h("div", { class: "row between" }, h("h2", { style: { margin: 0 } }, "📱 Phones"),
+      h("button", { class: "btn primary", onclick: () => pairModal(info) }, "＋ Pair a phone")),
+    h("p", { class: "muted small" }, "The phone app keeps a full copy of your farms on the phone and works with no signal. " +
+      "Whenever it can reach this computer (same Wi-Fi or Tailscale) it syncs, so both have everything. Nothing goes to the internet."),
+    list));
+}
+
+async function pairModal(info) {
+  let code;
+  try {
+    code = await api.post("/api/link/pair-code");
+  } catch (err) {
+    toast(err.message, "err");
+    return;
+  }
+  const addrs = code.addresses.length ? code.addresses : ["(no network address found: connect to Wi-Fi)"];
+  modal({ title: "Pair a phone", icon: "📱", body: h("div", null,
+    h("p", null, "In the Farm Manager phone app, choose ", h("b", null, "Pair with my laptop"), " (or tap 💻) and type one of these addresses:"),
+    h("div", { class: "chips" }, addrs.map((a) => h("span", { class: "chip on" }, a))),
+    h("p", null, "Check the phone shows exactly these characters:"),
+    h("pre", { style: { whiteSpace: "pre-wrap", fontSize: ".95rem" } }, code.fingerprint),
+    h("p", null, "Then type this code on the phone:"),
+    h("div", { style: { fontSize: "2.4rem", fontWeight: 800, letterSpacing: ".15em", textAlign: "center" } }, code.code.replace(/(\d{4})(\d{4})/, "$1 $2")),
+    h("p", { class: "muted small" }, "The code works once, for 10 minutes. Port " + code.port + " must be allowed through this computer's firewall on private networks."),
+  ) });
 }

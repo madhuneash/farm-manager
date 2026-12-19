@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"log/slog"
 	"mime"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -23,6 +25,7 @@ import (
 	"github.com/madhuneash/farm-manager/internal/assistant"
 	"github.com/madhuneash/farm-manager/internal/db"
 	"github.com/madhuneash/farm-manager/internal/farm"
+	"github.com/madhuneash/farm-manager/internal/farmsync"
 	"github.com/madhuneash/farm-manager/internal/weather"
 	"github.com/madhuneash/farm-manager/web"
 )
@@ -36,6 +39,11 @@ func main() {
 	noWeather := flag.Bool("no-weather", os.Getenv("FARM_WEATHER") == "off", "turn off local weather lookups (Open-Meteo)")
 	assistantListen := flag.String("assistant-listen", envOr("FARM_ASSISTANT_LISTEN", defaultListen()),
 		"where the personal-assistant tools listen when assistant-token.txt exists: wsl, local or off (see docs/ASSISTANT.md)")
+	link := flag.String("link", envOr("FARM_LINK", fmt.Sprintf(":%d", farmsync.DefaultPort)),
+		"where paired phones reach this computer to sync (TLS, home network and Tailscale only), or off")
+	phoneMode := flag.Bool("phone", false, "run inside the phone app: one account, sync with a paired laptop, no phone link or assistant tools")
+	localTokenFile := flag.String("local-token-file", "", "phone mode: file holding the token the app sends to its own engine")
+	deviceName := flag.String("device-name", "Phone", "phone mode: the name the laptop shows for this phone")
 	flag.Parse()
 
 	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
@@ -70,6 +78,11 @@ func main() {
 	if advisorAgent != nil {
 		log.Info("local advice agent enabled", "url", advisorAgent.URL)
 	}
+	syncStore, err := farmsync.Open(context.Background(), conn)
+	if err != nil {
+		log.Error("sync", "err", err)
+		os.Exit(1)
+	}
 	srv := &api.Server{
 		Accounts:      account.New(conn),
 		Farms:         farms,
@@ -77,6 +90,29 @@ func main() {
 		Static:        static,
 		SecureCookies: *secure,
 		Log:           log,
+	}
+	ctx, stopTools := context.WithCancel(context.Background())
+	if farms.Weather != nil {
+		// Keep every farm's forecast fresh, so watering plans and reminders follow the weather without anyone opening a page.
+		go farms.KeepWeatherFresh(ctx, time.Hour, log)
+	}
+	defer stopTools()
+	if *phoneMode {
+		token, err := os.ReadFile(*localTokenFile)
+		if err != nil || len(strings.TrimSpace(string(token))) < 32 {
+			log.Error("phone mode needs -local-token-file with a token of 32 characters or more")
+			os.Exit(1)
+		}
+		srv.LocalToken = strings.TrimSpace(string(token))
+		srv.LinkClient = &farmsync.Client{Store: syncStore, Name: *deviceName}
+		srv.SingleUser = true
+		*link, *assistantListen = "off", "off"
+	}
+	if *link != "off" {
+		if err := startLink(ctx, srv, syncStore, *dbPath, *link, log); err != nil {
+			log.Error("phone link", "err", err)
+			os.Exit(1)
+		}
 	}
 	httpSrv := &http.Server{
 		Addr:              *addr,
@@ -87,8 +123,6 @@ func main() {
 		IdleTimeout:       120 * time.Second,
 	}
 
-	ctx, stopTools := context.WithCancel(context.Background())
-	defer stopTools()
 	if *assistantListen != "off" {
 		if err := startAssistant(ctx, srv, *dbPath, *assistantListen, log); err != nil {
 			log.Error("assistant tools", "err", err)
@@ -139,6 +173,30 @@ func startAssistant(ctx context.Context, srv *api.Server, dbPath, listen string,
 	}
 	tools := &assistant.Server{Accounts: srv.Accounts, Farms: srv.Farms, Token: token, User: os.Getenv("FARM_ASSISTANT_USER"), Audit: audit}
 	return tools.Start(ctx, listen, port, log)
+}
+
+// startLink lets paired phones sync with this computer. The certificate sits next to the database:
+// phones pin it, so keep it with the database when moving to another computer.
+func startLink(ctx context.Context, srv *api.Server, st *farmsync.Store, dbPath, addr string, log *slog.Logger) error {
+	cert, err := farmsync.LoadOrCreateCert(filepath.Dir(dbPath))
+	if err != nil {
+		return err
+	}
+	hub := &farmsync.Hub{Store: st, Cert: cert, Log: log}
+	srv.Hub = hub
+	srv.HubPort = farmsync.DefaultPort
+	if _, p, err := net.SplitHostPort(addr); err == nil {
+		if n, err := strconv.Atoi(p); err == nil {
+			srv.HubPort = n
+		}
+	}
+	go func() {
+		log.Info("phone link listening", "addr", addr, "fingerprint", hub.Fingerprint())
+		if err := hub.Serve(ctx, addr); err != nil {
+			log.Error("phone link stopped: phones can't sync until Farm Manager restarts", "err", err)
+		}
+	}()
+	return nil
 }
 
 func envOr(key, def string) string {

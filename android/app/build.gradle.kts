@@ -45,7 +45,33 @@ android {
     buildFeatures {
         compose = true
     }
+
+    // The engine is started as a program, so it must be unpacked on install.
+    packaging {
+        jniLibs.useLegacyPackaging = true
+    }
 }
+
+// Builds the Farm Manager engine (the same Go program as the laptop's) for Android phones (arm64) and packs
+// it as libfarmengine.so. Needs Go installed; set GO=path\to\go if it isn't on the PATH. There is no x86_64
+// emulator build: Go needs the NDK's C tools for android/amd64, and a plain Linux build trips the
+// emulator's system-call filter.
+fun engineTask(name: String, goOs: String, goArch: String, outDir: String) = tasks.register(name, Exec::class) {
+    val repo = rootProject.projectDir.parentFile
+    val out = layout.projectDirectory.file("$outDir/libfarmengine.so")
+    workingDir = repo
+    inputs.files(fileTree(repo) { include("go.mod", "go.sum", "cmd/**", "internal/**", "web/**"); exclude("**/*_test.go") })
+    outputs.file(out)
+    val goExe = System.getenv("GO") ?: listOf(
+        File(System.getenv("ProgramFiles") ?: "", "Go/bin/go.exe"), File("/usr/local/go/bin/go"),
+    ).firstOrNull { it.exists() }?.path ?: "go"
+    environment("CGO_ENABLED", "0")
+    environment("GOOS", goOs)
+    environment("GOARCH", goArch)
+    commandLine(goExe, "build", "-trimpath", "-ldflags=-s -w", "-o", out.asFile.path, "./cmd/farm-manager")
+}
+val phoneEngine = engineTask("buildEngine", "android", "arm64", "src/main/jniLibs/arm64-v8a")
+tasks.named("preBuild") { dependsOn(phoneEngine) }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2026.11.01")
@@ -59,6 +85,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    implementation("androidx.work:work-runtime-ktx:2.11.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517") // Android's org.json, for unit tests on the computer

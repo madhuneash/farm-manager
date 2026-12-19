@@ -799,6 +799,13 @@ func (s *Server) crops(ctx context.Context, f account.Farm, want string, out map
 		if plan.Planted && !plan.Water.Rainfed {
 			row["next_watering"], row["litres_per_watering"], row["water_every_days"] = plan.Water.NextDate, plan.Water.PerWateringL, plan.Water.IntervalDays
 		}
+		if plan.Planted {
+			schedule := []any{}
+			for _, e := range plan.Water.Schedule {
+				schedule = append(schedule, map[string]any{"date": e.Date, "time": e.Window, "litres": e.Litres, "how": e.How})
+			}
+			row["watering_today"], row["watering_schedule"], row["watering_postponed_by_rain"] = plan.Water.Headline, schedule, plan.Water.Postponed
+		}
 		due := []any{}
 		for _, d := range plan.Fertilizer.Doses {
 			if d.Status == "due" || d.Status == "upcoming" || (want != "" && d.Status != "done") {
@@ -807,7 +814,9 @@ func (s *Server) crops(ctx context.Context, f account.Farm, want string, out map
 		}
 		row["fertilizer_doses"] = due
 		if want != "" {
-			row["water"], row["fertilizer_need_kg_npk"], row["fertilizer_notes"] = plan.Water, plan.Fertilizer.NeedKg, plan.Fertilizer.Notes
+			water := plan.Water
+			water.Balance = nil // the day-by-day soil figures are for the chart, not for answers
+			row["water"], row["fertilizer_need_kg_npk"], row["fertilizer_notes"] = water, plan.Fertilizer.NeedKg, plan.Fertilizer.Notes
 			row["farm_made_fertilizer"], row["care"], row["figures_verified"] = plan.FarmMade, plan.Care, plan.Verified
 		}
 		rows = append(rows, row)

@@ -162,3 +162,29 @@ func TestAdviceLifecycle(t *testing.T) {
 		t.Errorf("stale advice should fail: %+v", got)
 	}
 }
+
+func TestIrrigationKitAndWaterings(t *testing.T) {
+	s, f, u := setup(t)
+	ctx := context.Background()
+	p, err := s.CreatePlot(ctx, f, u, Plot{AreaM2: 100, CropID: "tomato", PlantedOn: str(addDays(s.today(), -80)), Irrigation: "drip", EmitterLPH: 2, Emitters: 250})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.EmitterLPH != 2 || p.Emitters != 250 {
+		t.Fatalf("kit not stored: %+v", p)
+	}
+	p.Emitters = -1
+	if _, err := s.UpdatePlot(ctx, f, u, p.ID, p); !errors.Is(err, ErrInvalid) {
+		t.Errorf("negative dripper count accepted: %v", err)
+	}
+	if _, err := s.AddPlotLog(ctx, f, u, "INR", PlotLog{PlotID: p.ID, Type: "watering", Date: s.today(), Data: map[string]any{"litres": 50.0}}); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := s.PlotPlan(ctx, f, p.ID, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.Water.Status != "watered" || plan.Water.Kit.Emitters != 250 || len(plan.Water.Schedule) == 0 || plan.Water.Schedule[0].Minutes == 0 {
+		t.Errorf("plan should know today's watering and give drip run times: %+v", plan.Water)
+	}
+}

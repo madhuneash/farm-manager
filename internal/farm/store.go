@@ -240,11 +240,11 @@ func (s *Store) CreateLocation(ctx context.Context, farmID, userID string, l Loc
 		return l, Invalid("unknown location kind %q", l.Kind)
 	}
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
-		n, err := nextNumber(ctx, tx, farmID, "LOC-"+prefix, 0)
+		_, code, err := freeNumber(ctx, tx, farmID, "LOC-"+prefix, 0, "locations", "code", func(n int) string { return LocationCode(prefix, n) })
 		if err != nil {
 			return err
 		}
-		l.ID, l.Code = NewID(), LocationCode(prefix, n)
+		l.ID, l.Code = NewID(), code
 		if strings.TrimSpace(l.Name) == "" {
 			l.Name = l.Code
 		}

@@ -1,5 +1,6 @@
-// Package weather fetches the local daily forecast and recent weather (rain, temperature and
-// reference evapotranspiration) from Open-Meteo, which needs no key. Results are cached.
+// Package weather fetches the local daily forecast and recent weather (rain, temperature, wind,
+// sunrise and sunset, and reference evapotranspiration) from Open-Meteo, which needs no key.
+// Results are cached.
 package weather
 
 import (
@@ -21,11 +22,17 @@ type Day struct {
 	TMaxC   float64 `json:"tmax_c"`
 	TMinC   float64 `json:"tmin_c"`
 	RainMM  float64 `json:"rain_mm"`
-	RainPct float64 `json:"rain_pct"` // chance of rain (forecast days)
-	ET0MM   float64 `json:"et0_mm"`   // FAO-56 reference evapotranspiration
+	RainPct float64 `json:"rain_pct"`          // chance of rain (forecast days)
+	ET0MM   float64 `json:"et0_mm"`            // FAO-56 reference evapotranspiration
+	WindKmh float64 `json:"wind_kmh"`          // strongest wind of the day
+	Sunrise string  `json:"sunrise,omitempty"` // local time, HH:MM
+	Sunset  string  `json:"sunset,omitempty"`
 }
 
-// Summary is the last 7 days and the next 7 days around today.
+// PastDays is how many days of past weather are fetched: enough to follow the soil since the last watering.
+const PastDays = 14
+
+// Summary is the last two weeks and the next 7 days around today.
 type Summary struct {
 	Latitude  float64 `json:"latitude"`
 	Longitude float64 `json:"longitude"`
@@ -125,8 +132,8 @@ func (c *Client) Get(ctx context.Context, lat, lon float64) (*Summary, error) {
 	q := url.Values{}
 	q.Set("latitude", fmt.Sprintf("%.2f", lat))
 	q.Set("longitude", fmt.Sprintf("%.2f", lon))
-	q.Set("daily", "temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,et0_fao_evapotranspiration")
-	q.Set("past_days", "7")
+	q.Set("daily", "temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,et0_fao_evapotranspiration,wind_speed_10m_max,sunrise,sunset")
+	q.Set("past_days", fmt.Sprint(PastDays))
 	q.Set("forecast_days", "7")
 	q.Set("timezone", "auto")
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"?"+q.Encode(), nil)
@@ -151,6 +158,9 @@ func (c *Client) Get(ctx context.Context, lat, lon float64) (*Summary, error) {
 			Rain    []*float64 `json:"precipitation_sum"`
 			RainPct []*float64 `json:"precipitation_probability_max"`
 			ET0     []*float64 `json:"et0_fao_evapotranspiration"`
+			Wind    []*float64 `json:"wind_speed_10m_max"`
+			Sunrise []string   `json:"sunrise"`
+			Sunset  []string   `json:"sunset"`
 		} `json:"daily"`
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&body); err != nil {
@@ -162,11 +172,19 @@ func (c *Client) Get(ctx context.Context, lat, lon float64) (*Summary, error) {
 		}
 		return 0
 	}
+	clock := func(list []string, i int) string {
+		// Open-Meteo gives local ISO times such as 2026-12-19T06:24.
+		if i < len(list) && len(list[i]) >= 16 {
+			return list[i][11:16]
+		}
+		return ""
+	}
 	today := time.Now().UTC().Add(time.Duration(body.UTCOffset) * time.Second).Format("2006-01-02")
 	sum := &Summary{Latitude: lat, Longitude: lon, Today: today, FetchedAt: time.Now().UTC().Format(time.RFC3339), Source: "Open-Meteo"}
 	for i, d := range body.Daily.Time {
 		day := Day{Date: d, TMaxC: at(body.Daily.TMax, i), TMinC: at(body.Daily.TMin, i), RainMM: at(body.Daily.Rain, i),
-			RainPct: at(body.Daily.RainPct, i), ET0MM: at(body.Daily.ET0, i)}
+			RainPct: at(body.Daily.RainPct, i), ET0MM: at(body.Daily.ET0, i), WindKmh: at(body.Daily.Wind, i),
+			Sunrise: clock(body.Daily.Sunrise, i), Sunset: clock(body.Daily.Sunset, i)}
 		if d < today {
 			sum.Past = append(sum.Past, day)
 		} else {

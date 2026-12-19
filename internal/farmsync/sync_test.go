@@ -1,0 +1,423 @@
+package farmsync
+
+import (
+	"context"
+	"crypto/tls"
+	"database/sql"
+	"fmt"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/madhuneash/farm-manager/internal/account"
+	"github.com/madhuneash/farm-manager/internal/db"
+	"github.com/madhuneash/farm-manager/internal/farm"
+)
+
+type device struct {
+	db    *sql.DB
+	farms *farm.Store
+	acc   *account.Service
+	sync  *Store
+}
+
+func newDevice(t *testing.T) device {
+	t.Helper()
+	conn, err := db.Open(filepath.Join(t.TempDir(), "farm.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	st, err := Open(context.Background(), conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return device{db: conn, farms: farm.New(conn), acc: account.New(conn), sync: st}
+}
+
+type pairResult struct {
+	laptop, phone device
+	hub           *Hub
+	client        *Client
+	url           string
+	user          account.User
+	farmID        string
+}
+
+// pairUp makes a laptop with an account and a farm, a phone, and pairs them.
+func pairUp(t *testing.T, phoneSetup func(phone device)) pairResult {
+	t.Helper()
+	ctx := context.Background()
+	laptop, phone := newDevice(t), newDevice(t)
+	u, err := laptop.acc.Register(ctx, "ann@example.test", "Ann", "correct horse battery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := laptop.acc.CreateFarm(ctx, u.ID, account.NewFarm{Name: "Green Valley", Country: "IN", Currency: "INR", Species: []string{"cow", "chicken"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if phoneSetup != nil {
+		phoneSetup(phone)
+	}
+	cert, err := LoadOrCreateCert(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub := &Hub{Store: laptop.sync, Cert: cert}
+	srv := httptest.NewUnstartedServer(hub.Handler())
+	srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13}
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	client := &Client{Store: phone.sync, Name: "Test phone"}
+	url, fp, err := client.Probe(ctx, srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fp != hub.Fingerprint() {
+		t.Fatalf("probe saw %s, laptop has %s", fp, hub.Fingerprint())
+	}
+	code := hub.NewPairCode(u.ID, DefaultPort).Code
+	if _, err := client.Pair(ctx, url, fp, code); err != nil {
+		t.Fatal(err)
+	}
+	return pairResult{laptop: laptop, phone: phone, hub: hub, client: client, url: url, user: u, farmID: f.ID}
+}
+
+func (p pairResult) syncOK(t *testing.T) Summary {
+	t.Helper()
+	s, err := p.client.Sync(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func count(t *testing.T, d device, q string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := d.db.QueryRow(q, args...).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func tags(t *testing.T, d device, farmID string) string {
+	t.Helper()
+	rows, err := d.db.Query(`SELECT tag FROM animals WHERE farm_id=? ORDER BY tag`, farmID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var s string
+		rows.Scan(&s)
+		out = append(out, s)
+	}
+	return strings.Join(out, ",")
+}
+
+func TestPairAndFirstSync(t *testing.T) {
+	ctx := context.Background()
+	p := pairUp(t, nil)
+	for i := 0; i < 3; i++ {
+		if _, err := p.laptop.farms.CreateAnimal(ctx, p.farmID, p.user.ID, "INR", farm.NewAnimal{Animal: farm.Animal{SpeciesID: "cow", Sex: "female"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sum := p.syncOK(t)
+	if sum.Received == 0 {
+		t.Fatal("nothing arrived")
+	}
+	if got, want := tags(t, p.phone, p.farmID), tags(t, p.laptop, p.farmID); got != want || got == "" {
+		t.Fatalf("phone has %q, laptop %q", got, want)
+	}
+	// The same password signs in on the phone, with no account made there.
+	if _, _, err := p.phone.acc.Login(ctx, "ann@example.test", "correct horse battery"); err != nil {
+		t.Fatalf("sign in on the phone: %v", err)
+	}
+	// Nothing changed: a second sync moves nothing.
+	if s := p.syncOK(t); s.Sent != 0 || s.Received != 0 {
+		t.Fatalf("idle sync moved %+v", s)
+	}
+}
+
+func TestBothSidesAddAnimalsAndTheNumbersClash(t *testing.T) {
+	ctx := context.Background()
+	p := pairUp(t, nil)
+	p.syncOK(t)
+	// Apart, each side numbers a new cow COW-26-0001.
+	onPhone, err := p.phone.farms.CreateAnimal(ctx, p.farmID, p.user.ID, "INR", farm.NewAnimal{Animal: farm.Animal{SpeciesID: "cow", Sex: "female", Nickname: "Phone cow"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	onLaptop, err := p.laptop.farms.CreateAnimal(ctx, p.farmID, p.user.ID, "INR", farm.NewAnimal{Animal: farm.Animal{SpeciesID: "cow", Sex: "female", Nickname: "Laptop cow"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if onPhone.Tag != onLaptop.Tag {
+		t.Fatalf("expected a clash, got %s and %s", onPhone.Tag, onLaptop.Tag)
+	}
+	sum := p.syncOK(t)
+	if len(sum.Renumbered) != 1 {
+		t.Fatalf("renumbered %v", sum.Renumbered)
+	}
+	lt, pt := tags(t, p.laptop, p.farmID), tags(t, p.phone, p.farmID)
+	if lt != pt || strings.Count(lt, ",") != 1 || strings.Contains(lt, "~") {
+		t.Fatalf("laptop %q phone %q", lt, pt)
+	}
+	// The laptop's cow keeps its number; the phone's gets the next free one.
+	var tag string
+	p.phone.db.QueryRow(`SELECT tag FROM animals WHERE id=?`, onLaptop.ID).Scan(&tag)
+	if tag != onLaptop.Tag {
+		t.Fatalf("laptop cow is %s on the phone", tag)
+	}
+	// A new cow on the laptop doesn't reuse a number now in use.
+	next, err := p.laptop.farms.CreateAnimal(ctx, p.farmID, p.user.ID, "INR", farm.NewAnimal{Animal: farm.Animal{SpeciesID: "cow", Sex: "male"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(lt, next.Tag) {
+		t.Fatalf("number %s reused", next.Tag)
+	}
+	if s := p.syncOK(t); s.Received != 1 {
+		t.Fatalf("expected the new cow, got %+v", s)
+	}
+	if s := p.syncOK(t); s.Sent != 0 || s.Received != 0 {
+		t.Fatalf("not settled: %+v", s)
+	}
+}
+
+func TestFlockCountAddsBothSidesLosses(t *testing.T) {
+	ctx := context.Background()
+	p := pairUp(t, nil)
+	b, err := p.laptop.farms.CreateBatch(ctx, p.farmID, p.user.ID, "INR", farm.NewBatch{Batch: farm.Batch{SpeciesID: "chicken", LiveCount: 100}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.syncOK(t)
+	death := func(d device, n float64) farm.EventResult {
+		r, err := d.farms.RecordEvent(ctx, p.farmID, p.user.ID, "INR", farm.Event{SubjectType: "batch", SubjectID: b.ID, Type: "death", Data: map[string]any{"count": n}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	death(p.phone, 3)
+	r := death(p.laptop, 2)
+	p.syncOK(t)
+	for name, d := range map[string]device{"laptop": p.laptop, "phone": p.phone} {
+		if n := count(t, d, `SELECT live_count FROM batches WHERE id=?`, b.ID); n != 95 {
+			t.Errorf("%s has %d hens, want 95", name, n)
+		}
+	}
+	// Voiding the laptop's entry gives the two hens back on both.
+	if err := p.laptop.farms.VoidEvent(ctx, p.farmID, p.user.ID, r.Event.ID, "counted twice"); err != nil {
+		t.Fatal(err)
+	}
+	p.syncOK(t)
+	if n := count(t, p.phone, `SELECT live_count FROM batches WHERE id=?`, b.ID); n != 97 {
+		t.Errorf("phone has %d hens after the void, want 97", n)
+	}
+}
+
+func TestNewerEditWins(t *testing.T) {
+	ctx := context.Background()
+	p := pairUp(t, nil)
+	a, _ := p.laptop.farms.CreateAnimal(ctx, p.farmID, p.user.ID, "INR", farm.NewAnimal{Animal: farm.Animal{SpeciesID: "cow", Sex: "female"}})
+	p.syncOK(t)
+	name := func(s string) *string { return &s }
+	if _, err := p.laptop.farms.UpdateAnimal(ctx, p.farmID, p.user.ID, a.ID, farm.AnimalPatch{Nickname: name("Older")}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(5 * time.Millisecond)
+	if _, err := p.phone.farms.UpdateAnimal(ctx, p.farmID, p.user.ID, a.ID, farm.AnimalPatch{Nickname: name("Newer")}); err != nil {
+		t.Fatal(err)
+	}
+	p.syncOK(t)
+	for nm, d := range map[string]device{"laptop": p.laptop, "phone": p.phone} {
+		var got string
+		d.db.QueryRow(`SELECT nickname FROM animals WHERE id=?`, a.ID).Scan(&got)
+		if got != "Newer" {
+			t.Errorf("%s kept %q", nm, got)
+		}
+	}
+}
+
+func TestPhoneStartedOnItsOwnThenPaired(t *testing.T) {
+	ctx := context.Background()
+	var phoneFarm string
+	p := pairUp(t, func(phone device) {
+		u, err := phone.acc.Register(ctx, "ann@example.test", "Ann on phone", "phone password 1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := phone.acc.CreateFarm(ctx, u.ID, account.NewFarm{Name: "Backyard", Country: "IN", Currency: "INR", Species: []string{"chicken"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		phoneFarm = f.ID
+		if _, err := phone.farms.CreateBatch(ctx, f.ID, u.ID, "INR", farm.NewBatch{Batch: farm.Batch{SpeciesID: "chicken", LiveCount: 12}}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	p.syncOK(t)
+	// The phone's farm is now on the laptop, owned by the laptop's account, and the phone has both farms.
+	if n := count(t, p.laptop, `SELECT COUNT(*) FROM farm_members WHERE farm_id=? AND user_id=? AND role='owner'`, phoneFarm, p.user.ID); n != 1 {
+		t.Fatal("phone's farm did not reach the laptop under the laptop's account")
+	}
+	if n := count(t, p.laptop, `SELECT live_count FROM batches WHERE farm_id=?`, phoneFarm); n != 12 {
+		t.Fatalf("laptop has %d hens from the phone", n)
+	}
+	if n := count(t, p.phone, `SELECT COUNT(*) FROM users`); n != 1 {
+		t.Fatalf("phone has %d accounts, want only the laptop's", n)
+	}
+	if n := count(t, p.phone, `SELECT COUNT(*) FROM farms`); n != 2 {
+		t.Fatalf("phone has %d farms", n)
+	}
+	if _, _, err := p.phone.acc.Login(ctx, "ann@example.test", "correct horse battery"); err != nil {
+		t.Fatal("the laptop's password should work on the phone now")
+	}
+}
+
+func TestOtherPeoplesFarmsStayOnTheLaptop(t *testing.T) {
+	ctx := context.Background()
+	p := pairUp(t, nil)
+	bob, _ := p.laptop.acc.Register(ctx, "bob@example.test", "Bob", "bobs password 99")
+	other, _ := p.laptop.acc.CreateFarm(ctx, bob.ID, account.NewFarm{Name: "Bob's farm", Country: "IN", Currency: "INR", Species: []string{"cow"}})
+	p.laptop.farms.CreateAnimal(ctx, other.ID, bob.ID, "INR", farm.NewAnimal{Animal: farm.Animal{SpeciesID: "cow", Sex: "male"}})
+	// Ann's worker on her farm comes across without a usable password.
+	if _, err := p.laptop.acc.AddMember(ctx, p.user.ID, p.farmID, "bob@example.test", "worker"); err != nil {
+		t.Fatal(err)
+	}
+	p.syncOK(t)
+	if n := count(t, p.phone, `SELECT COUNT(*) FROM farms WHERE id=?`, other.ID); n != 0 {
+		t.Fatal("Bob's farm reached Ann's phone")
+	}
+	if n := count(t, p.phone, `SELECT COUNT(*) FROM animals WHERE farm_id=?`, other.ID); n != 0 {
+		t.Fatal("Bob's animals reached Ann's phone")
+	}
+	var hash string
+	p.phone.db.QueryRow(`SELECT password_hash FROM users WHERE id=?`, bob.ID).Scan(&hash)
+	if hash != "!" {
+		t.Fatalf("Bob's password hash on Ann's phone: %q", hash)
+	}
+	// A phone can't write into a farm its user doesn't run.
+	res, err := p.laptop.sync.Apply(ctx, []Row{{Table: "animals", PK: []any{"x1"}, Farm: other.ID, Version: "9999", Node: "evil",
+		Data: map[string]any{"id": "x1", "farm_id": other.ID, "tag": "X", "species_id": "cow", "sex": "male", "created_at": "now"}}},
+		nil, AsHub, p.laptop.sync.acceptFrom(ctx, p.user.ID, mustScope(t, p.laptop.sync, p.user.ID), nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Refused != 1 || count(t, p.laptop, `SELECT COUNT(*) FROM animals WHERE id='x1'`) != 0 {
+		t.Fatalf("write into Bob's farm was not refused: %+v", res)
+	}
+}
+
+func mustScope(t *testing.T, s *Store, user string) *Scope {
+	sc, err := s.scopeFor(context.Background(), user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sc
+}
+
+func TestRemovalsTravel(t *testing.T) {
+	ctx := context.Background()
+	p := pairUp(t, nil)
+	bob, _ := p.laptop.acc.Register(ctx, "bob@example.test", "Bob", "bobs password 99")
+	p.laptop.acc.AddMember(ctx, p.user.ID, p.farmID, "bob@example.test", "worker")
+	p.syncOK(t)
+	if count(t, p.phone, `SELECT COUNT(*) FROM farm_members WHERE user_id=?`, bob.ID) != 1 {
+		t.Fatal("member did not arrive")
+	}
+	if err := p.laptop.acc.RemoveMember(ctx, p.user.ID, p.farmID, bob.ID); err != nil {
+		t.Fatal(err)
+	}
+	p.syncOK(t)
+	if count(t, p.phone, `SELECT COUNT(*) FROM farm_members WHERE user_id=?`, bob.ID) != 0 {
+		t.Fatal("removal did not reach the phone")
+	}
+}
+
+func TestManyChangesGoInPages(t *testing.T) {
+	ctx := context.Background()
+	p := pairUp(t, nil)
+	a, _ := p.laptop.farms.CreateAnimal(ctx, p.farmID, p.user.ID, "INR", farm.NewAnimal{Animal: farm.Animal{SpeciesID: "cow", Sex: "female"}})
+	tx, _ := p.laptop.db.Begin()
+	for i := 0; i < PageSize*2+50; i++ {
+		if _, err := tx.Exec(`INSERT INTO events(id,farm_id,subject_type,subject_id,type,date,data,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?)`,
+			fmt.Sprintf("e%05d", i), p.farmID, "animal", a.ID, "note", "2026-06-01", `{"text":"x"}`, p.user.ID, "now"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tx.Commit()
+	p.syncOK(t)
+	if n := count(t, p.phone, `SELECT COUNT(*) FROM events WHERE subject_id=?`, a.ID); n < PageSize*2+50 {
+		t.Fatalf("phone has %d of the events", n)
+	}
+}
+
+func TestPairingIsGuarded(t *testing.T) {
+	ctx := context.Background()
+	p := pairUp(t, nil)
+	other := &Client{Store: newDevice(t).sync}
+	// Wrong codes: five end the window, after which even the right code fails.
+	code := p.hub.NewPairCode(p.user.ID, DefaultPort).Code
+	for i := 0; i < 5; i++ {
+		if _, err := other.Pair(ctx, p.url, p.hub.Fingerprint(), "00000000"); err == nil {
+			t.Fatal("a wrong code paired")
+		}
+	}
+	if _, err := other.Pair(ctx, p.url, p.hub.Fingerprint(), code); err == nil {
+		t.Fatal("the code still worked after five wrong tries")
+	}
+	// A code works once.
+	code = p.hub.NewPairCode(p.user.ID, DefaultPort).Code
+	if _, err := other.Pair(ctx, p.url, p.hub.Fingerprint(), code); err != nil {
+		t.Fatal(err)
+	}
+	third := &Client{Store: newDevice(t).sync}
+	if _, err := third.Pair(ctx, p.url, p.hub.Fingerprint(), code); err == nil {
+		t.Fatal("a code paired two phones")
+	}
+	// A different certificate is refused.
+	code = p.hub.NewPairCode(p.user.ID, DefaultPort).Code
+	if _, err := third.Pair(ctx, p.url, "AAAA BBBB", code); err == nil || !strings.Contains(err.Error(), "certificate") {
+		t.Fatalf("wrong fingerprint: %v", err)
+	}
+	// Forgetting the phone on the laptop stops its syncs.
+	phones, _ := p.laptop.sync.Phones(ctx, p.user.ID)
+	for _, ph := range phones {
+		if ph.Name == "Test phone" {
+			if err := p.laptop.sync.ForgetPhone(ctx, p.user.ID, ph.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := p.client.Sync(ctx); err == nil || !strings.Contains(err.Error(), "not paired") {
+		t.Fatalf("forgotten phone synced: %v", err)
+	}
+	if l, _ := p.client.Status(ctx); l.LastError == "" {
+		t.Fatal("the failure should be kept for the phone's screen")
+	}
+}
+
+func TestURLs(t *testing.T) {
+	for in, want := range map[string]string{
+		"192.168.1.20":              "https://192.168.1.20:8445",
+		"192.168.1.20:9000":         "https://192.168.1.20:9000",
+		" https://laptop.lan:8445 ": "https://laptop.lan:8445",
+		"100.101.1.2":               "https://100.101.1.2:8445",
+	} {
+		if got, err := NormalizeURL(in); err != nil || got != want {
+			t.Errorf("%q: got %q %v", in, got, err)
+		}
+	}
+	if _, err := NormalizeURL("http://192.168.1.20"); err == nil {
+		t.Error("plain http should be refused")
+	}
+}

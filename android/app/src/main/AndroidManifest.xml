@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Only to reach your own Farm Manager server. -->
+    <!-- To talk to the farm engine on this phone (127.0.0.1) and to sync with your own laptop. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- The morning irrigation notice: which plots to water, and when rain means skipping. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- The saved sign-in never leaves the phone in backups or device transfers. -->
     <application
@@ -14,6 +17,7 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:label="Farm Manager"
         android:supportsRtl="true"
+        android:extractNativeLibs="true"
         android:theme="@style/Theme.FarmManager">
         <activity
             android:name=".MainActivity"

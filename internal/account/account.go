@@ -114,6 +114,11 @@ func hashToken(t string) string {
 	return hex.EncodeToString(h[:])
 }
 
+// NewSessionFor signs a user in without a password. Only the phone app's own route uses it.
+func (s *Service) NewSessionFor(ctx context.Context, userID string) (string, error) {
+	return s.newSession(ctx, userID)
+}
+
 func (s *Service) newSession(ctx context.Context, userID string) (string, error) {
 	var b [32]byte
 	if _, err := rand.Read(b[:]); err != nil {

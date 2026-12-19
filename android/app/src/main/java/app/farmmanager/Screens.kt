@@ -108,39 +108,6 @@ fun FarmScene() {
     }
 }
 
-// ---------------------------------------------------------------- sign in
-
-@Composable
-fun SignInScreen(m: AppModel) {
-    var address by rememberSaveable { mutableStateOf(m.server.ifEmpty { "http://" }) }
-    var email by rememberSaveable { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    Box(Modifier.fillMaxSize()) {
-        FarmScene()
-        Column(Modifier.fillMaxSize().statusBarsPadding().padding(24.dp), verticalArrangement = Arrangement.Center) {
-            Text("🌾 Farm Manager", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color(0xFF234D12))
-            Text("Sign in to your farm's server", color = Color(0xFF3A5A2A))
-            Spacer(Modifier.height(16.dp))
-            Card(colors = CardDefaults.cardColors(containerColor = CardBg)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(address, { address = it; m.error = null }, label = { Text("Server address") }, singleLine = true,
-                        supportingText = { Text("e.g. http://192.168.1.20:8080 at home, or https://your-farm.example") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
-                    m.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    Button({ m.signIn(address, email, password) }, enabled = !m.busy && email.isNotBlank() && password.isNotEmpty(),
-                        modifier = Modifier.fillMaxWidth()) { Text(if (m.busy) "Signing in…" else "Sign in") }
-                    Text("Your password is sent only to this server and never saved on the phone.", fontSize = 12.sp, color = Color.Gray)
-                }
-            }
-        }
-    }
-}
-
 // ---------------------------------------------------------------- main frame
 
 @Composable
@@ -148,9 +115,9 @@ fun MainScreen(m: AppModel) {
     val snack = remember { SnackbarHostState() }
     // Back closes an open animal, then returns to Today, before it leaves the app.
     BackHandler(enabled = m.animal != null) { m.closeAnimal() }
-    BackHandler(enabled = m.animal == null && m.tab != Tab.Today) { m.openTab(Tab.Today) }
+    BackHandler(enabled = m.animal == null && !m.showLaptop && m.tab != Tab.Today) { m.openTab(Tab.Today) }
     LaunchedEffect(m.message) { m.message?.let { snack.showSnackbar(it); m.message = null } }
-    LaunchedEffect(m.error) { m.error?.let { snack.showSnackbar(it); m.error = null } }
+    LaunchedEffect(m.error, m.showLaptop) { if (!m.showLaptop) m.error?.let { snack.showSnackbar(it); m.error = null } }
     Box(Modifier.fillMaxSize()) {
         FarmScene()
         Scaffold(
@@ -169,6 +136,7 @@ fun MainScreen(m: AppModel) {
             Box(Modifier.padding(pad).fillMaxSize()) {
                 val open = m.animal
                 when {
+                    m.showLaptop -> LaptopScreen(m)
                     open != null -> AnimalScreen(m, open)
                     m.tab == Tab.Today -> TodayScreen(m)
                     m.tab == Tab.Animals -> AnimalsScreen(m)
@@ -187,13 +155,21 @@ private fun TopBar(m: AppModel) {
     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).clickable(enabled = m.farms.size > 1) { menu = true }) {
             Text(m.farm?.name ?: "Farm Manager", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFF234D12), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (m.farms.size > 1) Text("Tap to switch farm ▾", fontSize = 12.sp, color = Color(0xFF3A5A2A))
+            val l = m.link
+            Text(
+                when {
+                    m.syncing -> "⇅ Syncing with the laptop…"
+                    l == null -> "On this phone only · not paired"
+                    l.lastError.isNotEmpty() -> "⚠ Laptop not reached · synced ${ago(l.lastSyncAt)}"
+                    else -> "⇅ Synced ${ago(l.lastSyncAt)}"
+                } + if (m.farms.size > 1) " · switch farm ▾" else "",
+                fontSize = 12.sp, color = Color(0xFF3A5A2A), maxLines = 1, overflow = TextOverflow.Ellipsis)
             DropdownMenu(menu, { menu = false }) {
                 m.farms.forEach { f -> DropdownMenuItem(text = { Text(f.name) }, onClick = { menu = false; m.pickFarm(f) }) }
             }
         }
-        TextButton({ m.refresh() }) { Text("↻", fontSize = 22.sp) }
-        TextButton({ m.signOut() }) { Text("Sign out") }
+        TextButton({ m.refresh(); m.syncNow(quiet = true) }) { Text("↻", fontSize = 22.sp) }
+        TextButton({ m.showLaptop = !m.showLaptop; m.animal = null }) { Text("💻", fontSize = 20.sp) }
     }
 }
 
@@ -489,6 +465,19 @@ fun PlantsScreen(m: AppModel) {
 
 // ---------------------------------------------------------------- Crops
 
+/** The plot's watering line, and whether it needs doing today. */
+fun waterLine(p: JSONObject): Pair<String, Boolean>? {
+    val litres = "%,.0f".format(p.optDouble("water_l"))
+    return when (p.s("water_status")) {
+        "water_today" -> "💧 Water today, ${p.s("water_window")}: about $litres L" to true
+        "rain_skip" -> "🌧️ Skip watering today: rain is expected" to false
+        "watered" -> "✅ Watered today" to false
+        "" -> null
+        else -> if (p.s("next_water").isNotEmpty()) "💧 Next watering ${p.s("next_water")}, about $litres L" to false
+            else p.s("water_headline").ifEmpty { null }?.let { it to false }
+    }
+}
+
 @Composable
 fun CropsScreen(m: AppModel) {
     val plots = m.plots.list { getJSONObject(it) }
@@ -506,8 +495,12 @@ fun CropsScreen(m: AppModel) {
                         val stage = p.optJSONObject("stage")?.s("name").orEmpty()
                         if (p.optInt("day_of_crop") > 0) Text("Day ${p.optInt("day_of_crop")}${if (stage.isNotEmpty()) " · $stage" else ""}", fontSize = 13.sp)
                         p.optJSONObject("harvest")?.let { hv -> harvestLine(hv)?.let { Text("🧺 $it", fontSize = 13.sp) } }
-                        if (p.s("next_water").isNotEmpty()) Text("💧 Next watering ${p.s("next_water")}, about ${"%,.0f".format(p.optDouble("water_l"))} L", fontSize = 13.sp)
+                        waterLine(p)?.let { (text, strong) -> Text(text, fontSize = 13.sp, fontWeight = if (strong) FontWeight.Bold else FontWeight.Normal, color = if (strong) Color(0xFF1F5F9E) else Color.Unspecified) }
                         if (p.optInt("due_doses") > 0) Text("🧪 ${p.optInt("due_doses")} fertilizer dose(s) due", fontSize = 13.sp)
+                        if (p.s("water_status") == "water_today") {
+                            Spacer(Modifier.height(6.dp))
+                            Button({ m.plotWatered(p.getString("id"), p.s("code")) }) { Text("💧 Watered") }
+                        }
                     }
                 }
             }

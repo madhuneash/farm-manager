@@ -18,6 +18,7 @@ import (
 	"github.com/madhuneash/farm-manager/internal/account"
 	"github.com/madhuneash/farm-manager/internal/agent"
 	"github.com/madhuneash/farm-manager/internal/farm"
+	"github.com/madhuneash/farm-manager/internal/farmsync"
 )
 
 const sessionCookie = "fm_session"
@@ -32,6 +33,14 @@ type Server struct {
 	Log           *slog.Logger
 	// Agent is the optional local advice agent (nil when none is configured).
 	Agent *agent.Client
+	// Hub answers paired phones (the laptop); HubPort is where it listens.
+	Hub     *farmsync.Hub
+	HubPort int
+	// On a phone: the token only the app knows, and the link to the laptop.
+	LocalToken string
+	LinkClient *farmsync.Client
+	// SingleUser refuses a second sign-up (a phone holds one person's farm).
+	SingleUser bool
 
 	limiter     *rateLimiter
 	adviceSlots chan struct{}
@@ -124,6 +133,7 @@ func (s *Server) Handler() http.Handler {
 	f("GET /api/farms/{farm}/plant-id", "worker", s.listPlantIDs)
 	f("GET /api/farms/{farm}/plant-id/{id}", "worker", s.getPlantID)
 
+	s.linkRoutes(mux)
 	mux.Handle("/api/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "no such API route")
 	}))

@@ -1,5 +1,8 @@
 package app.farmmanager
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -11,14 +14,31 @@ import androidx.compose.ui.graphics.Color
 
 class MainActivity : ComponentActivity() {
     private val model: AppModel by viewModels()
+    private var started = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        SyncWorker.schedule(this)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1) // for the morning irrigation notice
+        }
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF3E7B27), secondaryContainer = Color(0xFFD7EBC8))) {
-                if (model.signedIn) MainScreen(model) else SignInScreen(model)
+                when {
+                    model.showFullApp -> FullAppScreen(model)
+                    model.phase == Phase.Main -> MainScreen(model)
+                    model.phase == Phase.Setup -> SetupScreen(model)
+                    else -> StartScreen(model)
+                }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Each time the app comes back (like unlocking the phone with it open), catch up with the laptop.
+        if (started) model.onForeground()
+        started = true
     }
 }

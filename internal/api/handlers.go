@@ -32,6 +32,17 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
+	if s.SingleUser {
+		var n int
+		if err := s.Accounts.DB.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM users`).Scan(&n); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if n > 0 {
+			writeErr(w, http.StatusConflict, "this phone already has an account")
+			return
+		}
+	}
 	if _, err := s.Accounts.Register(r.Context(), in.Email, in.Name, in.Password); err != nil {
 		s.fail(w, r, err)
 		return

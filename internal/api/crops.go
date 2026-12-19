@@ -47,6 +47,9 @@ type plotSummary struct {
 	Harvest   *advisor.Harvest `json:"harvest"`
 	NextWater string           `json:"next_water"`
 	WaterL    float64          `json:"water_l"`
+	Water     string           `json:"water_status"` // water_today, rain_skip ... (see advisor.Water)
+	WaterWhen string           `json:"water_window"`
+	WaterNote string           `json:"water_headline"`
 	DueDoses  int              `json:"due_doses"`
 }
 
@@ -67,6 +70,9 @@ func (s *Server) listPlots(w http.ResponseWriter, r *http.Request, u account.Use
 		ps := plotSummary{Plot: p, DayOfCrop: plan.DayOfCrop, Stage: plan.Stage, Harvest: plan.Harvest}
 		if plan.Planted && !plan.Water.Rainfed {
 			ps.NextWater, ps.WaterL = plan.Water.NextDate, plan.Water.PerWateringL
+		}
+		if plan.Planted {
+			ps.Water, ps.WaterWhen, ps.WaterNote = plan.Water.Status, plan.Water.Window, plan.Water.Headline
 		}
 		for _, d := range plan.Fertilizer.Doses {
 			if d.Status == "due" {

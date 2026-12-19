@@ -28,7 +28,9 @@ type Input struct {
 	Herd        map[string]int    // species id -> head count
 	HerdCat     map[string]string // species id -> category (fish_edible ...)
 	DoneDoses   map[string]bool   // fertilizer dose keys already applied
-	LastWatered string
+	LastWatered string            // used when Waterings is empty
+	Waterings   []Watering        // logged waterings of the last weeks
+	Kit         Kit               // the plot's drip or sprinkler equipment
 }
 
 // Plan is the advice for one plot.
@@ -77,8 +79,24 @@ type Harvest struct {
 	Label    string `json:"label"`
 }
 
-// Water is the watering advice.
+// Water is the watering advice and the irrigation schedule for the coming week.
 type Water struct {
+	Status     string       `json:"status"` // water_today | watered | rain_skip | ok | rainfed | flooded | not_planted | harvest
+	Headline   string       `json:"headline"`
+	Window     string       `json:"window,omitempty"` // best time for the next watering
+	Timing     []string     `json:"timing"`
+	Schedule   []Irrigation `json:"schedule"`  // waterings in the next 7 days
+	Postponed  []Postpone   `json:"postponed"` // waterings rain moved back
+	Balance    []BalanceDay `json:"balance,omitempty"`
+	RootDepthM float64      `json:"root_depth_m"`
+	TAWMM      float64      `json:"taw_mm"`     // water the root zone holds for the crop
+	RAWMM      float64      `json:"raw_mm"`     // the part the crop uses before it suffers
+	TriggerMM  float64      `json:"trigger_mm"` // used water at which watering is due
+	DeficitMM  float64      `json:"deficit_mm"` // used since the soil was last full, this morning
+	SoilPct    float64      `json:"soil_pct"`   // how full the root zone is this morning
+	Assumed    bool         `json:"assumed"`    // nothing logged in the last two weeks: the start was assumed
+	Kit        Kit          `json:"kit"`
+
 	Rainfed       bool    `json:"rainfed"`
 	Flooded       bool    `json:"flooded"`
 	ET0           float64 `json:"et0_mm"`
@@ -208,7 +226,6 @@ func Build(in Input) Plan {
 	if in.Custom {
 		p.CropID, p.CropName = "custom", in.CropName
 	}
-	dur := c.Duration()
 	start := 0
 	for i, d := range c.StageDays {
 		p.Stages = append(p.Stages, StageBar{Name: catalog.StageNames[i], Start: start, Days: d})
@@ -224,13 +241,8 @@ func Build(in Input) Plan {
 
 	// Regrowth cycles (fodder cut every N days) and ratoon / second-year perennials.
 	dayInCycle := day
-	switch {
-	case p.Planted && c.CycleDays > 0 && day >= dur:
-		p.Cycle = 1 + (day-dur)/c.CycleDays
-		dayInCycle = (day - dur) % c.CycleDays
-	case p.Planted && c.Perennial && day >= dur:
-		p.Cycle = day / dur
-		dayInCycle = day % dur
+	if p.Planted {
+		dayInCycle, p.Cycle = cycleOf(c, day)
 	}
 
 	p.Stage = stageAt(c, p.Planted, dayInCycle, p.Cycle)
@@ -240,6 +252,18 @@ func Build(in Input) Plan {
 	p.FarmMade = farmMade(c, in, p)
 	p.Care = care(c, in, p)
 	return p
+}
+
+// cycleOf splits a crop day into the day within the current cycle and the cycle number.
+func cycleOf(c catalog.Crop, day int) (dayInCycle, cycle int) {
+	dur := c.Duration()
+	switch {
+	case c.CycleDays > 0 && day >= dur:
+		return (day - dur) % c.CycleDays, 1 + (day-dur)/c.CycleDays
+	case c.Perennial && dur > 0 && day >= dur:
+		return day % dur, day / dur
+	}
+	return day, 0
 }
 
 func stageAt(c catalog.Crop, planted bool, day, cycle int) Stage {
@@ -299,101 +323,6 @@ func harvestWindow(c catalog.Crop, in Input, p Plan, dayInCycle int) *Harvest {
 		label = "Main harvest"
 	}
 	return &Harvest{From: from, To: to, DaysLeft: daysBetween(in.Today, from), Label: label}
-}
-
-var efficiency = map[string]float64{"drip": 0.9, "sprinkler": 0.75, "flood": 0.6, "manual": 0.7}
-
-func water(c catalog.Crop, in Input, p Plan) Water {
-	w := Water{Kc: p.Stage.Kc, Rainfed: in.Irrigation == "rainfed", Flooded: c.Flooded}
-	w.ET0 = 5
-	w.Estimated = true
-	if in.Weather != nil && len(in.Weather.Forecast) > 0 {
-		w.ET0 = round(in.Weather.ET0(3), 1)
-		w.RainPast3MM = round(in.Weather.RainPast(3), 1)
-		w.RainNext3MM = round(in.Weather.RainNext(3), 1)
-		w.Estimated = false
-	}
-	if !p.Planted {
-		w.Advice = "Not planted yet. Water the bed a day before sowing or transplanting so the soil is moist but not muddy."
-		return w
-	}
-	if p.Stage.Index == 4 && !c.Perennial && c.CycleDays == 0 {
-		w.Advice = "The crop is at harvest: stop watering unless the guide for this crop says otherwise."
-		return w
-	}
-	w.CropMMDay = round(w.Kc*w.ET0, 1)
-	effRain := 0.8 * w.RainNext3MM / 3
-	w.NeedMMDay = round(math.Max(0, w.CropMMDay-effRain), 1)
-
-	eff := efficiency[in.Irrigation]
-	if eff == 0 {
-		eff = 0.7
-	}
-	w.Efficiency = eff
-	if c.Flooded {
-		w.IntervalDays = 1
-		w.PerWateringMM = w.NeedMMDay
-		w.PerWateringL = round(w.NeedMMDay*in.AreaM2/eff, 0)
-		w.PerWeekL = round(w.PerWateringL*7, 0)
-		w.Advice = fmt.Sprintf("Keep 2–5 cm of standing water and top it up as it soaks in. The crop uses about %.1f mm a day (%.0f litres on this plot). From two weeks after transplanting, letting the water drop to the soil before refilling (alternate wetting and drying) saves about a quarter of the water.", w.CropMMDay, w.CropMMDay*in.AreaM2)
-		w.NextDate = in.Today
-		return w
-	}
-
-	interval := map[string]map[string]int{
-		"sprinkler": {"sandy": 2, "loam": 3, "clay": 4},
-		"flood":     {"sandy": 3, "loam": 5, "clay": 7},
-		"manual":    {"sandy": 2, "loam": 3, "clay": 5},
-	}
-	switch in.Irrigation {
-	case "drip":
-		w.IntervalDays = 1
-	default:
-		soil := in.Soil
-		if soil == "" {
-			soil = "loam"
-		}
-		m := interval[in.Irrigation]
-		if m == nil {
-			m = interval["manual"]
-		}
-		w.IntervalDays = m[soil]
-		if w.IntervalDays == 0 {
-			w.IntervalDays = 3
-		}
-		// Young plants and shallow-rooted vegetables need water more often.
-		if p.Stage.Index == 0 && w.IntervalDays > 2 {
-			w.IntervalDays = 2
-		}
-	}
-	w.PerWateringMM = round(w.NeedMMDay*float64(w.IntervalDays), 1)
-	w.PerWateringL = round(w.PerWateringMM*in.AreaM2/eff, 0)
-	w.PerWeekL = round(w.NeedMMDay*7*in.AreaM2/eff, 0)
-	w.NextDate = in.Today
-	if in.LastWatered != "" {
-		if n := addDays(in.LastWatered, w.IntervalDays); n > in.Today {
-			w.NextDate = n
-		}
-	}
-	switch {
-	case w.Rainfed:
-		w.Advice = fmt.Sprintf("Rain-fed plot: the crop uses about %.1f mm a day now. If no rain comes for %d days, give a life-saving watering of about %.0f litres.", w.CropMMDay, w.IntervalDays+2, w.CropMMDay*float64(w.IntervalDays)*in.AreaM2/0.7)
-	case w.RainNext3MM >= w.CropMMDay*3*0.8 && w.RainNext3MM > 3:
-		w.Skip = true
-		w.NextDate = addDays(in.Today, 3)
-		w.Advice = fmt.Sprintf("Rain is expected (about %.0f mm in the next 3 days): skip watering and check the soil again after the rain.", w.RainNext3MM)
-	case w.RainPast3MM >= 20:
-		w.Skip = true
-		w.NextDate = addDays(in.Today, 2)
-		w.Advice = fmt.Sprintf("%.0f mm of rain fell in the last 3 days: the soil should still be moist. Check 5 cm down before watering again.", w.RainPast3MM)
-	default:
-		every := "every day"
-		if w.IntervalDays > 1 {
-			every = fmt.Sprintf("every %d days", w.IntervalDays)
-		}
-		w.Advice = fmt.Sprintf("Water %s: about %.0f litres each time (%.1f mm), best early morning or evening.", every, w.PerWateringL, w.PerWateringMM)
-	}
-	return w
 }
 
 // Product nutrient content.

@@ -215,15 +215,23 @@ Starter fish list:
 ## 7a. Crops and land
 
 - **Land:** total area (shown in m², sq ft, cents, guntha, acres or hectares), location, main soil type and water source. Plots can't add up to more than the land.
-- **Plots** (`PLT-01`…): area, crop (33 built in, or any named crop), variety, sowing date, status, fertilizer approach (organic / inorganic / mixed), watering method and soil.
+- **Plots** (`PLT-01`…): area, crop (33 built in, or any named crop), variety, sowing date, status, fertilizer approach (organic / inorganic / mixed), watering method and soil, and the irrigation equipment (drippers and their flow, sprinkler rate) for run times.
 - **Plan per plot** (`internal/advisor`, pure and tested):
   - Stage and harvest window from the crop's four FAO-56 stage lengths; fodder crops count regrowth cuts.
-  - Watering: crop water use = crop factor (Kc, interpolated by stage) × reference evaporation (ET0) from the [Open-Meteo](https://open-meteo.com) forecast, minus rain expected in the next 3 days, divided by how efficient the watering method is. The interval follows the soil type. Watering is skipped when enough rain is coming. Without a location, a typical ET0 of 5 mm/day is used and the plan says so.
+  - Irrigation schedule (`internal/advisor/irrigation.go`): a daily soil-water balance of the root zone (FAO-56, simplified) over the last 14 days and the 7-day forecast from [Open-Meteo](https://open-meteo.com).
+    - The crop uses crop factor (Kc, by stage) × reference evaporation (ET0) a day. Rain of 2 mm or more refills the soil (80% counted); logged waterings refill it fully, or by the litres logged.
+    - The root zone holds soil water capacity (sandy 80, loam 150, clay 190 mm per metre) × root depth (growing to the crop type's depth by the end of the development stage). Watering is due once the crop has used its safe share (FAO p, 0.35 for vegetables up to 0.55 for cereals, adjusted for the day's water use): every day or so for drip, at 70% of it for hand watering, at all of it for sprinklers and flooding. Each watering refills the root zone.
+    - Rain: rain that fell since the last watering moves the next one back, and the plan says from when to when. A watering due on a day when at least 60% of it should come from likely rain (50% chance or more, today or tomorrow) is held back, unless the soil is nearly dry.
+    - Time of day from the day's sunrise and sunset: early morning by default, finishing earlier on hot days (32 °C or more). Drip is split between dawn and late afternoon on very hot days (37 °C or more). Sprinklers run in the morning, or the late afternoon as a fallback, never at night, with a warning on windy days. Flooding moves to the evening on hot days.
+    - Amount: litres = mm needed ÷ efficiency (drip 90%, sprinkler 75%, hand 70%, flood 60%) × area. Drip gets a run time from the plot's drippers and their flow, sprinklers from their rate (mm/h, typical 10), flooding a depth, hand watering 10-litre cans.
+    - Flooded rice keeps 2–5 cm of standing water: daily top-ups of crop use plus what soaks away for the soil, skipped on days rain covers it. Rain-fed plots get no schedule, only a warning before the soil runs nearly dry.
+    - Nothing logged: the plan starts from the last soaking rain if there was one, otherwise it assumes watering has gone as usual, and says it is estimated. Without a location, a typical ET0 of 5 mm/day is used and the plan says so.
+    - The server refreshes every farm's forecast each hour, so reminders and the phone follow the weather without anyone opening a page. The phone app sends a notice each morning: which plots to water, when, and how much, and which to skip for rain.
   - Fertilizer: the crop's N-P₂O₅-K₂O need for the plot, split into a basal dose and top dressings. Inorganic uses DAP, urea and MOP. Organic uses compost, neem cake, rock phosphate, poultry litter and wood ash, preferring what the farm's own animals make. Mixed gives half the nitrogen from each. Doses logged as applied are marked done; past doses not logged show as missed.
   - Farm-made fertilizers: manure per animal per day (catalog) → monthly manure and N-P-K, how much of the crop's nitrogen it can cover, and which recipes this farm can make (compost, vermicompost, jeevamrutha, panchagavya, manure tea, poultry compost, fish amino acid, pond water, biogas slurry), with safety rules.
   - Care tips for the stage, heat, cold, frost, heavy rain and dry spells.
 - **Work log:** watering, fertilizer, spray, weeding, sowing, harvest, observation, note. Costs and sales entered there become money entries linked to the plot; voiding the entry voids the money. Profit shows a row per crop with cost per kg.
-- **Reminders:** fertilizer due, watering due, harvest coming.
+- **Reminders:** fertilizer due, water today (with the time and litres), skip watering for rain, dry spell on rain-fed plots, harvest coming.
 - **Local research agent (optional):** a manager can send a plot to an agent the server operator configures (`FARM_AGENT_URL`). It researches local advice on the web and answers in a fixed JSON format with sources. Only the country, region, location rounded to ~1 km, plot details, head counts, weather and the built-in plan are sent. A reference agent using Claude with web search is in `agent/`. See [AGENT.md](AGENT.md).
 
 ## 7b. House plants

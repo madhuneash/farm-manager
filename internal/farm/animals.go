@@ -155,11 +155,11 @@ func (s *Store) createAnimalTx(ctx context.Context, tx *sql.Tx, farmID, userID s
 	a.LocationID = nilIfEmpty(a.LocationID)
 
 	year := yearOf(in.Date)
-	n, err := nextNumber(ctx, tx, farmID, sp.Code, year)
+	_, tag, err := freeNumber(ctx, tx, farmID, sp.Code, year, "animals", "tag", func(n int) string { return AnimalTag(sp.Code, year, n) })
 	if err != nil {
 		return a, err
 	}
-	a.ID, a.Tag = NewID(), AnimalTag(sp.Code, year, n)
+	a.ID, a.Tag = NewID(), tag
 	est := 0
 	if a.DOBEstimated {
 		est = 1
@@ -405,11 +405,11 @@ func (s *Store) createBatchTx(ctx context.Context, tx *sql.Tx, farmID, userID st
 		return b, err
 	}
 	year := yearOf(b.StartDate)
-	n, err := nextNumber(ctx, tx, farmID, sp.Code+"-B", year)
+	_, tag, err := freeNumber(ctx, tx, farmID, sp.Code+"-B", year, "batches", "tag", func(n int) string { return BatchTag(sp.Code, year, n) })
 	if err != nil {
 		return b, err
 	}
-	b.ID, b.Tag, b.Status = NewID(), BatchTag(sp.Code, year, n), "active"
+	b.ID, b.Tag, b.Status = NewID(), tag, "active"
 	_, err = tx.ExecContext(ctx, `INSERT INTO batches(id,farm_id,tag,species_id,name,purpose,stage,location_id,live_count,start_date,status,dam_id,notes,created_at)
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		b.ID, farmID, b.Tag, b.SpeciesID, b.Name, b.Purpose, b.Stage, b.LocationID, b.LiveCount, b.StartDate, b.Status, nilIfEmpty(b.DamID), b.Notes, s.stamp())

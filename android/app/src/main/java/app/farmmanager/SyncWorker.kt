@@ -1,0 +1,41 @@
+package app.farmmanager
+
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import java.util.concurrent.TimeUnit
+
+/**
+ * Syncs with the laptop in the background about every 15 minutes (Android's shortest interval) when there
+ * is a network. If the laptop is off or away, the sync waits for the next turn: the phone works on its own.
+ * Each morning it also sends the day's irrigation notice.
+ */
+class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        return try {
+            val base = Engine.start(applicationContext)
+            val api = Api(base, Engine.token(applicationContext))
+            if (!api.status().isNull("link")) {
+                try { api.sync() } catch (e: Exception) { /* the laptop being away is normal */ }
+            }
+            IrrigationNotice.check(applicationContext, api)
+            Result.success()
+        } catch (e: Exception) {
+            Result.success() // the laptop being away is normal; the next turn tries again
+        }
+    }
+
+    companion object {
+        fun schedule(context: Context) {
+            val req = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork("farm-sync", ExistingPeriodicWorkPolicy.KEEP, req)
+        }
+    }
+}

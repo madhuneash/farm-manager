@@ -527,6 +527,21 @@ html[data-time="night"] .auth-hero h1 { text-shadow: 0 3px 16px rgba(0,0,0,.6); 
 .wx-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .wx-day { text-align: center; background: var(--bg-soft); border-radius: 12px; padding: 8px 2px; animation: rise .5s var(--ease) both; }
 .wx-ico { font-size: 1.5rem; margin: 2px 0; }
+.irr-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.irr-day { text-align: center; background: var(--bg-soft); border-radius: 12px; padding: 8px 3px; animation: rise .5s var(--ease) both; border: 2px solid transparent; }
+.irr-day.on { border-color: var(--info); background: rgba(47, 126, 199, .10); }
+.irr-day.held { border-style: dashed; border-color: var(--border); }
+.irr-drop { font-size: 1.3rem; margin: 2px 0; animation: bob 1.2s ease-in-out infinite alternate; }
+.soil-wrap { position: relative; }
+.soil-chart { width: 100%; height: auto; display: block; }
+.soil-chart .grid { stroke: var(--border); stroke-width: 1; }
+.soil-chart .axis { fill: var(--text-faint); font-size: 10px; }
+.soil-chart .axis.today { fill: var(--text-soft); font-weight: 700; }
+.soil-chart .bar { fill: var(--info); }
+.soil-chart .bar.fc { fill: var(--info); opacity: .45; }
+.soil-chart .due { fill: none; stroke: var(--warn); stroke-width: 2; stroke-dasharray: 5 4; }
+.soil-chart .drop { font-size: 11px; }
+.chart-tip { position: absolute; top: -6px; width: 220px; background: var(--bg-card-solid); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; font-size: .78rem; box-shadow: var(--shadow); pointer-events: none; }
 
 .doses { display: flex; flex-direction: column; gap: 10px; }
 .dose { border-radius: 12px; padding: 10px 12px; background: var(--bg-soft); border-left: 4px solid var(--border); }
@@ -543,11 +558,11 @@ html[data-time="night"] .auth-hero h1 { text-shadow: 0 3px 16px rgba(0,0,0,.6); 
 .spin { display: inline-block; animation: spin 1.5s linear infinite; }
 
 @media (max-width: 700px) {
-  .wx-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .wx-strip, .irr-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .plot-tile { min-height: 100px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .plot-tile .sprout, .stage-track .marker { animation: none; }
+  .plot-tile .sprout, .stage-track .marker, .irr-drop { animation: none; }
 }
 
 /* ---------- House plants ---------- */

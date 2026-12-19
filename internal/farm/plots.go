@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"strings"
+	"time"
 
 	"github.com/madhuneash/farm-manager/internal/advisor"
 	"github.com/madhuneash/farm-manager/internal/catalog"
@@ -92,6 +94,9 @@ type Plot struct {
 	PlantedOn  *string `json:"planted_on"`
 	Method     string  `json:"method"`
 	Irrigation string  `json:"irrigation"`
+	EmitterLPH float64 `json:"emitter_lph"`   // drip: one dripper, litres per hour (0 = not known)
+	Emitters   int     `json:"emitters"`      // drip: drippers on the plot
+	Sprinkler  float64 `json:"sprinkler_mmh"` // sprinkler: mm of water an hour
 	Soil       string  `json:"soil"`
 	Notes      string  `json:"notes"`
 	CreatedAt  string  `json:"created_at"`
@@ -105,11 +110,11 @@ var (
 	irrigations  = map[string]bool{"drip": true, "sprinkler": true, "flood": true, "manual": true, "rainfed": true}
 )
 
-const plotCols = `id, code, name, area_m2, crop_id, crop_name, variety, status, planted_on, method, irrigation, soil, notes, created_at`
+const plotCols = `id, code, name, area_m2, crop_id, crop_name, variety, status, planted_on, method, irrigation, soil, notes, created_at, emitter_lph, emitters, sprinkler_mmh`
 
 func scanPlot(sc interface{ Scan(...any) error }) (Plot, error) {
 	var p Plot
-	err := sc.Scan(&p.ID, &p.Code, &p.Name, &p.AreaM2, &p.CropID, &p.CropName, &p.Variety, &p.Status, &p.PlantedOn, &p.Method, &p.Irrigation, &p.Soil, &p.Notes, &p.CreatedAt)
+	err := sc.Scan(&p.ID, &p.Code, &p.Name, &p.AreaM2, &p.CropID, &p.CropName, &p.Variety, &p.Status, &p.PlantedOn, &p.Method, &p.Irrigation, &p.Soil, &p.Notes, &p.CreatedAt, &p.EmitterLPH, &p.Emitters, &p.Sprinkler)
 	if err != nil {
 		return p, err
 	}
@@ -169,6 +174,9 @@ func (s *Store) validatePlot(ctx context.Context, farmID, selfID string, p *Plot
 	if !plotStatuses[p.Status] || !plotMethods[p.Method] || !irrigations[p.Irrigation] || !soils[p.Soil] {
 		return Invalid("status, method, irrigation or soil is not valid")
 	}
+	if p.EmitterLPH < 0 || p.EmitterLPH > 100 || p.Emitters < 0 || p.Emitters > 1000000 || p.Sprinkler < 0 || p.Sprinkler > 100 {
+		return Invalid("dripper flow (0–100 L/h), dripper count or sprinkler rate (0–100 mm/h) is out of range")
+	}
 	if p.PlantedOn != nil && *p.PlantedOn == "" {
 		p.PlantedOn = nil
 	}
@@ -210,16 +218,17 @@ func (s *Store) CreatePlot(ctx context.Context, farmID, userID string, p Plot) (
 	}
 	p.ID = NewID()
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
-		n, err := nextNumber(ctx, tx, farmID, "plot", 0)
+		_, code, err := freeNumber(ctx, tx, farmID, "plot", 0, "plots", "code", func(n int) string { return LocationCode("PLT", n) })
 		if err != nil {
 			return err
 		}
-		p.Code = LocationCode("PLT", n)
+		p.Code = code
 		if p.Name == "" {
 			p.Name = p.Code
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO plots(farm_id, `+plotCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, farmID,
-			p.ID, p.Code, p.Name, p.AreaM2, p.CropID, p.CropName, p.Variety, p.Status, p.PlantedOn, p.Method, p.Irrigation, p.Soil, strings.TrimSpace(p.Notes), s.stamp())
+		_, err = tx.ExecContext(ctx, `INSERT INTO plots(farm_id, `+plotCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, farmID,
+			p.ID, p.Code, p.Name, p.AreaM2, p.CropID, p.CropName, p.Variety, p.Status, p.PlantedOn, p.Method, p.Irrigation, p.Soil, strings.TrimSpace(p.Notes), s.stamp(),
+			p.EmitterLPH, p.Emitters, p.Sprinkler)
 		if err != nil {
 			return err
 		}
@@ -243,8 +252,9 @@ func (s *Store) UpdatePlot(ctx context.Context, farmID, userID, id string, p Plo
 	if p.Name == "" {
 		p.Name = cur.Code
 	}
-	_, err = s.DB.ExecContext(ctx, `UPDATE plots SET name=?, area_m2=?, crop_id=?, crop_name=?, variety=?, status=?, planted_on=?, method=?, irrigation=?, soil=?, notes=?
-		WHERE id=? AND farm_id=?`, p.Name, p.AreaM2, p.CropID, p.CropName, p.Variety, p.Status, p.PlantedOn, p.Method, p.Irrigation, p.Soil, strings.TrimSpace(p.Notes), id, farmID)
+	_, err = s.DB.ExecContext(ctx, `UPDATE plots SET name=?, area_m2=?, crop_id=?, crop_name=?, variety=?, status=?, planted_on=?, method=?, irrigation=?, soil=?, notes=?,
+		emitter_lph=?, emitters=?, sprinkler_mmh=? WHERE id=? AND farm_id=?`, p.Name, p.AreaM2, p.CropID, p.CropName, p.Variety, p.Status, p.PlantedOn, p.Method,
+		p.Irrigation, p.Soil, strings.TrimSpace(p.Notes), p.EmitterLPH, p.Emitters, p.Sprinkler, id, farmID)
 	if err != nil {
 		return p, err
 	}
@@ -496,6 +506,7 @@ func (s *Store) planFor(ctx context.Context, farmID string, p Plot, land Land, m
 		method = p.Method
 	}
 	in := advisor.Input{AreaM2: p.AreaM2, Today: s.today(), Irrigation: p.Irrigation, Soil: p.Soil, Method: method,
+		Kit:  advisor.Kit{EmitterLPH: p.EmitterLPH, Emitters: p.Emitters, SprinklerMMH: p.Sprinkler},
 		Herd: map[string]int{}, HerdCat: map[string]string{}, DoneDoses: map[string]bool{}}
 	if in.Soil == "" {
 		in.Soil = land.Soil
@@ -536,8 +547,14 @@ func (s *Store) planFor(ctx context.Context, farmID string, p Plot, land Land, m
 				in.DoneDoses[k] = true
 			}
 		}
-		if l.Type == "watering" && in.LastWatered == "" {
-			in.LastWatered = l.Date
+		if l.Type == "watering" {
+			if in.LastWatered == "" {
+				in.LastWatered = l.Date
+			}
+			if l.Date >= addDays(in.Today, -30) {
+				litres, _ := l.Data["litres"].(float64)
+				in.Waterings = append(in.Waterings, advisor.Watering{Date: l.Date, Litres: litres})
+			}
 		}
 	}
 	if land.Latitude != nil && s.Weather != nil {
@@ -550,6 +567,34 @@ func (s *Store) planFor(ctx context.Context, farmID string, p Plot, land Land, m
 		}
 	}
 	return advisor.Build(in), nil
+}
+
+// KeepWeatherFresh fetches the forecast for every farm with a location now and then every interval,
+// so plans built from the cache (dashboards, lists, the assistant) always have recent weather.
+func (s *Store) KeepWeatherFresh(ctx context.Context, every time.Duration, log *slog.Logger) {
+	for {
+		rows, err := s.DB.QueryContext(ctx, `SELECT latitude, longitude FROM land WHERE latitude IS NOT NULL AND longitude IS NOT NULL`)
+		if err == nil {
+			var places [][2]float64
+			for rows.Next() {
+				var p [2]float64
+				if rows.Scan(&p[0], &p[1]) == nil {
+					places = append(places, p)
+				}
+			}
+			rows.Close()
+			for _, p := range places {
+				if _, err := s.Weather.Get(ctx, p[0], p[1]); err != nil && ctx.Err() == nil {
+					log.Warn("weather refresh", "err", err)
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(every):
+		}
+	}
 }
 
 // ---------- Advice from the local agent ----------
