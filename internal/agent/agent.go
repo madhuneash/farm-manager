@@ -375,6 +375,7 @@ type WatchRequest struct {
 	State    string         `json:"state"`
 	District string         `json:"district"`
 	Species  []WatchSpecies `json:"species"`
+	Crops    []string       `json:"crops"` // crops growing or planned, for schemes that help them
 	Vaccines []WatchVaccine `json:"vaccines"`
 	Known    []string       `json:"known"`
 }
@@ -411,6 +412,59 @@ func (c *Client) Watch(ctx context.Context, req WatchRequest) (WatchResult, erro
 		return WatchResult{}, err
 	}
 	return cleanWatch(out), nil
+}
+
+// BenefitItem is one free camp, scheme, subsidy or similar help the agent found.
+type BenefitItem struct {
+	Title      string   `json:"title"`
+	Kind       string   `json:"kind"`
+	Species    []string `json:"species"`
+	Crops      []string `json:"crops"`
+	Place      string   `json:"place"`
+	Scope      string   `json:"scope"`
+	StartsOn   string   `json:"starts_on"`
+	EndsOn     string   `json:"ends_on"`
+	Deadline   string   `json:"deadline"`
+	ReportedOn string   `json:"reported_on"`
+	Summary    string   `json:"summary"`
+	HowTo      string   `json:"how_to"`
+	Sources    []Source `json:"sources"`
+}
+
+// BenefitsResult is the agent's answer to a look for help on offer.
+type BenefitsResult struct {
+	Summary string        `json:"summary"`
+	Items   []BenefitItem `json:"items"`
+	Model   string        `json:"model,omitempty"`
+}
+
+// Benefits asks the agent for free vaccination camps, government schemes and similar help near the farm.
+// Protocol: POST {URL}/v1/benefits with the same request as the outbreak watch.
+func (c *Client) Benefits(ctx context.Context, req WatchRequest) (BenefitsResult, error) {
+	if c.chat != nil {
+		return c.chat.benefits(ctx, req)
+	}
+	var out BenefitsResult
+	if err := c.post(ctx, "/v1/benefits", req, &out); err != nil {
+		return BenefitsResult{}, err
+	}
+	return cleanBenefits(out), nil
+}
+
+func cleanBenefits(out BenefitsResult) BenefitsResult {
+	out.Summary, out.Model = clip(out.Summary, 1500), clip(out.Model, 60)
+	if len(out.Items) > 20 {
+		out.Items = out.Items[:20]
+	}
+	for i := range out.Items {
+		b := &out.Items[i]
+		b.Title, b.Kind, b.Place, b.Scope = clip(b.Title, 160), clip(b.Kind, 30), clip(b.Place, 160), clip(b.Scope, 40)
+		b.StartsOn, b.EndsOn, b.Deadline, b.ReportedOn = clip(b.StartsOn, 10), clip(b.EndsOn, 10), clip(b.Deadline, 10), clip(b.ReportedOn, 10)
+		b.Summary, b.HowTo = clip(b.Summary, 1200), clip(b.HowTo, 1200)
+		b.Species, b.Crops = clipList(b.Species, 20, 40), clipList(b.Crops, 10, 60)
+		b.Sources = Clean(Result{Sources: b.Sources}).Sources
+	}
+	return out
 }
 
 func cleanWatch(out WatchResult) WatchResult {

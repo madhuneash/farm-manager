@@ -71,7 +71,7 @@ Locations: `SHD-01` (shed), `PEN-03`, `PND-02` (pond), `TNK-07` (tank), `CAG-12`
 
 ### 6.1 Animal register
 Add by purchase, birth, hatch or stocking. Fields: ID, species, breed, sex, date of birth or estimated age,
-source, purchase price, location, status, photos, notes.
+source, purchase price, location, status, photos (up to 6 per animal, batch or house plant, each at most 600 KB, stored in the database so they sync with the phone), notes.
 Statuses: Active, Pregnant, Lactating, Dry, Sick, Quarantine, Sold, Died, Slaughtered, Given away.
 **Head count** per species and per location is always derived from events, never typed in.
 
@@ -127,8 +127,11 @@ Features:
 - **Vaccination plan** per species, country and state (`internal/catalog/vaccines.json`, every entry sourced): each animal's doses follow its date of birth,
   each batch's its hatch date (or start date). First dose, booster, repeat; seasonal campaigns fall in their months (state rules can move them).
   Reminders name the vaccine and the disease it prevents. Farms turn vaccines on or off and add their own.
-- **Disease alerts**: outbreaks near the farm found by the local agent in official sources (daily, or on request), and signs of spread on the
-  farm from a week's deaths and sick animals per species or batch. Each outbreak lists the animals not vaccinated against it.
+- **Disease alerts**: outbreaks near the farm found by the local agent in official sources (every night at 02:00 by default, or on request),
+  and signs of spread on the farm from a week's deaths and sick animals per species or batch. Each outbreak lists the animals not vaccinated against it.
+- **Free camps and schemes**: the same nightly check finds free vaccination and health camps in the district and government schemes,
+  subsidies, insurance, loans, training and free inputs that fit the farm's animals and crops. The phone shows the night's findings,
+  with vaccines due, in one morning update from 6 am.
 - **Withdrawal lock**: when a medicine has a withdrawal period, the animal/batch shows "Do not sell milk / eggs /
   meat until <date>", and sales entries for it show a warning.
 - Mortality record with cause, for loss reports.

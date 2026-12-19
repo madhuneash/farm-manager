@@ -37,12 +37,12 @@ var (
 	animalEventTypes = map[string]bool{
 		"heat": true, "service": true, "preg_check": true, "birth": true, "abortion": true, "dry_off": true,
 		"move": true, "treatment": true, "vaccination": true, "deworming": true, "weigh": true, "production": true,
-		"status": true, "death": true, "sale": true, "slaughter": true, "given_away": true, "note": true,
+		"status": true, "death": true, "sale": true, "slaughter": true, "given_away": true, "removed": true, "note": true,
 	}
 	batchEventTypes = map[string]bool{
 		"stock": true, "hatch": true, "candling": true, "death": true, "cull": true, "sale": true, "harvest": true,
 		"move": true, "stage": true, "production": true, "sample": true, "weigh": true, "treatment": true,
-		"vaccination": true, "deworming": true, "split": true, "promote": true, "close": true, "note": true,
+		"vaccination": true, "deworming": true, "split": true, "promote": true, "close": true, "removed": true, "note": true,
 	}
 	locationEventTypes = map[string]bool{"note": true, "cleaning": true, "repair": true}
 )
@@ -59,6 +59,11 @@ func (s *Store) RecordEvent(ctx context.Context, farmID, userID, currency string
 	}
 	if e.Data == nil {
 		e.Data = map[string]any{}
+	}
+	if e.Type == "sale" || e.Type == "harvest" || e.Type == "slaughter" {
+		if err := cleanBuyer(e.Data); err != nil {
+			return res, err
+		}
 	}
 	if len(e.ID) > 64 {
 		return res, Invalid("id too long")
@@ -355,6 +360,9 @@ func (a *applier) animal() error {
 		return a.setStatus("animals", an.ID, an.Status, "slaughtered")
 	case "given_away":
 		return a.setStatus("animals", an.ID, an.Status, "given_away")
+	case "removed":
+		// Off the list (entered by mistake, or gone for a reason not above); history stays and voiding the entry restores it.
+		return a.setStatus("animals", an.ID, an.Status, "removed")
 	}
 	return nil
 }
@@ -586,6 +594,8 @@ func (a *applier) batch() error {
 		return a.closeIfEmpty(b, -1)
 	case "close":
 		return a.setStatus("batches", b.ID, b.Status, "closed")
+	case "removed":
+		return a.setStatus("batches", b.ID, b.Status, "removed")
 	}
 	return nil
 }

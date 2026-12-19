@@ -39,6 +39,9 @@ type Hub struct {
 	Store *Store
 	Cert  tls.Certificate
 	Log   *slog.Logger
+	// Ask answers a paired phone's request for work only the laptop can do ("plant-id": its local agent
+	// identifies a photo). It gets the phone's account and the request body and returns a status and JSON.
+	Ask func(ctx context.Context, userID, kind string, body []byte) (int, []byte)
 
 	mu      sync.Mutex
 	pairing *pairing
@@ -153,6 +156,7 @@ func (h *Hub) Handler() http.Handler {
 	})
 	mux.HandleFunc("POST /link/v1/pair", h.pair)
 	mux.HandleFunc("POST /link/v1/sync", h.sync)
+	mux.HandleFunc("POST /link/v1/ask/{kind}", h.ask)
 	return privateOnly(mux)
 }
 
@@ -293,6 +297,27 @@ func (h *Hub) peerFor(ctx context.Context, r *http.Request) (peer, error) {
 	var p peer
 	err := h.Store.DB.QueryRowContext(ctx, `SELECT id, user_id, node FROM sync_peers WHERE token_hash=?`, hex.EncodeToString(sum[:])).Scan(&p.id, &p.user, &p.node)
 	return p, err
+}
+
+func (h *Hub) ask(w http.ResponseWriter, r *http.Request) {
+	p, err := h.peerFor(r.Context(), r)
+	if err != nil {
+		writeErr(w, 401, "this phone is not paired with the laptop any more: pair it again")
+		return
+	}
+	if h.Ask == nil {
+		writeErr(w, 404, "the laptop can't do this")
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 8<<20))
+	if err != nil {
+		writeErr(w, 400, "bad request")
+		return
+	}
+	code, reply := h.Ask(r.Context(), p.user, r.PathValue("kind"), body)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	w.Write(reply)
 }
 
 func (h *Hub) sync(w http.ResponseWriter, r *http.Request) {

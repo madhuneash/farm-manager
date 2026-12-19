@@ -2,7 +2,7 @@
 
 import { api, ApiError, flushOutbox, outboxCount } from "./api.js";
 import { h, clear, toast, modal } from "./ui.js";
-import { initScene, cycleTheme, getThemeChoice } from "./scene.js";
+import { initScene, cycleTheme, getThemeChoice, getLook, applyLook } from "./scene.js";
 import { state, loadMeta, loadMe, openFarm, savedFarmId, farmPath, isManager, isOwner, enabledSpecies } from "./state.js";
 import { authPage, onboardingPage } from "./pages/auth.js";
 import { dashboardPage } from "./pages/dashboard.js";
@@ -165,17 +165,23 @@ function shell(route) {
   h("option", { value: "__new" }, "＋ New farm…"));
 
   const themeLabels = { auto: "🕒", day: "☀️", dusk: "🌇", night: "🌙" };
-  const themeBtn = h("button", { class: "btn icon", title: "Theme: follows the time of day (click to change)", onclick: () => {
+  const themeBtn = h("button", { class: "btn icon theme-time", title: "Theme: follows the time of day (click to change)", onclick: () => {
     const t = cycleTheme();
     themeBtn.textContent = themeLabels[t];
     toast({ auto: "🕒 Theme follows the time of day", day: "☀️ Day theme", dusk: "🌇 Dusk theme", night: "🌙 Night theme" }[t]);
   } }, themeLabels[getThemeChoice()]);
 
+  const lookSwitch = h("label", { class: "look-switch", title: "Switch between the animated farm look and a plain professional look" },
+    h("input", { type: "checkbox", role: "switch", checked: getLook() === "pro", onchange: (e) => {
+      applyLook(e.target.checked ? "pro" : "farm");
+      toast(e.target.checked ? "Professional look" : "Animated farm look");
+    } }), "Professional");
+
   const view = h("div", { id: "view" });
-  const topbar = h("div", { class: "topbar" }, farmSelect, searchBox(), h("a", { class: "btn icon", href: "#/scan", title: "Scan a QR tag" }, "📷"), themeBtn);
+  const topbar = h("div", { class: "topbar" }, farmSelect, searchBox(), h("a", { class: "btn icon", href: "#/scan", title: "Scan a QR tag" }, "📷"), themeBtn, lookSwitch);
   const layout = h("div", { class: "shell" },
     h("aside", { class: "side" },
-      h("a", { class: "brand", href: "#/dashboard" }, h("span", { class: "logo" }, "🌾"), "Farm Manager"),
+      h("a", { class: "brand", href: "#/dashboard" }, h("img", { class: "logo-img", src: "icon-192.png", alt: "" }), "Farm Manager"),
       h("nav", { class: "nav" }, navLinks()),
       h("div", { class: "side-foot" },
         h("div", null, `👤 ${state.user.name}`),

@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/madhuneash/farm-manager/internal/catalog"
 )
@@ -67,14 +68,17 @@ func (a DiseaseAlert) Headline() string {
 
 // WatchRun is one check of official sources by the local agent.
 type WatchRun struct {
-	ID         string        `json:"id"`
-	Status     string        `json:"status"` // pending | done | failed
-	Summary    string        `json:"summary"`
-	Checked    []AlertSource `json:"checked"`
-	Error      string        `json:"error,omitempty"`
-	StartedBy  string        `json:"started_by"`
-	StartedAt  string        `json:"started_at"`
-	FinishedAt *string       `json:"finished_at"`
+	ID      string        `json:"id"`
+	Status  string        `json:"status"` // pending | done | failed
+	Summary string        `json:"summary"`
+	Checked []AlertSource `json:"checked"`
+	Error   string        `json:"error,omitempty"`
+	// What the same check found about free camps and government schemes.
+	BenefitsSummary string  `json:"benefits_summary"`
+	BenefitsError   string  `json:"benefits_error,omitempty"`
+	StartedBy       string  `json:"started_by"`
+	StartedAt       string  `json:"started_at"`
+	FinishedAt      *string `json:"finished_at"`
 }
 
 // WatchFinding is one outbreak the agent reported, before it is stored.
@@ -478,6 +482,9 @@ func (s *Store) FinishWatch(ctx context.Context, farmID, runID, summary string, 
 		knownVaccine[v.ID] = true
 	}
 	return s.withTx(ctx, func(tx *sql.Tx) error {
+		if err := rekey(ctx, tx, "disease_alerts", "watch", "disease", farmID); err != nil {
+			return err
+		}
 		for _, f := range found {
 			f.Disease = clipRunes(strings.TrimSpace(f.Disease), 120)
 			if f.Disease == "" {
@@ -503,7 +510,7 @@ func (s *Store) FinishWatch(ctx context.Context, farmID, runID, summary string, 
 			}
 			spJSON, _ := json.Marshal(nonNil(sp))
 			srcJSON, _ := json.Marshal(map[string]any{"sources": nonNilSources(f.Sources), "vaccine_ids": nonNil(vids)})
-			key := "watch|" + strings.ToLower(f.Disease) + "|" + strings.ToLower(strings.TrimSpace(f.Place))
+			key := findingKey("watch", f.Disease, f.Place)
 			_, err := tx.ExecContext(ctx, `INSERT INTO disease_alerts(id,farm_id,origin,key,disease,species,level,place,scope,reported_on,summary,advice,sources,found_at,updated_at)
 				VALUES (?,?,'watch',?,?,?,?,?,?,?,?,?,?,?,?)
 				ON CONFLICT(farm_id,key) DO UPDATE SET species=excluded.species, level=excluded.level, scope=excluded.scope,
@@ -523,12 +530,80 @@ func (s *Store) FinishWatch(ctx context.Context, farmID, runID, summary string, 
 	})
 }
 
+// findingKey names a found outbreak or scheme so that a later check that words it a little differently updates
+// it instead of adding another: text in brackets, punctuation and case are ignored, so "Lumpy skin disease
+// (LSD)" in "Tamil Nadu statewide, worst in Madurai" matches "Lumpy skin disease" in "Tamil Nadu statewide; worst in Madurai".
+func findingKey(prefix, name, place string) string {
+	norm := func(s string) string {
+		var b strings.Builder
+		depth := 0
+		for _, r := range strings.ToLower(s) {
+			switch {
+			case r == '(' || r == '[':
+				depth++
+			case r == ')' || r == ']':
+				if depth > 0 {
+					depth--
+				}
+				b.WriteRune(' ')
+			case depth > 0:
+			case unicode.IsLetter(r) || unicode.IsDigit(r):
+				b.WriteRune(r)
+			default:
+				b.WriteRune(' ')
+			}
+		}
+		return strings.Join(strings.Fields(b.String()), " ")
+	}
+	return clipRunes(prefix+"|"+norm(name)+"|"+norm(place), 300)
+}
+
+// rekey brings rows saved before findingKey under it, merging duplicates into the most recently updated one.
+func rekey(ctx context.Context, tx *sql.Tx, table, prefix, nameCol, farmID string) error {
+	rows, err := tx.QueryContext(ctx, "SELECT id, key, "+nameCol+", place FROM "+table+" WHERE farm_id=? AND key LIKE ? ORDER BY updated_at DESC", farmID, prefix+"|%")
+	if err != nil {
+		return err
+	}
+	type row struct{ id, key, want string }
+	var all []row
+	for rows.Next() {
+		var r row
+		var name, place string
+		if err := rows.Scan(&r.id, &r.key, &name, &place); err != nil {
+			rows.Close()
+			return err
+		}
+		r.want = findingKey(prefix, name, place)
+		all = append(all, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	kept := map[string]bool{}
+	for _, r := range all {
+		if kept[r.want] {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE id=?", r.id); err != nil {
+				return err
+			}
+			continue
+		}
+		kept[r.want] = true
+		if r.key != r.want {
+			if _, err := tx.ExecContext(ctx, "UPDATE "+table+" SET key=? WHERE id=?", r.want, r.id); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // LastWatch returns the most recent check, or nil when there has been none.
 func (s *Store) LastWatch(ctx context.Context, farmID string) (*WatchRun, error) {
 	var r WatchRun
 	var checked string
-	err := s.DB.QueryRowContext(ctx, `SELECT id, status, summary, checked, error, started_by, started_at, finished_at FROM disease_watch_runs WHERE farm_id=? ORDER BY started_at DESC LIMIT 1`, farmID).
-		Scan(&r.ID, &r.Status, &r.Summary, &checked, &r.Error, &r.StartedBy, &r.StartedAt, &r.FinishedAt)
+	err := s.DB.QueryRowContext(ctx, `SELECT id, status, summary, checked, error, benefits_summary, benefits_error, started_by, started_at, finished_at FROM disease_watch_runs WHERE farm_id=? ORDER BY started_at DESC LIMIT 1`, farmID).
+		Scan(&r.ID, &r.Status, &r.Summary, &checked, &r.Error, &r.BenefitsSummary, &r.BenefitsError, &r.StartedBy, &r.StartedAt, &r.FinishedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -546,28 +621,6 @@ func (s *Store) LastWatch(ctx context.Context, farmID string) (*WatchRun, error)
 func (s *Store) FailStaleWatch(ctx context.Context) error {
 	_, err := s.DB.ExecContext(ctx, `UPDATE disease_watch_runs SET status='failed', error='the server restarted during the check', finished_at=? WHERE status='pending'`, s.stamp())
 	return err
-}
-
-// FarmsDueForWatch lists farms with animals whose last check is older than `every`.
-func (s *Store) FarmsDueForWatch(ctx context.Context, every time.Duration) ([]string, error) {
-	since := s.Now().Add(-every).UTC().Format(time.RFC3339)
-	rows, err := s.DB.QueryContext(ctx, `SELECT f.id FROM farms f
-		WHERE f.country<>'' AND (EXISTS (SELECT 1 FROM animals a WHERE a.farm_id=f.id AND a.status IN (`+activeStatusesSQL+`))
-		    OR EXISTS (SELECT 1 FROM batches b WHERE b.farm_id=f.id AND b.status='active' AND b.live_count>0))
-		AND NOT EXISTS (SELECT 1 FROM disease_watch_runs r WHERE r.farm_id=f.id AND r.started_at > ?)`, since)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		out = append(out, id)
-	}
-	return out, rows.Err()
 }
 
 func nonNil(v []string) []string {

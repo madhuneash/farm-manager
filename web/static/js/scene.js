@@ -35,6 +35,20 @@ export function applyTheme(choice = getThemeChoice()) {
   return t;
 }
 
+const LOOK_KEY = "fm.look"; // farm (animated scene) | pro (plain, professional)
+
+export function getLook() { return localStorage.getItem(LOOK_KEY) === "pro" ? "pro" : "farm"; }
+
+export function applyLook(look = getLook()) {
+  localStorage.setItem(LOOK_KEY, look);
+  if (look === "pro") document.documentElement.dataset.look = "pro";
+  else delete document.documentElement.dataset.look;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta && look === "pro") meta.content = "#1f5f8b";
+  else if (meta) applyTheme();
+  return look;
+}
+
 export function cycleTheme() {
   const order = ["auto", "day", "dusk", "night"];
   const next = order[(order.indexOf(getThemeChoice()) + 1) % order.length];
@@ -43,6 +57,7 @@ export function cycleTheme() {
 }
 
 export function initScene() {
+  applyLook();
   const root = document.querySelector(".scene-svg");
   if (!root) return;
   const rand = rng(42);

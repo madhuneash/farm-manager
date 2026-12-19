@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -12,6 +14,7 @@ import (
 	"github.com/madhuneash/farm-manager/internal/agent"
 	"github.com/madhuneash/farm-manager/internal/catalog"
 	"github.com/madhuneash/farm-manager/internal/farm"
+	"github.com/madhuneash/farm-manager/internal/farmsync"
 	"github.com/madhuneash/farm-manager/internal/plantcare"
 )
 
@@ -184,30 +187,89 @@ var imageTypes = map[string]bool{"image/jpeg": true, "image/png": true, "image/w
 // identifyPlant starts an identification from a photo, or a look-up by name. The photo is passed to the
 // agent in memory and never stored.
 func (s *Server) identifyPlant(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
-	if s.Agent == nil {
-		writeErr(w, http.StatusConflict, "plant identification needs a local agent on this server: see docs/AGENT.md")
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 8<<20))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "the photo is too large (5 MB at most)")
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
+	if s.Agent == nil && s.LinkClient != nil {
+		s.askLaptopPlantID(w, r, f, raw)
+		return
+	}
+	code, out := s.startPlantID(r.Context(), f, u.ID, raw)
+	writeJSON(w, code, out)
+}
+
+// askLaptopPlantID sends a photo from the phone to the paired laptop, whose local agent identifies it. The
+// answer comes back to the phone with the next sync.
+func (s *Server) askLaptopPlantID(w http.ResponseWriter, r *http.Request, f account.Farm, raw []byte) {
+	var in map[string]any
+	if err := json.Unmarshal(raw, &in); err != nil {
+		writeErr(w, http.StatusBadRequest, "the request is malformed")
+		return
+	}
+	in["farm_id"] = f.ID
+	body, _ := json.Marshal(in)
+	code, reply, err := s.LinkClient.Ask(r.Context(), "plant-id", body)
+	if errors.Is(err, farmsync.ErrNotPaired) {
+		writeErr(w, http.StatusConflict, "plant identification runs on your laptop's local agent: pair this phone with the laptop first (⚙️ Settings → Sync)")
+		return
+	}
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, "plant identification runs on your laptop, which didn't answer: "+err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	w.Write(reply)
+}
+
+// LinkAsk answers work a paired phone sends the laptop (see farmsync.Hub.Ask).
+func (s *Server) LinkAsk(ctx context.Context, userID, kind string, body []byte) (int, []byte) {
+	fail := func(code int, msg string) (int, []byte) {
+		b, _ := json.Marshal(map[string]string{"error": msg})
+		return code, b
+	}
+	if kind != "plant-id" {
+		return fail(http.StatusNotFound, "the laptop can't do this")
+	}
+	var in struct {
+		FarmID string `json:"farm_id"`
+	}
+	if err := json.Unmarshal(body, &in); err != nil || in.FarmID == "" {
+		return fail(http.StatusBadRequest, "the request is malformed")
+	}
+	f, err := s.Accounts.GetFarm(ctx, userID, in.FarmID)
+	if err != nil {
+		return fail(http.StatusNotFound, "this farm isn't on the laptop yet: sync first")
+	}
+	code, out := s.startPlantID(ctx, f, userID, body)
+	b, _ := json.Marshal(out)
+	return code, b
+}
+
+// startPlantID checks the request and starts an identification; the answer is stored when the agent replies.
+func (s *Server) startPlantID(ctx context.Context, f account.Farm, userID string, raw []byte) (int, any) {
+	bad := func(code int, msg string) (int, any) { return code, map[string]string{"error": msg} }
+	if s.Agent == nil {
+		return bad(http.StatusConflict, "plant identification needs a local agent on this server: see docs/AGENT.md")
+	}
 	var in struct {
 		ImageBase64 string `json:"image_base64"`
 		Name        string `json:"name"`
 		Note        string `json:"note"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		writeErr(w, http.StatusBadRequest, "the photo is too large or the request is malformed (5 MB at most)")
-		return
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return bad(http.StatusBadRequest, "the photo is too large or the request is malformed (5 MB at most)")
 	}
 	in.Name, in.Note = strings.TrimSpace(in.Name), strings.TrimSpace(in.Note)
 	if len(in.Name) > 100 || len(in.Note) > 300 {
-		writeErr(w, http.StatusBadRequest, "the name or note is too long")
-		return
+		return bad(http.StatusBadRequest, "the name or note is too long")
 	}
 	req := agent.PlantRequest{Name: in.Name, Note: in.Note, Country: f.Country, Units: f.Units, Today: time.Now().Format("2006-01-02")}
-	lat, south, err := s.farmSeason(r.Context(), f)
+	lat, south, err := s.farmSeason(ctx, f)
 	if err != nil {
-		s.fail(w, r, err)
-		return
+		return bad(http.StatusInternalServerError, "couldn't read the farm's place")
 	}
 	req.Season = plantcare.Season(req.Today, lat, south)
 	kind := "name"
@@ -217,30 +279,25 @@ func (s *Server) identifyPlant(w http.ResponseWriter, r *http.Request, u account
 		}
 		img, err := base64.StdEncoding.DecodeString(in.ImageBase64)
 		if err != nil || len(img) == 0 {
-			writeErr(w, http.StatusBadRequest, "the photo couldn't be read")
-			return
+			return bad(http.StatusBadRequest, "the photo couldn't be read")
 		}
 		if len(img) > 5<<20 {
-			writeErr(w, http.StatusBadRequest, "the photo is larger than 5 MB")
-			return
+			return bad(http.StatusBadRequest, "the photo is larger than 5 MB")
 		}
 		ct := http.DetectContentType(img)
 		if !imageTypes[ct] {
-			writeErr(w, http.StatusBadRequest, "send a JPEG, PNG or WebP photo")
-			return
+			return bad(http.StatusBadRequest, "send a JPEG, PNG or WebP photo")
 		}
 		req.ImageBase64, req.MediaType, kind = in.ImageBase64, ct, "photo"
 	} else if in.Name == "" {
-		writeErr(w, http.StatusBadRequest, "send a photo or a plant name")
-		return
+		return bad(http.StatusBadRequest, "send a photo or a plant name")
 	}
-	p, err := s.Farms.CreatePlantID(r.Context(), f.ID, u.ID, kind, in.Name)
+	p, err := s.Farms.CreatePlantID(ctx, f.ID, userID, kind, in.Name)
 	if err != nil {
-		s.fail(w, r, err)
-		return
+		return bad(http.StatusInternalServerError, "couldn't save the request")
 	}
 	go s.runPlantID(p.ID, req)
-	writeJSON(w, http.StatusAccepted, p)
+	return http.StatusAccepted, p
 }
 
 // plantAnswer is what the app shows: the agent's answer plus the built-in guide when the plant is in the catalog.
@@ -288,6 +345,12 @@ func (s *Server) runPlantID(id string, req agent.PlantRequest) {
 
 func (s *Server) getPlantID(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
 	p, err := s.Farms.GetPlantID(r.Context(), f.ID, r.PathValue("id"))
+	if s.Agent == nil && s.LinkClient != nil && (err != nil || p.Status == "pending") && s.syncDue() {
+		// On a phone the laptop identifies the photo: a sync brings the answer across.
+		if _, serr := s.LinkClient.Sync(r.Context()); serr == nil {
+			p, err = s.Farms.GetPlantID(r.Context(), f.ID, r.PathValue("id"))
+		}
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -302,4 +365,15 @@ func (s *Server) listPlantIDs(w http.ResponseWriter, r *http.Request, u account.
 		return
 	}
 	writeJSON(w, 200, list)
+}
+
+// syncDue limits the syncs a phone makes while it waits for an identification: one every 8 seconds.
+func (s *Server) syncDue() bool {
+	s.idSyncMu.Lock()
+	defer s.idSyncMu.Unlock()
+	if time.Since(s.idSyncAt) < 8*time.Second {
+		return false
+	}
+	s.idSyncAt = time.Now()
+	return true
 }

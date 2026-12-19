@@ -9,4 +9,14 @@ class Session(context: Context) {
     var farmId: String
         get() = prefs.getString("farm", "") ?: ""
         set(v) = prefs.edit().putString("farm", v).apply()
+
+    /** "pro" for the plain professional look, "" for the animated farm look. */
+    var look: String
+        get() = prefs.getString("look", "") ?: ""
+        set(v) = prefs.edit().putString("look", v).apply()
+
+    /** The language chosen in Settings, or "" to follow the phone. */
+    var lang: String
+        get() = prefs.getString("lang", "") ?: ""
+        set(v) = prefs.edit().putString("lang", v).apply()
 }

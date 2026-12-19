@@ -11,15 +11,58 @@ each other, so both always have everything. Nothing goes through the internet or
 
 ## What it does
 
+At the top: the farm name (tap ▾ to switch farm when you have several), a running line of urgent tasks
+(tap it to go to Today) and ⚙️ for settings. While the laptop can't be reached, a yellow **📴 Laptop not
+reachable · entries are saved on this phone** line shows under the name; tap it for the sync details.
+Everything still saves on the phone and goes to the laptop at the next sync.
+
+The green **+** button offers what fits the page you are on:
+
+- **Today** (or Animals with **All**): **new animal**, **new flock or batch**, **a birth**, **a death**, then eggs, milk, a sale, feed used and an expense.
+- **Animals with one species chosen**: entries for that species only. Chickens, ducks and quail: eggs, a death, a sale (some birds from a flock), a new flock, feed. Cows, buffalo, goats and sheep: milk, a new animal, a birth, mating / AI, a death, a sale. Pigs, horses and dogs: the same without milk. Rabbits: also new litters. Fish: a death, a harvest, a new batch, feed.
+- **An animal's or flock's page**: entries for that one, already chosen (milk, birth and mating only for females).
+- **Plants**: identify and add a plant, or an expense. **Crops**: an expense.
+
+**New animal** gives it the next ID for its kind (such as DOG-26-0002) and, from its date of birth, its vaccination
+schedule; its page opens so you can add a photo. A birth gives each young one its own ID with its mother and father.
+
+**Sales** take the buyer's name, phone and email (all optional; a phone or email needs a name). A sold animal's
+page shows them with **📞 Call** and **✉️ Email** buttons, which open the phone's dialler or mail app. Everyone you sold
+to is listed on the web app's Money page, and the assistant's  tool finds them by name, phone or email.
+
+**⚙️ Settings → 🎨 Look** switches between the animated farm look and a plain **Professional look** with no moving
+background. The choice is kept on the phone.
+
+**Removing an animal** (managers and owners, at the bottom of its page) never deletes it: it moves to
+**🗂️ Past animals** (on the Animals tab, and in ⚙️ Settings → Farm) with everything kept: breeding, vaccinations,
+treatments, money and photos, for a buyer or your own records. Animals that were sold, died or were given away are
+there too. A removed animal can be put back with **↩️ Put back on the farm**. Every animal, flock, plant, plot and task in the lists opens its
+own page; **‹ Back** or the phone's back button returns.
+
 | Tab | |
 |---|---|
-| 🏡 Today | Head counts per species, today's tasks and reminders, and (for owners and managers) money for the last 12 months |
-| 🐄 Animals | Find an animal by ID tag, ear tag or name; its full record: parents, status, withdrawal periods, what it cost and earned, offspring and history. Record milk for a cow, buffalo or goat in one step. Flocks and fish batches, with eggs collected for poultry |
-| 🪴 Plants | House plants with when to water and feed, one-tap **Watered**, and propagation batches |
-| 🌾 Crops | Plots with day of crop, stage, harvest window, today's irrigation (water now with the time and litres, skip for rain, or the next date) with one-tap **Watered**, and fertilizer doses due |
+| 🏡 Today | Head counts per species (tap one to see that species' animals), quick actions (find an animal, scan a tag, identify a plant, watering), today's tasks (tap one to open the animal, flock, plant or plot it is about) and, for owners and managers, money for the last 12 months |
+| 🐄 Animals | Species down the left; tap one to list its animals, flocks and batches, or search by tag or name, or tap 📷 to scan a QR label. An animal's page has **Overview** (a chart of the last 30 days' milk, with a warning when the week falls 15 % or more; parents and offspring open their own pages, milk in one step, breeding record, and its **QR label** to print or share), **Money** (spent on it, its share of shared costs, earned, every entry), **Offspring**, **History**, **Health** and **Photos** (take or choose up to 6; the newest is shown at the top of the page). A flock's page has the same with an egg chart. **✏️ Edit** changes name, ear tag, breed, sex, birth date and notes |
+| 🪴 Plants | **📷 Identify a plant from a photo**: take a photo or pick one; the laptop's local agent names it and gives care for your climate, then **Add to my plants** puts it on your list. Each plant's page has one-tap **Watered** and **Fed**, **Care**, **Schedule**, **History**, **Details** and **Photos**, and **✏️ Edit**. Propagation batches |
+| 🌾 Crops | Plots with day of crop, stage, harvest window and today's irrigation with one-tap **Watered**. A plot's page has **Overview**, **Watering** (the 7-day plan, skipped days and why), **Fertilizer**, **Work log** and **Money**, and **✏️ Edit** for managers |
+| ⚙️ Settings | **Sync** (when it last synced, **Sync now**, pair or unpair), **Farm** (switch farm, **All features**: the full Farm Manager running on the phone), **Language** (English, தமிழ் or हिन्दी), **Notifications** and **About** |
 | 🔔 | Each morning from 5 am, a notice with the plots to water today, when and how much, and the ones to skip because rain is coming. The phone checks the forecast itself, so it works without the laptop (Android asks once for permission to show notifications) |
-| 💉 | Vaccines due this week or overdue, each morning from 6 am, with the disease each one prevents. A new disease alert (an outbreak near the farm, synced from the laptop's daily check, or signs of spread in your own records) is shown as soon as the phone sees it |
-| 💻 | Laptop sync: when it last synced, **Sync now**, pair or unpair; and **All features**, the full Farm Manager (breeding, health, money, stock, fish, team) running on the phone |
+| 🌅 | One farm update each morning from 6 am: disease alerts and free camps or schemes found by the laptop's nightly check, and vaccines due this week or overdue, with the disease each one prevents. New alerts or schemes found during the day (for example after **Check now**) are shown as soon as the phone sees them, but never between 10 pm and 6 am. The phone gets the night's findings at its first sync with the laptop |
+
+**QR labels:** a label made on the phone holds just the tag (`farm-manager:COW-26-0002`), so it works
+wherever it is scanned. The scanner is Google's, in Play services: the app needs no camera permission and
+sees only the code. Labels printed from the laptop's web app hold a link and scan the same way.
+
+**Photos** are shrunk to 800 px and re-saved before they're stored, which drops their location data. They
+sync between the phone and the laptop like everything else.
+
+**Languages:** buttons, headings and labels are translated; names, notes, care advice and alerts stay as they
+were written. The Tamil and Hindi are a first version: corrections from native speakers are welcome
+(`android/app/src/main/java/app/farmmanager/Words.kt`).
+
+Plant identification needs the laptop: the phone sends the photo (shrunk, with its location data removed)
+over the paired link, the laptop hands it to its local agent, and the answer comes back at the next sync.
+On a phone that isn't paired, the Identify screen says so.
 
 ## First start
 

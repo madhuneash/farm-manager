@@ -22,6 +22,7 @@ type watchRequest struct {
 		Name string `json:"name"`
 		Head int    `json:"head"`
 	} `json:"species"`
+	Crops    []string `json:"crops"`
 	Vaccines []struct {
 		ID      string `json:"id"`
 		Disease string `json:"disease"`

@@ -52,11 +52,11 @@ var tools = map[string]tool{
 		req:  []string{"query"},
 	},
 	"list_animals": {
-		desc: "Individually tracked animals (cows, buffalo, goats, pigs, horses, breeding rabbits), filtered by species, status or sex, " +
+		desc: "Individually tracked animals (cows, buffalo, goats, pigs, horses, dogs, breeding rabbits), filtered by species, status or sex, " +
 			"plus flocks and fish batches for that species.",
 		args: map[string]arg{
-			"species": {kind: "string", max: 30, desc: "Species id, e.g. cow, buffalo, goat, pig, horse, rabbit, chicken, duck, quail, or a fish id such as tilapia."},
-			"status":  {kind: "string", max: 20, desc: "on_farm (default), all, or one status such as pregnant, lactating, sick, sold, dead."},
+			"species": {kind: "string", max: 30, desc: "Species id, e.g. cow, buffalo, goat, pig, horse, dog, rabbit, chicken, duck, quail, or a fish id such as tilapia."},
+			"status":  {kind: "string", max: 20, desc: "on_farm (default), past (sold, died, given away or removed: history kept), all, or one status such as pregnant, lactating, sick, sold, died, removed."},
 			"sex":     {kind: "string", max: 6, enum: []string{"female", "male"}},
 			"limit":   {kind: "int", min: 1, max: 200, desc: "Most animals to return (default 50)."},
 			"farm":    farmArg(),
@@ -131,6 +131,20 @@ var tools = map[string]tool{
 			"with sources) and signs of disease spreading on the farm itself from recent deaths and treatments, with advice and which " +
 			"animals are not vaccinated against each outbreak. Also when the area was last checked.",
 		args: map[string]arg{"farm": farmArg()},
+	},
+	"farm_benefits": {
+		desc: "Help on offer to the farm, found by the local agent's nightly check of public pages: free vaccination and animal health " +
+			"camps in the district, and government schemes, subsidies, insurance, loans, training and free inputs that fit the farm's " +
+			"animals and crops, with dates, deadlines, how to apply and sources. Also when it was last checked.",
+		args: map[string]arg{"farm": farmArg()},
+	},
+	"buyers": {
+		desc: "People the farm sold animals, birds, fish or produce to, from the sale entries: name, phone, email, what they bought, " +
+			"when, and how much they paid in total. Use it to find a buyer's contact details. Owners and managers only.",
+		args: map[string]arg{
+			"query": {kind: "string", max: 80, desc: "Part of the buyer's name, phone or email (optional; leave out to list all)."},
+			"farm":  farmArg(),
+		},
 	},
 	"species_info": {
 		desc: "General facts the app uses for a species: gestation or incubation days, heat cycle, pregnancy check and weaning days, " +
@@ -417,6 +431,10 @@ func (s *Server) answer(ctx context.Context, name string, args map[string]any) (
 		err = s.vaccines(ctx, f, str(args, "tag"), num(args, "days", 30), out)
 	case "disease_alerts":
 		err = s.diseaseAlerts(ctx, f, out)
+	case "farm_benefits":
+		err = s.farmBenefits(ctx, f, out)
+	case "buyers":
+		err = s.buyers(ctx, f, str(args, "query"), out)
 	default:
 		return nil, refuse("unknown tool")
 	}
@@ -943,6 +961,24 @@ func (s *Server) vaccines(ctx context.Context, f account.Farm, tag string, days 
 }
 
 // diseaseAlerts lists current alerts and the last check of official sources.
+func (s *Server) farmBenefits(ctx context.Context, f account.Farm, out map[string]any) error {
+	items, err := s.Farms.Benefits(ctx, f.ID, false)
+	if err != nil {
+		return err
+	}
+	out["benefits"] = items
+	last, err := s.Farms.LastWatch(ctx, f.ID)
+	if err != nil {
+		return err
+	}
+	if last != nil {
+		out["last_check"] = map[string]any{"status": last.Status, "started_at": last.StartedAt, "summary": last.BenefitsSummary, "error": last.BenefitsError}
+	} else {
+		out["last_check"] = "never: the nightly check needs the local agent"
+	}
+	return nil
+}
+
 func (s *Server) diseaseAlerts(ctx context.Context, f account.Farm, out map[string]any) error {
 	alerts, err := s.Farms.DiseaseAlerts(ctx, f.ID, false)
 	if err != nil {
@@ -957,6 +993,42 @@ func (s *Server) diseaseAlerts(ctx context.Context, f account.Farm, out map[stri
 		out["last_check"] = map[string]any{"status": last.Status, "started_at": last.StartedAt, "summary": last.Summary, "error": last.Error}
 	} else {
 		out["last_check"] = "never: outbreak checks need the local agent"
+	}
+	return nil
+}
+
+func (s *Server) buyers(ctx context.Context, f account.Farm, query string, out map[string]any) error {
+	if !canSeeMoney(f) {
+		return refuse("buyer details are for the farm's owner and managers")
+	}
+	list, err := s.Farms.Buyers(ctx, f.ID, query)
+	if err != nil {
+		return err
+	}
+	m := moneyFor(f)
+	rows := []any{}
+	for _, b := range list {
+		bought := []any{}
+		for i, x := range b.Bought {
+			if i == 10 {
+				break
+			}
+			row := map[string]any{"date": x.Date, "what": x.Type + " of " + x.Subject}
+			if x.Count > 0 {
+				row["count"] = x.Count
+			}
+			if x.PriceMinor > 0 {
+				row["price"] = m.v(x.PriceMinor)
+			}
+			bought = append(bought, row)
+		}
+		rows = append(rows, map[string]any{"name": b.Name, "phone": b.Phone, "email": b.Email, "sales": b.Sales,
+			"total_paid": m.v(b.TotalMinor), "last_sale": b.LastDate, "bought": bought})
+	}
+	out["buyers"] = rows
+	out["currency"] = f.Currency
+	if len(rows) == 0 {
+		out["note"] = "no sales with a buyer's name recorded"
 	}
 	return nil
 }

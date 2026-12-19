@@ -318,6 +318,55 @@ func (c *chat) watch(ctx context.Context, req WatchRequest) (WatchResult, error)
 	return out, nil
 }
 
+// ---------- Schemes and free camps ----------
+
+// BenefitsPrompt asks for help on offer to one farm. The reference agent uses it too.
+const BenefitsPrompt = `You find free help that one farm could use: free vaccination or animal health camps, and government schemes, subsidies, insurance, loans, training, and free seed, fodder or fish seed.
+
+You get the farm's country, state and district, today's date, the animals it keeps (with ids and head counts) and the crops it grows.
+
+Search for:
+- free vaccination drives and animal health, deworming, fertility or artificial insemination camps in the farm's district, running now or announced for the coming weeks (in India: the state animal husbandry department, the district collector's press releases, NADCP and LHDCP campaigns);
+- government schemes that fit THESE animals and crops and are open now: subsidies for sheds, equipment, feed or fodder, livestock or crop insurance, credit (for example Kisan Credit Card for animal husbandry and fisheries), training, and free or subsidised inputs. Check the scheme is still open and say how to apply.
+Search in English and, where useful, the local language. Prefer official pages (government departments, district websites, national portals) and established news outlets quoting officials. Ignore ads, agents charging fees, rumours and undated pages. Never invent a scheme or camp: if you find nothing current and credible, return an empty list.
+
+Answer with ONLY one JSON object, no other text:
+{"summary": "one or two sentences on what you checked and found",
+ "items": [{"title": "short name, e.g. Free FMD vaccination camp", "kind": "vaccination_camp|health_camp|scheme|subsidy|insurance|loan|training|input_supply|other",
+  "species": ["ids from the farm's list"], "crops": ["crop names from the farm's list"], "place": "", "scope": "village|district|state|country",
+  "starts_on": "YYYY-MM-DD or empty", "ends_on": "YYYY-MM-DD or empty", "deadline": "last day to apply, YYYY-MM-DD or empty", "reported_on": "YYYY-MM-DD",
+  "summary": "what is offered and to whom", "how_to": "where to go or apply, what to bring, whom to contact",
+  "sources": [{"title": "", "url": ""}]}]}`
+
+func (c *chat) benefits(ctx context.Context, req WatchRequest) (BenefitsResult, error) {
+	body, err := json.Marshal(req)
+	if err != nil {
+		return BenefitsResult{}, err
+	}
+	text, model, err := c.complete(ctx, localTools+"\n\n"+BenefitsPrompt, "The farm:\n"+string(body), "")
+	if err != nil {
+		return BenefitsResult{}, err
+	}
+	var out BenefitsResult
+	if err := jsonObject(text, &out); err != nil {
+		return BenefitsResult{}, err
+	}
+	out = cleanBenefits(out)
+	kept := []BenefitItem{}
+	for _, b := range out.Items {
+		b.Sources = c.verify(ctx, b.Sources, keyWords(b.Title))
+		if len(b.Sources) > 0 {
+			kept = append(kept, b)
+		}
+	}
+	if dropped := len(out.Items) - len(kept); dropped > 0 {
+		out.Summary = strings.TrimSpace(out.Summary + fmt.Sprintf(" (%d item(s) left out: their sources didn't open or didn't mention them.)", dropped))
+	}
+	out.Items = kept
+	out.Model = clip("local: "+model, 60)
+	return out, nil
+}
+
 // ---------- Crop advice ----------
 
 const localAdvicePrompt = `You are a careful agricultural extension adviser helping a small farmer. ` + localTools + `

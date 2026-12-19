@@ -86,6 +86,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("androidx.work:work-runtime-ktx:2.11.0")
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0") // QR labels; the scanner runs in Play services, no camera permission
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517") // Android's org.json, for unit tests on the computer

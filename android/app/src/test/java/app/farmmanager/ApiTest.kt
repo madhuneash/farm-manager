@@ -32,7 +32,7 @@ class ApiTest {
     @Test
     fun syncResultsReadNaturally() {
         assertEquals("⇅ Up to date with the laptop", syncMessage(0, 0))
-        assertEquals("⇅ Synced: 1 change sent, 3 changes received", syncMessage(1, 3))
+        assertEquals("⇅ Synced: 1 sent, 3 received", syncMessage(1, 3))
     }
 
     @Test

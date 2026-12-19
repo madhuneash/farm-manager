@@ -45,13 +45,22 @@ class Api(private val base: String, private val localToken: String, var session:
 
     suspend fun farms(): JSONArray = JSONArray(get("/api/farms"))
     suspend fun dashboard(farm: String): JSONObject = JSONObject(get("/api/farms/$farm/dashboard"))
-    suspend fun animals(farm: String, q: String): JSONArray = JSONArray(get("/api/farms/$farm/animals?q=${enc(q)}"))
+    suspend fun animals(farm: String, q: String, status: String = ""): JSONArray = JSONArray(get("/api/farms/$farm/animals?q=${enc(q)}&status=${enc(status)}"))
     suspend fun animal(farm: String, id: String): JSONObject = JSONObject(get("/api/farms/$farm/animals/$id"))
-    suspend fun batches(farm: String): JSONArray = JSONArray(get("/api/farms/$farm/batches"))
+    suspend fun batches(farm: String, status: String = ""): JSONArray = JSONArray(get("/api/farms/$farm/batches?status=${enc(status)}"))
+    suspend fun batch(farm: String, id: String): JSONObject = JSONObject(get("/api/farms/$farm/batches/$id"))
+    suspend fun housePlant(farm: String, id: String): JSONObject = JSONObject(get("/api/farms/$farm/houseplants/$id"))
+    suspend fun money(farm: String, type: String, id: String): JSONArray = JSONArray(get("/api/farms/$farm/money?link_type=$type&link_id=$id"))
+
+    suspend fun getJson(path: String): JSONObject = JSONObject(get(path))
+    suspend fun post(path: String, body: JSONObject): JSONObject = JSONObject(call("POST", path, body, timeout = 120_000))
+    suspend fun put(path: String, body: JSONObject): JSONObject = JSONObject(call("PUT", path, body))
+    suspend fun patch(path: String, body: JSONObject): JSONObject = JSONObject(call("PATCH", path, body))
     suspend fun housePlants(farm: String): JSONObject = JSONObject(get("/api/farms/$farm/houseplants"))
     suspend fun plots(farm: String): JSONArray = JSONArray(get("/api/farms/$farm/plots"))
     suspend fun healthPlan(farm: String): JSONObject = JSONObject(get("/api/farms/$farm/health/plan"))
     suspend fun healthAlerts(farm: String): JSONObject = JSONObject(get("/api/farms/$farm/health/alerts"))
+    suspend fun healthBenefits(farm: String): JSONObject = JSONObject(get("/api/farms/$farm/health/benefits"))
 
     /** A plot with its full plan; fetches fresh weather first. */
     suspend fun plot(farm: String, id: String): JSONObject = JSONObject(get("/api/farms/$farm/plots/$id"))
@@ -69,6 +78,22 @@ class Api(private val base: String, private val localToken: String, var session:
         call("POST", "/api/farms/$farm/events", JSONObject()
             .put("subject_type", subjectType).put("subject_id", subjectId).put("type", "production").put("date", today)
             .put("data", JSONObject().put("product", product).put("qty", qty)))
+
+    suspend fun getArray(path: String): JSONArray = JSONArray(get(path))
+    suspend fun delete(path: String): String = call("DELETE", path, null)
+    suspend fun lookup(farm: String, q: String): JSONArray = JSONArray(get("/api/farms/$farm/lookup?q=${enc(q)}"))
+
+    /** A picture (a photo or a QR label) from the engine. */
+    suspend fun bytes(path: String): ByteArray = withContext(Dispatchers.IO) {
+        val c = URL(base.trimEnd('/') + path).openConnection() as HttpURLConnection
+        c.connectTimeout = 5_000
+        c.readTimeout = 20_000
+        c.setRequestProperty("X-Requested-With", "farm-manager")
+        session?.let { c.setRequestProperty("Cookie", "fm_session=$it") }
+        val status = c.responseCode
+        if (status !in 200..299) throw failure(c, status)
+        c.inputStream.use { it.readBytes() }
+    }
 
     private suspend fun get(path: String): String = call("GET", path, null)
 

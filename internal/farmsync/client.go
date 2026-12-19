@@ -342,3 +342,21 @@ func errorText(raw []byte, status string) string {
 	}
 	return "the laptop answered " + status
 }
+
+// Ask sends work only the laptop can do (kind "plant-id") and returns the laptop's status and JSON answer.
+func (c *Client) Ask(ctx context.Context, kind string, body []byte) (int, []byte, error) {
+	l, err := c.Store.link(ctx)
+	if err != nil {
+		return 0, nil, err
+	}
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, l.URL+"/link/v1/ask/"+url.PathEscape(kind), bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+l.token)
+	resp, err := httpClient(l.Fingerprint, nil).Do(req)
+	if err != nil {
+		return 0, nil, fmt.Errorf("could not reach the laptop: %w", err)
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	return resp.StatusCode, raw, err
+}

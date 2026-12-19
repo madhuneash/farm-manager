@@ -11,7 +11,7 @@ import (
 // Statuses an animal can have. The first group means "still on the farm".
 var (
 	ActiveStatuses = []string{"active", "served", "pregnant", "lactating", "dry", "sick", "quarantine"}
-	ExitStatuses   = []string{"sold", "died", "slaughtered", "given_away"}
+	ExitStatuses   = []string{"sold", "died", "slaughtered", "given_away", "removed"} // removed: taken off the list, history kept
 )
 
 const activeStatusesSQL = `'active','served','pregnant','lactating','dry','sick','quarantine'`
@@ -111,6 +111,9 @@ func (s *Store) createAnimalTx(ctx context.Context, tx *sql.Tx, farmID, userID s
 	if err != nil {
 		return a, err
 	}
+	if err := enableSpecies(ctx, tx, farmID, sp); err != nil {
+		return a, err
+	}
 	switch a.Sex {
 	case "female", "male", "unknown":
 	case "":
@@ -200,7 +203,7 @@ func (s *Store) getAnimalTx(ctx context.Context, q queryer, farmID, id string) (
 // AnimalFilter narrows ListAnimals.
 type AnimalFilter struct {
 	SpeciesID string
-	Status    string // "" = on farm, "all", or one status
+	Status    string // "" = on farm, "past" = no longer on the farm, "all", or one status
 	Sex       string
 	Query     string
 }
@@ -216,6 +219,8 @@ func (s *Store) ListAnimals(ctx context.Context, farmID string, f AnimalFilter) 
 	switch f.Status {
 	case "":
 		q += ` AND a.status IN (` + activeStatusesSQL + `)`
+	case "past":
+		q += ` AND a.status NOT IN (` + activeStatusesSQL + `)`
 	case "all":
 	default:
 		q += ` AND a.status=?`
@@ -389,6 +394,9 @@ func (s *Store) createBatchTx(ctx context.Context, tx *sql.Tx, farmID, userID st
 	if err != nil {
 		return b, err
 	}
+	if err := enableSpecies(ctx, tx, farmID, sp); err != nil {
+		return b, err
+	}
 	if b.LiveCount < 0 {
 		return b, Invalid("count cannot be negative")
 	}
@@ -457,6 +465,8 @@ func (s *Store) ListBatches(ctx context.Context, farmID, speciesID, status, quer
 	switch status {
 	case "":
 		q += ` AND b.status='active'`
+	case "past":
+		q += ` AND b.status<>'active'`
 	case "all":
 	default:
 		q += ` AND b.status=?`
@@ -630,4 +640,15 @@ func (s *Store) Lookup(ctx context.Context, farmID, q string) ([]LookupResult, e
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+// enableSpecies turns a species on for the farm when its first animal or batch is added, so it shows in the
+// species lists and plans. Its settings, if it has any, are kept.
+func enableSpecies(ctx context.Context, tx *sql.Tx, farmID string, sp SpeciesConfig) error {
+	if sp.Enabled {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO species_configs(farm_id,species_id,mode,enabled,overrides) VALUES (?,?,?,1,'{}')
+		ON CONFLICT(farm_id,species_id) DO UPDATE SET enabled=1`, farmID, sp.ID, sp.Mode)
+	return err
 }

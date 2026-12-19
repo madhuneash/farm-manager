@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // ---------- Health products ----------
@@ -558,6 +559,28 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 	if alerts, err := s.DiseaseAlerts(ctx, farmID, false); err == nil {
 		for _, a := range alerts {
 			add(Reminder{Kind: "disease", Level: a.Level, Date: today, Title: a.Headline()})
+		}
+	} else {
+		return nil, err
+	}
+
+	// Help on offer: free camps and schemes found in the last week, or starting or closing within a week.
+	if items, err := s.Benefits(ctx, farmID, false); err == nil {
+		soon := addDays(today, 7)
+		weekAgo := s.Now().AddDate(0, 0, -7).UTC().Format(time.RFC3339)
+		for _, b := range items {
+			date := today
+			if b.StartsOn > today {
+				date = b.StartsOn
+			}
+			closing := b.Deadline != "" && b.Deadline <= soon
+			if b.FoundAt < weekAgo && date > soon && !closing {
+				continue
+			}
+			if b.FoundAt < weekAgo && date == today && !closing && b.lastDay() == "" {
+				continue
+			}
+			add(Reminder{Kind: "benefit", Level: "info", Date: date, Title: b.Headline(today)})
 		}
 	} else {
 		return nil, err

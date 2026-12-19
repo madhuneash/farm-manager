@@ -34,9 +34,10 @@ export async function moneyPage(el) {
 
   async function load() {
     const [from, to] = periodRange(period);
-    const [rep, entries] = await Promise.all([
+    const [rep, entries, buyers] = await Promise.all([
       api.get(farmPath(`/reports/profit?from=${from}&to=${to}`)),
       api.get(farmPath(`/money?from=${from}&to=${to}&voided=1`)),
+      api.get(farmPath("/buyers")).catch(() => []),
     ]);
     clear(body);
     const fmt = (v) => money(v, c);
@@ -100,7 +101,20 @@ export async function moneyPage(el) {
           h("td", null, !m.voided_at && !m.source_event_id ? h("button", { class: "btn ghost small", title: "Void", onclick: () => voidEntry(m) }, "↩︎") : null)))))) :
         empty("📒", "No entries yet. Add your setup costs (sheds, ponds, equipment) first, then running costs and income."));
 
-    body.append(stats, h("div", { class: "grid cols-2" }, payback, cats), bySpecies, list);
+    const buyerCard = h("div", { class: "card" }, h("h2", null, `🤝 Buyers (${buyers.length})`),
+      buyers.length ? h("div", { class: "table-wrap" }, h("table", null,
+        h("thead", null, h("tr", null, ["Buyer", "Phone", "Email", "Bought", "Last sale", "Paid in total"].map((t, i) => h("th", { class: i === 5 ? "num" : "" }, t)))),
+        h("tbody", null, buyers.map((b) => h("tr", null,
+          h("td", null, h("b", null, b.name)),
+          h("td", null, b.phone ? h("a", { href: "tel:" + b.phone.replace(/[^0-9+]/g, "") }, b.phone) : "—"),
+          h("td", null, b.email ? h("a", { href: "mailto:" + b.email }, b.email) : "—"),
+          h("td", { class: "small" }, b.bought.slice(0, 3).map((x) => `${x.count ? x.count + " × " : ""}${x.subject}`).join(", ") + (b.bought.length > 3 ? ` +${b.bought.length - 3} more` : "")),
+          h("td", null, fmtDate(b.last_date)),
+          h("td", { class: "num pos" }, fmt(b.total_minor))))))) :
+        empty("🤝", "No buyers yet. Add the buyer's name, phone and email when you record a sale."),
+      h("p", { class: "hint" }, "From every sale with a buyer's name, all time. Your assistant can look these up too."));
+
+    body.append(stats, h("div", { class: "grid cols-2" }, payback, cats), bySpecies, buyerCard, list);
   }
   await load();
 }

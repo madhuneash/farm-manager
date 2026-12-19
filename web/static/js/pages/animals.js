@@ -25,13 +25,13 @@ export async function animalsPage(el) {
   const body = h("div", { class: "stack" });
   const search = h("input", { type: "search", placeholder: "Filter by ID, name or breed…", style: { maxWidth: "320px" } });
   const statusSel = h("select", { style: { maxWidth: "200px" } },
-    h("option", { value: "" }, "On the farm"), h("option", { value: "all" }, "All, including sold/dead"),
-    ["pregnant", "served", "lactating", "dry", "sick", "quarantine", "sold", "died", "slaughtered"].map((s) => h("option", { value: s }, label(s))));
+    h("option", { value: "" }, "On the farm"), h("option", { value: "past" }, "No longer on the farm"), h("option", { value: "all" }, "All, including sold/dead"),
+    ["pregnant", "served", "lactating", "dry", "sick", "quarantine", "sold", "died", "slaughtered", "given_away", "removed"].map((s) => h("option", { value: s }, label(s))));
   statusSel.value = status;
 
   const drawChips = () => {
     clear(chips).append(h("button", { class: "chip" + (!sp ? " on" : ""), onclick: () => { sp = ""; drawChips(); load(); } }, "All"),
-      enabled.map((s) => h("button", { class: "chip" + (sp === s.id ? " on" : ""), onclick: () => { sp = s.id; drawChips(); load(); } },
+      ...enabled.map((s) => h("button", { class: "chip" + (sp === s.id ? " on" : ""), onclick: () => { sp = s.id; drawChips(); load(); } },
         s.icon, " ", s.name, h("span", { class: "count" }, counts[s.id]?.total || 0))));
   };
 
@@ -46,7 +46,7 @@ export async function animalsPage(el) {
     const aqs = new URLSearchParams(qs);
     if (status) aqs.set("status", status);
     const bqs = new URLSearchParams(qs);
-    if (status === "all") bqs.set("status", "all");
+    if (status === "all" || status === "past") bqs.set("status", status);
     const [animals, batches] = await Promise.all([api.get(farmPath("/animals?" + aqs)), api.get(farmPath("/batches?" + bqs))]);
     clear(body);
     if (!animals.length && !batches.length) {
@@ -192,6 +192,54 @@ export function addBatchModal(preset = "") {
 
 // ---------- Profile pieces ----------
 
+// shrinkPhoto resizes a photo to at most 800 px and re-encodes it as JPEG, which also drops EXIF and GPS data.
+async function shrinkPhoto(file) {
+  const bmp = await createImageBitmap(file).catch(() => null);
+  if (!bmp) throw new Error("That file isn't a photo the browser can read.");
+  const scale = Math.min(1, 800 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(bmp.width * scale);
+  c.height = Math.round(bmp.height * scale);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close?.();
+  return c.toDataURL("image/jpeg", 0.8);
+}
+
+// photosCard shows an animal's or batch's photos (newest first) with a button to add one.
+function photosCard(type, id) {
+  const box = h("div", { class: "photos" });
+  const input = h("input", { type: "file", accept: "image/*", capture: "environment", hidden: true });
+  const card = h("div", { class: "card" }, h("h2", null, "📸 Photos"), box,
+    h("div", { class: "actions" }, h("button", { class: "btn small", onclick: () => input.click() }, "📷 Add a photo")), input);
+  const load = async () => {
+    const list = await api.get(farmPath(`/photos?subject_type=${type}&subject_id=${id}`)).catch(() => []);
+    clear(box);
+    if (!list.length) box.append(h("p", { class: "faint" }, "No photos yet. A clear side view helps tell similar animals apart."));
+    for (const p of list) {
+      box.append(h("figure", null,
+        h("img", { src: farmPath(`/photos/${p.id}`), alt: `Photo from ${fmtDate(p.taken_on)}`, loading: "lazy", onclick: (e) => window.open(e.target.src, "_blank") }),
+        h("figcaption", { class: "faint" }, fmtDate(p.taken_on),
+          isManager() ? h("button", { class: "link", title: "Remove this photo", onclick: async () => {
+            if (!(await confirmBox("Remove this photo?"))) return;
+            await api.del(farmPath(`/photos/${p.id}`)); load();
+          } }, " ✕") : null)));
+    }
+  };
+  input.addEventListener("change", async () => {
+    const f = input.files?.[0];
+    input.value = "";
+    if (!f) return;
+    try {
+      const image = await shrinkPhoto(f);
+      await api.post(farmPath("/photos"), { subject_type: type, subject_id: id, image });
+      toast("📸 Photo added");
+      load();
+    } catch (e) { toast(e.message, "warn"); }
+  });
+  load();
+  return card;
+}
+
 function qrBlock(tag) {
   const src = farmPath(`/qr?tag=${encodeURIComponent(tag)}`);
   return h("div", { class: "qr" },
@@ -334,6 +382,7 @@ export async function animalProfile(el, id) {
       a.notes ? h("p", { class: "muted", style: { marginTop: "10px" } }, "📝 ", a.notes) : null),
     h("div", { class: "stack", style: { marginTop: "16px" } },
       withdrawalBanner(d.withdrawals),
+      photosCard("animal", a.id),
       h("div", { class: "card" }, h("h2", null, "⚡ Record"), h("div", { class: "actions" },
         types.map((t) => h("button", { class: "btn small" + (["birth", "service"].includes(t) ? " primary" : ""), onclick: () => eventModal("animal", a, t, reload) }, `${eventIcon(t)} ${eventName(t)}`)))),
       preg,
@@ -430,6 +479,7 @@ export async function batchProfile(el, id) {
       incub,
       withdrawalBanner(d.withdrawals),
       fish ? fishTargets(sp, lastSample) : null,
+      photosCard("batch", b.id),
       h("div", { class: "card" }, h("h2", null, "⚡ Record"), h("div", { class: "actions" },
         types.map((t) => h("button", { class: "btn small", onclick: () => eventModal("batch", b, t, reload) }, `${eventIcon(t)} ${eventName(t)}`)))),
       h("div", { class: "grid cols-2" },

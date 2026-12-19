@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/tls"
 	"database/sql"
+	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"path/filepath"
@@ -419,5 +421,70 @@ func TestURLs(t *testing.T) {
 	}
 	if _, err := NormalizeURL("http://192.168.1.20"); err == nil {
 		t.Error("plain http should be refused")
+	}
+}
+
+func TestPhoneAsksTheLaptop(t *testing.T) {
+	p := pairUp(t, nil)
+	ctx := context.Background()
+	var gotUser, gotKind, gotBody string
+	p.hub.Ask = func(ctx context.Context, userID, kind string, body []byte) (int, []byte) {
+		gotUser, gotKind, gotBody = userID, kind, string(body)
+		return 202, []byte(`{"id":"x1","status":"pending"}`)
+	}
+	code, reply, err := p.client.Ask(ctx, "plant-id", []byte(`{"name":"fig"}`))
+	if err != nil || code != 202 || !strings.Contains(string(reply), `"pending"`) {
+		t.Fatalf("ask: %d %s %v", code, reply, err)
+	}
+	if gotUser != p.user.ID || gotKind != "plant-id" || gotBody != `{"name":"fig"}` {
+		t.Errorf("laptop got %q %q %q", gotUser, gotKind, gotBody)
+	}
+	// An unpaired phone can't ask.
+	if err := p.client.Unpair(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := p.client.Ask(ctx, "plant-id", []byte(`{}`)); !errors.Is(err, ErrNotPaired) {
+		t.Errorf("unpaired: %v", err)
+	}
+}
+
+func TestPhotosTravelInPagesBySize(t *testing.T) {
+	ctx := context.Background()
+	p := pairUp(t, nil)
+	a, _ := p.laptop.farms.CreateAnimal(ctx, p.farmID, p.user.ID, "INR", farm.NewAnimal{Animal: farm.Animal{SpeciesID: "cow", Sex: "female"}})
+	// Each photo row is about 4 MB of text, so a page must stop well before PageSize rows.
+	big := strings.Repeat("A", 4<<20)
+	for i := 0; i < 10; i++ {
+		if _, err := p.laptop.db.Exec(`INSERT INTO photos(id,farm_id,subject_type,subject_id,mime,data,taken_on,created_at) VALUES (?,?,?,?,?,?,?,?)`,
+			fmt.Sprintf("p%02d", i), p.farmID, "animal", a.ID, "image/jpeg", big, "2026-06-01", "2026-06-01T00:00:00Z"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, _, more, err := p.laptop.sync.Export(ctx, 0, PageSize, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !more || len(rows) >= 20 {
+		t.Fatalf("one page held %d rows (more %v); it should stop near %d MB", len(rows), more, PageBytes>>20)
+	}
+	p.syncOK(t)
+	if n := count(t, p.phone, `SELECT COUNT(*) FROM photos WHERE subject_id=?`, a.ID); n != 10 {
+		t.Fatalf("phone has %d of 10 photos", n)
+	}
+	// A photo taken on the phone reaches the laptop; one removed on the laptop leaves the phone.
+	pic := base64.StdEncoding.EncodeToString([]byte{0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3})
+	ph, err := p.phone.farms.AddPhoto(ctx, p.farmID, p.user.ID, farm.Photo{SubjectType: "animal", SubjectID: a.ID}, pic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.laptop.farms.DeletePhoto(ctx, p.farmID, p.user.ID, "p00"); err != nil {
+		t.Fatal(err)
+	}
+	p.syncOK(t)
+	if count(t, p.laptop, `SELECT COUNT(*) FROM photos WHERE id=?`, ph.ID) != 1 {
+		t.Error("the phone's photo did not reach the laptop")
+	}
+	if count(t, p.phone, `SELECT COUNT(*) FROM photos WHERE id='p00'`) != 0 {
+		t.Error("the removal did not reach the phone")
 	}
 }

@@ -37,7 +37,7 @@ export function authPage(el, onDone) {
 
   el.append(h("div", { class: "auth" }, h("div", { class: "auth-card" },
     h("div", { class: "auth-hero" },
-      h("span", { class: "logo" }, "🌾"),
+      h("img", { class: "logo-img big", src: "icon-192.png", alt: "Farm Manager" }),
       h("h1", null, "Farm Manager"),
       h("p", null, "Livestock, poultry and fish: births, health, feed and profit in one place.")),
     h("div", { class: "card" }, tabs, form),

@@ -30,6 +30,8 @@ to research crops and identify plants. This one is called *by your assistant* to
 | `crops` | Plots with growth stage, harvest window, watering and fertilizer doses; the full plan for one plot |
 | `house_plants` | Watering, feeding and repotting schedule, plus propagation batches |
 | `vaccines` | Vaccines due or overdue for which animals and batches, with the disease each prevents; one animal's or batch's full plan |
+| `farm_benefits` | Free vaccination and health camps and government schemes, subsidies, insurance, loans and training found for the farm by the nightly check, with dates, how to apply and sources |
+| `buyers` | Everyone the farm sold to, from the sale entries: name, phone, email, what they bought, when and the total paid. Search by part of a name, phone or email. Owners and managers only |
 | `disease_alerts` | Outbreaks reported near the farm (with sources) and signs of spread on it, with advice and the animals not vaccinated; when the area was last checked |
 | `species_info` | The catalog's gestation, incubation, heat cycle and water ranges for a species |
 

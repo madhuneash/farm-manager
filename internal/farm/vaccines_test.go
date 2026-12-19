@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/madhuneash/farm-manager/internal/catalog"
 )
@@ -292,13 +293,17 @@ func TestOutbreakWatchStore(t *testing.T) {
 	g2, _ := s.CreateAnimal(ctx, f, u, "INR", NewAnimal{Animal: Animal{SpeciesID: "goat", Sex: "female", DOB: str("2025-01-01")}})
 	s.RecordVaccination(ctx, f, u, "INR", "ppr", "2026-01-10", "", "", []string{"animal|" + g2.ID})
 
-	ids, err := s.FarmsDueForWatch(ctx, 24*3600e9)
+	night := time.Date(2026, 6, 1, 2, 0, 0, 0, time.UTC)
+	ids, err := s.FarmsDueForCheck(ctx, night)
 	if err != nil || len(ids) != 1 {
 		t.Fatalf("farm with animals is due: %v %v", ids, err)
 	}
 	run, err := s.StartWatch(ctx, f, u)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if ids, _ := s.FarmsDueForCheck(ctx, night); len(ids) != 0 {
+		t.Errorf("checked since last night: %v", ids)
 	}
 	if _, err := s.StartWatch(ctx, f, u); err == nil {
 		t.Error("only one check at a time")
@@ -351,5 +356,124 @@ func TestOutbreakWatchStore(t *testing.T) {
 	s.FinishWatch(ctx, f, run3.ID, "", nil, nil, "agent down")
 	if last, _ := s.LastWatch(ctx, f); last.Status != "failed" || last.Error != "agent down" {
 		t.Errorf("failed check: %+v", last)
+	}
+}
+
+func TestBenefitsStore(t *testing.T) {
+	s, f, u := setup(t) // today is 2026-06-01
+	ctx := context.Background()
+	s.CreateAnimal(ctx, f, u, "INR", NewAnimal{Animal: Animal{SpeciesID: "goat", Sex: "female", DOB: str("2025-01-01")}})
+	run, err := s.StartWatch(ctx, f, u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := []AlertSource{{Title: "District", URL: "https://example.gov/camp"}}
+	found := []BenefitFinding{
+		{Title: "Free PPR vaccination camp", Kind: "vaccination_camp", Species: []string{"goat", "unicorn"}, Place: "Coimbatore",
+			StartsOn: "2026-06-05", EndsOn: "2026-06-20", ReportedOn: "2026-05-28", Summary: "Goats over 4 months", HowTo: "Go to the dispensary", Sources: src},
+		{Title: "Livestock insurance scheme", Kind: "made_up", Deadline: "2026-06-04", Sources: src},
+		{Title: "Old fodder seed handout", Kind: "input_supply", EndsOn: "2026-05-01", Sources: src},
+		{Title: "No source scheme", Kind: "scheme"},
+	}
+	if err := s.SaveBenefits(ctx, f, run.ID, "Found two", found, ""); err != nil {
+		t.Fatal(err)
+	}
+	items, err := s.Benefits(ctx, f, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 2 {
+		t.Fatalf("expired and unsourced items left out: %+v", items)
+	}
+	// Running or closing soonest first: the insurance deadline is this week, the camp starts later.
+	if items[0].Title != "Livestock insurance scheme" || items[0].Kind != "other" {
+		t.Errorf("first: %+v", items[0])
+	}
+	camp := items[1]
+	if len(camp.Species) != 1 || camp.Headline("2026-06-01") != "Free PPR vaccination camp (Coimbatore): from 5 Jun to 20 Jun" {
+		t.Errorf("camp: %+v %q", camp, camp.Headline("2026-06-01"))
+	}
+	if got := items[0].Headline("2026-06-01"); got != "Livestock insurance scheme, apply by 4 Jun" {
+		t.Errorf("insurance headline %q", got)
+	}
+	last, _ := s.LastWatch(ctx, f)
+	if last.BenefitsSummary != "Found two" || last.Status != "pending" {
+		t.Errorf("run keeps going until the disease part is done: %+v", last)
+	}
+	rem, _ := s.Reminders(ctx, f)
+	n := 0
+	for _, r := range rem {
+		if r.Kind == "benefit" {
+			n++
+		}
+	}
+	if n != 2 {
+		t.Errorf("both new items on the dashboard, got %d", n)
+	}
+	// Dismissed until found again with a newer date.
+	if err := s.DismissBenefit(ctx, f, u, camp.Key); err != nil {
+		t.Fatal(err)
+	}
+	if items, _ := s.Benefits(ctx, f, false); len(items) != 1 {
+		t.Errorf("dismissed: %+v", items)
+	}
+	found[0].ReportedOn = "2026-05-31"
+	s.SaveBenefits(ctx, f, run.ID, "again", found[:1], "")
+	if items, _ := s.Benefits(ctx, f, false); len(items) != 2 {
+		t.Errorf("newer report brings it back: %+v", items)
+	}
+	// A failure is kept on the run.
+	s.SaveBenefits(ctx, f, run.ID, "", nil, "agent down")
+	if last, _ := s.LastWatch(ctx, f); last.BenefitsError != "agent down" {
+		t.Errorf("failure: %+v", last)
+	}
+}
+
+func TestLastScheduled(t *testing.T) {
+	loc := time.Local
+	at := func(h, m int) time.Time { return time.Date(2026, 6, 1, h, m, 0, 0, loc) }
+	if got, _ := LastScheduled(at(1, 30), "02:00"); !got.Equal(time.Date(2026, 5, 31, 2, 0, 0, 0, loc)) {
+		t.Errorf("before 2 am: %v", got)
+	}
+	if got, _ := LastScheduled(at(9, 0), "02:00"); !got.Equal(at(2, 0)) {
+		t.Errorf("after 2 am: %v", got)
+	}
+	if _, err := LastScheduled(at(9, 0), "2am"); err == nil {
+		t.Error("bad time accepted")
+	}
+}
+
+func TestFindingKeyIgnoresWording(t *testing.T) {
+	a := findingKey("watch", "Lumpy skin disease (LSD)", "Tamil Nadu statewide, worst impact reported in Madurai district")
+	b := findingKey("watch", "Lumpy skin disease", "Tamil Nadu statewide; worst impact reported in Madurai district")
+	if a != b {
+		t.Errorf("%q != %q", a, b)
+	}
+	if findingKey("watch", "PPR", "Coimbatore district (district-wide drive)") != findingKey("watch", "PPR", "Coimbatore district") {
+		t.Error("bracketed note should not matter")
+	}
+	if findingKey("watch", "Avian influenza", "Coimbatore district") == findingKey("watch", "Avian influenza", "Cuddalore district") {
+		t.Error("different places stay apart")
+	}
+}
+
+func TestRekeyMergesOldDuplicates(t *testing.T) {
+	s, f, u := setup(t)
+	ctx := context.Background()
+	s.CreateAnimal(ctx, f, u, "INR", NewAnimal{Animal: Animal{SpeciesID: "cow", Sex: "female", DOB: str("2024-01-01")}})
+	for i, place := range []string{"Tamil Nadu statewide, worst in Madurai", "Tamil Nadu statewide; worst in Madurai"} {
+		if _, err := s.DB.Exec(`INSERT INTO disease_alerts(id,farm_id,origin,key,disease,species,level,place,scope,reported_on,summary,advice,sources,found_at,updated_at)
+			VALUES (?,?,'watch',?,'Lumpy skin disease','["cow"]','warn',?,'state','2026-05-20','','','{}','now',?)`,
+			NewID(), f, "watch|lumpy skin disease|"+strings.ToLower(place), place, []string{"a", "b"}[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run, _ := s.StartWatch(ctx, f, u)
+	if err := s.FinishWatch(ctx, f, run.ID, "ok", nil, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	alerts, _ := s.DiseaseAlerts(ctx, f, false)
+	if len(alerts) != 1 {
+		t.Errorf("old duplicates merged: %d", len(alerts))
 	}
 }

@@ -7,17 +7,18 @@ import { state, farmPath, isManager, refreshFarmData, species } from "../state.j
 import { rerender, query, go } from "../app.js";
 import { eventIcon, eventName, eventSummary } from "./events.js";
 
-const TABS = [["plan", "💉 Vaccines"], ["alerts", "🚨 Disease alerts"], ["meds", "🧴 Medicines"]];
+const TABS = [["plan", "💉 Vaccines"], ["alerts", "🚨 Disease alerts"], ["help", "🎁 Schemes & camps"], ["meds", "🧴 Medicines"]];
 
 export async function healthPage(el) {
   const tab = query().get("tab") || "plan";
   el.append(h("div", { class: "page-head" },
     h("div", null, h("h1", null, "💉 Health"),
-      h("p", { class: "sub" }, "Vaccines due for each animal and batch, disease alerts for your area, medicines and treatments.")),
+      h("p", { class: "sub" }, "Vaccines due for each animal and batch, disease alerts for your area, free camps and government schemes, medicines and treatments.")),
     tab === "meds" && isManager() ? h("button", { class: "btn primary", onclick: addProductModal }, "＋ Add medicine / vaccine") : null));
   el.append(h("div", { class: "tabs", role: "tablist" }, TABS.map(([k, l]) =>
     h("button", { class: k === tab ? "on" : "", role: "tab", onclick: () => go("health?tab=" + k) }, l))));
   if (tab === "alerts") return alertsTab(el);
+  if (tab === "help") return helpTab(el);
   if (tab === "meds") return medsTab(el);
   return planTab(el);
 }
@@ -198,11 +199,8 @@ function addVaccineModal() {
 
 // ---------- Disease alerts ----------
 
-function everyText(hours) {
-  if (!hours) return " when you ask.";
-  if (hours === 24) return ", every day.";
-  if (hours % 24 === 0) return `, every ${hours / 24} days.`;
-  return `, every ${hours} hours.`;
+function everyText(at) {
+  return at ? `, every night at ${at}. What it finds is waiting in the morning.` : " when you ask.";
 }
 
 async function alertsTab(el) {
@@ -214,7 +212,7 @@ async function alertsTab(el) {
   el.append(h("div", { class: "card", style: { marginBottom: "14px" } },
     h("h2", null, "🔎 Outbreak watch"),
     res.agent_enabled
-      ? h("p", { class: "muted" }, `The local agent checks government animal husbandry departments, WOAH reports, disease forecasts and reliable news for outbreaks near ${where || "your farm"}${everyText(res.watch_every_hours)}`)
+      ? h("p", { class: "muted" }, `The local agent checks government animal husbandry departments, WOAH reports, disease forecasts and reliable news for outbreaks near ${where || "your farm"}${everyText(res.watch_at)}`)
       : h("p", { class: "muted" }, "Outbreak checks need the local agent (see docs/AGENT.md). Signs of spread on your own farm are worked out without it."),
     !place.district ? h("p", { class: "hint" }, "📍 Add your district under ", h("a", { href: "#/crops" }, "Crops & land → Land settings"), " for local alerts.") : null,
     last ? h("p", { class: "small" }, pending ? "⏳ Checking now… this can take 15–40 minutes on a local model. You can leave this page." :
@@ -250,6 +248,58 @@ function alertCard(a) {
     a.origin === "watch" ? h("p", { class: "hint" }, "Found by the local agent in public reports. Confirm with your veterinary dispensary before acting on it.") : null,
     isManager() ? h("button", { class: "btn small", onclick: async () => {
       await api.post(farmPath("/health/alerts/dismiss"), { key: a.key }); toast("Dismissed"); rerender();
+    } }, "Dismiss") : null);
+}
+
+// ---------- Free camps and government schemes ----------
+
+const KIND_NAMES = { vaccination_camp: "Vaccination camp", health_camp: "Health camp", scheme: "Scheme", subsidy: "Subsidy",
+  insurance: "Insurance", loan: "Loan", training: "Training", input_supply: "Free inputs", other: "Help on offer" };
+const KIND_ICONS = { vaccination_camp: "💉", health_camp: "🩺", insurance: "🛡️", loan: "🏦", training: "🎓", input_supply: "🌾", subsidy: "💰" };
+
+async function helpTab(el) {
+  const res = await api.get(farmPath("/health/benefits"));
+  const last = res.last_check;
+  const pending = last && last.status === "pending";
+  el.append(h("div", { class: "card", style: { marginBottom: "14px" } },
+    h("h2", null, "🎁 Free camps and government schemes"),
+    res.agent_enabled
+      ? h("p", { class: "muted" }, "The local agent looks for free vaccination and health camps in your district, and government schemes, subsidies, insurance, loans and training that fit your animals and crops" + everyText(res.watch_at))
+      : h("p", { class: "muted" }, "This needs the local agent (see docs/AGENT.md)."),
+    last ? h("p", { class: "small" }, pending ? "⏳ Checking now… this can take 15–40 minutes on a local model." :
+      last.benefits_error ? `⚠️ The last look failed (${fmtDate(last.started_at.slice(0, 10))}): ${last.benefits_error}` :
+        last.benefits_summary ? `Last checked ${fmtDate(last.started_at.slice(0, 10))}. ${last.benefits_summary}` : "Not checked yet.") : h("p", { class: "small faint" }, "Not checked yet."),
+    res.agent_enabled && isManager() ? h("button", { class: "btn small primary", disabled: pending, onclick: async (e) => {
+      try { await busy(e.target, () => api.post(farmPath("/health/watch"), {})); toast("🔎 Checking…"); setTimeout(rerender, 400); }
+      catch (ex) { toast(ex.message, "error"); }
+    } }, "Check now") : null));
+  if (pending) setTimeout(() => { if (location.hash.includes("tab=help")) rerender(); }, 15000);
+  if (!res.benefits.length) {
+    el.append(h("div", { class: "card" }, empty("🎁", "Nothing found yet. The nightly check adds camps and schemes here when it finds them.")));
+    return;
+  }
+  el.append(h("div", { class: "stack" }, res.benefits.map(benefitCard)));
+}
+
+function benefitCard(b) {
+  const icons = (b.species || []).map((s) => species(s)?.icon || "").join(" ");
+  const when = [
+    b.starts_on && b.ends_on ? `${fmtDate(b.starts_on)} to ${fmtDate(b.ends_on)}` : b.starts_on ? `from ${fmtDate(b.starts_on)}` : b.ends_on ? `until ${fmtDate(b.ends_on)}` : "",
+    b.deadline ? `apply by ${fmtDate(b.deadline)}` : "",
+  ].filter(Boolean).join(" · ");
+  return h("div", { class: "card alert-card info" },
+    h("div", { class: "alert-head" },
+      h("span", { class: "pill plain info" }, KIND_NAMES[b.kind] || "Help on offer"),
+      h("h3", null, `${KIND_ICONS[b.kind] || "🎁"} ${b.title} ${icons}`),
+      b.place && !b.title.toLowerCase().includes(b.place.split(/[,(]/)[0].trim().toLowerCase()) ? h("span", { class: "small" }, "📍 " + b.place) : null,
+      when ? h("span", { class: "small" }, "📅 " + when) : null),
+    b.summary ? h("p", null, b.summary) : null,
+    b.crops?.length ? h("p", { class: "small" }, "For: " + b.crops.join(", ")) : null,
+    b.how_to ? h("p", null, h("b", null, "How to get it: "), b.how_to) : null,
+    b.sources?.length ? h("p", { class: "small" }, "Sources: ", b.sources.map((s, i) => [i ? " · " : "", h("a", { href: s.url, target: "_blank", rel: "noopener noreferrer" }, s.title || "link")])) : null,
+    h("p", { class: "hint" }, "Found by the local agent in public pages. Check the dates and rules with the office named before you go or pay anything."),
+    isManager() ? h("button", { class: "btn small", onclick: async () => {
+      await api.post(farmPath("/health/benefits/dismiss"), { key: b.key }); toast("Dismissed"); rerender();
     } }, "Dismiss") : null);
 }
 

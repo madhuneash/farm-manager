@@ -9,7 +9,7 @@ const ICONS = {
   heat: "💗", service: "💞", preg_check: "🩺", birth: "🍼", abortion: "💔", dry_off: "🥛", move: "🚚", treatment: "💊",
   vaccination: "💉", deworming: "🪱", weigh: "⚖️", production: "🥛", status: "🏷️", death: "🕊️", sale: "💰", slaughter: "🔪",
   given_away: "🎁", note: "📝", stock: "➕", hatch: "🐣", candling: "🔦", cull: "✂️", harvest: "🎣", stage: "📈",
-  sample: "🧪", split: "➗", promote: "⭐", close: "📦", cleaning: "🧹", repair: "🔧",
+  sample: "🧪", split: "➗", promote: "⭐", close: "📦", removed: "🗂️", cleaning: "🧹", repair: "🔧",
 };
 export const eventIcon = (t) => ICONS[t] || "•";
 
@@ -19,7 +19,7 @@ const NAMES = {
   weigh: "Weigh", production: "Production", status: "Health status", death: "Death", sale: "Sale", slaughter: "Slaughter",
   given_away: "Given away", note: "Note", stock: "Add stock", hatch: "Hatch", candling: "Egg candling", cull: "Cull",
   harvest: "Harvest", stage: "Change stage", sample: "Weight sample", split: "Split batch", promote: "Keep one as breeder",
-  close: "Close batch",
+  close: "Close batch", removed: "Remove from list",
 };
 export const eventName = (t) => NAMES[t] || label(t);
 
@@ -41,6 +41,7 @@ export function animalEvents(a, sp) {
   list.push("treatment", "vaccination", "deworming", "weigh");
   if (female && (sp.products || []).includes("milk")) list.push("production");
   list.push("move", "status", "note", "sale", "slaughter", "death", "given_away");
+  if (isManager()) list.push("removed");
   return list;
 }
 
@@ -55,6 +56,7 @@ export function batchEvents(b, sp) {
   list.push("stage", "stock", "death", "cull", fish ? "harvest" : "sale", "treatment", "vaccination", "move", "split");
   if (b.dam_id || sp.category === "livestock") list.push("promote");
   list.push("note", "close");
+  if (isManager()) list.push("removed");
   return list;
 }
 
@@ -81,9 +83,10 @@ export function eventSummary(e) {
     case "production": parts.push(`${d.qty} ${d.unit && d.unit !== d.product ? d.unit + " " : ""}${d.product}`); if (d.broken) parts.push(`${d.broken} broken`); break;
     case "status": parts.push(label(d.status)); break;
     case "death": case "cull": if (d.count) parts.push(`${d.count}`); if (d.cause) parts.push(d.cause); break;
+    case "removed": if (d.reason) parts.push(d.reason); break;
     case "sale": case "harvest": case "slaughter":
       if (d.count) parts.push(`${d.count}`); if (d.weight_kg) parts.push(`${d.weight_kg} kg`);
-      if (d.price_minor) parts.push(money(d.price_minor, c)); if (d.buyer) parts.push(`to ${d.buyer}`); break;
+      if (d.price_minor) parts.push(money(d.price_minor, c)); if (d.buyer) parts.push(`to ${d.buyer}${d.buyer_phone ? " · " + d.buyer_phone : ""}${d.buyer_email ? " · " + d.buyer_email : ""}`); break;
     case "stock": case "hatch": if (d.count != null) parts.push(`${d.opening ? "opening count " : "+"}${d.count}`); if (d.hatch_pct != null) parts.push(`${d.hatch_pct}% hatched`); break;
     case "candling": parts.push(`${d.fertile}/${d.eggs_set} fertile`); if (d.fertile_pct != null) parts.push(`${d.fertile_pct}%`); break;
     case "stage": parts.push(`→ ${label(d.stage)}`); break;
@@ -172,8 +175,8 @@ async function fieldsFor(type, subjectType, subject, sp) {
     case "death": f.push(subjectType === "batch" ? count("How many died") : null, field("cause", "Cause (if known)", { placeholder: "e.g. disease, predator, heat" }), notes()); break;
     case "cull": f.push(count("How many culled"), field("cause", "Reason")); break;
     case "sale": f.push(subjectType === "batch" ? count("How many sold") : null, subjectType === "batch" ? field("weight_kg", "Total weight (kg, optional)", { type: "number", step: "0.1" }) : null,
-      price(), field("buyer", "Buyer (optional)"), notes()); break;
-    case "harvest": f.push(count("How many harvested", false), field("weight_kg", "Total weight (kg)", { type: "number", step: "0.1" }), price("Sale price"), field("buyer", "Buyer (optional)")); break;
+      price(), field("buyer", "Buyer (optional)"), h("div", { class: "two" }, field("buyer_phone", "Buyer phone (optional)", { type: "tel", placeholder: "+91 98765 43210" }), field("buyer_email", "Buyer email (optional)", { type: "email" })), notes()); break;
+    case "harvest": f.push(count("How many harvested", false), field("weight_kg", "Total weight (kg)", { type: "number", step: "0.1" }), price("Sale price"), field("buyer", "Buyer (optional)"), h("div", { class: "two" }, field("buyer_phone", "Buyer phone (optional)", { type: "tel", placeholder: "+91 98765 43210" }), field("buyer_email", "Buyer email (optional)", { type: "email" }))); break;
     case "slaughter": f.push(field("weight_kg", "Carcass weight (kg, optional)", { type: "number", step: "0.1" }), price("Meat sale price (optional)"), notes()); break;
     case "stock": f.push(count("How many added"), notes()); break;
     case "hatch": f.push(count("How many hatched"), notes()); break;
@@ -187,6 +190,8 @@ async function fieldsFor(type, subjectType, subject, sp) {
     case "promote": f.push(field("sex", "Sex", { options: [["female", "Female"], ["male", "Male"], ["unknown", "Not sure"]] }), field("nickname", "Name (optional)"),
       h("p", { class: "hint" }, "Takes one out of this batch and gives it its own ID, so you can track its breeding.")); break;
     case "note": f.push(field("text", "Note", { type: "textarea", required: true })); break;
+    case "removed": f.push(h("p", { class: "muted" }, "It moves to past animals (Animals → No longer on the farm). Nothing is deleted: its history stays, and voiding this entry puts it back. If it was sold or died, record a sale or death instead."),
+      field("reason", "Why", { placeholder: "e.g. entered by mistake, lost, moved to another farm" })); break;
   }
   return f.filter(Boolean);
 }

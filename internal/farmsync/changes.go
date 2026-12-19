@@ -41,7 +41,11 @@ type Scope struct {
 
 func (sc *Scope) allows(farmID string) bool { return sc == nil || sc.Farms == nil || sc.Farms[farmID] }
 
-// Export returns up to limit changes made after seq, the seq reached, and whether more are waiting.
+// PageBytes bounds one page of changes, so a page full of photos stays well under the 64 MB a sync reads.
+const PageBytes = 16 << 20
+
+// Export returns up to limit changes made after seq (fewer once they pass PageBytes), the seq reached, and
+// whether more are waiting.
 func (s *Store) Export(ctx context.Context, since int64, limit int, sc *Scope) ([]Row, int64, bool, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT tbl, pk, farm, version, node, deleted, seq FROM sync_rows WHERE seq > ? ORDER BY seq LIMIT ?`, since, limit+1)
 	if err != nil {
@@ -73,7 +77,12 @@ func (s *Store) Export(ctx context.Context, since int64, limit int, sc *Scope) (
 	}
 	upto := since
 	var out []Row
+	size := 0
 	for _, e := range entries {
+		if size > PageBytes {
+			more = true
+			break
+		}
 		upto = e.seq
 		t, ok := tableByName(e.Table)
 		if !ok {
@@ -94,6 +103,11 @@ func (s *Store) Export(ctx context.Context, since int64, limit int, sc *Scope) (
 				return nil, since, false, err
 			}
 			e.Data = data
+			for _, v := range data {
+				if str, ok := v.(string); ok {
+					size += len(str)
+				}
+			}
 		}
 		if sc != nil && sc.Farms != nil {
 			if t.name == "users" {

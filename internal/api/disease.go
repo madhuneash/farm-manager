@@ -105,7 +105,7 @@ func (s *Server) diseaseAlerts(w http.ResponseWriter, r *http.Request, u account
 		return
 	}
 	writeJSON(w, 200, map[string]any{"alerts": alerts, "last_check": last, "agent_enabled": s.Agent != nil,
-		"place": map[string]string{"country": country, "state": region, "district": district}, "watch_every_hours": s.WatchEvery.Hours()})
+		"place": map[string]string{"country": country, "state": region, "district": district}, "watch_at": s.WatchAt})
 }
 
 func (s *Server) dismissAlert(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
@@ -116,6 +116,34 @@ func (s *Server) dismissAlert(w http.ResponseWriter, r *http.Request, u account.
 		return
 	}
 	if err := s.Farms.DismissAlert(r.Context(), f.ID, u.ID, in.Key); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+func (s *Server) benefits(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	items, err := s.Farms.Benefits(r.Context(), f.ID, r.URL.Query().Get("all") == "1")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	last, err := s.Farms.LastWatch(r.Context(), f.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"benefits": items, "last_check": last, "agent_enabled": s.Agent != nil, "watch_at": s.WatchAt})
+}
+
+func (s *Server) dismissBenefit(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	var in struct {
+		Key string `json:"key"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if err := s.Farms.DismissBenefit(r.Context(), f.ID, u.ID, in.Key); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -175,8 +203,20 @@ func (s *Server) watchRequest(ctx context.Context, farmID string) (agent.WatchRe
 		}
 		req.Species = append(req.Species, agent.WatchSpecies{ID: sp, Name: name, Head: c.Total})
 	}
-	if len(req.Species) == 0 {
-		return req, farm.Invalid("add your animals first: the check looks for diseases of the animals you keep")
+	plots, err := s.Farms.ListPlots(ctx, farmID)
+	if err != nil {
+		return req, err
+	}
+	req.Crops = []string{}
+	seen := map[string]bool{}
+	for _, p := range plots {
+		if (p.Status == "growing" || p.Status == "planned") && p.CropName != "" && !seen[p.CropName] {
+			seen[p.CropName] = true
+			req.Crops = append(req.Crops, p.CropName)
+		}
+	}
+	if len(req.Species) == 0 && len(req.Crops) == 0 {
+		return req, farm.Invalid("add your animals or crops first: the check looks for diseases and help that fit them")
 	}
 	sort.Slice(req.Species, func(i, j int) bool { return req.Species[i].ID < req.Species[j].ID })
 	_, vaccines, err := s.Farms.FarmVaccines(ctx, farmID)
@@ -201,13 +241,32 @@ func (s *Server) watchRequest(ctx context.Context, farmID string) (agent.WatchRe
 }
 
 func (s *Server) runWatch(farmID, runID string, req agent.WatchRequest) {
-	ctx, cancel := context.WithTimeout(context.Background(), s.Agent.Timeout()+2*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*s.Agent.Timeout()+5*time.Minute)
 	defer cancel()
 	select {
 	case s.adviceSlots <- struct{}{}:
 		defer func() { <-s.adviceSlots }()
 	case <-ctx.Done():
 		_ = s.Farms.FinishWatch(context.Background(), farmID, runID, "", nil, nil, "the agent was busy for too long; try again")
+		return
+	}
+	// Free camps and schemes first, so the run shows as finished only when both parts are done.
+	if b, err := s.Agent.Benefits(ctx, req); err != nil {
+		s.Log.Warn("benefits check failed", "farm", farmID, "err", err)
+		_ = s.Farms.SaveBenefits(context.Background(), farmID, runID, "", nil, err.Error())
+	} else {
+		found := make([]farm.BenefitFinding, 0, len(b.Items))
+		for _, it := range b.Items {
+			found = append(found, farm.BenefitFinding{Title: it.Title, Kind: it.Kind, Species: it.Species, Crops: it.Crops, Place: it.Place,
+				Scope: it.Scope, StartsOn: it.StartsOn, EndsOn: it.EndsOn, Deadline: it.Deadline, ReportedOn: it.ReportedOn,
+				Summary: it.Summary, HowTo: it.HowTo, Sources: sources(it.Sources)})
+		}
+		if err := s.Farms.SaveBenefits(context.Background(), farmID, runID, b.Summary, found, ""); err != nil {
+			s.Log.Warn("store benefits", "farm", farmID, "err", err)
+		}
+	}
+	if len(req.Species) == 0 {
+		_ = s.Farms.FinishWatch(context.Background(), farmID, runID, "No animals on the farm, so no outbreak check.", nil, nil, "")
 		return
 	}
 	res, err := s.Agent.Watch(ctx, req)
@@ -235,21 +294,28 @@ func sources(in []agent.Source) []farm.AlertSource {
 }
 
 // KeepDiseaseWatch checks official sources for every farm with animals once per `every`, when a local agent
-// is set up. Each check is one agent request, billed to the account the agent signs in with.
-func (s *Server) KeepDiseaseWatch(ctx context.Context, every time.Duration) {
-	if s.Agent == nil || every <= 0 {
+// KeepNightlyCheck runs each farm's check every night at WatchAt (the computer's time): outbreaks near the
+// farm, then free camps and government schemes. A computer that was asleep catches up when it wakes, so the
+// findings are there in the morning.
+func (s *Server) KeepNightlyCheck(ctx context.Context) {
+	if s.Agent == nil || s.WatchAt == "" {
 		return
 	}
-	tick := time.NewTicker(30 * time.Minute)
+	tick := time.NewTicker(10 * time.Minute)
 	defer tick.Stop()
 	for {
-		ids, err := s.Farms.FarmsDueForWatch(ctx, every)
-		if err != nil {
-			s.Log.Warn("disease watch: list farms", "err", err)
-		}
-		for _, id := range ids {
-			if _, err := s.startWatch(ctx, id, ""); err != nil {
-				s.Log.Info("disease watch skipped", "farm", id, "reason", err)
+		if since, err := farm.LastScheduled(time.Now(), s.WatchAt); err == nil {
+			ids, err := s.Farms.FarmsDueForCheck(ctx, since)
+			if err != nil {
+				s.Log.Warn("nightly check: list farms", "err", err)
+			}
+			for _, id := range ids {
+				run, err := s.startWatch(ctx, id, "")
+				if err != nil {
+					s.Log.Info("nightly check skipped", "farm", id, "reason", err)
+					continue
+				}
+				s.Log.Info("nightly check started", "farm", id, "run", run.ID)
 			}
 		}
 		select {

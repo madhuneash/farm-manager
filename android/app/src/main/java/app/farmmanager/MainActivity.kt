@@ -1,5 +1,7 @@
 package app.farmmanager
 
+import androidx.compose.runtime.SideEffect
+import androidx.core.view.WindowCompat
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -18,13 +20,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Look.pro = Session(this).look == "pro" // before the first frame, so the theme starts in the chosen look
         enableEdgeToEdge()
         SyncWorker.schedule(this)
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1) // for the morning irrigation notice
         }
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF3E7B27), secondaryContainer = Color(0xFFD7EBC8))) {
+            val pro = Look.pro
+            SideEffect { WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = pro }
+            MaterialTheme(colorScheme = lightColorScheme(primary = Look.primary, secondaryContainer = Look.soft)) {
                 when {
                     model.showFullApp -> FullAppScreen(model)
                     model.phase == Phase.Main -> MainScreen(model)

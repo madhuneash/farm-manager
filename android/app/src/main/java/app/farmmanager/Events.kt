@@ -41,25 +41,25 @@ fun describeEvent(e: JSONObject): Pair<String, String> {
 
 /** "Harvest from 2027-01-20 to 2027-02-15 (in 33 days)" from a plot's harvest window. */
 fun harvestLine(h: JSONObject): String? {
-    val label = h.optString("label").ifEmpty { "Harvest" }
+    val label = h.optString("label").ifEmpty { t("Harvest") }
     val from = h.optString("from")
     val to = h.optString("to")
     if (from.isEmpty()) return null
     val days = h.optInt("days_left")
-    val window = if (to.isNotEmpty() && to != from) "$from to $to" else from
+    val window = if (to.isNotEmpty() && to != from) t("%s to %s").format(from, to) else from
     val wait = when {
-        days > 0 -> " (in $days days)"
-        days == 0 -> " (from today)"
-        else -> " (open now)"
+        days > 0 -> " (" + t("in %d days").format(days) + ")"
+        days == 0 -> " (" + t("from today") + ")"
+        else -> " (" + t("open now") + ")"
     }
     return "$label $window$wait"
 }
 
 /** "Today", "Tomorrow", "In 3 days", "1 day overdue", "4 days overdue". */
 fun whenDue(days: Int): String = when {
-    days == 0 -> "Today"
-    days == 1 -> "Tomorrow"
-    days > 1 -> "In $days days"
-    days == -1 -> "1 day overdue"
-    else -> "${-days} days overdue"
+    days == 0 -> t("Today")
+    days == 1 -> t("Tomorrow")
+    days > 1 -> t("In %d days").format(days)
+    days == -1 -> t("1 day overdue")
+    else -> t("%d days overdue").format(-days)
 }

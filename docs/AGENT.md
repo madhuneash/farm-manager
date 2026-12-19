@@ -46,7 +46,7 @@ FARM_LOCAL_MODEL_KEY_FILE=data/model-key.txt \
 
 **Photos.** Plant identification sends the photo as an image; the model must be able to read pictures. If it can't, the app says so and you can type the plant's name instead.
 
-**Speed.** A local model is slower: an outbreak check can take 15–40 minutes on a home computer, longer when memory is short. The model is asked to keep to 5 searches and 4 pages. Requests may run for up to 45 minutes (`FARM_LOCAL_MODEL_TIMEOUT`). Set `FARM_DISEASE_WATCH` to how often it should run (default `24h`, or `off` for only when someone presses **Check now**).
+**Speed.** A local model is slower: an outbreak check can take 15–40 minutes on a home computer, longer when memory is short. The model is asked to keep to 5 searches and 4 pages. Requests may run for up to 45 minutes (`FARM_LOCAL_MODEL_TIMEOUT`). The nightly check runs at `FARM_NIGHTLY_CHECK` (default `02:00`, this computer's time; `off` for only when someone presses **Check now**), so a slow model has the whole night. A computer that slept through it runs the check when it wakes.
 
 ## Option 2: the reference agent (Claude, paid per request)
 
@@ -115,6 +115,8 @@ Any other status is shown to the user as a failure, with the `error` field of a 
 
 The house plants page uses the same agent to identify a plant from a photo, or to look one up by name.
 
+The Android app has no agent of its own: when it is paired, it sends the photo to the laptop over the paired link (`POST /link/v1/ask/plant-id`, the same certificate-pinned connection used for syncing). The laptop checks the phone's account belongs to the farm, runs the identification with its agent, and the answer reaches the phone at the next sync.
+
 **What is sent:** the photo, or the name typed in; an optional note ("brown leaf tips"); the country, units, today's date and the season (`growing`, `rest` or `tropical`). No names, emails, farm names or location. The phone shrinks the photo to a 1280 px JPEG before upload, which also removes EXIF and GPS data. The server checks it is a JPEG, PNG or WebP of at most 5 MB, passes it on in memory and never stores it.
 
 Request:
@@ -142,7 +144,7 @@ The reference agent sends the photo to Claude as an image, asks for up to 3 like
 
 ## Disease outbreak watch: `POST /v1/disease-watch`
 
-The server asks the agent to check official sources for animal disease outbreaks near each farm that keeps animals: once a day by default (`FARM_DISEASE_WATCH=24h`; `off` for only when a manager presses **Check now** on Health → Disease alerts). Each check is one agent request with web search, billed to the account the agent signs in with.
+Every night at `FARM_NIGHTLY_CHECK` (default `02:00`, the server computer's time; `off` for only when a manager presses **Check now**), the server checks each farm that has a country and some animals or crops. A computer that was asleep at that time runs the check when it wakes. Each farm's check is two agent requests, one after the other: free camps and schemes (`POST /v1/benefits`, below), then outbreaks (this one, skipped when the farm keeps no animals). With the reference agent each request is billed to the account it signs in with; with your own model it costs nothing. The findings reach the phone at its next sync and are shown in one morning update from 6 am.
 
 **What is sent:** today's date, the farm's country, state (its region) and district; the species it keeps with head counts; the ids and diseases of its vaccines; and the outbreaks already reported to it. No names, emails, farm names, tags or coordinates.
 
@@ -151,6 +153,7 @@ Request:
 ```json
 { "today": "2026-12-19", "country": "IN", "state": "Tamil Nadu", "district": "Coimbatore",
   "species": [ { "id": "cow", "name": "Cow", "head": 4 } ],
+  "crops": [ "Tomato" ],
   "vaccines": [ { "id": "lsd", "disease": "Lumpy skin disease (LSD)" } ],
   "known": [ "Lumpy skin disease in Coimbatore district" ] }
 ```
@@ -167,3 +170,19 @@ Answer `200` with:
 `level` is `alert` (in the district or next to it), `warn` (elsewhere in the state, or a high-risk forecast) or `info` (elsewhere in the country). The server keeps only known species and vaccine ids and http(s) links, and trims the text. The same disease in the same place updates its alert instead of adding another; a newer report brings back an alert that was dismissed. Alerts drop off 45 days after they were last reported.
 
 The reference agent searches national and state animal husbandry departments, WOAH WAHIS reports, disease forecasts (in India, ICAR-NIVEDI's NADRES district bulletins) and news quoting officials, up to 8 searches. It keeps only sources the searches really returned, and drops any alert left without one, so an outbreak can't rest on a made-up link. The app tells farmers to confirm an alert with their veterinary dispensary before acting on it.
+
+## Free camps and government schemes: `POST /v1/benefits`
+
+Sent with the same request as the outbreak watch, in the same nightly check. The agent looks for free vaccination, health, deworming and fertility camps in the farm's district, running now or announced, and government schemes that fit the farm's animals and crops and are open now: subsidies, insurance, loans (for example Kisan Credit Card for animal husbandry and fisheries), training and free or subsidised inputs.
+
+Answer `200` with:
+
+```json
+{ "summary": "What was checked and found.",
+  "items": [ { "title": "Free FMD vaccination camp", "kind": "vaccination_camp", "species": ["cow"], "crops": [],
+    "place": "Coimbatore", "scope": "district", "starts_on": "2026-12-22", "ends_on": "2027-01-10", "deadline": "",
+    "reported_on": "2026-12-18", "summary": "…", "how_to": "Where to go or apply, what to bring.",
+    "sources": [ { "title": "…", "url": "https://…" } ] } ] }
+```
+
+`kind` is one of `vaccination_camp`, `health_camp`, `scheme`, `subsidy`, `insurance`, `loan`, `training`, `input_supply` or `other`. Dates are `YYYY-MM-DD` or empty. Items without a working source are dropped, as for outbreaks. The same title in the same place updates the item; it drops off after its end date or deadline, or 60 days after it was last found if it has neither. They are listed on Health → Schemes & camps and on the dashboard while new or closing soon. The app tells farmers to check the dates and rules with the office named before going or paying anything.

@@ -224,7 +224,7 @@ func TestSeveralAccountsNeedOneNamed(t *testing.T) {
 
 func TestOtherTools(t *testing.T) {
 	s, _ := setup(t)
-	for _, name := range []string{"list_animals", "breeding", "tasks", "money", "money_entries", "events", "feed_stock", "crops", "house_plants", "vaccines", "disease_alerts"} {
+	for _, name := range []string{"list_animals", "breeding", "tasks", "money", "money_entries", "events", "feed_stock", "crops", "house_plants", "vaccines", "disease_alerts", "farm_benefits"} {
 		if _, errText := call(t, s, name, nil); errText != "" {
 			t.Errorf("%s: %s", name, errText)
 		}

@@ -33,14 +33,17 @@ type Server struct {
 	Log           *slog.Logger
 	// Agent is the optional local advice agent (nil when none is configured).
 	Agent *agent.Client
-	// WatchEvery is how often each farm's area is checked for disease outbreaks (0 = only on request).
-	WatchEvery time.Duration
+	// WatchAt is when the nightly check runs ("02:00", the computer's time); "" = only on request.
+	WatchAt string
 	// Hub answers paired phones (the laptop); HubPort is where it listens.
 	Hub     *farmsync.Hub
 	HubPort int
 	// On a phone: the token only the app knows, and the link to the laptop.
 	LocalToken string
 	LinkClient *farmsync.Client
+
+	idSyncMu sync.Mutex
+	idSyncAt time.Time
 	// SingleUser refuses a second sign-up (a phone holds one person's farm).
 	SingleUser bool
 
@@ -96,6 +99,7 @@ func (s *Server) Handler() http.Handler {
 	f("GET /api/farms/{farm}/breeding", "worker", s.breeding)
 	f("GET /api/farms/{farm}/breeding/check", "worker", s.checkPairing)
 	f("GET /api/farms/{farm}/money", "manager", s.listMoney)
+	f("GET /api/farms/{farm}/buyers", "manager", s.listBuyers)
 	f("POST /api/farms/{farm}/money", "worker", s.addMoney)
 	f("POST /api/farms/{farm}/money/{id}/void", "manager", s.voidMoney)
 	f("GET /api/farms/{farm}/reports/profit", "manager", s.profit)
@@ -116,6 +120,8 @@ func (s *Server) Handler() http.Handler {
 	f("GET /api/farms/{farm}/health/alerts", "worker", s.diseaseAlerts)
 	f("POST /api/farms/{farm}/health/alerts/dismiss", "manager", s.dismissAlert)
 	f("POST /api/farms/{farm}/health/watch", "manager", s.checkOutbreaks)
+	f("GET /api/farms/{farm}/health/benefits", "worker", s.benefits)
+	f("POST /api/farms/{farm}/health/benefits/dismiss", "manager", s.dismissBenefit)
 	f("GET /api/farms/{farm}/dashboard", "worker", s.dashboard)
 	f("GET /api/farms/{farm}/qr", "worker", s.qr)
 	f("GET /api/farms/{farm}/audit", "owner", s.audit)
@@ -139,6 +145,10 @@ func (s *Server) Handler() http.Handler {
 	f("POST /api/farms/{farm}/propagations", "manager", s.createPropagation)
 	f("PUT /api/farms/{farm}/propagations/{id}", "worker", s.updatePropagation)
 	f("POST /api/farms/{farm}/propagations/{id}/sell", "manager", s.sellPropagation)
+	f("GET /api/farms/{farm}/photos", "worker", s.listPhotos)
+	f("POST /api/farms/{farm}/photos", "worker", s.addPhoto)
+	f("GET /api/farms/{farm}/photos/{id}", "worker", s.photo)
+	f("DELETE /api/farms/{farm}/photos/{id}", "manager", s.deletePhoto)
 	f("POST /api/farms/{farm}/plant-id", "worker", s.identifyPlant)
 	f("GET /api/farms/{farm}/plant-id", "worker", s.listPlantIDs)
 	f("GET /api/farms/{farm}/plant-id/{id}", "worker", s.getPlantID)

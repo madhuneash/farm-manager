@@ -20,6 +20,13 @@ func TestVaccinesAndOutbreakWatch(t *testing.T) {
 	var mu sync.Mutex
 	var got map[string]any
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/benefits" {
+			json.NewEncoder(w).Encode(map[string]any{"summary": "TEST: one camp",
+				"items": []map[string]any{{"title": "Free LSD vaccination camp", "kind": "vaccination_camp", "species": []string{"cow"},
+					"place": "Coimbatore", "scope": "district", "ends_on": time.Now().AddDate(0, 0, 10).Format("2006-01-02"),
+					"summary": "TEST camp", "how_to": "Bring the cattle to the dispensary", "sources": []map[string]any{{"title": "Dept", "url": "https://example.gov/camp"}}}}})
+			return
+		}
 		if r.URL.Path != "/v1/disease-watch" {
 			http.NotFound(w, r)
 			return
@@ -115,6 +122,12 @@ func TestVaccinesAndOutbreakWatch(t *testing.T) {
 	}
 	if got["district"] != "Coimbatore" || got["state"] != "Tamil Nadu" || !strings.Contains(body, `"lsd"`) {
 		t.Errorf("request: %s", body)
+	}
+	// The same run looked for free camps and schemes.
+	_, help := c.do("GET", base+"/health/benefits", nil, false)
+	hl := help["benefits"].([]any)
+	if len(hl) != 1 || hl[0].(map[string]any)["title"] != "Free LSD vaccination camp" || help["last_check"].(map[string]any)["benefits_summary"] != "TEST: one camp" {
+		t.Errorf("benefits: %v", help)
 	}
 	list := alerts["alerts"].([]any)
 	if len(list) != 1 {

@@ -174,3 +174,23 @@ func TestKeyWords(t *testing.T) {
 		t.Errorf("got %s", got)
 	}
 }
+
+func TestLocalBenefitsChecksSources(t *testing.T) {
+	var pagesURL string
+	c, pages := testChat(t, modelReplying(t, nil, func(user string) string {
+		if !strings.Contains(user, `"crops":["Tomato"]`) {
+			t.Errorf("crops missing from the prompt: %s", user)
+		}
+		return fmt.Sprintf(`{"summary":"Checked the district site.","items":[
+		 {"title":"Free lumpy skin disease vaccination camp","kind":"vaccination_camp","species":["cow"],"place":"Coimbatore","ends_on":"2026-12-30","sources":[{"title":"News","url":"%[1]s/lsd-news"}]},
+		 {"title":"Made-up tractor subsidy","kind":"subsidy","sources":[{"title":"x","url":"%[1]s/unrelated"}]}]}`, pagesURL)
+	}))
+	pagesURL = pages.URL
+	res, err := c.Benefits(context.Background(), WatchRequest{Country: "IN", District: "Coimbatore", Crops: []string{"Tomato"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Items) != 1 || res.Items[0].Kind != "vaccination_camp" || !strings.Contains(res.Summary, "1 item(s) left out") {
+		t.Errorf("benefits: %+v", res)
+	}
+}

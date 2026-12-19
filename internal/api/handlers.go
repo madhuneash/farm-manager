@@ -752,6 +752,11 @@ func (s *Server) qr(w http.ResponseWriter, r *http.Request, u account.User, f ac
 		scheme = "http"
 	}
 	link := fmt.Sprintf("%s://%s/#/find/%s", scheme, r.Host, tag)
+	if r.URL.Query().Get("content") == "tag" {
+		// For labels made on a phone: its engine's address means nothing to anyone else, so the code holds
+		// just the tag. The phone app's scanner reads both kinds.
+		link = "farm-manager:" + tag
+	}
 	png, err := qrcode.Encode(link, qrcode.Medium, 512)
 	if err != nil {
 		s.fail(w, r, err)
@@ -783,4 +788,13 @@ func (s *Server) audit(w http.ResponseWriter, r *http.Request, u account.User, f
 		out = append(out, e)
 	}
 	writeJSON(w, 200, out)
+}
+
+func (s *Server) listBuyers(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	b, err := s.Farms.Buyers(r.Context(), f.ID, r.URL.Query().Get("q"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, 200, b)
 }

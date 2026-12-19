@@ -1,6 +1,10 @@
 package app.farmmanager
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -9,6 +13,8 @@ import androidx.lifecycle.viewModelScope
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -17,6 +23,19 @@ import org.json.JSONObject
 data class Farm(val id: String, val name: String, val currency: String, val role: String)
 
 enum class Tab(val label: String, val icon: String) { Today("Today", "🏡"), Animals("Animals", "🐄"), Plants("Plants", "🪴"), Crops("Crops", "🌾") }
+
+/** A page opened on top of the tabs: a record to look into, settings, or plant identification. */
+sealed class Page {
+    data class Animal(val id: String) : Page()
+    data class Batch(val id: String) : Page()
+    data class Plant(val id: String) : Page()
+    data class Plot(val id: String) : Page()
+    data object Settings : Page()
+    data object Identify : Page()
+}
+
+/** What the quick-add forms choose from. */
+data class QuickData(val animals: List<JSONObject>, val batches: List<JSONObject>, val stock: List<JSONObject>, val species: List<JSONObject>)
 
 /** Where the app is: starting its engine, first-run setup, or the farm itself. */
 enum class Phase { Starting, Setup, Main, Failed }
@@ -44,7 +63,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var link by mutableStateOf<LinkState?>(null)
     var syncing by mutableStateOf(false)
     var probe by mutableStateOf<Probe?>(null)
-    var showLaptop by mutableStateOf(false)
     var showFullApp by mutableStateOf(false)
 
     var dashboard by mutableStateOf<JSONObject?>(null)
@@ -52,15 +70,43 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var batches by mutableStateOf<JSONArray?>(null)
     var plants by mutableStateOf<JSONObject?>(null)
     var plots by mutableStateOf<JSONArray?>(null)
-    var animal by mutableStateOf<JSONObject?>(null) // the open animal record, or null
     var query by mutableStateOf("")
+    var species by mutableStateOf<String?>(null) // the Animals tab's chosen species, null for all
+    var past by mutableStateOf(false) // the Animals tab lists animals no longer on the farm: sold, died, removed
+
+    /** Pages opened on top of the tabs, newest last; Back closes the newest. */
+    var stack by mutableStateOf<List<Page>>(emptyList())
+    var detail by mutableStateOf<JSONObject?>(null) // the newest page's record
+    var detailMoney by mutableStateOf<JSONArray?>(null) // its money entries (managers and owners only)
+    val page: Page? get() = stack.lastOrNull()
+
+    var detailPhotos by mutableStateOf<List<JSONObject>>(emptyList()) // the newest page's photos, newest first
+    private val photoCache = object : LinkedHashMap<String, ImageBitmap>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?) = size > 40
+    }
+    var quick by mutableStateOf<QuickData?>(null)
+
+    var idRun by mutableStateOf<JSONObject?>(null) // the plant identification being shown
+    private var idPoll: Job? = null
 
     /** The engine's address and the session, for the full app's web view. */
     val engineUrl: String get() = Engine.url
     val sessionToken: String? get() = api?.session
 
     init {
+        L.lang = session.lang.ifEmpty { L.default() }
+        Look.pro = session.look == "pro"
         start()
+    }
+
+    fun setLook(pro: Boolean) {
+        session.look = if (pro) "pro" else ""
+        Look.pro = pro
+    }
+
+    fun setLanguage(lang: String) {
+        session.lang = lang
+        L.lang = lang
     }
 
     private fun today() = LocalDate.now().toString()
@@ -137,7 +183,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             a.newSession()
             loadFarmsNow()
             phase = Phase.Main
-            showLaptop = false
             val s = r.optJSONObject("summary")
             message = r.optString("sync_error").ifEmpty { null }?.let { "Paired, but the first sync failed: $it" }
                 ?: "✅ Paired. ${s?.optInt("received") ?: 0} records came from the laptop."
@@ -219,31 +264,78 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun pickFarm(f: Farm) {
         farm = f
         session.farmId = f.id
-        dashboard = null; animals = null; batches = null; plants = null; plots = null; animal = null
+        dashboard = null; animals = null; batches = null; plants = null; plots = null; stack = emptyList(); detail = null; species = null; past = false
         refresh()
     }
 
     fun openTab(t: Tab) {
         tab = t
-        animal = null
+        past = false
+        stack = emptyList()
+        detail = null
         refresh()
     }
+
+    /** From Today: the Animals tab showing one species. */
+    fun openSpecies(id: String?) {
+        species = id
+        query = ""
+        openTab(Tab.Animals)
+    }
+
+    fun open(p: Page) {
+        stack = stack + p
+        detail = null
+        detailMoney = null
+        detailPhotos = emptyList()
+        if (p is Page.Identify) idRun = null
+        work { a -> loadDetail(a) }
+    }
+
+    fun back() {
+        if (page is Page.Identify) idPoll?.cancel()
+        if (page is Page.Settings) cancelPairing()
+        stack = stack.dropLast(1)
+        detail = null
+        detailMoney = null
+        detailPhotos = emptyList()
+        work { a -> loadDetail(a); refreshNow(a) }
+    }
+
+    private suspend fun loadDetail(a: Api) {
+        val f = farm ?: return
+        when (val p = page) {
+            is Page.Animal -> { detail = a.animal(f.id, p.id); detailMoney = moneyFor(a, "animal", p.id); detailPhotos = photosFor(a, "animal", p.id) }
+            is Page.Batch -> { detail = a.batch(f.id, p.id); detailMoney = moneyFor(a, "batch", p.id); detailPhotos = photosFor(a, "batch", p.id) }
+            is Page.Plant -> { detail = a.housePlant(f.id, p.id); detailPhotos = photosFor(a, "houseplant", p.id) }
+            is Page.Plot -> detail = a.plot(f.id, p.id)
+            else -> {}
+        }
+    }
+
+    private suspend fun photosFor(a: Api, type: String, id: String): List<JSONObject> =
+        runCatching { a.getArray("/api/farms/${farm!!.id}/photos?subject_type=$type&subject_id=$id").list { getJSONObject(it) } }.getOrDefault(emptyList())
+
+    private suspend fun moneyFor(a: Api, type: String, id: String): JSONArray? =
+        if (farm?.role == "worker") null else runCatching { a.money(farm!!.id, type, id) }.getOrNull()
 
     fun refresh() = work { a -> refreshNow(a) }
 
     private suspend fun refreshNow(a: Api) {
         val f = farm ?: return
         session.farmId = f.id
+        dashboard = a.dashboard(f.id) // the top bar's ticker shows its urgent tasks on every tab
         when (tab) {
-            Tab.Today -> dashboard = a.dashboard(f.id)
+            Tab.Today -> {}
             Tab.Animals -> {
-                animals = a.animals(f.id, query.trim())
-                batches = a.batches(f.id)
+                val st = if (past) "past" else ""
+                animals = a.animals(f.id, query.trim(), st)
+                batches = a.batches(f.id, st)
             }
             Tab.Plants -> plants = a.housePlants(f.id)
             Tab.Crops -> plots = a.plots(f.id)
         }
-        animal?.let { cur -> animal = a.animal(f.id, cur.getJSONObject("animal").getString("id")) }
+        if (page != null) loadDetail(a)
     }
 
     fun search(q: String) {
@@ -251,39 +343,266 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
-    fun openAnimal(id: String) = work { a -> animal = a.animal(farm!!.id, id) }
-
-    fun closeAnimal() {
-        animal = null
-    }
+    fun openAnimal(id: String) = open(Page.Animal(id))
 
     fun water(plantId: String, name: String) = work { a ->
         a.water(farm!!.id, plantId, today())
         message = "💧 $name watered"
         plants = a.housePlants(farm!!.id)
+        if (page is Page.Plant) loadDetail(a)
     }
 
     fun plotWatered(plotId: String, name: String) = work { a ->
         a.plotWatered(farm!!.id, plotId, today())
         message = "💧 $name watered"
         plots = a.plots(farm!!.id)
+        if (page is Page.Plot) loadDetail(a)
     }
 
     fun logProduction(subjectType: String, subjectId: String, product: String, qty: Double, label: String) = work { a ->
         a.production(farm!!.id, subjectType, subjectId, product, qty, today())
-        message = if (product == "milk") "🥛 ${fmtQty(qty)} L recorded for $label" else "🥚 ${fmtQty(qty)} eggs recorded for $label"
-        if (animal != null) animal = a.animal(farm!!.id, subjectId)
+        message = saved(if (product == "milk") "🥛 " + t("%s L recorded for %s").format(fmtQty(qty), label) else "🥚 " + t("%s eggs recorded for %s").format(fmtQty(qty), label))
+        if (page != null) loadDetail(a)
+    }
+
+    /** A message for something just saved: while the laptop can't be reached, say it waits on the phone. */
+    private fun saved(text: String): String =
+        if (link?.lastError?.isNotEmpty() == true) "$text · " + t("saved on this phone; it goes to the laptop at the next sync") else text
+
+    // ---------------------------------------------------------------- quick add
+
+    fun loadQuick() = work { a ->
+        val f = farm!!.id
+        quick = QuickData(
+            a.animals(f, "").list { getJSONObject(it) },
+            a.batches(f).list { getJSONObject(it) }.filter { it.s("status") != "closed" },
+            runCatching { a.getArray("/api/farms/$f/stock").list { getJSONObject(it) } }.getOrDefault(emptyList()),
+            runCatching { a.getArray("/api/farms/$f/species").list { getJSONObject(it) } }.getOrDefault(emptyList()),
+        )
+    }
+
+    fun recordDeath(type: String, id: String, count: Int?, cause: String, label: String) = work { a ->
+        val data = JSONObject()
+        if (count != null) data.put("count", count)
+        if (cause.isNotBlank()) data.put("cause", cause.trim())
+        a.post("/api/farms/${farm!!.id}/events", JSONObject().put("subject_type", type).put("subject_id", id).put("type", "death").put("date", today()).put("data", data))
+        message = saved("🕊️ " + t("Death recorded for %s").format(label))
+        refreshNow(a)
+    }
+
+    /** From Settings: the animals that have left the farm. */
+    fun openPast() {
+        species = null
+        query = ""
+        openTab(Tab.Animals)
+        past = true
+        refresh()
+    }
+
+    /** The Animals tab: animals on the farm, or the ones that have left (their history stays). */
+    fun showPast(on: Boolean) {
+        past = on
+        refresh()
+    }
+
+    /** Any entry on an animal or batch: a birth, mating, sale, removal… */
+    fun recordEvent(type: String, subjectType: String, id: String, data: JSONObject, done: String, date: String = today()) = work { a ->
+        val r = a.post("/api/farms/${farm!!.id}/events", JSONObject().put("subject_type", subjectType).put("subject_id", id).put("type", type).put("date", date).put("data", data))
+        val made = r.optJSONArray("created").list { getString(it) }
+        val warn = r.optJSONArray("warnings").list { getString(it) }
+        message = saved(listOfNotNull(done, made.takeIf { it.isNotEmpty() }?.let { t("New: %s").format(it.joinToString(", ")) }, warn.firstOrNull()).joinToString(" · "))
+        refreshNow(a)
+    }
+
+    /** A new animal or flock; its page opens so a photo or more details can be added. */
+    fun addAnimal(body: JSONObject) = work { a ->
+        val n = a.post("/api/farms/${farm!!.id}/animals", body)
+        message = saved("✅ " + t("Added %s").format(n.s("tag")))
+        refreshNow(a)
+        open(Page.Animal(n.getString("id")))
+    }
+
+    fun addBatch(body: JSONObject) = work { a ->
+        val n = a.post("/api/farms/${farm!!.id}/batches", body)
+        message = saved("✅ " + t("Added %s").format(n.s("tag")))
+        refreshNow(a)
+        open(Page.Batch(n.getString("id")))
+    }
+
+    /** Takes an animal or batch off the farm's lists; it moves to Past animals with all its history. */
+    fun remove(subjectType: String, id: String, reason: String, label: String) = work { a ->
+        a.post("/api/farms/${farm!!.id}/events", JSONObject().put("subject_type", subjectType).put("subject_id", id).put("type", "removed").put("date", today())
+            .put("data", JSONObject().put("reason", reason.trim())))
+        message = saved("🗂️ " + t("%s moved to Past animals").format(label))
+        refreshNow(a)
+    }
+
+    /** Puts a removed animal or batch back: voids the removal, so it is as it was. */
+    fun restore(eventId: String, label: String) = work { a ->
+        a.post("/api/farms/${farm!!.id}/events/$eventId/void", JSONObject().put("reason", "put back"))
+        message = saved("↩️ " + t("%s is back on the farm").format(label))
+        refreshNow(a)
+    }
+
+    fun useStock(itemId: String, qty: Double, label: String) = work { a ->
+        a.post("/api/farms/${farm!!.id}/stock/$itemId/moves", JSONObject().put("direction", "out").put("qty", qty).put("date", today()))
+        message = saved("🌾 " + t("Used: %s").format(label))
+        refreshNow(a)
+    }
+
+    fun addExpense(category: String, amountMinor: Long, note: String) = work { a ->
+        a.post("/api/farms/${farm!!.id}/money", JSONObject().put("kind", "running").put("category", category).put("amount_minor", amountMinor)
+            .put("date", today()).put("description", note.trim()))
+        message = saved("💸 " + t("Expense saved: %s").format(money(amountMinor, farm!!.currency)))
+        refreshNow(a)
+    }
+
+    // ---------------------------------------------------------------- photos, QR labels and scanning
+
+    fun cachedPhoto(id: String): ImageBitmap? = synchronized(photoCache) { photoCache[id] }
+
+    /** A photo's picture, fetched once and kept for a while. */
+    suspend fun photo(id: String): ImageBitmap? {
+        cachedPhoto(id)?.let { return it }
+        val a = api ?: return null
+        val f = farm?.id ?: return null
+        val bytes = runCatching { a.bytes("/api/farms/$f/photos/$id") }.getOrNull() ?: return null
+        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() ?: return null
+        synchronized(photoCache) { photoCache[id] = bmp }
+        return bmp
+    }
+
+    fun addPhoto(type: String, id: String, jpegBase64: String) = work { a ->
+        a.post("/api/farms/${farm!!.id}/photos", JSONObject().put("subject_type", type).put("subject_id", id).put("image", jpegBase64))
+        detailPhotos = photosFor(a, type, id)
+        message = saved("📸 " + t("Photo added"))
+    }
+
+    fun deletePhoto(photoId: String) = work { a ->
+        a.delete("/api/farms/${farm!!.id}/photos/$photoId")
+        detailPhotos = detailPhotos.filter { it.s("id") != photoId }
+        message = t("Photo removed")
+    }
+
+    /** The QR code for a tag, holding just the tag, so the label works whichever device reads it. */
+    suspend fun qrCode(tag: String): Bitmap? {
+        val a = api ?: return null
+        val f = farm?.id ?: return null
+        val bytes = runCatching { a.bytes("/api/farms/$f/qr?tag=${java.net.URLEncoder.encode(tag, "UTF-8")}&content=tag") }.getOrNull() ?: return null
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    }
+
+    /** Opens what a scanned label names: an animal, batch, house plant or plot. */
+    fun openByTag(tag: String) = work { a ->
+        val hits = a.lookup(farm!!.id, tag).list { getJSONObject(it) }
+        val hit = hits.firstOrNull { it.s("tag").equals(tag, ignoreCase = true) } ?: hits.singleOrNull()
+        val id = hit?.s("id").orEmpty()
+        val page = when (hit?.s("type")) {
+            "animal" -> Page.Animal(id)
+            "batch" -> Page.Batch(id)
+            "houseplant" -> Page.Plant(id)
+            "plot" -> Page.Plot(id)
+            else -> null
+        }
+        if (page == null) error = t("Nothing on this farm has the tag %s.").format(tag) else open(page)
+    }
+
+    // ---------------------------------------------------------------- edits
+
+    fun saveAnimal(id: String, patch: JSONObject) = work { a ->
+        a.patch("/api/farms/${farm!!.id}/animals/$id", patch)
+        message = "✅ Saved"
+        loadDetail(a)
+        animals = a.animals(farm!!.id, query.trim())
+    }
+
+    fun saveBatch(id: String, patch: JSONObject) = work { a ->
+        a.patch("/api/farms/${farm!!.id}/batches/$id", patch)
+        message = "✅ Saved"
+        loadDetail(a)
+        batches = a.batches(farm!!.id)
+    }
+
+    /** House plants and plots are saved whole: the record as loaded, with the edited fields changed. */
+    fun savePlant(id: String, plant: JSONObject) = work { a ->
+        a.put("/api/farms/${farm!!.id}/houseplants/$id", plant)
+        message = "✅ Saved"
+        loadDetail(a)
+        plants = a.housePlants(farm!!.id)
+    }
+
+    fun savePlot(id: String, plot: JSONObject) = work { a ->
+        a.put("/api/farms/${farm!!.id}/plots/$id", plot)
+        message = "✅ Saved"
+        loadDetail(a)
+        plots = a.plots(farm!!.id)
+    }
+
+    fun plantLog(id: String, type: String, label: String) = work { a ->
+        a.post("/api/farms/${farm!!.id}/houseplants/$id/logs", JSONObject().put("type", type).put("date", today()))
+        message = label
+        loadDetail(a)
+        plants = a.housePlants(farm!!.id)
+    }
+
+    // ---------------------------------------------------------------- plant identification
+
+    /** Sends a photo (a JPEG, base64) to be identified by the laptop's local agent, then waits for the answer. */
+    fun identify(jpegBase64: String, note: String) = work { a ->
+        val f = farm!!.id
+        var run = a.post("/api/farms/$f/plant-id", JSONObject().put("image_base64", jpegBase64).put("note", note.trim()))
+        idRun = run
+        idPoll?.cancel()
+        idPoll = viewModelScope.launch {
+            val id = run.getString("id")
+            var tries = 0
+            while (run.optString("status") == "pending" && tries < 400) {
+                delay(8_000)
+                tries++
+                run = runCatching { a.getJson("/api/farms/$f/plant-id/$id") }.getOrNull() ?: continue
+                idRun = run
+            }
+        }
+    }
+
+    fun clearIdentify() {
+        idPoll?.cancel()
+        idRun = null
+    }
+
+    /** Adds the identified plant to the plant list, with its care guide. */
+    fun addIdentified(nickname: String, room: String) {
+        val res = idRun?.optJSONObject("result") ?: return
+        val body = JSONObject().put("nickname", nickname.trim()).put("room", room.trim()).put("light", "medium").put("status", "active")
+        val catalogId = res.optString("catalog_id")
+        if (catalogId.isNotEmpty()) body.put("plant_id", catalogId)
+        else {
+            body.put("care", res.optJSONObject("care"))
+            body.put("custom_name", res.optJSONObject("care")?.optString("name").orEmpty()
+                .ifEmpty { res.optJSONArray("matches")?.optJSONObject(0)?.optString("common_name").orEmpty() })
+        }
+        work { a ->
+            val p = a.post("/api/farms/${farm!!.id}/houseplants", body)
+            plants = a.housePlants(farm!!.id)
+            clearIdentify()
+            stack = stack.dropLast(1) + Page.Plant(p.getString("id"))
+            loadDetail(a)
+            message = "🪴 Added to your plants"
+        }
     }
 }
 
 fun fmtQty(q: Double): String = if (q == Math.floor(q)) q.toLong().toString() else "%.1f".format(q)
 
 fun syncMessage(sent: Int, received: Int): String = when {
-    sent == 0 && received == 0 -> "⇅ Up to date with the laptop"
-    else -> "⇅ Synced: ${plural(sent, "change")} sent, ${plural(received, "change")} received"
+    sent == 0 && received == 0 -> "⇅ " + t("Up to date with the laptop")
+    else -> "⇅ " + t("Synced: %d sent, %d received").format(sent, received)
 }
 
 fun plural(n: Int, word: String) = if (n == 1) "1 $word" else "$n ${word}s"
+
+/** "1 animal", "3 animals" in the chosen language. */
+fun countOf(n: Int, word: String): String = if (n == 1) t("1 $word") else t("%d ${word}s").format(n)
 
 /** "just now", "5 min ago", "3 h ago", "2 days ago" for a UTC time like 2026-12-19T10:15:00Z. */
 fun ago(iso: String?, now: Instant = Instant.now()): String {

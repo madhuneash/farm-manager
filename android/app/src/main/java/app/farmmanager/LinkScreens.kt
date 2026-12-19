@@ -1,5 +1,10 @@
 package app.farmmanager
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import android.annotation.SuppressLint
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -47,7 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
-private val Dark = Color(0xFF234D12)
+private val Dark: Color get() = Look.ink
 private val Soft = Color(0xFF3A5A2A)
 private val Card = Color(0xF2FFFFFF)
 
@@ -57,7 +62,8 @@ fun StartScreen(m: AppModel) {
     Box(Modifier.fillMaxSize()) {
         FarmScene()
         Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("🌾 Farm Manager", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Dark)
+            AppLogo()
+            Text("Farm Manager", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Dark)
             Spacer(Modifier.height(16.dp))
             if (m.phase == Phase.Failed) {
                 Text(m.startError ?: "The app could not start.", color = MaterialTheme.colorScheme.error)
@@ -80,7 +86,8 @@ fun SetupScreen(m: AppModel) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Spacer(Modifier.height(24.dp))
-            Text("🌾 Farm Manager", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Dark)
+            AppLogo()
+            Text("Farm Manager", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Dark)
             Text("Your farm is kept on this phone. Pair it with Farm Manager on your laptop and both keep a full copy, synced whenever they can reach each other.",
                 color = Soft)
             Card(colors = CardDefaults.cardColors(containerColor = Card)) {
@@ -132,48 +139,39 @@ fun PairForm(m: AppModel) {
     }
 }
 
-/** The laptop link: when it last synced, sync now, pair or unpair. */
+/** Settings → Sync: when the phone last synced with the laptop, sync now, pair or unpair. */
 @Composable
-fun LaptopScreen(m: AppModel) {
-    BackHandler { m.showLaptop = false; m.cancelPairing() }
+fun SyncSection(m: AppModel) {
     var confirm by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Card(colors = CardDefaults.cardColors(containerColor = Card)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("💻 Laptop sync", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("💻 " + t("Laptop sync"), fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 val l = m.link
                 if (l == null) {
-                    Text("Not paired. Everything you enter stays on this phone.", color = Soft)
+                    Text(t("Not paired. Everything you enter stays on this phone."), color = Soft)
                     HorizontalDivider()
                     PairForm(m)
                 } else {
-                    Text("Paired with ${l.url.removePrefix("https://")}")
-                    Text("Last sync: ${ago(l.lastSyncAt)}", color = Soft)
-                    if (l.lastError.isNotEmpty()) Text("Last try: ${l.lastError}", color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
-                    Text("The phone syncs when you open the app and about every 15 minutes while the laptop is reachable.", fontSize = 13.sp, color = Color.Gray)
+                    Text(t("Paired with %s").format(l.url.removePrefix("https://")))
+                    Text(t("Last sync: %s").format(ago(l.lastSyncAt)), color = Soft)
+                    if (l.lastError.isNotEmpty()) Text(t("Last try: %s").format(l.lastError), color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                    Text(t("The phone syncs when you open the app and about every 15 minutes while the laptop is reachable."), fontSize = 13.sp, color = Color.Gray)
                     Button({ m.syncNow() }, enabled = !m.syncing, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (m.syncing) "Syncing…" else "⇅ Sync now")
+                        Text(if (m.syncing) t("Syncing…") else "⇅ " + t("Sync now"))
                     }
                     if (!confirm) {
-                        TextButton({ confirm = true }) { Text("Unpair this phone") }
+                        TextButton({ confirm = true }) { Text(t("Unpair this phone")) }
                     } else {
-                        Text("Stop syncing? The farm stays on this phone and on the laptop.", fontSize = 13.sp)
+                        Text(t("Stop syncing? The farm stays on this phone and on the laptop."), fontSize = 13.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton({ confirm = false }) { Text("Keep") }
-                            Button({ confirm = false; m.unpair() }) { Text("Unpair") }
+                            OutlinedButton({ confirm = false }) { Text(t("Keep")) }
+                            Button({ confirm = false; m.unpair() }) { Text(t("Unpair")) }
                         }
                     }
                 }
             }
         }
-        Card(colors = CardDefaults.cardColors(containerColor = Card)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("🧰 All features", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text("Breeding, health, money, stock, fish, crops and team: the full Farm Manager, running on this phone.", fontSize = 13.sp, color = Color.Gray)
-                OutlinedButton({ m.openFullApp() }, modifier = Modifier.fillMaxWidth()) { Text("Open all features") }
-            }
-        }
-        TextButton({ m.showLaptop = false; m.cancelPairing() }) { Text("Back to the farm") }
     }
 }
 
@@ -212,5 +210,13 @@ fun FullAppScreen(m: AppModel) {
                 web = this
             }
         }, update = { web = it })
+    }
+}
+
+/** The app logo: the farmer, cow and dog badge on dark green. */
+@Composable
+internal fun AppLogo(size: Int = 96) {
+    Box(Modifier.size(size.dp).background(Color(0xFF163820), RoundedCornerShape((size * 0.22f).dp)), contentAlignment = Alignment.Center) {
+        Image(painterResource(R.mipmap.ic_launcher_fg), contentDescription = null, modifier = Modifier.size((size * 1.35f).dp))
     }
 }

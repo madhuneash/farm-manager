@@ -37,8 +37,8 @@ func main() {
 	devWeb := flag.String("dev-web", "", "serve the web app from this folder instead of the built-in copy (for development)")
 	agentURL := flag.String("agent-url", os.Getenv("FARM_AGENT_URL"), "agent program speaking the farm protocol, e.g. http://127.0.0.1:8090 (see docs/AGENT.md)")
 	modelURL := flag.String("local-model", os.Getenv("FARM_LOCAL_MODEL_URL"), "your own model's OpenAI-compatible API, e.g. http://127.0.0.1:8642/v1 (see docs/AGENT.md)")
-	watchEvery := flag.Duration("disease-watch", envDuration("FARM_DISEASE_WATCH", 24*time.Hour),
-		"how often the local agent checks official sources for disease outbreaks near each farm (0 = only when asked)")
+	watchAt := flag.String("nightly-check", envOr("FARM_NIGHTLY_CHECK", "02:00"),
+		"when the agent checks each night for disease outbreaks, free camps and schemes near each farm, in this computer's time (off = only when asked)")
 	noWeather := flag.Bool("no-weather", os.Getenv("FARM_WEATHER") == "off", "turn off local weather lookups (Open-Meteo)")
 	assistantListen := flag.String("assistant-listen", envOr("FARM_ASSISTANT_LISTEN", defaultListen()),
 		"where the personal-assistant tools listen when assistant-token.txt exists: wsl, local or off (see docs/ASSISTANT.md)")
@@ -102,7 +102,7 @@ func main() {
 		Accounts:      account.New(conn),
 		Farms:         farms,
 		Agent:         advisorAgent,
-		WatchEvery:    *watchEvery,
+		WatchAt:       nightlyAt(*watchAt),
 		Static:        static,
 		SecureCookies: *secure,
 		Log:           log,
@@ -114,12 +114,12 @@ func main() {
 	}
 	defer stopTools()
 	if *phoneMode {
-		srv.WatchEvery = 0
+		srv.WatchAt = ""
 	}
-	if advisorAgent != nil && srv.WatchEvery > 0 {
-		// Checks official sources for outbreaks near each farm; each check is one agent request.
-		go srv.KeepDiseaseWatch(ctx, srv.WatchEvery)
-		log.Info("disease outbreak watch on", "every", srv.WatchEvery)
+	if advisorAgent != nil && srv.WatchAt != "" {
+		// Each night: outbreaks near each farm, then free camps and government schemes; two agent requests per farm.
+		go srv.KeepNightlyCheck(ctx)
+		log.Info("nightly check on", "at", srv.WatchAt)
 	}
 	if *phoneMode {
 		token, err := os.ReadFile(*localTokenFile)
@@ -206,7 +206,7 @@ func startLink(ctx context.Context, srv *api.Server, st *farmsync.Store, dbPath,
 	if err != nil {
 		return err
 	}
-	hub := &farmsync.Hub{Store: st, Cert: cert, Log: log}
+	hub := &farmsync.Hub{Store: st, Cert: cert, Log: log, Ask: srv.LinkAsk}
 	srv.Hub = hub
 	srv.HubPort = farmsync.DefaultPort
 	if _, p, err := net.SplitHostPort(addr); err == nil {
@@ -265,4 +265,17 @@ func readSecret(name string) string {
 		}
 	}
 	return ""
+}
+
+// nightlyAt checks the nightly check time; "off", "0" or "" turn the check off.
+func nightlyAt(v string) string {
+	v = strings.TrimSpace(v)
+	if v == "" || v == "off" || v == "0" {
+		return ""
+	}
+	if _, err := time.Parse("15:04", v); err != nil {
+		fmt.Fprintln(os.Stderr, "FARM_NIGHTLY_CHECK must look like 02:00 or be off")
+		os.Exit(2)
+	}
+	return v
 }
