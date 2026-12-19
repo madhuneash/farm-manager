@@ -21,6 +21,17 @@ func (s *Server) listPhotos(w http.ResponseWriter, r *http.Request, u account.Us
 	writeJSON(w, 200, l)
 }
 
+// latestPhotos: GET /photos/latest maps "type|id" to the newest photo id, so lists can show each
+// animal's, flock's or plant's profile picture.
+func (s *Server) latestPhotos(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	m, err := s.Farms.LatestPhotos(r.Context(), f.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, 200, m)
+}
+
 // addPhoto: POST /photos {subject_type, subject_id, image (base64), taken_on}.
 func (s *Server) addPhoto(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
 	var in struct {

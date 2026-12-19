@@ -81,6 +81,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var detailMoney by mutableStateOf<JSONArray?>(null) // its money entries (managers and owners only)
     val page: Page? get() = stack.lastOrNull()
 
+    var latestPhotos by mutableStateOf<Map<String, String>>(emptyMap()) // "animal|id" to its newest photo: the profile picture in lists
     var detailPhotos by mutableStateOf<List<JSONObject>>(emptyList()) // the newest page's photos, newest first
     private val photoCache = object : LinkedHashMap<String, ImageBitmap>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?) = size > 40
@@ -377,7 +378,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         session.farmId = f.id
         dashboard = a.dashboard(f.id) // the top bar's ticker shows its urgent tasks on every tab
         if (catalogIcons.isEmpty()) catalogIcons = runCatching { a.getArray("/api/farms/${f.id}/species").list { getJSONObject(it) }.associate { it.s("id") to it.s("icon") } }.getOrDefault(emptyMap())
-        if (Look.pro) loadSlides(a)
+        loadSlides(a)
         when (tab) {
             Tab.Today -> {}
             Tab.Animals -> {
@@ -569,6 +570,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private suspend fun loadSlides(a: Api) {
         val f = farm?.id ?: return
         Slides.loader = ::photo
+        runCatching { a.getObject("/api/farms/$f/photos/latest") }.getOrNull()?.let { o -> latestPhotos = o.keys().asSequence().associateWith { o.getString(it) } }
+        if (!Look.pro) return
         Slides.list = runCatching { a.getArray("/api/farms/$f/slides").list { getJSONObject(it) } }.getOrDefault(Slides.list)
     }
 

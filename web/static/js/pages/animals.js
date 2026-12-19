@@ -47,7 +47,10 @@ export async function animalsPage(el) {
     if (status) aqs.set("status", status);
     const bqs = new URLSearchParams(qs);
     if (status === "all" || status === "past") bqs.set("status", status);
-    const [animals, batches] = await Promise.all([api.get(farmPath("/animals?" + aqs)), api.get(farmPath("/batches?" + bqs))]);
+    const [animals, batches, pics] = await Promise.all([api.get(farmPath("/animals?" + aqs)), api.get(farmPath("/batches?" + bqs)),
+      api.get(farmPath("/photos/latest")).catch(() => ({}))]);
+    // The profile picture (newest photo) beside each row, or the species icon.
+    const pic = (key, icon) => pics[key] ? h("img", { class: "list-pic", src: farmPath(`/photos/${pics[key]}`), alt: "", loading: "lazy" }) : icon;
     clear(body);
     if (!animals.length && !batches.length) {
       body.append(h("div", { class: "card" }, empty(sp ? species(sp).icon : "🌱", "No animals here yet.",
@@ -60,7 +63,7 @@ export async function animalsPage(el) {
       body.append(h("div", { class: "card" }, h("h2", null, "👥 Batches, flocks and fish lots"),
         h("div", { class: "list stagger" }, batches.map((b) => {
           const s = species(b.species_id);
-          return h("a", { class: "item", href: `#/batch/${b.id}` }, h("span", { class: "ico" }, s.icon),
+          return h("a", { class: "item", href: `#/batch/${b.id}` }, h("span", { class: "ico" }, pic(`batch|${b.id}`, s.icon)),
             h("div", { class: "main-text" }, h("div", { class: "title" }, b.tag, b.name ? ` · ${b.name}` : ""),
               h("div", { class: "meta" }, [s.name, b.stage && label(b.stage), b.location_code, `since ${fmtDate(b.start_date)}`].filter(Boolean).join(" · "))),
             h("div", { class: "center" }, h("div", { style: { fontWeight: 800, fontSize: "1.3rem" } }, b.live_count.toLocaleString()), h("div", { class: "faint" }, b.stage === "incubating" ? "eggs" : "head")),
@@ -74,7 +77,7 @@ export async function animalsPage(el) {
           h("tbody", null, animals.map((a) => {
             const s = species(a.species_id);
             return h("tr", { style: { cursor: "pointer" }, onclick: () => go(`animal/${a.id}`) },
-              h("td", { style: { fontSize: "1.4rem" } }, s.icon),
+              h("td", { style: { fontSize: "1.4rem" } }, pic(`animal|${a.id}`, s.icon)),
               h("td", null, h("a", { href: `#/animal/${a.id}`, style: { fontWeight: 700 } }, a.tag)),
               h("td", null, [a.nickname, a.own_tag].filter(Boolean).join(" · ") || "—"),
               h("td", null, a.breed || "—"),

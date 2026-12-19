@@ -67,10 +67,10 @@ private fun BackRow(m: AppModel, label: String) {
 
 /** A heading card: big icon, title lines and an Edit button. */
 @Composable
-private fun Header(icon: String, title: String, lines: List<String>, onEdit: (() -> Unit)?, m: AppModel? = null) {
+private fun Header(icon: String, title: String, lines: List<String>, onEdit: (() -> Unit)?, m: AppModel? = null, photoOf: Pair<String, String>? = null) {
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (m != null) Avatar(m, icon) else Text(icon, fontSize = 44.sp)
+            if (m != null) Avatar(m, icon, photoOf?.first, photoOf?.second) else Text(icon, fontSize = 44.sp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Dark)
@@ -167,7 +167,7 @@ fun AnimalDetail(m: AppModel) {
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             BackRow(m, "Back")
-            Header(speciesIcon(a.s("species_id")), a.s("tag"), listOf(a.s("nickname"), t(a.s("status").replace('_', ' '))), { edit = true }, m)
+            Header(speciesIcon(a.s("species_id")), a.s("tag"), listOf(a.s("nickname"), t(a.s("status").replace('_', ' '))), { edit = true }, m, "animal" to a.s("id"))
             val left = a.s("status") in gone
             if (left) PastBanner(m, a.s("status"), events, a.s("tag"))
             if (wd.isNotEmpty() && !left) Panel(t("⚠️ Withdrawal periods")) { wd.forEach { Text("No ${it.s("product")} until ${shortDay(it.s("until"))} (${it.s("reason")})") } }
@@ -252,7 +252,7 @@ fun BatchDetail(m: AppModel) {
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             BackRow(m, "Back")
-            Header(speciesIcon(b.s("species_id")), b.s("tag"), listOf(b.s("name"), t("%d alive").format(b.optInt("live_count")) + " · " + t(b.s("stage").replace('_', ' '))), { edit = true }, m)
+            Header(speciesIcon(b.s("species_id")), b.s("tag"), listOf(b.s("name"), t("%d alive").format(b.optInt("live_count")) + " · " + t(b.s("stage").replace('_', ' '))), { edit = true }, m, "batch" to b.s("id"))
             if (b.s("status") != "active") PastBanner(m, b.s("status"), events, b.s("tag"))
             val names = listOf("Overview", "Money", "History (${events.size})", "Health", "Photos (${m.detailPhotos.size})")
             Sections(names, names.first { it.startsWith(section) }) { section = it.substringBefore(" (") }

@@ -45,7 +45,14 @@ internal object Words {
         "Loading…" to ("ஏற்றுகிறது…" to "लोड हो रहा है…"),
         "Try again" to ("மீண்டும் முயல்" to "फिर से कोशिश करें"),
         "Choose" to ("தேர்ந்தெடு" to "चुनें"),
-        "Take a photo" to ("புகைப்படம் எடு" to "फ़ोटो लें"),
+        "Profile picture" to ("சுயவிவரப் படம்" to "प्रोफ़ाइल फ़ोटो"),
+    "View picture" to ("படத்தைப் பார்" to "फ़ोटो देखें"),
+    "Choose from gallery" to ("கேலரியிலிருந்து தேர்வு" to "गैलरी से चुनें"),
+    "Change" to ("மாற்று" to "बदलें"),
+    "The camera could not be opened." to ("கேமராவைத் திறக்க முடியவில்லை." to "कैमरा नहीं खुल सका।"),
+    "The gallery could not be opened." to ("கேலரியைத் திறக்க முடியவில்லை." to "गैलरी नहीं खुल सकी।"),
+    "The scanner could not start. Type the tag instead." to ("ஸ்கேனர் தொடங்கவில்லை. டேக்கை தட்டச்சு செய்யவும்." to "स्कैनर शुरू नहीं हुआ। टैग टाइप करें।"),
+    "Take a photo" to ("புகைப்படம் எடு" to "फ़ोटो लें"),
         "Choose from the gallery" to ("கேலரியிலிருந்து தேர்ந்தெடு" to "गैलरी से चुनें"),
 
         // Today

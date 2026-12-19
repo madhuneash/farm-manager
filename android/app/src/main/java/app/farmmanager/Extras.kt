@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -70,6 +71,7 @@ import androidx.core.content.FileProvider
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.google.mlkit.common.sdkinternal.MlKitContext
 import java.io.File
 import java.net.URLDecoder
 import java.time.LocalDate
@@ -587,10 +589,15 @@ fun tagFromCode(raw: String): String {
 
 /** Opens Google's code scanner (no camera permission needed: the scanner runs in Google Play services). */
 fun scanTag(ctx: Context, found: (String) -> Unit, failed: (String) -> Unit) {
-    val opts = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
-    GmsBarcodeScanning.getClient(ctx, opts).startScan()
-        .addOnSuccessListener { b -> b.rawValue?.let { found(tagFromCode(it)) } }
-        .addOnFailureListener { e -> failed(e.message ?: t("The scanner could not start.")) }
+    try {
+        MlKitContext.initializeIfNeeded(ctx.applicationContext)
+        val opts = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+        GmsBarcodeScanning.getClient(ctx, opts).startScan()
+            .addOnSuccessListener { b -> b.rawValue?.let { found(tagFromCode(it)) } }
+            .addOnFailureListener { e -> failed(e.message ?: t("The scanner could not start.")) }
+    } catch (e: Exception) { // a missing or old Google Play services must not close the app
+        failed(t("The scanner could not start. Type the tag instead."))
+    }
 }
 
 /** A button that scans a QR label and opens the animal, batch, plant or plot it names. */
@@ -660,22 +667,53 @@ fun PhotoImage(m: AppModel, id: String, modifier: Modifier) {
 
 /** The big round picture at the top of a page: the newest photo, or the species icon. */
 @Composable
-fun Avatar(m: AppModel, icon: String) {
+fun Avatar(m: AppModel, icon: String, type: String? = null, subjectId: String? = null) {
     val id = m.detailPhotos.firstOrNull()?.s("id")
-    if (id != null) PhotoImage(m, id, Modifier.size(64.dp).clip(CircleShape))
-    else Text(icon, fontSize = 44.sp)
+    if (type == null || subjectId == null) {
+        if (id != null) PhotoImage(m, id, Modifier.size(64.dp).clip(CircleShape)) else Text(icon, fontSize = 44.sp)
+        return
+    }
+    var menu by remember { mutableStateOf(false) }
+    var viewing by remember { mutableStateOf(false) }
+    var framing by remember { mutableStateOf<JSONObject?>(null) }
+    val picker = rememberPhotoPicker(m, type, subjectId)
+    // A new photo becomes the profile picture; offer to frame the head straight away.
+    LaunchedEffect(m.justAdded) { m.justAdded?.let { framing = it; m.justAdded = null } }
+    Box(Modifier.size(64.dp).clip(CircleShape).clickable { menu = true }, contentAlignment = Alignment.Center) {
+        if (id != null) PhotoImage(m, id, Modifier.fillMaxSize()) else Text(icon, fontSize = 44.sp)
+    }
+    if (menu) Dialog(onDismissRequest = { menu = false }) {
+        Column(Modifier.background(Color.White, RoundedCornerShape(16.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(t("Profile picture"), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Look.ink)
+            if (id != null) FilledTonalButton({ menu = false; viewing = true }, modifier = Modifier.fillMaxWidth()) { Text("🔍 " + t("View picture")) }
+            Button({ menu = false; picker.camera() }, enabled = !m.busy, modifier = Modifier.fillMaxWidth()) { Text("📷 " + t("Take a photo")) }
+            FilledTonalButton({ menu = false; picker.gallery() }, enabled = !m.busy, modifier = Modifier.fillMaxWidth()) { Text("🖼️ " + t("Choose from gallery")) }
+            TextButton({ menu = false }, modifier = Modifier.align(Alignment.End)) { Text(t("Close")) }
+        }
+    }
+    if (viewing && id != null) Dialog(onDismissRequest = { viewing = false }) {
+        Column(Modifier.background(Color.White, RoundedCornerShape(16.dp)).padding(8.dp)) {
+            PhotoImage(m, id, Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 480.dp).clip(RoundedCornerShape(12.dp)))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                if (type != "houseplant") TextButton({ viewing = false; framing = m.detailPhotos.firstOrNull() }) { Text("🎯 " + t("Frame the head")) }
+                TextButton({ viewing = false; menu = true }) { Text(t("Change")) }
+                TextButton({ viewing = false }) { Text(t("Close")) }
+            }
+        }
+    }
+    picker.problem?.let { m.error = it }
+    framing?.let { p -> FrameDialog(m, p) { framing = null } }
 }
 
-/** Photos of an animal, batch or plant: take or choose one, tap to see it big. */
+/** Taking a photo with the camera or choosing one from the gallery, for an animal, batch or plant. */
+class PhotoPicker(val camera: () -> Unit, val gallery: () -> Unit, val problem: String?)
+
 @Composable
-fun PhotosPanel(m: AppModel, type: String, id: String) {
+fun rememberPhotoPicker(m: AppModel, type: String, id: String): PhotoPicker {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var big by remember { mutableStateOf<String?>(null) }
-    var framing by remember { mutableStateOf<JSONObject?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     val shot = remember { File(ctx.cacheDir, "photos").apply { mkdirs() }.resolve("subject.jpg") }
-    LaunchedEffect(m.justAdded) { m.justAdded?.let { framing = it; m.justAdded = null } } // frame the head of a new photo straight away
     val shotUri = remember { FileProvider.getUriForFile(ctx, ctx.packageName + ".photos", shot) }
     fun send(uri: Uri) {
         problem = null
@@ -692,6 +730,22 @@ fun PhotosPanel(m: AppModel, type: String, id: String) {
     }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) send(shotUri) }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) send(uri) }
+    return PhotoPicker(
+        camera = { runCatching { camera.launch(shotUri) }.onFailure { problem = t("The camera could not be opened.") } },
+        gallery = { runCatching { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }.onFailure { problem = t("The gallery could not be opened.") } },
+        problem = problem,
+    )
+}
+
+/** Photos of an animal, batch or plant: take or choose one, tap to see it big. */
+@Composable
+fun PhotosPanel(m: AppModel, type: String, id: String) {
+    var big by remember { mutableStateOf<String?>(null) }
+    var framing by remember { mutableStateOf<JSONObject?>(null) }
+    val picker = rememberPhotoPicker(m, type, id)
+    val camera = picker.camera
+    val gallery = picker.gallery
+    val problem = picker.problem
     val photos = m.detailPhotos
     Panel("📸 " + t("Photos") + " (${photos.size})") {
         if (photos.isEmpty()) Text(t("No photos yet. A clear side view helps tell similar animals apart."), fontSize = 13.sp, color = Color.Gray)
@@ -705,8 +759,8 @@ fun PhotosPanel(m: AppModel, type: String, id: String) {
         }
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({ camera.launch(shotUri) }, enabled = !m.busy) { Text("📷 " + t("Take a photo")) }
-            FilledTonalButton({ gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = !m.busy) { Text("🖼️ " + t("Choose")) }
+            Button({ camera() }, enabled = !m.busy) { Text("📷 " + t("Take a photo")) }
+            FilledTonalButton({ gallery() }, enabled = !m.busy) { Text("🖼️ " + t("Choose")) }
         }
         problem?.let { Text(it, color = Color(0xFFB23B3B)) }
     }

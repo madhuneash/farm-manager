@@ -18,6 +18,9 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -415,7 +418,7 @@ fun AnimalsScreen(m: AppModel) {
             items(animals) { a ->
                 Panel {
                     Row(Modifier.fillMaxWidth().clickable { m.openAnimal(a.getString("id")) }, verticalAlignment = Alignment.CenterVertically) {
-                        Text(speciesIcon(a.s("species_id")), fontSize = 28.sp)
+                        ListPicture(m, "animal|" + a.s("id"), speciesIcon(a.s("species_id")))
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(listOf(a.s("tag"), a.s("nickname")).filter { it.isNotEmpty() }.joinToString(" · "), fontWeight = FontWeight.Bold)
@@ -429,7 +432,7 @@ fun AnimalsScreen(m: AppModel) {
             items(batches) { b ->
                 Panel {
                     Row(Modifier.fillMaxWidth().clickable { m.open(Page.Batch(b.getString("id"))) }, verticalAlignment = Alignment.CenterVertically) {
-                        Text(speciesIcon(b.s("species_id")), fontSize = 28.sp)
+                        ListPicture(m, "batch|" + b.s("id"), speciesIcon(b.s("species_id")))
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text("${b.s("tag")} · ${b.s("name")}".trimEnd(' ', '·'), fontWeight = FontWeight.Bold)
@@ -592,4 +595,13 @@ fun CropsScreen(m: AppModel) {
             }
         }
     }
+}
+
+
+/** The profile picture beside a row in a list, or the species icon when there is no photo yet. */
+@Composable
+fun ListPicture(m: AppModel, key: String, icon: String) {
+    val id = m.latestPhotos[key]
+    if (id != null) PhotoImage(m, id, Modifier.size(44.dp).clip(CircleShape))
+    else Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Text(icon, fontSize = 28.sp) }
 }

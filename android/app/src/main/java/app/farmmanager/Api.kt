@@ -80,6 +80,7 @@ class Api(private val base: String, private val localToken: String, var session:
             .put("data", JSONObject().put("product", product).put("qty", qty)))
 
     suspend fun getArray(path: String): JSONArray = JSONArray(get(path))
+    suspend fun getObject(path: String): JSONObject = JSONObject(get(path))
     suspend fun delete(path: String): String = call("DELETE", path, null)
     suspend fun lookup(farm: String, q: String): JSONArray = JSONArray(get("/api/farms/$farm/lookup?q=${enc(q)}"))
 

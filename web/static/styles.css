@@ -688,3 +688,6 @@ html[data-look="pro"] .theme-time { display: none; }
 .logo-img { width: 36px; height: 36px; border-radius: 9px; display: inline-block; vertical-align: middle; }
 .logo-img.big { width: 84px; height: 84px; border-radius: 20px; box-shadow: var(--shadow); }
 img.boot-logo { font-size: 0; }
+
+/* Profile picture beside a row in the animal lists. */
+.list-pic { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; display: block; }

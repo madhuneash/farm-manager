@@ -3,7 +3,10 @@ package app.farmmanager
 import android.provider.Settings as AndroidSettings
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -114,14 +117,38 @@ private fun Slide(p: JSONObject) {
     val still = remember { AndroidSettings.Global.getFloat(ctx.contentResolver, AndroidSettings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
     var bmp by remember(p.s("id")) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(p.s("id")) { bmp = Slides.loader?.invoke(p.s("id")) }
+    // A gentle zoom in and back out, always around the same point, so the picture never drifts or shakes.
     val zoom = remember(p.s("id")) { Animatable(1f) }
-    LaunchedEffect(p.s("id")) { if (!still) zoom.animateTo(1.15f, tween(10_500, easing = LinearEasing)) }
+    LaunchedEffect(p.s("id")) {
+        if (still) return@LaunchedEffect
+        zoom.animateTo(1.08f, tween(4_500, easing = FastOutSlowInEasing))
+        zoom.animateTo(1f, tween(4_500, easing = FastOutSlowInEasing))
+    }
     val b = bmp ?: return
     val focus = focusOf(p)
-    Canvas(Modifier.fillMaxSize()) {
-        val crop = slideCrop(b.width.toFloat(), b.height.toFloat(), size.width / size.height, focus, zoom.value)
-        drawImage(b, IntOffset(crop.left.toInt(), crop.top.toInt()), IntSize(crop.width.toInt().coerceAtLeast(1), crop.height.toInt().coerceAtLeast(1)),
-            dstSize = IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.Medium)
+    var area by remember { mutableStateOf(IntSize.Zero) }
+    // The still frame: the head with room around it, fixed for the whole slide.
+    val crop = remember(b, area) {
+        if (area.height == 0) null else slideCrop(b.width.toFloat(), b.height.toFloat(), area.width.toFloat() / area.height, focus)
+    }
+    // Zoom around the head (or the middle when there's no frame).
+    val pivot = crop?.let {
+        val cx = (focus?.center?.x ?: 0.5f) * b.width
+        val cy = (focus?.center?.y ?: 0.45f) * b.height
+        TransformOrigin(((cx - it.left) / it.width).coerceIn(0f, 1f), ((cy - it.top) / it.height).coerceIn(0f, 1f))
+    } ?: TransformOrigin.Center
+    Canvas(Modifier.fillMaxSize().onSizeChanged { area = it }.graphicsLayer {
+        scaleX = zoom.value
+        scaleY = zoom.value
+        transformOrigin = pivot
+    }) {
+        val c = crop ?: return@Canvas
+        val scale = size.width / c.width
+        // Scaled smoothly (not in whole pixels), so the zoom doesn't jitter.
+        withTransform({
+            translate(-c.left * scale, -c.top * scale)
+            scale(scale, scale, Offset.Zero)
+        }) { drawImage(b) }
     }
 }
 
