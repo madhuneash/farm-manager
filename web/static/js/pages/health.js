@@ -1,35 +1,273 @@
-// Health: medicines and vaccines (with withdrawal periods), what is due, and recent treatments.
+// Health: the vaccination plan for every animal and batch (from the country's and state's schedule),
+// disease alerts (outbreaks near the farm and signs of spread on it), medicines and recent treatments.
 
 import { api } from "../api.js";
-import { h, modal, field, formData, busy, toast, fmtDate, empty } from "../ui.js";
-import { state, farmPath, isManager, refreshFarmData } from "../state.js";
-import { rerender } from "../app.js";
-import { remindersList } from "./dashboard.js";
+import { h, modal, field, formData, busy, toast, fmtDate, empty, today, relDays, confirmBox } from "../ui.js";
+import { state, farmPath, isManager, refreshFarmData, species } from "../state.js";
+import { rerender, query, go } from "../app.js";
 import { eventIcon, eventName, eventSummary } from "./events.js";
 
-export async function healthPage(el) {
-  const [rem, events] = await Promise.all([
-    api.get(farmPath("/reminders")),
-    api.get(farmPath("/events?types=treatment,vaccination,deworming,death&limit=60")),
-  ]);
-  const due = rem.filter((r) => ["vaccine_due", "expiry"].includes(r.kind));
-  el.append(h("div", { class: "page-head" },
-    h("div", null, h("h1", null, "💉 Health"), h("p", { class: "sub" }, "Medicines, vaccines, doses due and withdrawal periods.")),
-    isManager() ? h("button", { class: "btn primary", onclick: addProductModal }, "＋ Add medicine / vaccine") : null));
+const TABS = [["plan", "💉 Vaccines"], ["alerts", "🚨 Disease alerts"], ["meds", "🧴 Medicines"]];
 
+export async function healthPage(el) {
+  const tab = query().get("tab") || "plan";
+  el.append(h("div", { class: "page-head" },
+    h("div", null, h("h1", null, "💉 Health"),
+      h("p", { class: "sub" }, "Vaccines due for each animal and batch, disease alerts for your area, medicines and treatments.")),
+    tab === "meds" && isManager() ? h("button", { class: "btn primary", onclick: addProductModal }, "＋ Add medicine / vaccine") : null));
+  el.append(h("div", { class: "tabs", role: "tablist" }, TABS.map(([k, l]) =>
+    h("button", { class: k === tab ? "on" : "", role: "tab", onclick: () => go("health?tab=" + k) }, l))));
+  if (tab === "alerts") return alertsTab(el);
+  if (tab === "meds") return medsTab(el);
+  return planTab(el);
+}
+
+// ---------- Vaccination plan ----------
+
+const STATUS = {
+  overdue: ["Overdue", "alert"], due: ["Due this week", "warn"], soon: ["This month", "info"], upcoming: ["Later", ""],
+  not_recorded: ["No record", ""], done: ["Done", "ok"], too_old: ["Past the age", ""],
+};
+
+async function planTab(el) {
+  const res = await api.get(farmPath("/health/plan"));
+  const { plan, due } = res;
+  const sched = plan.schedule;
+
+  el.append(h("div", { class: "card", style: { marginBottom: "14px" } },
+    sched.builtin
+      ? h("div", null,
+        h("h2", null, `📋 Schedule for ${sched.name}${sched.state ? " · " + sched.state : ""}`),
+        h("p", { class: "muted" }, sched.note),
+        sched.state_note ? h("p", { class: "muted" }, "📍 " + sched.state_note) : null,
+        h("p", { class: "hint" }, `Source: ${sched.authority}. Doses follow each animal's date of birth (or a batch's hatch date). Ages and intervals differ between vaccine brands: your vet and the label decide.`))
+      : h("div", null, h("h2", null, "📋 No built-in schedule for your country yet"),
+        h("p", { class: "muted" }, `Built-in schedules: ${res.countries.join(", ")}. Add the vaccines your vet or animal husbandry department uses under "Schedule settings", and the plan will follow them.`)),
+    isManager() ? h("button", { class: "btn small", onclick: () => scheduleModal(plan) }, "⚙️ Schedule settings") : null));
+
+  el.append(h("div", { class: "card", style: { marginBottom: "14px" } },
+    h("h2", null, "⏰ Due in the next 30 days"),
+    due.length ? h("div", { class: "list" }, due.map((g) => dueRow(g))) : empty("✅", "No vaccines due this month."),
+    plan.no_birth_date.length ? h("p", { class: "hint" }, `⚠️ No date of birth for ${plan.no_birth_date.length} animal(s) (${plan.no_birth_date.slice(0, 5).join(", ")}${plan.no_birth_date.length > 5 ? "…" : ""}): add one, even estimated, to plan their vaccines.`) : null));
+
+  if (!plan.subjects.length) {
+    el.append(h("div", { class: "card" }, empty("💉", "Add animals with their date of birth, or batches with their hatch date, to see their vaccines.")));
+    return;
+  }
+  el.append(h("div", { class: "card" }, h("h2", null, "🐄 By animal and batch"),
+    h("div", { class: "stack" }, plan.subjects.map((s) => subjectCard(s)))));
+}
+
+function dueRow(g) {
+  const sp = species(g.species_id);
+  const batch = g.subjects[0].startsWith("batch");
+  return h("div", { class: "rem " + (g.overdue ? "warn" : "info") },
+    h("span", { class: "ico" }, sp?.icon || "💉"),
+    h("div", null,
+      h("div", { style: { fontWeight: 700 } }, `${g.name}: ${g.tags.length === 1 ? g.tags[0] : `${g.tags.length} ${batch ? "groups" : "animals"}`}`),
+      h("div", { class: "small" }, "Protects against ", h("b", null, g.disease), ". ", g.controls),
+      g.tags.length > 1 ? h("div", { class: "faint small" }, g.tags.join(", ")) : null),
+    h("div", { style: { textAlign: "right" } },
+      h("div", { class: "when" }, g.overdue ? "overdue" : relDays(g.due)),
+      h("button", { class: "btn small primary", style: { marginTop: "6px" }, onclick: () => vaccinateModal(g) }, "✔ Given")));
+}
+
+function ageText(days) {
+  if (days < 60) return days === 1 ? "1 day old" : `${days} days old`;
+  if (days < 730) return `${Math.round(days / 30.4)} months old`;
+  return `${(days / 365).toFixed(1)} years old`;
+}
+
+function subjectCard(s) {
+  const sp = species(s.species_id);
+  const next = s.doses.filter((d) => !["done", "too_old"].includes(d.status));
+  const rest = s.doses.filter((d) => ["done", "too_old"].includes(d.status));
+  return h("details", { class: "vax-subject" },
+    h("summary", null,
+      h("span", null, sp?.icon || "🐾", " ", h("b", null, s.tag), s.name ? ` (${s.name})` : "", s.count > 1 ? ` · ${s.count} head` : ""),
+      h("span", { class: "faint small" }, ` · ${ageText(s.age_days)}${s.born_assumed ? " (counted from the start date)" : ""}`),
+      h("span", { class: "vax-pills" }, next.filter((d) => ["overdue", "due", "soon"].includes(d.status)).slice(0, 3).map((d) =>
+        h("span", { class: "pill plain " + STATUS[d.status][1] }, d.name.replace(/ vaccine.*$/i, ""))))),
+    h("div", { class: "table-wrap" }, h("table", null,
+      h("thead", null, h("tr", null, h("th", null, "Vaccine"), h("th", null, "Disease"), h("th", null, "Next"), h("th", null, "Status"), h("th", null, ""))),
+      h("tbody", null, [...next, ...rest].map((d) => h("tr", null,
+        h("td", null, h("b", null, d.name), d.verified ? null : h("span", { class: "faint small", title: "Sources differ on the exact age or interval: check with your vet" }, " ⓘ"),
+          d.note ? h("div", { class: "faint small" }, d.note) : null),
+        h("td", null, d.disease),
+        h("td", null, d.due ? `${d.dose} · ${fmtDate(d.due)}` : d.dose || "—", d.given?.length ? h("div", { class: "faint small" }, `Given ${d.given.map(fmtDate).join(", ")}`) : null),
+        h("td", null, h("span", { class: "pill plain " + STATUS[d.status][1] }, STATUS[d.status][0])),
+        h("td", null, !["done", "too_old"].includes(d.status) ? h("button", { class: "btn small", onclick: () =>
+          vaccinateModal({ vaccine_id: d.vaccine_id, name: d.name, disease: d.disease, tags: [s.tag], subjects: [`${s.subject_type}|${s.subject_id}`] }) }, "✔ Given") : null))))),
+      s.born_assumed ? h("p", { class: "hint" }, "This batch has no hatch date, so its start date is used. ",
+        h("a", { href: `#/batch/${s.subject_id}` }, "Add the hatch date"), " if the birds or animals were older when they arrived.") : null));
+}
+
+function vaccinateModal(g) {
+  const err = h("p", { class: "error-text" });
+  const checks = g.subjects.map((sub, i) => h("label", { class: "check" }, h("input", { type: "checkbox", value: sub, checked: true }), " ", g.tags[i]));
+  const vaccines = state.healthProducts.filter((p) => p.kind === "vaccine");
+  const form = h("form", { class: "form" },
+    h("p", null, h("b", null, g.name), " against ", g.disease),
+    field("date", "Date given", { type: "date", value: today(), required: true, max: today() }),
+    vaccines.length ? field("product_id", "Product used (for withdrawal days)", { options: [["", "—"], ...vaccines.map((p) => [p.id, p.name])] }) : null,
+    g.subjects.length > 1 ? h("div", null, h("p", { class: "muted small" }, "Vaccinated:"), h("div", { class: "check-list" }, checks)) : null,
+    field("notes", "Notes", { placeholder: "e.g. batch number, given by the government vet" }),
+    err,
+    h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"), h("button", { class: "btn primary" }, "Save")));
+  const m = modal({ title: "Record vaccination", icon: "💉", body: form });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const d = formData(form);
+    const subjects = g.subjects.length > 1 ? checks.map((c) => c.querySelector("input")).filter((i) => i.checked).map((i) => i.value) : g.subjects;
+    if (!subjects.length) { err.textContent = "Tick at least one."; return; }
+    try {
+      const r = await busy(form.querySelector("button.primary"), () => api.post(farmPath("/health/vaccinate"),
+        { vaccine_id: g.vaccine_id, date: d.date, product_id: d.product_id || "", notes: d.notes, subjects }));
+      m.close(); toast(`💉 Recorded for ${r.recorded}`); rerender();
+    } catch (ex) { err.textContent = ex.message; }
+  });
+}
+
+function scheduleModal(plan) {
+  let changed = false;
+  const body = h("div", { class: "stack" },
+    h("p", { class: "muted" }, "Turn off vaccines your area doesn't use, turn on the ones given only where there's a risk (like anthrax), or add your vet's."),
+    h("div", { class: "table-wrap" }, h("table", null,
+      h("thead", null, h("tr", null, h("th", null, "On"), h("th", null, "Vaccine"), h("th", null, "For"), h("th", null, "When"), h("th", null, ""))),
+      h("tbody", null, plan.vaccines.map((v) => h("tr", null,
+        h("td", null, h("input", { type: "checkbox", checked: v.enabled, "aria-label": v.name, onchange: async (e) => {
+          try { await api.put(farmPath(`/health/vaccines/${encodeURIComponent(v.id)}`), { enabled: e.target.checked }); changed = true; toast(e.target.checked ? "Turned on" : "Turned off"); }
+          catch (ex) { toast(ex.message, "error"); e.target.checked = !e.target.checked; }
+        } })),
+        h("td", null, h("b", null, v.name), v.status === "suggested" ? h("span", { class: "pill plain warn" }, " suggested") : null,
+          v.risk_based ? h("div", { class: "faint small" }, "Only where there's a risk") : null,
+          h("div", { class: "faint small" }, v.disease),
+          v.sources?.length ? h("div", { class: "small" }, v.sources.slice(0, 2).map((u, i) => h("a", { href: u, target: "_blank", rel: "noopener noreferrer", style: { marginRight: "8px" } }, `source ${i + 1}`))) : null),
+        h("td", null, v.species.map((s) => species(s)?.icon || s).join(" "), v.sex ? ` (${v.sex}s)` : ""),
+        h("td", { class: "small" }, whenText(v)),
+        h("td", null, v.origin !== "builtin" ? h("button", { class: "btn small", "aria-label": "Remove " + v.name, onclick: async () => {
+          if (!(await confirmBox("Remove vaccine", `Remove ${v.name} from your schedule?`, "Remove"))) return;
+          await api.del(farmPath(`/health/vaccines/${encodeURIComponent(v.id)}`)); changed = true; m.close();
+        } }, "✕") : null)))))),
+    h("button", { class: "btn", onclick: () => { m.close(); addVaccineModal(); } }, "＋ Add a vaccine"));
+  const m = modal({ title: "Schedule settings", icon: "⚙️", body, wide: true, onClose: () => { if (changed) rerender(); } });
+}
+
+function whenText(v) {
+  const age = (d) => d < 14 ? `day ${d}` : d < 90 ? `${Math.round(d / 7)} weeks` : `${Math.round(d / 30.4)} months`;
+  const every = (d) => d % 365 === 0 ? (d === 365 ? "yearly" : `every ${d / 365} years`) : d >= 170 && d <= 190 ? "every 6 months" : `every ${d} days`;
+  const parts = [`from ${age(v.first_age_days)}`];
+  if (v.until_age_days) parts.push(`until ${age(v.until_age_days)}`);
+  if (v.booster_after_days) parts.push(`booster ${v.booster_after_days} days later`);
+  if (v.repeat_days) parts.push(every(v.repeat_days));
+  if (!v.repeat_days && !v.booster_after_days) parts.push("once");
+  if (v.months?.length) parts.push("in " + v.months.map((m) => new Date(2000, m - 1, 1).toLocaleString(undefined, { month: "short" })).join("/"));
+  return parts.join(", ");
+}
+
+function addVaccineModal() {
+  const err = h("p", { class: "error-text" });
+  const animals = state.species.filter((s) => s.enabled && !String(s.category || "").startsWith("fish"));
+  const boxes = animals.map((s) => h("label", { class: "check" }, h("input", { type: "checkbox", value: s.id }), ` ${s.icon} ${s.name}`));
+  const form = h("form", { class: "form" },
+    h("div", { class: "two" }, field("name", "Vaccine", { required: true, placeholder: "e.g. Theileria vaccine" }), field("disease", "Disease it prevents", { required: true })),
+    field("controls", "What the disease does", { placeholder: "e.g. high fever, anaemia, death in crossbred calves" }),
+    h("p", { class: "muted small" }, "Given to:"), h("div", { class: "check-list" }, boxes),
+    field("sex", "Only for", { options: [["", "Both sexes"], ["female", "Females"], ["male", "Males"]] }),
+    h("div", { class: "three" }, field("first_age_days", "First dose at age (days)", { type: "number", min: 1, required: true }),
+      field("booster_after_days", "Booster after (days, 0 = none)", { type: "number", min: 0, value: 0 }),
+      field("repeat_days", "Then every (days, 0 = never)", { type: "number", min: 0, value: 365 })),
+    field("note", "Notes", { placeholder: "e.g. from the district veterinary hospital" }),
+    field("source", "Source link (optional)", { type: "url", placeholder: "https://" }),
+    err,
+    h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"), h("button", { class: "btn primary" }, "Add")));
+  const m = modal({ title: "Add a vaccine", icon: "💉", body: form });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const d = formData(form);
+    const sp = boxes.map((b) => b.querySelector("input")).filter((i) => i.checked).map((i) => i.value);
+    try {
+      await busy(form.querySelector("button.primary"), () => api.post(farmPath("/health/vaccines"), {
+        name: d.name, disease: d.disease, controls: d.controls, species: sp, sex: d.sex, note: d.note, sources: d.source ? [d.source] : [],
+        first_age_days: Number(d.first_age_days), booster_after_days: Number(d.booster_after_days || 0), repeat_days: Number(d.repeat_days || 0),
+      }));
+      m.close(); toast("💉 Added to your schedule"); rerender();
+    } catch (ex) { err.textContent = ex.message; }
+  });
+}
+
+// ---------- Disease alerts ----------
+
+function everyText(hours) {
+  if (!hours) return " when you ask.";
+  if (hours === 24) return ", every day.";
+  if (hours % 24 === 0) return `, every ${hours / 24} days.`;
+  return `, every ${hours} hours.`;
+}
+
+async function alertsTab(el) {
+  const res = await api.get(farmPath("/health/alerts"));
+  const { alerts, last_check: last, place } = res;
+  const where = [place.district, place.state, place.country].filter(Boolean).join(", ");
+  const pending = last && last.status === "pending";
+
+  el.append(h("div", { class: "card", style: { marginBottom: "14px" } },
+    h("h2", null, "🔎 Outbreak watch"),
+    res.agent_enabled
+      ? h("p", { class: "muted" }, `The local agent checks government animal husbandry departments, WOAH reports, disease forecasts and reliable news for outbreaks near ${where || "your farm"}${everyText(res.watch_every_hours)}`)
+      : h("p", { class: "muted" }, "Outbreak checks need the local agent (see docs/AGENT.md). Signs of spread on your own farm are worked out without it."),
+    !place.district ? h("p", { class: "hint" }, "📍 Add your district under ", h("a", { href: "#/crops" }, "Crops & land → Land settings"), " for local alerts.") : null,
+    last ? h("p", { class: "small" }, pending ? "⏳ Checking now… this can take 15–40 minutes on a local model. You can leave this page." :
+      last.status === "failed" ? `⚠️ The last check failed (${fmtDate(last.started_at.slice(0, 10))}): ${last.error}` :
+        `Last checked ${fmtDate(last.started_at.slice(0, 10))}. ${last.summary}`) : h("p", { class: "small faint" }, "Not checked yet."),
+    last?.checked?.length ? h("details", { class: "small" }, h("summary", null, `Pages checked (${last.checked.length})`),
+      h("ul", null, last.checked.map((s) => h("li", null, h("a", { href: s.url, target: "_blank", rel: "noopener noreferrer" }, s.title || s.url))))) : null,
+    res.agent_enabled && isManager() ? h("button", { class: "btn small primary", disabled: pending, onclick: async (e) => {
+      try { await busy(e.target, () => api.post(farmPath("/health/watch"), {})); toast("🔎 Checking official sources…"); setTimeout(rerender, 400); }
+      catch (ex) { toast(ex.message, "error"); }
+    } }, "Check now") : null));
+  if (pending) setTimeout(() => { if (location.hash.includes("tab=alerts")) rerender(); }, 15000);
+
+  if (!alerts.length) {
+    el.append(h("div", { class: "card" }, empty("✅", "No disease alerts. Deaths and treatments you record are watched for signs of spread.")));
+    return;
+  }
+  el.append(h("div", { class: "stack" }, alerts.map((a) => alertCard(a))));
+}
+
+function alertCard(a) {
+  const icons = (a.species || []).map((s) => species(s)?.icon || "").join(" ");
+  const tone = a.level === "alert" ? "alert" : a.level === "warn" ? "warn" : "info";
+  return h("div", { class: "card alert-card " + tone },
+    h("div", { class: "alert-head" },
+      h("span", { class: "pill plain " + tone }, a.level === "alert" ? "Act now" : a.level === "warn" ? "Be ready" : "For information"),
+      h("h3", null, `${icons} ${a.origin === "farm" ? a.summary : `${a.disease} · ${a.place || "your area"}`}`),
+      a.reported_on && a.origin !== "farm" ? h("span", { class: "faint small" }, `reported ${fmtDate(a.reported_on)}`) : null),
+    a.origin !== "farm" && a.summary ? h("p", null, a.summary) : null,
+    a.unprotected?.length ? h("p", { class: "warn-text" }, `💉 Not vaccinated against it: ${a.unprotected.join(", ")}. `, h("a", { href: "#/health?tab=plan" }, "See the vaccination plan")) : null,
+    a.advice ? h("p", null, h("b", null, "What to do: "), a.advice) : null,
+    a.sources?.length ? h("p", { class: "small" }, "Sources: ", a.sources.map((s, i) => [i ? " · " : "", h("a", { href: s.url, target: "_blank", rel: "noopener noreferrer" }, s.title || "link")])) : null,
+    a.origin === "watch" ? h("p", { class: "hint" }, "Found by the local agent in public reports. Confirm with your veterinary dispensary before acting on it.") : null,
+    isManager() ? h("button", { class: "btn small", onclick: async () => {
+      await api.post(farmPath("/health/alerts/dismiss"), { key: a.key }); toast("Dismissed"); rerender();
+    } }, "Dismiss") : null);
+}
+
+// ---------- Medicines and treatments ----------
+
+async function medsTab(el) {
+  const events = await api.get(farmPath("/events?types=treatment,vaccination,deworming,death&limit=60"));
   const products = state.healthProducts;
   el.append(h("div", { class: "grid cols-2" },
-    h("div", { class: "stack" },
-      h("div", { class: "card" }, h("h2", null, "⏰ Due soon"), remindersList(due)),
-      h("div", { class: "card" }, h("h2", null, "🧴 Medicines & vaccines"),
-        products.length ? h("div", { class: "table-wrap" }, h("table", null,
-          h("thead", null, h("tr", null, h("th", null, "Name"), h("th", null, "Type"), h("th", { class: "num" }, "Milk"), h("th", { class: "num" }, "Meat"), h("th", { class: "num" }, "Eggs"))),
-          h("tbody", null, products.map((p) => h("tr", null, h("td", null, h("b", null, p.name), p.notes ? h("div", { class: "faint" }, p.notes) : null), h("td", null, p.kind),
-            h("td", { class: "num" }, p.withdrawal_milk_days ? `${p.withdrawal_milk_days} d` : "—"),
-            h("td", { class: "num" }, p.withdrawal_meat_days ? `${p.withdrawal_meat_days} d` : "—"),
-            h("td", { class: "num" }, p.withdrawal_eggs_days ? `${p.withdrawal_eggs_days} d` : "—")))))) :
-          empty("🧴", "Add the medicines and vaccines you use, with their withdrawal days from the label."),
-        h("p", { class: "hint" }, "Withdrawal = days after a dose when milk, meat or eggs must not be sold. Check the product label or your vet."))),
+    h("div", { class: "card" }, h("h2", null, "🧴 Medicines & vaccines"),
+      products.length ? h("div", { class: "table-wrap" }, h("table", null,
+        h("thead", null, h("tr", null, h("th", null, "Name"), h("th", null, "Type"), h("th", { class: "num" }, "Milk"), h("th", { class: "num" }, "Meat"), h("th", { class: "num" }, "Eggs"))),
+        h("tbody", null, products.map((p) => h("tr", null, h("td", null, h("b", null, p.name), p.notes ? h("div", { class: "faint" }, p.notes) : null), h("td", null, p.kind),
+          h("td", { class: "num" }, p.withdrawal_milk_days ? `${p.withdrawal_milk_days} d` : "—"),
+          h("td", { class: "num" }, p.withdrawal_meat_days ? `${p.withdrawal_meat_days} d` : "—"),
+          h("td", { class: "num" }, p.withdrawal_eggs_days ? `${p.withdrawal_eggs_days} d` : "—")))))) :
+        empty("🧴", "Add the medicines and vaccines you use, with their withdrawal days from the label."),
+      h("p", { class: "hint" }, "Withdrawal = days after a dose when milk, meat or eggs must not be sold. Check the product label or your vet.")),
     h("div", { class: "card" }, h("h2", null, "🩺 Recent treatments"),
       events.length ? h("div", { class: "timeline" }, events.map((e) =>
         h("div", { class: "tl" + (e.voided_at ? " voided" : ""), "data-ico": eventIcon(e.type) },

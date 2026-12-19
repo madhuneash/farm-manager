@@ -35,7 +35,10 @@ func main() {
 	dbPath := flag.String("db", envOr("FARM_DB", "farm.db"), "SQLite database file")
 	secure := flag.Bool("secure-cookies", os.Getenv("FARM_SECURE_COOKIES") == "1", "mark cookies Secure (use behind HTTPS)")
 	devWeb := flag.String("dev-web", "", "serve the web app from this folder instead of the built-in copy (for development)")
-	agentURL := flag.String("agent-url", os.Getenv("FARM_AGENT_URL"), "local advice agent, e.g. http://127.0.0.1:8090 (see docs/AGENT.md)")
+	agentURL := flag.String("agent-url", os.Getenv("FARM_AGENT_URL"), "agent program speaking the farm protocol, e.g. http://127.0.0.1:8090 (see docs/AGENT.md)")
+	modelURL := flag.String("local-model", os.Getenv("FARM_LOCAL_MODEL_URL"), "your own model's OpenAI-compatible API, e.g. http://127.0.0.1:8642/v1 (see docs/AGENT.md)")
+	watchEvery := flag.Duration("disease-watch", envDuration("FARM_DISEASE_WATCH", 24*time.Hour),
+		"how often the local agent checks official sources for disease outbreaks near each farm (0 = only when asked)")
 	noWeather := flag.Bool("no-weather", os.Getenv("FARM_WEATHER") == "off", "turn off local weather lookups (Open-Meteo)")
 	assistantListen := flag.String("assistant-listen", envOr("FARM_ASSISTANT_LISTEN", defaultListen()),
 		"where the personal-assistant tools listen when assistant-token.txt exists: wsl, local or off (see docs/ASSISTANT.md)")
@@ -67,16 +70,28 @@ func main() {
 	if err := farms.FailStaleAdvice(context.Background()); err != nil {
 		log.Error("clean up advice", "err", err)
 	}
+	if err := farms.FailStaleWatch(context.Background()); err != nil {
+		log.Error("clean up disease checks", "err", err)
+	}
 	if err := farms.FailStalePlantIDs(context.Background()); err != nil {
 		log.Error("clean up plant identifications", "err", err)
 	}
-	advisorAgent, err := agent.New(*agentURL, os.Getenv("FARM_AGENT_TOKEN"))
+	var advisorAgent *agent.Client
+	if *modelURL != "" {
+		if *agentURL != "" {
+			log.Error("set either a local model or an agent URL, not both")
+			os.Exit(1)
+		}
+		advisorAgent, err = agent.NewChat(*modelURL, readSecret("FARM_LOCAL_MODEL_KEY"), os.Getenv("FARM_LOCAL_MODEL"), envDuration("FARM_LOCAL_MODEL_TIMEOUT", 45*time.Minute))
+	} else {
+		advisorAgent, err = agent.New(*agentURL, os.Getenv("FARM_AGENT_TOKEN"))
+	}
 	if err != nil {
 		log.Error("agent", "err", err)
 		os.Exit(1)
 	}
 	if advisorAgent != nil {
-		log.Info("local advice agent enabled", "url", advisorAgent.URL)
+		log.Info("local advice agent enabled", "url", advisorAgent.URL, "local_model", advisorAgent.Local())
 	}
 	syncStore, err := farmsync.Open(context.Background(), conn)
 	if err != nil {
@@ -87,6 +102,7 @@ func main() {
 		Accounts:      account.New(conn),
 		Farms:         farms,
 		Agent:         advisorAgent,
+		WatchEvery:    *watchEvery,
 		Static:        static,
 		SecureCookies: *secure,
 		Log:           log,
@@ -97,6 +113,14 @@ func main() {
 		go farms.KeepWeatherFresh(ctx, time.Hour, log)
 	}
 	defer stopTools()
+	if *phoneMode {
+		srv.WatchEvery = 0
+	}
+	if advisorAgent != nil && srv.WatchEvery > 0 {
+		// Checks official sources for outbreaks near each farm; each check is one agent request.
+		go srv.KeepDiseaseWatch(ctx, srv.WatchEvery)
+		log.Info("disease outbreak watch on", "every", srv.WatchEvery)
+	}
 	if *phoneMode {
 		token, err := os.ReadFile(*localTokenFile)
 		if err != nil || len(strings.TrimSpace(string(token))) < 32 {
@@ -212,4 +236,33 @@ func defaultListen() string {
 		return "wsl"
 	}
 	return "local"
+}
+
+// envDuration reads a duration such as 24h from the environment; "off" or "0" means zero.
+func envDuration(key string, def time.Duration) time.Duration {
+	v := strings.TrimSpace(os.Getenv(key))
+	switch v {
+	case "":
+		return def
+	case "off", "0":
+		return 0
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil {
+		return def
+	}
+	return d
+}
+
+// readSecret reads NAME, or the file named by NAME_FILE, so a key needn't sit in the environment.
+func readSecret(name string) string {
+	if v := strings.TrimSpace(os.Getenv(name)); v != "" {
+		return v
+	}
+	if path := os.Getenv(name + "_FILE"); path != "" {
+		if b, err := os.ReadFile(path); err == nil {
+			return strings.TrimSpace(string(b))
+		}
+	}
+	return ""
 }

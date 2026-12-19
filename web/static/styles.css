@@ -622,3 +622,22 @@ html[data-time="night"] .auth-hero h1 { text-shadow: 0 3px 16px rgba(0,0,0,.6); 
 @media (prefers-reduced-motion: reduce) {
   .pot-plant .leafy, .guide-ico, .pot-card, .guide-card { animation: none; }
 }
+
+/* Health: vaccination plan and disease alerts */
+.vax-subject { border: 1px solid var(--line, rgba(0,0,0,.08)); border-radius: 12px; padding: 8px 12px; background: var(--bg-soft); }
+.vax-subject > summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; list-style: none; }
+.vax-subject > summary::-webkit-details-marker { display: none; }
+.vax-subject[open] > summary { margin-bottom: 8px; }
+.vax-pills { margin-left: auto; display: flex; gap: 4px; flex-wrap: wrap; }
+.pill.alert { background: rgba(217,68,59,.15); color: var(--alert); }
+.pill.warn { background: rgba(242,169,59,.2); color: #9a6200; }
+.pill.info { background: rgba(47,126,199,.15); color: var(--info); }
+.pill.ok { background: rgba(47,143,70,.15); color: var(--ok); }
+html[data-time="night"] .pill.warn { color: #ffc46b; }
+.alert-card { border-left: 5px solid var(--info); }
+.alert-card.alert { border-left-color: var(--alert); }
+.alert-card.warn { border-left-color: var(--warn); }
+.alert-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+.alert-head h3 { margin: 0; font-size: 1.05rem; }
+.check-list { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.check { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }

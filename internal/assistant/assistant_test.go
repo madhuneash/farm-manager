@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -223,12 +224,19 @@ func TestSeveralAccountsNeedOneNamed(t *testing.T) {
 
 func TestOtherTools(t *testing.T) {
 	s, _ := setup(t)
-	for _, name := range []string{"list_animals", "breeding", "tasks", "money", "money_entries", "events", "feed_stock", "crops", "house_plants"} {
+	for _, name := range []string{"list_animals", "breeding", "tasks", "money", "money_entries", "events", "feed_stock", "crops", "house_plants", "vaccines", "disease_alerts"} {
 		if _, errText := call(t, s, name, nil); errText != "" {
 			t.Errorf("%s: %s", name, errText)
 		}
 	}
-	ans, _ := call(t, s, "list_animals", map[string]any{"species": "Goat"})
+	ans, errText := call(t, s, "vaccines", map[string]any{"tag": "Lakshmi"})
+	if errText != "" || ans["subject"] == nil || !strings.Contains(fmt.Sprint(ans["subject"]), "Foot-and-mouth") {
+		t.Fatalf("vaccine plan for Lakshmi: %v %s", ans, errText)
+	}
+	if ans, _ := call(t, s, "vaccines", map[string]any{"tag": "Raja"}); !strings.Contains(fmt.Sprint(ans["subject"]), "no date of birth") {
+		t.Errorf("no birth date: %v", ans)
+	}
+	ans, _ = call(t, s, "list_animals", map[string]any{"species": "Goat"})
 	if ans["total_matching"].(float64) != 1 {
 		t.Fatalf("goats: %v", ans)
 	}
@@ -236,7 +244,7 @@ func TestOtherTools(t *testing.T) {
 	if ans["total_of_all_matching"].(float64) != 12345.5 {
 		t.Fatalf("entries: %v", ans)
 	}
-	ans, errText := call(t, s, "species_info", map[string]any{"species": "goat"})
+	ans, errText = call(t, s, "species_info", map[string]any{"species": "goat"})
 	if errText != "" || ans["species"].(map[string]any)["gestation_days"].(float64) < 140 {
 		t.Fatalf("species_info: %v %s", ans, errText)
 	}

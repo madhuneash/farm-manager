@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Syncs with the laptop in the background about every 15 minutes (Android's shortest interval) when there
  * is a network. If the laptop is off or away, the sync waits for the next turn: the phone works on its own.
- * Each morning it also sends the day's irrigation notice.
+ * Each morning it also sends the day's irrigation and vaccine notices, and any new disease alert at once.
  */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
@@ -23,7 +23,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             if (!api.status().isNull("link")) {
                 try { api.sync() } catch (e: Exception) { /* the laptop being away is normal */ }
             }
-            IrrigationNotice.check(applicationContext, api)
+            try { IrrigationNotice.check(applicationContext, api) } catch (e: Exception) { /* try again next turn */ }
+            try { HealthNotice.check(applicationContext, api) } catch (e: Exception) { /* try again next turn */ }
             Result.success()
         } catch (e: Exception) {
             Result.success() // the laptop being away is normal; the next turn tries again

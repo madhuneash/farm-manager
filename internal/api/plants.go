@@ -250,7 +250,7 @@ type plantAnswer struct {
 }
 
 func (s *Server) runPlantID(id string, req agent.PlantRequest) {
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), s.Agent.Timeout())
 	defer cancel()
 	select {
 	case s.adviceSlots <- struct{}{}:

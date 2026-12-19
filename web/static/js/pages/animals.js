@@ -166,6 +166,8 @@ export function addBatchModal(preset = "") {
     h("div", { class: "two" }, field("start_date", "Start date", { type: "date", value: today(), max: today() }),
       isManager() ? field("cost", `Cost of chicks / fingerlings / eggs (${cur()})`, { inputmode: "decimal", placeholder: "0" }) : h("span")),
     isManager() ? field("cost_kind", "Count cost as", { options: [["running", "Running cost"], ["setup", "Setup cost (starting stock)"]] }) : null,
+    field("born_on", "Hatched or born on (if older when they arrived)", { type: "date", max: today() }),
+    h("p", { class: "hint" }, "Vaccines follow the age of the animals. Leave it empty if they were hatched or born on the start date."),
     err,
     h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"), h("button", { class: "btn primary" }, "Start batch")));
   drawSpecies();
@@ -179,6 +181,7 @@ export function addBatchModal(preset = "") {
       const b = await busy(form.querySelector("button.primary"), () => api.post(farmPath("/batches"), {
         species_id: d.species_id, live_count: Number(d.live_count), stage: d.stage, purpose: d.purpose, name: d.name,
         location_id: d.location_id || null, start_date: d.start_date, cost_minor: cost, cost_kind: d.cost_kind || "running",
+        born_on: d.born_on || null,
       }));
       m.close();
       toast(`${species(b.species_id).icon} ${b.tag} started`);
@@ -415,6 +418,7 @@ export async function batchProfile(el, id) {
         fact(b.stage === "incubating" ? "Eggs" : "Head count", b.live_count.toLocaleString()),
         fact("Stage", label(b.stage)),
         fact("Started", `${fmtDate(b.start_date)} (${ageDays} days)`),
+        b.born_on ? fact("Hatched / born", `${fmtDate(b.born_on)} (${-daysFromToday(b.born_on)} days old)`) : null,
         fact("Location", locationLabel(b.location_id)),
         d.stats.survival_pct != null ? fact("Survival", `${d.stats.survival_pct}%`) : null,
         b.dam_id ? fact("Mother", h("a", { href: `#/animal/${b.dam_id}` }, b.dam_tag)) : null,
@@ -454,7 +458,9 @@ function fishTargets(sp, sample) {
 function editBatch(b, done) {
   const err = h("p", { class: "error-text" });
   const form = h("form", { class: "form" },
-    field("name", "Name", { value: b.name }), field("purpose", "Purpose", { value: b.purpose }), field("notes", "Notes", { type: "textarea", value: b.notes }),
+    field("name", "Name", { value: b.name }), field("purpose", "Purpose", { value: b.purpose }),
+    field("born_on", "Hatched or born on", { type: "date", value: b.born_on || "", max: b.start_date }),
+    field("notes", "Notes", { type: "textarea", value: b.notes }),
     err,
     h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"), h("button", { class: "btn primary" }, "Save")));
   const m = modal({ title: `Edit ${b.tag}`, icon: "✏️", body: form });

@@ -110,6 +110,18 @@ type Client struct {
 	URL   string
 	Token string
 	HTTP  *http.Client
+	chat  *chat // set when the agent is a local chat model (see chat.go); then URL is its API base
+}
+
+// Local reports whether the agent is a local model reached through an OpenAI-compatible chat API.
+func (c *Client) Local() bool { return c.chat != nil }
+
+// Timeout is how long one request may take: a local model on a home computer is much slower.
+func (c *Client) Timeout() time.Duration {
+	if c.chat != nil {
+		return c.chat.timeout
+	}
+	return 6 * time.Minute
 }
 
 // New returns a client, or nil when no agent URL is set.
@@ -127,6 +139,9 @@ func New(rawURL, token string) (*Client, error) {
 
 // Ask sends a request and returns the cleaned-up answer.
 func (c *Client) Ask(ctx context.Context, req Request) (Result, error) {
+	if c.chat != nil {
+		return c.chat.advice(ctx, req)
+	}
 	body, err := json.Marshal(req)
 	if err != nil {
 		return Result{}, err
@@ -269,10 +284,17 @@ type PlantResult struct {
 
 // Plant sends an identification or look-up.
 func (c *Client) Plant(ctx context.Context, req PlantRequest) (PlantResult, error) {
+	if c.chat != nil {
+		return c.chat.plant(ctx, req)
+	}
 	var out PlantResult
 	if err := c.post(ctx, "/v1/plant", req, &out); err != nil {
 		return out, err
 	}
+	return cleanPlant(out), nil
+}
+
+func cleanPlant(out PlantResult) PlantResult {
 	out.Health = clip(out.Health, 1000)
 	out.Model = clip(out.Model, 60)
 	if len(out.Matches) > 5 {
@@ -284,7 +306,7 @@ func (c *Client) Plant(ctx context.Context, req PlantRequest) (PlantResult, erro
 		m.Confidence = math.Max(0, math.Min(1, m.Confidence))
 	}
 	out.Sources = Clean(Result{Sources: out.Sources}).Sources
-	return out, nil
+	return out
 }
 
 func (c *Client) post(ctx context.Context, path string, in, out any) error {
@@ -310,7 +332,7 @@ func (c *Client) post(ctx context.Context, path string, in, out any) error {
 		return err
 	}
 	if res.StatusCode == http.StatusNotFound {
-		return errors.New("the local agent doesn't support this yet (update it to a version with /v1/plant)")
+		return errors.New("the local agent doesn't support this yet: update it to the latest version")
 	}
 	if res.StatusCode != http.StatusOK {
 		var e struct {
@@ -326,4 +348,83 @@ func (c *Client) post(ctx context.Context, path string, in, out any) error {
 		return errors.New("the local agent sent an answer in the wrong format")
 	}
 	return nil
+}
+
+// ---------- Disease watch ----------
+
+// Protocol: POST {URL}/v1/disease-watch with a WatchRequest. The agent searches official sources for
+// animal disease outbreaks near the farm and answers with a WatchResult.
+
+// WatchSpecies is one kind of animal the farm keeps.
+type WatchSpecies struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Head int    `json:"head"`
+}
+
+// WatchVaccine is one vaccine of the farm's schedule, so the agent can say which protect against an outbreak.
+type WatchVaccine struct {
+	ID      string `json:"id"`
+	Disease string `json:"disease"`
+}
+
+// WatchRequest is where the farm is and what it keeps. No names, emails or exact location.
+type WatchRequest struct {
+	Today    string         `json:"today"`
+	Country  string         `json:"country"`
+	State    string         `json:"state"`
+	District string         `json:"district"`
+	Species  []WatchSpecies `json:"species"`
+	Vaccines []WatchVaccine `json:"vaccines"`
+	Known    []string       `json:"known"`
+}
+
+// WatchAlert is one outbreak the agent found.
+type WatchAlert struct {
+	Disease    string   `json:"disease"`
+	Species    []string `json:"species"`
+	Level      string   `json:"level"`
+	Place      string   `json:"place"`
+	Scope      string   `json:"scope"`
+	ReportedOn string   `json:"reported_on"`
+	Summary    string   `json:"summary"`
+	Advice     string   `json:"advice"`
+	VaccineIDs []string `json:"vaccine_ids"`
+	Sources    []Source `json:"sources"`
+}
+
+// WatchResult is the agent's answer.
+type WatchResult struct {
+	Summary string       `json:"summary"`
+	Alerts  []WatchAlert `json:"alerts"`
+	Checked []Source     `json:"checked"`
+	Model   string       `json:"model,omitempty"`
+}
+
+// Watch asks the agent to check for outbreaks near the farm.
+func (c *Client) Watch(ctx context.Context, req WatchRequest) (WatchResult, error) {
+	if c.chat != nil {
+		return c.chat.watch(ctx, req)
+	}
+	var out WatchResult
+	if err := c.post(ctx, "/v1/disease-watch", req, &out); err != nil {
+		return WatchResult{}, err
+	}
+	return cleanWatch(out), nil
+}
+
+func cleanWatch(out WatchResult) WatchResult {
+	out.Summary = clip(out.Summary, 1500)
+	if len(out.Alerts) > 20 {
+		out.Alerts = out.Alerts[:20]
+	}
+	for i := range out.Alerts {
+		a := &out.Alerts[i]
+		a.Disease, a.Place, a.Scope = clip(a.Disease, 120), clip(a.Place, 160), clip(a.Scope, 40)
+		a.Summary, a.Advice, a.ReportedOn = clip(a.Summary, 1200), clip(a.Advice, 1200), clip(a.ReportedOn, 10)
+		a.Species, a.VaccineIDs = clipList(a.Species, 20, 40), clipList(a.VaccineIDs, 20, 60)
+		a.Sources = Clean(Result{Sources: a.Sources}).Sources
+	}
+	out.Checked = Clean(Result{Sources: out.Checked}).Sources
+	return out
 }

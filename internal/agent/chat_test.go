@@ -1,0 +1,176 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+// The page check refuses private addresses, so the tests use a fetcher that may reach the test server.
+func testChat(t *testing.T, model http.HandlerFunc) (*Client, *httptest.Server) {
+	t.Helper()
+	pages := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/lsd-news":
+			fmt.Fprint(w, "<html>Lumpy skin disease cases confirmed in Coimbatore district by the animal husbandry department</html>")
+		case "/unrelated":
+			fmt.Fprint(w, "<html>Weather is sunny</html>")
+		case "/circular.pdf":
+			w.Header().Set("Content-Type", "application/pdf")
+			fmt.Fprint(w, "%PDF-1.4")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(pages.Close)
+	srv := httptest.NewServer(model)
+	t.Cleanup(srv.Close)
+	c, err := NewChat(srv.URL+"/v1", "k3y", "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.chat.fetch = &http.Client{}
+	return c, pages
+}
+
+func modelReplying(t *testing.T, seen *map[string]any, reply func(user string) string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer k3y" {
+			http.Error(w, `{"error":{"message":"bad key"}}`, 401)
+			return
+		}
+		if r.URL.Path == "/v1/models" {
+			fmt.Fprint(w, `{"data":[{"id":"hermes-agent"}]}`)
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		var req map[string]any
+		_ = json.Unmarshal(body, &req)
+		if seen != nil {
+			*seen = req
+		}
+		msgs := req["messages"].([]any)
+		user := msgs[1].(map[string]any)["content"]
+		text, _ := user.(string)
+		if parts, ok := user.([]any); ok {
+			text = parts[0].(map[string]any)["text"].(string)
+		}
+		out, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": reply(text)}}}})
+		w.Write(out)
+	}
+}
+
+func TestLocalWatchChecksSources(t *testing.T) {
+	var seen map[string]any
+	var pagesURL string
+	c, pages := testChat(t, modelReplying(t, &seen, func(user string) string {
+		if !strings.Contains(user, `"district":"Coimbatore"`) {
+			t.Errorf("farm details missing from the prompt: %s", user)
+		}
+		return "<think>searching…</think>Here it is:\n```json\n" + fmt.Sprintf(`{"summary":"Checked TN news.","alerts":[
+ {"disease":"Lumpy skin disease (LSD)","species":["cattle"],"level":"alert","place":"Coimbatore","scope":"district","reported_on":"2026-12-10","summary":"12 cases","advice":"Vaccinate","vaccine_ids":["lsd"],"sources":[{"title":"News","url":"%[1]s/lsd-news"},{"title":"Made up","url":"%[1]s/missing"}]},
+ {"disease":"African swine fever","species":["pig"],"level":"warn","place":"Kerala","scope":"state","reported_on":"2026-12-01","summary":"x","advice":"y","sources":[{"title":"Wrong page","url":"%[1]s/unrelated"}]},
+ {"disease":"Haemorrhagic septicaemia","species":["cattle"],"level":"warn","place":"Thanjavur","scope":"neighbouring","reported_on":"2026-12-05","summary":"x","advice":"y","sources":[{"title":"Circular","url":"%[1]s/circular.pdf"}]}],
+ "checked":[{"title":"Dept","url":"%[1]s/lsd-news"},{"title":"Gone","url":"%[1]s/missing"}]}`, pagesURL) + "\n```"
+	}))
+	pagesURL = pages.URL
+	res, err := c.Watch(context.Background(), WatchRequest{Country: "IN", State: "Tamil Nadu", District: "Coimbatore", Today: "2026-12-19"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if seen["model"] != "hermes-agent" || seen["stream"] != false {
+		t.Errorf("request: %v", seen)
+	}
+	if len(res.Alerts) != 2 {
+		t.Fatalf("want LSD and HS kept, ASF dropped: %+v", res.Alerts)
+	}
+	if a := res.Alerts[0]; a.Disease != "Lumpy skin disease (LSD)" || len(a.Sources) != 1 || !strings.HasSuffix(a.Sources[0].URL, "/lsd-news") {
+		t.Errorf("LSD sources: %+v", a.Sources)
+	}
+	if len(res.Checked) != 1 {
+		t.Errorf("checked: %+v", res.Checked)
+	}
+	if !strings.Contains(res.Summary, "1 report(s) left out") || res.Model != "local: hermes-agent" {
+		t.Errorf("summary %q model %q", res.Summary, res.Model)
+	}
+}
+
+func TestLocalAdviceAndPlant(t *testing.T) {
+	var pagesURL string
+	var seen map[string]any
+	c, pages := testChat(t, modelReplying(t, &seen, func(user string) string {
+		if strings.Contains(user, "photo") {
+			return `{"is_plant":true,"matches":[{"common_name":"Snake plant","scientific_name":"Dracaena trifasciata","confidence":1.4,"why":"stiff upright leaves"}],"health":"fine",
+			 "care":{"name":"Snake plant","water_days":[14,21]},"sources":[{"title":"x","url":"` + pagesURL + `/missing"}]}`
+		}
+		return `{"summary":"Water less.","watering":{"advice":"every 3 days","interval_days":3,"litres_per_m2":4},"sources":[{"title":"x","url":"` + pagesURL + `/missing"}]}`
+	}))
+	pagesURL = pages.URL
+	adv, err := c.Ask(context.Background(), Request{Plot: PlotInfo{Crop: "tomato"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if adv.Summary != "Water less." || adv.Watering.IntervalDays != 3 || len(adv.Sources) != 0 {
+		t.Errorf("advice: %+v", adv)
+	}
+	pl, err := c.Plant(context.Background(), PlantRequest{ImageBase64: "aGk=", MediaType: "image/jpeg", Country: "IN", Season: "tropical"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !pl.IsPlant || pl.Matches[0].Confidence != 1 || pl.Care == nil || pl.Care.Name != "Snake plant" {
+		t.Errorf("plant: %+v", pl)
+	}
+	content := seen["messages"].([]any)[1].(map[string]any)["content"].([]any)
+	if img := content[1].(map[string]any)["image_url"].(map[string]any)["url"].(string); img != "data:image/jpeg;base64,aGk=" {
+		t.Errorf("image sent as %q", img)
+	}
+}
+
+func TestLocalModelErrors(t *testing.T) {
+	c, _ := testChat(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" {
+			fmt.Fprint(w, `{"data":[{"id":"m"}]}`)
+			return
+		}
+		fmt.Fprint(w, `{"choices":[{"message":{"content":"Sorry, I can't search right now."}}]}`)
+	})
+	if _, err := c.Watch(context.Background(), WatchRequest{}); err == nil || !strings.Contains(err.Error(), "expected format") {
+		t.Errorf("want a format error, got %v", err)
+	}
+	c.chat.key = "wrong"
+	bad, _ := testChat(t, modelReplying(t, nil, func(string) string { return "{}" }))
+	bad.chat.key = "wrong"
+	if _, err := bad.Ask(context.Background(), Request{}); err == nil || !strings.Contains(err.Error(), "check the key") {
+		t.Errorf("want a key error, got %v", err)
+	}
+	if _, err := NewChat("ftp://x", "", "", 0); err == nil {
+		t.Error("bad URL accepted")
+	}
+}
+
+func TestPublicFetcherRefusesHomeNetwork(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "secret") }))
+	defer srv.Close()
+	if _, err := publicFetcher().Get(srv.URL); err == nil {
+		t.Fatal("fetched a loopback address")
+	}
+	for _, ip := range []string{"10.0.0.5", "192.168.1.1", "169.254.169.254", "127.0.0.1"} {
+		c := &chat{fetch: publicFetcher()}
+		if c.pageMentions(context.Background(), "http://"+net.JoinHostPort(ip, "80")+"/", nil) {
+			t.Errorf("%s allowed", ip)
+		}
+	}
+}
+
+func TestKeyWords(t *testing.T) {
+	got := strings.Join(keyWords("Lumpy skin disease (LSD)", "Haemorrhagic septicaemia"), ",")
+	if got != "LSD,Lumpy,Haemorrhagic,septicaemia" {
+		t.Errorf("got %s", got)
+	}
+}

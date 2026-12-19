@@ -116,6 +116,22 @@ var tools = map[string]tool{
 		desc: "House plants with when each needs watering, feeding and repotting, whether the light suits it, plus propagation batches for sale.",
 		args: map[string]arg{"farm": farmArg()},
 	},
+	"vaccines": {
+		desc: "Vaccination plan from the country's and state's official schedule: which vaccines are due or overdue for which animals and " +
+			"batches (by date of birth or hatch), the disease each one prevents, and, for one animal or batch, every vaccine with the doses " +
+			"already given and the next date.",
+		args: map[string]arg{
+			"tag":  {kind: "string", max: 60, desc: "Animal or batch tag (e.g. COW-26-0001) for its full plan. Leave out for what is due."},
+			"days": {kind: "int", min: 1, max: 365, desc: "Doses due within this many days (default 30). Overdue ones are always included."},
+			"farm": farmArg(),
+		},
+	},
+	"disease_alerts": {
+		desc: "Disease alerts: animal disease outbreaks reported near the farm (found in government, WOAH and news reports by the local agent, " +
+			"with sources) and signs of disease spreading on the farm itself from recent deaths and treatments, with advice and which " +
+			"animals are not vaccinated against each outbreak. Also when the area was last checked.",
+		args: map[string]arg{"farm": farmArg()},
+	},
 	"species_info": {
 		desc: "General facts the app uses for a species: gestation or incubation days, heat cycle, pregnancy check and weaning days, " +
 			"and for fish the water temperature, pH and oxygen ranges. Not farm data.",
@@ -397,6 +413,10 @@ func (s *Server) answer(ctx context.Context, name string, args map[string]any) (
 		err = s.crops(ctx, f, str(args, "plot"), out)
 	case "house_plants":
 		err = s.housePlants(ctx, f, out)
+	case "vaccines":
+		err = s.vaccines(ctx, f, str(args, "tag"), num(args, "days", 30), out)
+	case "disease_alerts":
+		err = s.diseaseAlerts(ctx, f, out)
 	default:
 		return nil, refuse("unknown tool")
 	}
@@ -883,4 +903,60 @@ func speciesInfo(q string) (any, error) {
 		return nil, refuse("unknown species; known ids: %s", strings.Join(ids, ", "))
 	}
 	return map[string]any{"species": sp, "note": "Typical values from the app's catalog; a farm may override them."}, nil
+}
+
+// vaccines answers what is due, or one animal's or batch's full plan.
+func (s *Server) vaccines(ctx context.Context, f account.Farm, tag string, days int, out map[string]any) error {
+	plan, err := s.Farms.VaccinePlan(ctx, f.ID)
+	if err != nil {
+		return err
+	}
+	sched := plan.Schedule
+	out["schedule"] = map[string]any{"country": sched.Name, "state": sched.State, "state_note": sched.StateNote, "authority": sched.Authority,
+		"built_in": sched.Builtin, "note": "Ages and intervals differ between vaccine brands: the vet and the label decide."}
+	if tag = strings.TrimSpace(tag); tag != "" {
+		for _, sv := range plan.Subjects {
+			if strings.EqualFold(sv.Tag, tag) || (sv.Name != "" && strings.EqualFold(sv.Name, tag)) {
+				out["subject"] = sv
+				return nil
+			}
+		}
+		animals, err := s.Farms.ListAnimals(ctx, f.ID, farm.AnimalFilter{Query: tag})
+		if err != nil {
+			return err
+		}
+		for _, a := range animals {
+			if a.DOB == nil && (strings.EqualFold(a.Tag, tag) || strings.EqualFold(a.Nickname, tag) || strings.EqualFold(a.OwnTag, tag)) {
+				out["subject"] = map[string]string{"tag": a.Tag, "name": a.Nickname, "problem": "no date of birth recorded, so its vaccines can't be planned"}
+				return nil
+			}
+		}
+		return refuse("no animal or batch with vaccines matches %s", tag)
+	}
+	due := plan.DueVaccines(days)
+	if due == nil {
+		due = []farm.VaccineGroup{}
+	}
+	out["due"] = due
+	out["no_birth_date"] = plan.NoBirthDate
+	return nil
+}
+
+// diseaseAlerts lists current alerts and the last check of official sources.
+func (s *Server) diseaseAlerts(ctx context.Context, f account.Farm, out map[string]any) error {
+	alerts, err := s.Farms.DiseaseAlerts(ctx, f.ID, false)
+	if err != nil {
+		return err
+	}
+	out["alerts"] = alerts
+	last, err := s.Farms.LastWatch(ctx, f.ID)
+	if err != nil {
+		return err
+	}
+	if last != nil {
+		out["last_check"] = map[string]any{"status": last.Status, "started_at": last.StartedAt, "summary": last.Summary, "error": last.Error}
+	} else {
+		out["last_check"] = "never: outbreak checks need the local agent"
+	}
+	return nil
 }

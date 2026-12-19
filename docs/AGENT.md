@@ -4,7 +4,7 @@ Farm Manager plans crops on its own: crop stages, watering from the local foreca
 
 For advice that fits **your area and this season**, the server can pass a plot to a *local agent*: a separate program that researches on the web and answers in a fixed JSON format. The app shows the answer, with its sources, on the plot's page.
 
-The same agent can identify house plants from a photo (see the end of this page).
+The same agent can identify house plants from a photo, and watch for animal disease outbreaks near the farm (see the end of this page).
 
 The agent is optional. Without one, the "Ask the agent" card and the Identify tab explain how to set it up, and everything else still works.
 
@@ -21,9 +21,34 @@ When a manager presses **Ask the agent**, the server sends:
 - the app's built-in plan;
 - the question typed in, if any.
 
-No names, emails or farm names are sent. Only whoever runs the server can choose which agent is used (`FARM_AGENT_URL`), so users can't make the server call other addresses.
+No names, emails or farm names are sent. Only whoever runs the server can choose which agent is used (`FARM_LOCAL_MODEL_URL` or `FARM_AGENT_URL`), so users can't make the server call other addresses.
 
-## Running the reference agent
+## Option 1: your own model (free, nothing leaves your computer but the searches)
+
+Point Farm Manager at any model you run yourself that serves an **OpenAI-compatible chat API** (`POST /v1/chat/completions`): llama.cpp's `llama-server`, Ollama, vLLM, LM Studio, or a personal assistant that serves that API. Nothing is billed per request.
+
+```sh
+FARM_LOCAL_MODEL_URL=http://127.0.0.1:8642/v1 \
+FARM_LOCAL_MODEL_KEY_FILE=data/model-key.txt \
+./farm-manager
+```
+
+| Setting | Meaning |
+|---|---|
+| `FARM_LOCAL_MODEL_URL` (or `-local-model`) | The API's base, ending in `/v1` |
+| `FARM_LOCAL_MODEL_KEY` or `FARM_LOCAL_MODEL_KEY_FILE` | Its key, if it needs one (a file keeps the key out of the environment) |
+| `FARM_LOCAL_MODEL` | Model name; empty uses the first one the server lists |
+| `FARM_LOCAL_MODEL_TIMEOUT` | How long one request may take (default `45m`) |
+
+**Web search.** The outbreak watch and crop advice need fresh facts, so the model must be able to search the web. An *agent* that serves the chat API with its own search and page-reading tools works best (for example a Hermes agent using a private SearXNG). A plain model server without tools still answers, but only from what it already knows, and its sources will mostly fail the check below.
+
+**Sources are checked.** A local model can't be trusted to quote its sources faithfully, so Farm Manager opens every link it gives. A page that doesn't load, or doesn't mention the disease or crop, is dropped; an outbreak alert left with no working source is dropped too. PDF circulars only need to open. Links to private or home-network addresses are never opened.
+
+**Photos.** Plant identification sends the photo as an image; the model must be able to read pictures. If it can't, the app says so and you can type the plant's name instead.
+
+**Speed.** A local model is slower: an outbreak check can take 15–40 minutes on a home computer, longer when memory is short. The model is asked to keep to 5 searches and 4 pages. Requests may run for up to 45 minutes (`FARM_LOCAL_MODEL_TIMEOUT`). Set `FARM_DISEASE_WATCH` to how often it should run (default `24h`, or `off` for only when someone presses **Check now**).
+
+## Option 2: the reference agent (Claude, paid per request)
 
 The `agent/` folder holds a small Go program that uses Claude (`claude-opus-5-5`) with web search.
 
@@ -33,7 +58,7 @@ ant auth login            # or set ANTHROPIC_API_KEY
 go run .                  # listens on 127.0.0.1:8090
 ```
 
-Then start Farm Manager pointing at it:
+Each request is billed to the Claude account it signs in with (web search is charged per search on top of tokens). Then start Farm Manager pointing at it:
 
 ```sh
 FARM_AGENT_URL=http://127.0.0.1:8090 ./farm-manager
@@ -114,3 +139,31 @@ Answer `200` with:
 If the best match is in the built-in guide, the app shows that guide. Otherwise it shows the agent's `care`, which the server cleans (unknown light or feed values replaced, numbers clamped, text trimmed) before it can be saved with a plant. Confidence is clamped to 0–1 and at most 5 matches are kept.
 
 The reference agent sends the photo to Claude as an image, asks for up to 3 likely species, and runs up to 4 web searches to check the care facts. Refusal fallbacks are on here too. An older agent without this endpoint answers 404, and the app says the agent needs updating.
+
+## Disease outbreak watch: `POST /v1/disease-watch`
+
+The server asks the agent to check official sources for animal disease outbreaks near each farm that keeps animals: once a day by default (`FARM_DISEASE_WATCH=24h`; `off` for only when a manager presses **Check now** on Health → Disease alerts). Each check is one agent request with web search, billed to the account the agent signs in with.
+
+**What is sent:** today's date, the farm's country, state (its region) and district; the species it keeps with head counts; the ids and diseases of its vaccines; and the outbreaks already reported to it. No names, emails, farm names, tags or coordinates.
+
+Request:
+
+```json
+{ "today": "2026-12-19", "country": "IN", "state": "Tamil Nadu", "district": "Coimbatore",
+  "species": [ { "id": "cow", "name": "Cow", "head": 4 } ],
+  "vaccines": [ { "id": "lsd", "disease": "Lumpy skin disease (LSD)" } ],
+  "known": [ "Lumpy skin disease in Coimbatore district" ] }
+```
+
+Answer `200` with:
+
+```json
+{ "summary": "What was checked and found.",
+  "alerts": [ { "disease": "Lumpy skin disease", "species": ["cow"], "level": "alert", "place": "Coimbatore district", "scope": "district",
+    "reported_on": "2026-12-16", "summary": "…", "advice": "…", "vaccine_ids": ["lsd"], "sources": [ { "title": "…", "url": "https://…" } ] } ],
+  "checked": [ { "title": "…", "url": "https://…" } ] }
+```
+
+`level` is `alert` (in the district or next to it), `warn` (elsewhere in the state, or a high-risk forecast) or `info` (elsewhere in the country). The server keeps only known species and vaccine ids and http(s) links, and trims the text. The same disease in the same place updates its alert instead of adding another; a newer report brings back an alert that was dismissed. Alerts drop off 45 days after they were last reported.
+
+The reference agent searches national and state animal husbandry departments, WOAH WAHIS reports, disease forecasts (in India, ICAR-NIVEDI's NADRES district bulletins) and news quoting officials, up to 8 searches. It keeps only sources the searches really returned, and drops any alert left without one, so an outbreak can't rest on a made-up link. The app tells farmers to confirm an alert with their veterinary dispensary before acting on it.

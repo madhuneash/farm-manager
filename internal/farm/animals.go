@@ -331,6 +331,7 @@ type Batch struct {
 	LocationCode string  `json:"location_code"`
 	LiveCount    int     `json:"live_count"`
 	StartDate    string  `json:"start_date"`
+	BornOn       *string `json:"born_on"` // when the animals were born or hatched; nil = the start date
 	Status       string  `json:"status"`
 	DamID        *string `json:"dam_id"`
 	DamTag       string  `json:"dam_tag"`
@@ -346,13 +347,13 @@ type NewBatch struct {
 }
 
 const batchCols = `b.id, b.tag, b.species_id, b.name, b.purpose, b.stage, b.location_id, COALESCE(l.code,''), b.live_count,
-	b.start_date, b.status, b.dam_id, COALESCE(d.tag,''), b.notes, b.created_at`
+	b.start_date, b.status, b.dam_id, COALESCE(d.tag,''), b.notes, b.created_at, b.born_on`
 const batchFrom = ` FROM batches b LEFT JOIN locations l ON l.id=b.location_id LEFT JOIN animals d ON d.id=b.dam_id `
 
 func scanBatch(sc interface{ Scan(...any) error }) (Batch, error) {
 	var b Batch
 	err := sc.Scan(&b.ID, &b.Tag, &b.SpeciesID, &b.Name, &b.Purpose, &b.Stage, &b.LocationID, &b.LocationCode, &b.LiveCount,
-		&b.StartDate, &b.Status, &b.DamID, &b.DamTag, &b.Notes, &b.CreatedAt)
+		&b.StartDate, &b.Status, &b.DamID, &b.DamTag, &b.Notes, &b.CreatedAt, &b.BornOn)
 	return b, err
 }
 
@@ -397,6 +398,14 @@ func (s *Store) createBatchTx(ctx context.Context, tx *sql.Tx, farmID, userID st
 	if _, err := ParseDate(b.StartDate); err != nil {
 		return b, err
 	}
+	if b.BornOn != nil && *b.BornOn == "" {
+		b.BornOn = nil
+	}
+	if b.BornOn != nil {
+		if err := checkBornOn(*b.BornOn, b.StartDate); err != nil {
+			return b, err
+		}
+	}
 	if b.Stage == "" && len(sp.Stages) > 0 {
 		b.Stage = sp.Stages[0]
 	}
@@ -410,9 +419,9 @@ func (s *Store) createBatchTx(ctx context.Context, tx *sql.Tx, farmID, userID st
 		return b, err
 	}
 	b.ID, b.Tag, b.Status = NewID(), tag, "active"
-	_, err = tx.ExecContext(ctx, `INSERT INTO batches(id,farm_id,tag,species_id,name,purpose,stage,location_id,live_count,start_date,status,dam_id,notes,created_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		b.ID, farmID, b.Tag, b.SpeciesID, b.Name, b.Purpose, b.Stage, b.LocationID, b.LiveCount, b.StartDate, b.Status, nilIfEmpty(b.DamID), b.Notes, s.stamp())
+	_, err = tx.ExecContext(ctx, `INSERT INTO batches(id,farm_id,tag,species_id,name,purpose,stage,location_id,live_count,start_date,status,dam_id,notes,created_at,born_on)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		b.ID, farmID, b.Tag, b.SpeciesID, b.Name, b.Purpose, b.Stage, b.LocationID, b.LiveCount, b.StartDate, b.Status, nilIfEmpty(b.DamID), b.Notes, s.stamp(), b.BornOn)
 	if err != nil {
 		return b, err
 	}
@@ -480,11 +489,13 @@ type BatchPatch struct {
 	Name    *string `json:"name"`
 	Purpose *string `json:"purpose"`
 	Notes   *string `json:"notes"`
+	BornOn  *string `json:"born_on"` // "" clears it
 }
 
 // UpdateBatch edits descriptive fields. Counts, stage and location change through events.
 func (s *Store) UpdateBatch(ctx context.Context, farmID, userID, id string, p BatchPatch) (Batch, error) {
-	if _, err := s.GetBatch(ctx, farmID, id); err != nil {
+	cur, err := s.GetBatch(ctx, farmID, id)
+	if err != nil {
 		return Batch{}, err
 	}
 	set, args := []string{}, []any{}
@@ -496,6 +507,15 @@ func (s *Store) UpdateBatch(ctx context.Context, farmID, userID, id string, p Ba
 	}
 	if p.Notes != nil {
 		set, args = append(set, "notes=?"), append(args, *p.Notes)
+	}
+	if p.BornOn != nil {
+		if *p.BornOn == "" {
+			set, args = append(set, "born_on=?"), append(args, nil)
+		} else if err := checkBornOn(*p.BornOn, cur.StartDate); err != nil {
+			return Batch{}, err
+		} else {
+			set, args = append(set, "born_on=?"), append(args, *p.BornOn)
+		}
 	}
 	if len(set) > 0 {
 		args = append(args, farmID, id)

@@ -269,7 +269,7 @@ func (s *Server) adviceRequest(ctx context.Context, f account.Farm, plotID, ques
 }
 
 func (s *Server) runAdvice(id string, req agent.Request) {
-	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), s.Agent.Timeout())
 	defer cancel()
 	select {
 	case s.adviceSlots <- struct{}{}:

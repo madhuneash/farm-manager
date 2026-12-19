@@ -512,6 +512,9 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 		if e.VoidedAt != nil {
 			continue
 		}
+		if vid, _ := e.Data["vaccine_id"].(string); vid != "" && e.Type == "vaccination" {
+			continue // the vaccination plan below works out the next dose
+		}
 		nd, _ := e.Data["next_due"].(string)
 		k := e.SubjectID + "|" + fmt.Sprint(e.Data["product_id"], e.Data["product_name"])
 		if nd == "" || doneLater[k] > e.Date || daysBetween(today, nd) > 7 {
@@ -527,6 +530,32 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 		}
 		add(Reminder{Kind: "vaccine_due", Level: level, Date: nd, Title: fmt.Sprintf("%s due for %s", name, e.SubjectTag),
 			SubjectType: e.SubjectType, SubjectID: e.SubjectID, SubjectTag: e.SubjectTag})
+	}
+
+	// Vaccination plan: doses due this week or overdue, grouped by vaccine.
+	if plan, err := s.VaccinePlan(ctx, farmID); err == nil {
+		for _, g := range plan.DueVaccines(7) {
+			r := Reminder{Kind: "vaccine_due", Level: "info", Date: g.Due, Title: g.Title(today)}
+			if g.Overdue {
+				r.Level = "warn"
+			}
+			if len(g.Subjects) == 1 {
+				r.SubjectType, r.SubjectID, _ = strings.Cut(g.Subjects[0], "|")
+				r.SubjectTag = strings.SplitN(g.Tags[0], " (", 2)[0]
+			}
+			add(r)
+		}
+	} else {
+		return nil, err
+	}
+
+	// Disease: outbreaks reported near the farm and signs of spread on it.
+	if alerts, err := s.DiseaseAlerts(ctx, farmID, false); err == nil {
+		for _, a := range alerts {
+			add(Reminder{Kind: "disease", Level: a.Level, Date: today, Title: a.Headline()})
+		}
+	} else {
+		return nil, err
 	}
 
 	// Batches: incubation hatch dates and sudden drops in egg laying.

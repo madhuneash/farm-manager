@@ -33,6 +33,8 @@ type Server struct {
 	Log           *slog.Logger
 	// Agent is the optional local advice agent (nil when none is configured).
 	Agent *agent.Client
+	// WatchEvery is how often each farm's area is checked for disease outbreaks (0 = only on request).
+	WatchEvery time.Duration
 	// Hub answers paired phones (the laptop); HubPort is where it listens.
 	Hub     *farmsync.Hub
 	HubPort int
@@ -106,6 +108,14 @@ func (s *Server) Handler() http.Handler {
 	f("GET /api/farms/{farm}/water", "worker", s.listWater)
 	f("POST /api/farms/{farm}/water", "worker", s.addWater)
 	f("GET /api/farms/{farm}/reminders", "worker", s.reminders)
+	f("GET /api/farms/{farm}/health/plan", "worker", s.vaccinePlan)
+	f("POST /api/farms/{farm}/health/vaccines", "manager", s.addVaccine)
+	f("PUT /api/farms/{farm}/health/vaccines/{id}", "manager", s.setVaccine)
+	f("DELETE /api/farms/{farm}/health/vaccines/{id}", "manager", s.removeVaccine)
+	f("POST /api/farms/{farm}/health/vaccinate", "worker", s.vaccinate)
+	f("GET /api/farms/{farm}/health/alerts", "worker", s.diseaseAlerts)
+	f("POST /api/farms/{farm}/health/alerts/dismiss", "manager", s.dismissAlert)
+	f("POST /api/farms/{farm}/health/watch", "manager", s.checkOutbreaks)
 	f("GET /api/farms/{farm}/dashboard", "worker", s.dashboard)
 	f("GET /api/farms/{farm}/qr", "worker", s.qr)
 	f("GET /api/farms/{farm}/audit", "owner", s.audit)

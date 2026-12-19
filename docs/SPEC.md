@@ -124,7 +124,11 @@ Features:
 
 ### 6.5 Health and medicine
 - Treatment, vaccination, deworming, vet visit: on one animal or a whole batch.
-- **Vaccination calendar** per species and country, with reminders.
+- **Vaccination plan** per species, country and state (`internal/catalog/vaccines.json`, every entry sourced): each animal's doses follow its date of birth,
+  each batch's its hatch date (or start date). First dose, booster, repeat; seasonal campaigns fall in their months (state rules can move them).
+  Reminders name the vaccine and the disease it prevents. Farms turn vaccines on or off and add their own.
+- **Disease alerts**: outbreaks near the farm found by the local agent in official sources (daily, or on request), and signs of spread on the
+  farm from a week's deaths and sick animals per species or batch. Each outbreak lists the animals not vaccinated against it.
 - **Withdrawal lock**: when a medicine has a withdrawal period, the animal/batch shows "Do not sell milk / eggs /
   meat until <date>", and sales entries for it show a warning.
 - Mortality record with cause, for loss reports.

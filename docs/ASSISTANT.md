@@ -29,6 +29,8 @@ to research crops and identify plants. This one is called *by your assistant* to
 | `feed_stock` | Stock on hand, daily use and days left |
 | `crops` | Plots with growth stage, harvest window, watering and fertilizer doses; the full plan for one plot |
 | `house_plants` | Watering, feeding and repotting schedule, plus propagation batches |
+| `vaccines` | Vaccines due or overdue for which animals and batches, with the disease each prevents; one animal's or batch's full plan |
+| `disease_alerts` | Outbreaks reported near the farm (with sources) and signs of spread on it, with advice and the animals not vaccinated; when the area was last checked |
 | `species_info` | The catalog's gestation, incubation, heat cycle and water ranges for a species |
 
 Money amounts are in the farm's own currency, as normal amounts (₹1,250.50, not 125050 paise).

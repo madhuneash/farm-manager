@@ -50,6 +50,8 @@ class Api(private val base: String, private val localToken: String, var session:
     suspend fun batches(farm: String): JSONArray = JSONArray(get("/api/farms/$farm/batches"))
     suspend fun housePlants(farm: String): JSONObject = JSONObject(get("/api/farms/$farm/houseplants"))
     suspend fun plots(farm: String): JSONArray = JSONArray(get("/api/farms/$farm/plots"))
+    suspend fun healthPlan(farm: String): JSONObject = JSONObject(get("/api/farms/$farm/health/plan"))
+    suspend fun healthAlerts(farm: String): JSONObject = JSONObject(get("/api/farms/$farm/health/alerts"))
 
     /** A plot with its full plan; fetches fresh weather first. */
     suspend fun plot(farm: String, id: String): JSONObject = JSONObject(get("/api/farms/$farm/plots/$id"))

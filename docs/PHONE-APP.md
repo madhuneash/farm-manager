@@ -18,6 +18,7 @@ each other, so both always have everything. Nothing goes through the internet or
 | 🪴 Plants | House plants with when to water and feed, one-tap **Watered**, and propagation batches |
 | 🌾 Crops | Plots with day of crop, stage, harvest window, today's irrigation (water now with the time and litres, skip for rain, or the next date) with one-tap **Watered**, and fertilizer doses due |
 | 🔔 | Each morning from 5 am, a notice with the plots to water today, when and how much, and the ones to skip because rain is coming. The phone checks the forecast itself, so it works without the laptop (Android asks once for permission to show notifications) |
+| 💉 | Vaccines due this week or overdue, each morning from 6 am, with the disease each one prevents. A new disease alert (an outbreak near the farm, synced from the laptop's daily check, or signs of spread in your own records) is shown as soon as the phone sees it |
 | 💻 | Laptop sync: when it last synced, **Sync now**, pair or unpair; and **All features**, the full Farm Manager (breeding, health, money, stock, fish, team) running on the phone |
 
 ## First start

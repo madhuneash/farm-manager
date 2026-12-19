@@ -135,6 +135,8 @@ export function landModal(land) {
     h("p", { class: "hint" }, "The location is used only to look up local weather (Open-Meteo). It is rounded to about 1 km before leaving the server."),
     h("div", { class: "two" }, field("soil", "Main soil type", { options: SOILS, value: land.soil }),
       field("water_source", "Water source", { value: land.water_source, placeholder: "Borewell, canal, pond, rain…" })),
+    field("district", "District (or county)", { value: land.district || "", placeholder: "e.g. Coimbatore" }),
+    h("p", { class: "hint" }, "Used to look for animal disease outbreaks near you. The state comes from the farm settings."),
     err,
     h("div", { class: "modal-foot" }, h("button", { class: "btn primary" }, "Save land")));
   const m = modal({ title: "Land settings", icon: "🗺️", body: form });
@@ -144,7 +146,7 @@ export function landModal(land) {
     const btn = form.querySelector(".btn.primary");
     busy(btn, async () => {
       try {
-        const body = { total_area_m2: Number(d.area) * unitM2(d.area_unit), area_unit: d.area_unit, soil: d.soil, water_source: d.water_source,
+        const body = { total_area_m2: Number(d.area) * unitM2(d.area_unit), area_unit: d.area_unit, soil: d.soil, water_source: d.water_source, district: d.district,
           latitude: d.latitude === "" ? null : Number(d.latitude), longitude: d.longitude === "" ? null : Number(d.longitude) };
         await api.put(farmPath("/land"), body);
         m.close(); toast("✅ Land saved"); rerender();
@@ -500,7 +502,7 @@ function agentCard(p, advice, enabled) {
   const latest = advice?.[0];
   if (!enabled) {
     card.append(h("p", { class: "muted" }, "This server has no local agent set up. With one, you can send this plot's details (crop, stage, rounded location, weather and your animals: no names or emails) to an agent that searches the web for advice that fits your area, with sources."),
-      h("p", { class: "faint small" }, "Whoever runs the server can start the reference agent in the agent/ folder and set FARM_AGENT_URL. See docs/AGENT.md."));
+      h("p", { class: "faint small" }, "Whoever runs the server can connect their own model (FARM_LOCAL_MODEL_URL, free) or the reference agent (FARM_AGENT_URL). See docs/AGENT.md."));
     if (latest?.status === "done") card.append(adviceView(latest));
     return card;
   }

@@ -28,6 +28,7 @@ type Land struct {
 	Longitude   *float64 `json:"longitude"`
 	Soil        string   `json:"soil"`
 	WaterSource string   `json:"water_source"`
+	District    string   `json:"district"` // for local disease alerts; the state is the farm's region
 	UsedAreaM2  float64  `json:"used_area_m2"`
 	PlotCount   int      `json:"plot_count"`
 }
@@ -37,8 +38,8 @@ var soils = map[string]bool{"": true, "sandy": true, "loam": true, "clay": true}
 // GetLand returns the land settings, with defaults when none were saved yet.
 func (s *Store) GetLand(ctx context.Context, farmID string) (Land, error) {
 	l := Land{AreaUnit: "acre"}
-	err := s.DB.QueryRowContext(ctx, `SELECT total_area_m2, area_unit, latitude, longitude, soil, water_source FROM land WHERE farm_id=?`, farmID).
-		Scan(&l.TotalAreaM2, &l.AreaUnit, &l.Latitude, &l.Longitude, &l.Soil, &l.WaterSource)
+	err := s.DB.QueryRowContext(ctx, `SELECT total_area_m2, area_unit, latitude, longitude, soil, water_source, district FROM land WHERE farm_id=?`, farmID).
+		Scan(&l.TotalAreaM2, &l.AreaUnit, &l.Latitude, &l.Longitude, &l.Soil, &l.WaterSource, &l.District)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return l, err
 	}
@@ -70,10 +71,10 @@ func (s *Store) SetLand(ctx context.Context, farmID, userID string, l Land) (Lan
 	if l.TotalAreaM2 > 0 && cur.UsedAreaM2 > l.TotalAreaM2*1.0001 {
 		return l, Invalid("the plots already cover more than that; shrink or remove plots first")
 	}
-	_, err = s.DB.ExecContext(ctx, `INSERT INTO land(farm_id,total_area_m2,area_unit,latitude,longitude,soil,water_source,updated_at) VALUES (?,?,?,?,?,?,?,?)
+	_, err = s.DB.ExecContext(ctx, `INSERT INTO land(farm_id,total_area_m2,area_unit,latitude,longitude,soil,water_source,district,updated_at) VALUES (?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(farm_id) DO UPDATE SET total_area_m2=excluded.total_area_m2, area_unit=excluded.area_unit, latitude=excluded.latitude,
-		longitude=excluded.longitude, soil=excluded.soil, water_source=excluded.water_source, updated_at=excluded.updated_at`,
-		farmID, l.TotalAreaM2, l.AreaUnit, l.Latitude, l.Longitude, l.Soil, strings.TrimSpace(l.WaterSource), s.stamp())
+		longitude=excluded.longitude, soil=excluded.soil, water_source=excluded.water_source, district=excluded.district, updated_at=excluded.updated_at`,
+		farmID, l.TotalAreaM2, l.AreaUnit, l.Latitude, l.Longitude, l.Soil, strings.TrimSpace(l.WaterSource), clipRunes(strings.TrimSpace(l.District), 80), s.stamp())
 	if err != nil {
 		return l, err
 	}

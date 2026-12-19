@@ -439,7 +439,7 @@ function identifyTab(el, book, enabled) {
   const out = h("div", { style: { marginTop: "16px" } });
   if (!enabled) {
     el.append(h("div", { class: "card" }, h("h2", null, "📷 Identify a plant"),
-      h("p", { class: "muted" }, "Identifying plants from photos needs a local agent on this server. Whoever runs the server can start the reference agent in the agent/ folder and set FARM_AGENT_URL (see docs/AGENT.md)."),
+      h("p", { class: "muted" }, "Identifying plants from photos needs a local agent on this server. Whoever runs the server can connect their own model (FARM_LOCAL_MODEL_URL, free) or the reference agent (FARM_AGENT_URL); see docs/AGENT.md."),
       h("p", { class: "muted" }, "Meanwhile, search the plant guide by name: many plants have several common names."),
       h("a", { class: "btn", href: "#/plants?tab=guide" }, "📖 Open the guide")));
     return;
