@@ -1,0 +1,157 @@
+// Command farm-manager runs the Farm Manager web app: one binary serving the API and the web app.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"mime"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"syscall"
+	"time"
+
+	"github.com/madhuneash/farm-manager/internal/account"
+	"github.com/madhuneash/farm-manager/internal/agent"
+	"github.com/madhuneash/farm-manager/internal/api"
+	"github.com/madhuneash/farm-manager/internal/assistant"
+	"github.com/madhuneash/farm-manager/internal/db"
+	"github.com/madhuneash/farm-manager/internal/farm"
+	"github.com/madhuneash/farm-manager/internal/weather"
+	"github.com/madhuneash/farm-manager/web"
+)
+
+func main() {
+	addr := flag.String("addr", envOr("FARM_ADDR", ":8080"), "address to listen on")
+	dbPath := flag.String("db", envOr("FARM_DB", "farm.db"), "SQLite database file")
+	secure := flag.Bool("secure-cookies", os.Getenv("FARM_SECURE_COOKIES") == "1", "mark cookies Secure (use behind HTTPS)")
+	devWeb := flag.String("dev-web", "", "serve the web app from this folder instead of the built-in copy (for development)")
+	agentURL := flag.String("agent-url", os.Getenv("FARM_AGENT_URL"), "local advice agent, e.g. http://127.0.0.1:8090 (see docs/AGENT.md)")
+	noWeather := flag.Bool("no-weather", os.Getenv("FARM_WEATHER") == "off", "turn off local weather lookups (Open-Meteo)")
+	assistantListen := flag.String("assistant-listen", envOr("FARM_ASSISTANT_LISTEN", defaultListen()),
+		"where the personal-assistant tools listen when assistant-token.txt exists: wsl, local or off (see docs/ASSISTANT.md)")
+	flag.Parse()
+
+	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
+	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
+	_ = mime.AddExtensionType(".js", "text/javascript; charset=utf-8") // Windows registry can map .js wrongly
+	conn, err := db.Open(*dbPath)
+	if err != nil {
+		log.Error("open database", "err", err)
+		os.Exit(1)
+	}
+	defer conn.Close()
+
+	static := web.Files()
+	if *devWeb != "" {
+		static = os.DirFS(*devWeb)
+	}
+	farms := farm.New(conn)
+	if !*noWeather {
+		farms.Weather = weather.New()
+	}
+	if err := farms.FailStaleAdvice(context.Background()); err != nil {
+		log.Error("clean up advice", "err", err)
+	}
+	if err := farms.FailStalePlantIDs(context.Background()); err != nil {
+		log.Error("clean up plant identifications", "err", err)
+	}
+	advisorAgent, err := agent.New(*agentURL, os.Getenv("FARM_AGENT_TOKEN"))
+	if err != nil {
+		log.Error("agent", "err", err)
+		os.Exit(1)
+	}
+	if advisorAgent != nil {
+		log.Info("local advice agent enabled", "url", advisorAgent.URL)
+	}
+	srv := &api.Server{
+		Accounts:      account.New(conn),
+		Farms:         farms,
+		Agent:         advisorAgent,
+		Static:        static,
+		SecureCookies: *secure,
+		Log:           log,
+	}
+	httpSrv := &http.Server{
+		Addr:              *addr,
+		Handler:           srv.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+
+	ctx, stopTools := context.WithCancel(context.Background())
+	defer stopTools()
+	if *assistantListen != "off" {
+		if err := startAssistant(ctx, srv, *dbPath, *assistantListen, log); err != nil {
+			log.Error("assistant tools", "err", err)
+			os.Exit(1)
+		}
+	}
+
+	go func() {
+		log.Info("Farm Manager running", "addr", *addr, "db", *dbPath)
+		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Error("server stopped", "err", err)
+			os.Exit(1)
+		}
+	}()
+
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	<-stop
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_ = httpSrv.Shutdown(ctx)
+}
+
+// startAssistant serves the read-only assistant tools when a token file sits next to the database
+// (or FARM_ASSISTANT_TOKEN_FILE names one). No file, no tools.
+func startAssistant(ctx context.Context, srv *api.Server, dbPath, listen string, log *slog.Logger) error {
+	dir := filepath.Dir(dbPath)
+	file := envOr("FARM_ASSISTANT_TOKEN_FILE", filepath.Join(dir, "assistant-token.txt"))
+	token, err := assistant.ReadToken(file)
+	if err != nil {
+		return err
+	}
+	if token == "" {
+		return nil
+	}
+	port := assistant.DefaultPort
+	if p := os.Getenv("FARM_ASSISTANT_PORT"); p != "" {
+		if port, err = strconv.Atoi(p); err != nil || port < 1024 || port > 65535 {
+			return fmt.Errorf("FARM_ASSISTANT_PORT must be a port from 1024 to 65535")
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "audit"), 0o700); err != nil {
+		return err
+	}
+	audit, err := os.OpenFile(filepath.Join(dir, "audit", "assistant-audit.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	tools := &assistant.Server{Accounts: srv.Accounts, Farms: srv.Farms, Token: token, User: os.Getenv("FARM_ASSISTANT_USER"), Audit: audit}
+	return tools.Start(ctx, listen, port, log)
+}
+
+func envOr(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
+
+// defaultListen is where the assistant tools listen unless told: WSL's private network on Windows, else 127.0.0.1.
+func defaultListen() string {
+	if runtime.GOOS == "windows" {
+		return "wsl"
+	}
+	return "local"
+}

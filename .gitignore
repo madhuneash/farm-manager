@@ -3,6 +3,6 @@
 *.db-shm
 *.db-wal
 data/
-farm-manager
-farm-manager.exe
+/farm-manager
+/farm-manager.exe
 dist/
