@@ -1,7 +1,10 @@
 package api
 
 import (
+	"encoding/base64"
+	"github.com/madhuneash/farm-manager/internal/agent"
 	"net/http"
+	"strings"
 
 	"github.com/madhuneash/farm-manager/internal/account"
 	"github.com/madhuneash/farm-manager/internal/farm"
@@ -58,4 +61,95 @@ func (s *Server) deletePhoto(w http.ResponseWriter, r *http.Request, u account.U
 		return
 	}
 	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+// setPhotoFocus: PUT /photos/{id}/focus {x,y,w,h}, or {} to clear. The part of the photo to show, usually the head.
+func (s *Server) setPhotoFocus(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	var in struct {
+		X, Y, W, H *float64
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	var fc *farm.Focus
+	if in.X != nil && in.Y != nil && in.W != nil && in.H != nil {
+		fc = &farm.Focus{X: *in.X, Y: *in.Y, W: *in.W, H: *in.H}
+	}
+	p, err := s.Farms.SetPhotoFocus(r.Context(), f.ID, u.ID, r.PathValue("id"), fc)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, 200, p)
+}
+
+// findHead: POST /photos/{id}/find-head asks the AI where the animal's head is. Nothing is saved: the app shows
+// the box for the person to adjust and save.
+func (s *Server) findHead(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	if s.Agent == nil || !s.Agent.Local() {
+		writeErr(w, http.StatusConflict, "finding the head needs Claude or a local model: see Settings → AI")
+		return
+	}
+	id := r.PathValue("id")
+	p, err := s.Farms.PhotoMeta(r.Context(), f.ID, id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	mime, raw, err := s.Farms.PhotoData(r.Context(), f.ID, id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	what := s.Farms.SubjectLabel(r.Context(), f.ID, p.SubjectType, p.SubjectID)
+	box, err := s.Agent.Head(r.Context(), mime, base64.StdEncoding.EncodeToString(raw), what)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, 200, box)
+}
+
+// slides: GET /slides, the photos for the background slideshow.
+func (s *Server) slides(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	l, err := s.Farms.Slides(r.Context(), f.ID, 20)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, 200, l)
+}
+
+func agentName(a *agent.Client) string {
+	switch {
+	case a == nil:
+		return ""
+	case strings.HasPrefix(a.URL, "claude:"):
+		return "Claude"
+	case a.Local():
+		return "local model"
+	}
+	return "agent"
+}
+
+// testAgent: POST /agent/test sends a tiny question to check the Claude key or local model works.
+func (s *Server) testAgent(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	if s.Agent == nil {
+		writeErr(w, http.StatusConflict, "no AI is set up: add a Claude key in Settings → AI")
+		return
+	}
+	model, err := s.Agent.Test(r.Context())
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "model": model, "usage": agentUsage(s.Agent)})
+}
+
+func agentUsage(a *agent.Client) map[string]int {
+	n, limit, ok := a.Usage()
+	if !ok {
+		return nil
+	}
+	return map[string]int{"requests": n, "limit": limit}
 }

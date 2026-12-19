@@ -54,6 +54,12 @@ object Engine {
                 "-local-token-file", File(app.noBackupFilesDir, "engine-token").also { token(app) }.absolutePath,
                 "-device-name", "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
             ).directory(app.filesDir).redirectErrorStream(true).redirectOutput(log)
+            AiKey.read(app)?.let { key ->
+                // The farmer's own Claude key: only this app's engine can read its environment.
+                pb.environment()["FARM_CLAUDE_KEY"] = key
+                pb.environment()["FARM_CLAUDE_MONTHLY_LIMIT"] = AiKey.limit(app).toString()
+                if (AiKey.nightly(app)) pb.environment()["FARM_NIGHTLY_CHECK"] = "02:00"
+            }
             process = pb.start()
             repeat(100) {
                 if (healthy()) return@withContext url
@@ -73,6 +79,12 @@ object Engine {
     fun stop() {
         process?.destroy()
         process = null
+    }
+
+    /** Restarts the engine, e.g. after the Claude key changes. */
+    suspend fun restart(context: Context): String {
+        lock.withLock { stop() }
+        return start(context)
     }
 
     private fun healthy(): Boolean = runCatching {

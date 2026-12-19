@@ -93,13 +93,15 @@ export async function animalsPage(el) {
 
 // ---------- Add forms ----------
 
+// Every species, the farm's own first; adding the first animal or batch of a new one turns it on for the farm.
+const KIND = { fish_edible: "edible fish", fish_ornamental: "ornamental fish" };
 function speciesOptions(filter) {
-  return enabledSpecies().filter(filter).map((s) => [s.id, `${s.icon} ${s.name}`]);
+  return [...state.species].filter(filter).sort((a, b) => (b.enabled ? 1 : 0) - (a.enabled ? 1 : 0))
+    .map((s) => [s.id, `${s.icon} ${s.name}${KIND[s.category] ? " · " + KIND[s.category] : ""}`]);
 }
 
 export function addAnimalModal(preset = "") {
-  const opts = speciesOptions(() => true);
-  if (!opts.length) { toast("Turn on some species first (Farm setup → Species)", "warn"); go("farm/species"); return; }
+  const opts = speciesOptions((s) => s.mode === "individual");
   const err = h("p", { class: "error-text" });
   const def = opts.find((o) => o[0] === preset) ? preset : (opts.find((o) => species(o[0]).mode === "individual") || opts[0])[0];
   const form = h("form", { class: "form" },
@@ -138,8 +140,7 @@ export function addAnimalModal(preset = "") {
 }
 
 export function addBatchModal(preset = "") {
-  const opts = speciesOptions(() => true);
-  if (!opts.length) { toast("Turn on some species first (Farm setup → Species)", "warn"); go("farm/species"); return; }
+  const opts = speciesOptions((s) => s.mode === "batch" || s.id === "rabbit");
   const err = h("p", { class: "error-text" });
   const def = opts.find((o) => o[0] === preset) ? preset : (opts.find((o) => species(o[0]).mode === "batch") || opts[0])[0];
   const stageWrap = h("div");

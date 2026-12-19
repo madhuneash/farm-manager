@@ -23,11 +23,27 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             if (!api.status().isNull("link")) {
                 try { api.sync() } catch (e: Exception) { /* the laptop being away is normal */ }
             }
+            waitForNightCheck(api)
             try { IrrigationNotice.check(applicationContext, api) } catch (e: Exception) { /* try again next turn */ }
             try { HealthNotice.check(applicationContext, api) } catch (e: Exception) { /* try again next turn */ }
             Result.success()
         } catch (e: Exception) {
             Result.success() // the laptop being away is normal; the next turn tries again
+        }
+    }
+
+    /**
+     * With the farmer's own Claude key the engine starts the overnight check by itself after 2 am. Keep this job
+     * (and so the engine) alive while it runs, for up to 9 minutes; a longer check finishes on a later turn.
+     */
+    private suspend fun waitForNightCheck(api: Api) {
+        if (!AiKey.has(applicationContext) || !AiKey.nightly(applicationContext)) return
+        val farm = Session(applicationContext).farmId.ifEmpty { return }
+        runCatching { api.newSession() }
+        repeat(54) {
+            val last = runCatching { api.getJson("/api/farms/$farm/health/alerts").optJSONObject("last_check") }.getOrNull()
+            if (last?.optString("status") != "pending") return
+            kotlinx.coroutines.delay(10_000)
         }
     }
 

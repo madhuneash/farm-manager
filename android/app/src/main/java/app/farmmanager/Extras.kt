@@ -102,7 +102,7 @@ fun OfflineBadge(m: AppModel) {
 // ---------------------------------------------------------------- quick add
 
 enum class Quick(val icon: String, val label: String) {
-    NewAnimal("➕", "New animal"), NewBatch("🐣", "New flock or batch"), Birth("🍼", "A birth"), Mating("💞", "Mating / AI"),
+    NewAnimal("➕", "New animal"), NewBatch("🐣", "New flock or batch"), NewFish("🐟", "New fish batch"), Birth("🍼", "A birth"), Mating("💞", "Mating / AI"),
     Eggs("🥚", "Eggs collected"), Milk("🥛", "Milk"), Death("🕊️", "A death"), Sale("💰", "A sale"),
     Feed("🌾", "Feed used"), Expense("💸", "An expense"), Identify("📷", "Identify and add a plant"),
 }
@@ -127,11 +127,11 @@ fun quickOptions(c: QuickContext): List<Quick> {
             Quick.Death, Quick.Sale,
         )
         c.subjectType == "batch" -> listOfNotNull(Quick.Eggs.takeIf { sp in poultry }, Quick.Death, Quick.Sale, Quick.Feed)
-        sp == null -> listOf(Quick.NewAnimal, Quick.NewBatch, Quick.Birth, Quick.Death, Quick.Eggs, Quick.Milk, Quick.Sale, Quick.Feed, Quick.Expense)
+        sp == null -> listOf(Quick.NewAnimal, Quick.NewBatch, Quick.NewFish, Quick.Birth, Quick.Death, Quick.Eggs, Quick.Milk, Quick.Sale, Quick.Feed, Quick.Expense)
         sp in poultry -> listOf(Quick.Eggs, Quick.Death, Quick.Sale, Quick.NewBatch, Quick.Feed)
         sp in litters -> listOf(Quick.NewAnimal, Quick.Birth, Quick.Mating, Quick.Death, Quick.Sale, Quick.NewBatch, Quick.Feed)
         sp in mammals -> listOfNotNull(Quick.Milk.takeIf { sp in dairy }, Quick.NewAnimal, Quick.Birth, Quick.Mating, Quick.Death, Quick.Sale, Quick.Feed)
-        else -> listOf(Quick.Death, Quick.Sale, Quick.NewBatch, Quick.Feed) // fish
+        else -> listOf(Quick.NewFish, Quick.Death, Quick.Sale, Quick.Feed) // fish
     }
 }
 
@@ -197,6 +197,7 @@ fun QuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
         Quick.Mating -> MatingForm(m, animals, pre, close)
         Quick.NewAnimal -> NewAnimalForm(m, q, sp, close)
         Quick.NewBatch -> NewBatchForm(m, q, sp, close)
+        Quick.NewFish -> NewFishForm(m, q, sp, close)
         Quick.Feed -> {
             val feed = q.stock.filter { it.s("kind") == "feed" }.ifEmpty { q.stock }
             PickAndQty(m, "🌾 " + t("Feed used today"), feed.map { it.getString("id") to "${it.s("name")} (${fmtQty(it.optDouble("on_hand"))} ${it.s("unit")})" },
@@ -489,8 +490,8 @@ private fun NewAnimalForm(m: AppModel, q: QuickData, preset: String?, close: () 
 
 @Composable
 private fun NewBatchForm(m: AppModel, q: QuickData, preset: String?, close: () -> Unit) {
-    // Kept in groups: poultry, fish, and rabbit litters.
-    val kinds = q.species.filter { it.s("mode") == "batch" || it.s("id") in litters }
+    // Kept in groups: poultry and rabbit litters. Fish have their own form.
+    val kinds = q.species.filter { (it.s("mode") == "batch" || it.s("id") in litters) && !it.s("category").startsWith("fish") }
         .sortedBy { if (it.optBoolean("enabled")) 0 else 1 }
     var sp by remember { mutableStateOf(preset?.takeIf { p -> kinds.any { it.s("id") == p } } ?: kinds.firstOrNull { it.optBoolean("enabled") }?.s("id")) }
     val cfg = kinds.firstOrNull { it.s("id") == sp }
@@ -671,8 +672,10 @@ fun PhotosPanel(m: AppModel, type: String, id: String) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var big by remember { mutableStateOf<String?>(null) }
+    var framing by remember { mutableStateOf<JSONObject?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     val shot = remember { File(ctx.cacheDir, "photos").apply { mkdirs() }.resolve("subject.jpg") }
+    LaunchedEffect(m.justAdded) { m.justAdded?.let { framing = it; m.justAdded = null } } // frame the head of a new photo straight away
     val shotUri = remember { FileProvider.getUriForFile(ctx, ctx.packageName + ".photos", shot) }
     fun send(uri: Uri) {
         problem = null
@@ -696,7 +699,7 @@ fun PhotosPanel(m: AppModel, type: String, id: String) {
             photos.forEach { p ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     PhotoImage(m, p.s("id"), Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)).clickable { big = p.s("id") })
-                    Text(shortDay(p.s("taken_on")), fontSize = 11.sp, color = Color.Gray)
+                    Text(shortDay(p.s("taken_on")) + if (type != "houseplant" && focusOf(p) != null) " · 🎯" else "", fontSize = 11.sp, color = Color.Gray)
                 }
             }
         }
@@ -707,11 +710,13 @@ fun PhotosPanel(m: AppModel, type: String, id: String) {
         }
         problem?.let { Text(it, color = Color(0xFFB23B3B)) }
     }
+    framing?.let { p -> FrameDialog(m, p) { framing = null } }
     big?.let { pid ->
         Dialog(onDismissRequest = { big = null }) {
             Column(Modifier.background(Color.White, RoundedCornerShape(16.dp)).padding(8.dp)) {
                 PhotoImage(m, pid, Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 480.dp).clip(RoundedCornerShape(12.dp)))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    if (type != "houseplant") TextButton({ framing = photos.firstOrNull { it.s("id") == pid }; big = null }) { Text("🎯 " + t("Frame the head")) }
                     if (m.farm?.role != "worker") TextButton({ m.deletePhoto(pid); big = null }) { Text(t("Remove"), color = Color(0xFFB23B3B)) }
                     TextButton({ big = null }) { Text(t("Close")) }
                 }
@@ -719,6 +724,8 @@ fun PhotosPanel(m: AppModel, type: String, id: String) {
         }
     }
 }
+
+// (framing dialog shown by PhotosPanel)
 
 // ---------------------------------------------------------------- milk and egg charts
 
@@ -796,3 +803,65 @@ internal fun phoneOk(p: String): Boolean {
 }
 
 internal fun emailOk(e: String): Boolean = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$").matches(e.trim())
+
+/** A new lot of fish: edible or ornamental, the kind, its stage, how many and which pond or tank. */
+@Composable
+private fun NewFishForm(m: AppModel, q: QuickData, preset: String?, close: () -> Unit) {
+    val fish = q.species.filter { it.s("category").startsWith("fish") }.sortedBy { if (it.optBoolean("enabled")) 0 else 1 }
+    val presetCat = fish.firstOrNull { it.s("id") == preset }?.s("category")
+    var cat by remember { mutableStateOf(presetCat ?: "fish_edible") }
+    val kinds = fish.filter { it.s("category") == cat }
+    var sp by remember(cat) { mutableStateOf(preset?.takeIf { p -> kinds.any { it.s("id") == p } } ?: kinds.firstOrNull()?.s("id")) }
+    val cfg = kinds.firstOrNull { it.s("id") == sp }
+    val stages = cfg?.optJSONArray("fish_stages").list { getJSONObject(it).s("name") }.ifEmpty { cfg?.optJSONArray("stages").list { getString(it) } }
+    var stage by remember(sp) { mutableStateOf(stages.firstOrNull { it == "fingerling" } ?: stages.firstOrNull() ?: "") }
+    val ponds = q.locations.filter { it.s("kind") in setOf("pond", "tank", "aquarium", "cage", "hatchery") }
+    var pond by remember { mutableStateOf(ponds.singleOrNull()?.s("id")) }
+    var name by remember { mutableStateOf("") }
+    var count by remember { mutableStateOf("") }
+    var cost by remember { mutableStateOf("") }
+    val currency = m.farm?.currency ?: "INR"
+    val minor = toMinor(cost, currency)
+    val n = count.toIntOrNull()
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("🐟 " + t("New fish batch")) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = cat == "fish_edible", onClick = { cat = "fish_edible" }, label = { Text("🐟 " + t("Edible")) })
+                    FilterChip(selected = cat == "fish_ornamental", onClick = { cat = "fish_ornamental" }, label = { Text("🐠 " + t("Ornamental")) })
+                }
+                Picker(kinds.map { it.s("id") to t(it.s("name")) }, sp) { sp = it }
+                if (stages.isNotEmpty()) {
+                    Text(t("Stage now"), fontSize = 13.sp, color = Color.Gray)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        stages.forEach { v -> FilterChip(selected = stage == v, onClick = { stage = v }, label = { Text(t(v.replace('_', ' '))) }) }
+                    }
+                }
+                OutlinedTextField(count, { count = it.filter(Char::isDigit).take(7) }, label = { Text(t("How many")) }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                Text(t("Pond or tank"), fontSize = 13.sp, color = Color.Gray)
+                if (ponds.isEmpty()) Text(t("No pond or tank yet. Add one in Farm setup on the laptop; the batch can be moved there later."), fontSize = 12.sp, color = Color.Gray)
+                else FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ponds.forEach { p -> FilterChip(selected = pond == p.s("id"), onClick = { pond = if (pond == p.s("id")) null else p.s("id") },
+                        label = { Text(p.s("code") + " · " + p.s("name")) }) }
+                }
+                OutlinedTextField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (m.farm?.role != "worker") OutlinedTextField(cost, { cost = it.take(12) }, label = { Text(t("Price paid (optional)") + " ($currency)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            Button({
+                val b = JSONObject().put("species_id", sp).put("live_count", n).put("name", name.trim()).put("stage", stage)
+                cfg?.optJSONArray("purposes").list { getString(it) }.firstOrNull()?.let { b.put("purpose", it) }
+                pond?.let { b.put("location_id", it) }
+                if (minor != null && minor > 0) b.put("cost_minor", minor).put("cost_kind", "setup")
+                m.addBatch(b)
+                close()
+            }, enabled = sp != null && n != null && n > 0 && (cost.isBlank() || minor != null)) { Text(t("Add")) }
+        },
+        dismissButton = { TextButton(close) { Text(t("Cancel")) } },
+    )
+}

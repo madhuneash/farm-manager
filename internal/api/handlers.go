@@ -113,6 +113,9 @@ func (s *Server) meta(w http.ResponseWriter, r *http.Request) {
 		"plot_log_types":       farm.PlotLogTypes,
 		"houseplant_log_types": farm.HousePlantLogTypes,
 		"agent_enabled":        s.Agent != nil,
+		"agent_frames":         s.Agent != nil && s.Agent.Local(),
+		"agent_name":           agentName(s.Agent),
+		"agent_usage":          agentUsage(s.Agent),
 		"weather_enabled":      s.Farms.Weather != nil,
 	})
 }

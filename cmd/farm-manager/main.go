@@ -77,7 +77,16 @@ func main() {
 		log.Error("clean up plant identifications", "err", err)
 	}
 	var advisorAgent *agent.Client
-	if *modelURL != "" {
+	if key := readSecret("FARM_CLAUDE_KEY"); key != "" {
+		// The farmer's own Claude API key: Claude does the checks and advice, billed to their Anthropic account.
+		if *modelURL != "" || *agentURL != "" {
+			log.Error("set one of a Claude key, a local model or an agent URL")
+			os.Exit(1)
+		}
+		limit, _ := strconv.Atoi(os.Getenv("FARM_CLAUDE_MONTHLY_LIMIT"))
+		advisorAgent, err = agent.NewClaudeLimited(key, os.Getenv("FARM_CLAUDE_MODEL"), "", envDuration("FARM_CLAUDE_TIMEOUT", 20*time.Minute),
+			filepath.Join(filepath.Dir(*dbPath), "claude-usage.json"), limit)
+	} else if *modelURL != "" {
 		if *agentURL != "" {
 			log.Error("set either a local model or an agent URL, not both")
 			os.Exit(1)
@@ -113,7 +122,8 @@ func main() {
 		go farms.KeepWeatherFresh(ctx, time.Hour, log)
 	}
 	defer stopTools()
-	if *phoneMode {
+	if *phoneMode && os.Getenv("FARM_NIGHTLY_CHECK") == "" {
+		// On the phone the overnight check runs only when the app asks for it (with the farmer's own Claude key).
 		srv.WatchAt = ""
 	}
 	if advisorAgent != nil && srv.WatchAt != "" {

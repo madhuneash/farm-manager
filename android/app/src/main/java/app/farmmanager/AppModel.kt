@@ -35,7 +35,8 @@ sealed class Page {
 }
 
 /** What the quick-add forms choose from. */
-data class QuickData(val animals: List<JSONObject>, val batches: List<JSONObject>, val stock: List<JSONObject>, val species: List<JSONObject>)
+data class QuickData(val animals: List<JSONObject>, val batches: List<JSONObject>, val stock: List<JSONObject>, val species: List<JSONObject>,
+                     val locations: List<JSONObject> = emptyList())
 
 /** Where the app is: starting its engine, first-run setup, or the farm itself. */
 enum class Phase { Starting, Setup, Main, Failed }
@@ -102,6 +103,56 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun setLook(pro: Boolean) {
         session.look = if (pro) "pro" else ""
         Look.pro = pro
+        if (pro) api?.let { a -> viewModelScope.launch { loadSlides(a) } }
+    }
+
+    // ---------------------------------------------------------------- AI (the farmer's own Claude key)
+
+    /** Who answers checks and advice: "Claude", "local model", "agent" or "" for none; and Claude requests this month. */
+    var aiName by mutableStateOf("")
+    var aiUsage by mutableStateOf<Pair<Int, Int>?>(null)
+    var aiFrames by mutableStateOf(false)
+    var aiTest by mutableStateOf<String?>(null)
+
+    fun loadAi() = work { a -> readAi(a.getJson("/api/meta")) }
+
+    private fun readAi(meta: JSONObject) {
+        aiName = meta.optString("agent_name")
+        aiFrames = meta.optBoolean("agent_frames")
+        aiUsage = meta.optJSONObject("agent_usage")?.let { it.optInt("requests") to it.optInt("limit") }
+    }
+
+    /** Saves (or with "" removes) the Claude key, then restarts the engine so it uses it. */
+    fun setClaudeKey(key: String) = work { _ ->
+        val ctx = getApplication<Application>()
+        if (key.isBlank()) AiKey.clear(ctx) else AiKey.save(ctx, key)
+        restartEngine()
+        aiTest = null
+        message = if (key.isBlank()) t("Claude key removed") else saved("🤖 " + t("Claude key saved"))
+    }
+
+    fun setAiOptions(nightly: Boolean, limit: Int) = work { _ ->
+        val ctx = getApplication<Application>()
+        AiKey.setNightly(ctx, nightly)
+        AiKey.setLimit(ctx, limit)
+        if (AiKey.has(ctx)) restartEngine()
+    }
+
+    /** Sends a one-word question to check the key works. This is one paid request. */
+    fun testAi() = work { a ->
+        aiTest = null
+        val r = a.post("/api/farms/${farm!!.id}/agent/test", JSONObject())
+        aiTest = "✅ " + t("Connected") + ": " + r.optString("model")
+        r.optJSONObject("usage")?.let { aiUsage = it.optInt("requests") to it.optInt("limit") }
+    }
+
+    private suspend fun restartEngine() {
+        val ctx = getApplication<Application>()
+        val base = Engine.restart(ctx)
+        val a = Api(base, Engine.token(ctx))
+        a.newSession()
+        api = a
+        readAi(a.getJson("/api/meta"))
     }
 
     fun setLanguage(lang: String) {
@@ -325,6 +376,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val f = farm ?: return
         session.farmId = f.id
         dashboard = a.dashboard(f.id) // the top bar's ticker shows its urgent tasks on every tab
+        if (Look.pro) loadSlides(a)
         when (tab) {
             Tab.Today -> {}
             Tab.Animals -> {
@@ -378,6 +430,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             a.batches(f).list { getJSONObject(it) }.filter { it.s("status") != "closed" },
             runCatching { a.getArray("/api/farms/$f/stock").list { getJSONObject(it) } }.getOrDefault(emptyList()),
             runCatching { a.getArray("/api/farms/$f/species").list { getJSONObject(it) } }.getOrDefault(emptyList()),
+            runCatching { a.getArray("/api/farms/$f/locations").list { getJSONObject(it) } }.getOrDefault(emptyList()),
         )
     }
 
@@ -472,16 +525,57 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         return bmp
     }
 
+    /** The photo just added, so its page can offer to frame the head straight away. */
+    var justAdded by mutableStateOf<JSONObject?>(null)
+
     fun addPhoto(type: String, id: String, jpegBase64: String) = work { a ->
-        a.post("/api/farms/${farm!!.id}/photos", JSONObject().put("subject_type", type).put("subject_id", id).put("image", jpegBase64))
+        val p = a.post("/api/farms/${farm!!.id}/photos", JSONObject().put("subject_type", type).put("subject_id", id).put("image", jpegBase64))
         detailPhotos = photosFor(a, type, id)
+        if (type != "houseplant") justAdded = p
         message = saved("📸 " + t("Photo added"))
+        loadSlides(a)
+    }
+
+    /** Saves which part of a photo the slideshow shows (null clears it). */
+    fun setFocus(photoId: String, r: androidx.compose.ui.geometry.Rect?) = work { a ->
+        val body = JSONObject()
+        if (r != null) body.put("x", r.left.toDouble()).put("y", r.top.toDouble()).put("w", r.width.toDouble()).put("h", r.height.toDouble())
+        val p = a.put("/api/farms/${farm!!.id}/photos/$photoId/focus", body)
+        detailPhotos = detailPhotos.map { if (it.s("id") == photoId) p else it }
+        message = saved("🎯 " + t("Frame saved"))
+        loadSlides(a)
+    }
+
+    /** Asks the AI where the head is; nothing is saved until the person presses Save. */
+    fun findHead(photoId: String, done: (androidx.compose.ui.geometry.Rect?, String?) -> Unit) {
+        val a = api ?: return
+        viewModelScope.launch {
+            busy = true
+            try {
+                val r = a.post("/api/farms/${farm!!.id}/photos/$photoId/find-head", JSONObject())
+                if (r.optBoolean("found")) {
+                    val x = r.optDouble("x").toFloat(); val y = r.optDouble("y").toFloat()
+                    done(androidx.compose.ui.geometry.Rect(x, y, x + r.optDouble("w").toFloat(), y + r.optDouble("h").toFloat()), null)
+                } else done(null, null)
+            } catch (e: Exception) {
+                done(null, e.message)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    private suspend fun loadSlides(a: Api) {
+        val f = farm?.id ?: return
+        Slides.loader = ::photo
+        Slides.list = runCatching { a.getArray("/api/farms/$f/slides").list { getJSONObject(it) } }.getOrDefault(Slides.list)
     }
 
     fun deletePhoto(photoId: String) = work { a ->
         a.delete("/api/farms/${farm!!.id}/photos/$photoId")
         detailPhotos = detailPhotos.filter { it.s("id") != photoId }
         message = t("Photo removed")
+        loadSlides(a)
     }
 
     /** The QR code for a tag, holding just the tag, so the label works whichever device reads it. */

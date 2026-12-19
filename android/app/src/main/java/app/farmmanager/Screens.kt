@@ -86,8 +86,8 @@ internal val CardBg: Color get() = Look.card
 /** Sky, a bobbing sun, drifting clouds and rolling hills, like the web app's background. */
 @Composable
 fun FarmScene() {
-    if (Look.pro) { // the professional look: a plain, still page
-        Box(Modifier.fillMaxSize().background(Look.page))
+    if (Look.pro) { // the professional look: the farm's own animal photos, or a plain page when there are none
+        if (Slides.list.isNotEmpty()) SlideShow() else Box(Modifier.fillMaxSize().background(Look.page))
         return
     }
     val t = rememberInfiniteTransition(label = "scene")

@@ -70,3 +70,40 @@ func TestPhotos(t *testing.T) {
 		t.Errorf("after delete %d", len(l))
 	}
 }
+
+func TestPhotoFocusAndSlides(t *testing.T) {
+	s, f, u := setup(t)
+	ctx := context.Background()
+	cow, _ := s.CreateAnimal(ctx, f, u, "INR", NewAnimal{Animal: Animal{SpeciesID: "cow", Sex: "female", Nickname: "Lakshmi"}})
+	goat, _ := s.CreateAnimal(ctx, f, u, "INR", NewAnimal{Animal: Animal{SpeciesID: "goat", Sex: "male"}})
+	gone, _ := s.CreateAnimal(ctx, f, u, "INR", NewAnimal{Animal: Animal{SpeciesID: "goat", Sex: "female"}})
+	pc, _ := s.AddPhoto(ctx, f, u, Photo{SubjectType: "animal", SubjectID: cow.ID}, jpeg(50))
+	if _, err := s.AddPhoto(ctx, f, u, Photo{SubjectType: "animal", SubjectID: goat.ID}, jpeg(50)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddPhoto(ctx, f, u, Photo{SubjectType: "animal", SubjectID: gone.ID}, jpeg(50)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RecordEvent(ctx, f, u, "INR", Event{SubjectType: "animal", SubjectID: gone.ID, Type: "removed"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []Focus{{X: 0.8, Y: 0, W: 0.4, H: 0.4}, {X: 0, Y: 0, W: 0.01, H: 0.5}, {X: -0.2, Y: 0, W: 0.5, H: 0.5}} {
+		if _, err := s.SetPhotoFocus(ctx, f, u, pc.ID, &bad); err == nil {
+			t.Errorf("accepted %+v", bad)
+		}
+	}
+	p, err := s.SetPhotoFocus(ctx, f, u, pc.ID, &Focus{X: 0.3, Y: 0.1, W: 0.4, H: 0.35})
+	if err != nil || p.Focus == nil || p.Focus.W != 0.4 {
+		t.Fatalf("focus: %+v %v", p.Focus, err)
+	}
+	slides, err := s.Slides(ctx, f, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(slides) != 2 || slides[0].ID != pc.ID || slides[0].Focus == nil || !strings.Contains(slides[0].Label, "Lakshmi") {
+		t.Fatalf("slides should be the cow (framed, first) and the goat, not the removed goat: %+v", slides)
+	}
+	if p, _ := s.SetPhotoFocus(ctx, f, u, pc.ID, nil); p.Focus != nil {
+		t.Error("clearing the frame didn't")
+	}
+}

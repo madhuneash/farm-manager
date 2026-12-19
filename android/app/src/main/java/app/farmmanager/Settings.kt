@@ -21,6 +21,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,12 +46,13 @@ fun SettingsScreen(m: AppModel) {
         Row(Modifier.padding(horizontal = 4.dp)) { TextButton({ m.back() }) { Text("‹ " + t("Back")) } }
         Text("⚙️ " + t("Settings"), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Look.ink, modifier = Modifier.padding(horizontal = 16.dp))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("Sync" to "⇅ Sync", "Farm" to "🏡 Farm", "Look" to "🎨 Look", "Language" to "🌐 Language", "Alerts" to "🔔 Notifications", "About" to "ℹ️ About").forEach { (k, label) ->
+            listOf("Sync" to "⇅ Sync", "Farm" to "🏡 Farm", "AI" to "🤖 AI", "Look" to "🎨 Look", "Language" to "🌐 Language", "Alerts" to "🔔 Notifications", "About" to "ℹ️ About").forEach { (k, label) ->
                 FilterChip(selected = tab == k, onClick = { tab = k }, label = { Text(t(label)) })
             }
         }
         when (tab) {
             "Farm" -> FarmSection(m)
+            "AI" -> AiSection(m)
             "Look" -> LookSection(m)
             "Language" -> LanguageSection(m)
             "Alerts" -> NotificationSection()
@@ -80,6 +87,58 @@ private fun FarmSection(m: AppModel) {
         Text(t("Add animals, record breeding, health, money, feed and stock, fish and water tests, crops and your team: the full Farm Manager, running on this phone."), fontSize = 13.sp, color = Color.Gray)
         Spacer(Modifier.height(6.dp))
         Button({ m.openFullApp() }, modifier = Modifier.fillMaxWidth()) { Text(t("Open all features")) }
+    }
+}
+
+@Composable
+private fun AiSection(m: AppModel) {
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) { m.loadAi() }
+    var hasKey by remember { mutableStateOf(AiKey.has(ctx)) }
+    var key by remember { mutableStateOf("") }
+    var nightly by remember { mutableStateOf(AiKey.nightly(ctx)) }
+    var limit by remember { mutableStateOf(AiKey.limit(ctx).toString()) }
+    Panel("🤖 " + t("Who does the checks")) {
+        Field(t("Now"), when (m.aiName) {
+            "Claude" -> "Claude (" + t("your API key") + ")"
+            "" -> if (m.link != null) t("Your laptop, through sync") else t("Nobody yet")
+            else -> m.aiName
+        })
+        m.aiUsage?.let { (n, cap) -> Field(t("Claude requests this month"), if (cap > 0) "$n / $cap" else "$n") }
+        Spacer(Modifier.height(4.dp))
+        Text(t("Disease alerts, free camps and schemes, crop advice, plant photos and finding animals' heads in photos need an AI. Use your laptop's local agent through sync, or your own Claude API key so the phone does it alone."), fontSize = 13.sp, color = Color.Gray)
+    }
+    Panel("🔑 " + t("Claude API key")) {
+        if (hasKey) {
+            Text("✅ " + t("A key is saved on this phone."), fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button({ m.testAi() }, enabled = !m.busy) { Text(t("Test connection")) }
+                OutlinedButton({ m.setClaudeKey(""); hasKey = false }, enabled = !m.busy) { Text(t("Remove key")) }
+            }
+            m.aiTest?.let { Text(it, fontSize = 13.sp, color = Look.primary, modifier = Modifier.padding(top = 6.dp)) }
+        } else {
+            OutlinedTextField(key, { key = it }, label = { Text(t("Key from console.anthropic.com")) }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+            if (key.isNotBlank() && !AiKey.looksValid(key)) Text(t("Claude keys start with sk-ant-"), fontSize = 12.sp, color = Color(0xFFB3261E))
+            Spacer(Modifier.height(6.dp))
+            Button({ m.setClaudeKey(key); key = ""; hasKey = true }, enabled = AiKey.looksValid(key) && !m.busy, modifier = Modifier.fillMaxWidth()) { Text(t("Save key")) }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(t("The key is encrypted on this phone, never synced or backed up, and only sent to Anthropic. Requests are billed to your Anthropic account: a night's check is two or three requests."), fontSize = 12.sp, color = Color.Gray)
+    }
+    if (hasKey) Panel("🌙 " + t("Overnight check")) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(t("Check every night"), fontWeight = FontWeight.Bold)
+                Text(t("While the phone is online, after 2 am. Turn off if your paired laptop already does it, or to check only when you press Check now."), fontSize = 12.sp, color = Color.Gray)
+            }
+            Switch(nightly, { nightly = it; m.setAiOptions(it, limit.toIntOrNull() ?: 0) })
+        }
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(limit, { limit = it.filter(Char::isDigit).take(4) }, label = { Text(t("Most requests a month (0 = no limit)")) }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+        OutlinedButton({ m.setAiOptions(nightly, limit.toIntOrNull() ?: 0) }, enabled = !m.busy && limit.toIntOrNull() != AiKey.limit(ctx)) { Text(t("Save limit")) }
     }
 }
 

@@ -48,7 +48,27 @@ FARM_LOCAL_MODEL_KEY_FILE=data/model-key.txt \
 
 **Speed.** A local model is slower: an outbreak check can take 15–40 minutes on a home computer, longer when memory is short. The model is asked to keep to 5 searches and 4 pages. Requests may run for up to 45 minutes (`FARM_LOCAL_MODEL_TIMEOUT`). The nightly check runs at `FARM_NIGHTLY_CHECK` (default `02:00`, this computer's time; `off` for only when someone presses **Check now**), so a slow model has the whole night. A computer that slept through it runs the check when it wakes.
 
-## Option 2: the reference agent (Claude, paid per request)
+## Option 2: your own Claude API key, built in (paid per request)
+
+Farm Manager can ask Claude directly, with no separate agent program. Claude searches the web and reads pages for
+the disease and scheme checks, crop advice and plant photos, and can find an animal's head in a photo for the
+slideshow. The same prompts and source checks are used as for a local model. Each request is billed to the key's
+Anthropic account; a night's check is two or three requests.
+
+- **On the phone:** ⚙️ Settings → 🤖 AI → paste the key → **Test connection**. The key is encrypted with the phone's
+  keystore, never synced or backed up, and only sent to Anthropic. The same tab turns the overnight check on or off
+  and sets a monthly limit on requests.
+- **On a laptop:** set `FARM_CLAUDE_KEY` (or `FARM_CLAUDE_KEY_FILE` with the path to a file holding it). Optional:
+  `FARM_CLAUDE_MONTHLY_LIMIT` (requests a month, counted in `claude-usage.json` next to the database) and
+  `FARM_CLAUDE_MODEL`. Get a key at console.anthropic.com.
+- If Anthropic's safety checks decline a request, it is automatically retried on a suitable fallback model
+  (server-side fallbacks are turned on).
+
+Use one of a Claude key, a local model or an agent URL, not more than one.
+
+For a free option on the phone that is only an idea so far, see [BONSAI.md](BONSAI.md).
+
+## Option 3: the reference agent (Claude, paid per request)
 
 The `agent/` folder holds a small Go program that uses Claude (`claude-opus-5-5`) with web search.
 

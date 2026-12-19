@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"strings"
 )
@@ -24,6 +25,24 @@ type Photo struct {
 	TakenOn     string `json:"taken_on"`
 	CreatedAt   string `json:"created_at"`
 	Size        int    `json:"size"`
+	Focus       *Focus `json:"focus,omitempty"`
+}
+
+// Focus is the part of a photo to show: usually the animal's head. Fractions of the width and height.
+type Focus struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+	W float64 `json:"w"`
+	H float64 `json:"h"`
+}
+
+// Check makes sure the box lies inside the picture and isn't a sliver.
+func (f Focus) Check() error {
+	const e = 0.001
+	if f.X < -e || f.Y < -e || f.W < 0.05 || f.H < 0.05 || f.X+f.W > 1+e || f.Y+f.H > 1+e {
+		return Invalid("the frame must lie inside the photo")
+	}
+	return nil
 }
 
 // photoMime tells a JPEG, PNG or WebP from its first bytes.
@@ -106,11 +125,18 @@ func (s *Store) AddPhoto(ctx context.Context, farmID, userID string, p Photo, da
 }
 
 const photoCols = `id, subject_type, subject_id, mime, taken_on, created_at,
-	(length(data)*3)/4 - (CASE WHEN substr(data, -2) = '==' THEN 2 WHEN substr(data, -1) = '=' THEN 1 ELSE 0 END)`
+	(length(data)*3)/4 - (CASE WHEN substr(data, -2) = '==' THEN 2 WHEN substr(data, -1) = '=' THEN 1 ELSE 0 END), focus`
 
 func scanPhoto(r interface{ Scan(...any) error }) (Photo, error) {
 	var p Photo
-	err := r.Scan(&p.ID, &p.SubjectType, &p.SubjectID, &p.Mime, &p.TakenOn, &p.CreatedAt, &p.Size)
+	var focus string
+	err := r.Scan(&p.ID, &p.SubjectType, &p.SubjectID, &p.Mime, &p.TakenOn, &p.CreatedAt, &p.Size, &focus)
+	if focus != "" {
+		var f Focus
+		if json.Unmarshal([]byte(focus), &f) == nil && f.Check() == nil {
+			p.Focus = &f
+		}
+	}
 	return p, err
 }
 
@@ -185,4 +211,101 @@ func (s *Store) LatestPhotos(ctx context.Context, farmID string) (map[string]str
 		out[t+"|"+sid] = id
 	}
 	return out, rows.Err()
+}
+
+// SetPhotoFocus saves which part of a photo to show (nil clears it).
+func (s *Store) SetPhotoFocus(ctx context.Context, farmID, userID, id string, f *Focus) (Photo, error) {
+	p, err := s.photo(ctx, farmID, id)
+	if err != nil {
+		return p, err
+	}
+	val := ""
+	if f != nil {
+		if err := f.Check(); err != nil {
+			return p, err
+		}
+		b, _ := json.Marshal(f)
+		val = string(b)
+	}
+	err = s.withTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE photos SET focus=? WHERE id=? AND farm_id=?`, val, id, farmID); err != nil {
+			return err
+		}
+		return s.Audit(ctx, tx, farmID, userID, "photo.focus", p.SubjectType, p.SubjectID, id)
+	})
+	if err != nil {
+		return p, err
+	}
+	return s.photo(ctx, farmID, id)
+}
+
+// Slide is one picture for the background slideshow, with a label for the animal or flock in it.
+type Slide struct {
+	Photo
+	Label string `json:"label"`
+}
+
+// Slides lists the newest photo of each animal and flock still on the farm, newest first, for the
+// background slideshow. Framed photos come first, since they show the head.
+func (s *Store) Slides(ctx context.Context, farmID string, limit int) ([]Slide, error) {
+	if limit <= 0 || limit > 50 {
+		limit = 20
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+photoCols+`, label FROM (
+		SELECT p.*, a.tag || CASE WHEN a.nickname<>'' THEN ' · ' || a.nickname ELSE '' END AS label,
+			ROW_NUMBER() OVER (PARTITION BY p.subject_type, p.subject_id ORDER BY p.created_at DESC, p.rowid DESC) AS n
+		FROM photos p JOIN animals a ON p.subject_type='animal' AND a.id=p.subject_id AND a.farm_id=p.farm_id
+		WHERE p.farm_id=? AND a.status IN (`+activeStatusesSQL+`)
+		UNION ALL
+		SELECT p.*, b.tag || CASE WHEN b.name<>'' THEN ' · ' || b.name ELSE '' END,
+			ROW_NUMBER() OVER (PARTITION BY p.subject_type, p.subject_id ORDER BY p.created_at DESC, p.rowid DESC)
+		FROM photos p JOIN batches b ON p.subject_type='batch' AND b.id=p.subject_id AND b.farm_id=p.farm_id
+		WHERE p.farm_id=? AND b.status='active'
+	) WHERE n=1 ORDER BY focus<>'' DESC, created_at DESC LIMIT ?`, farmID, farmID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Slide{}
+	for rows.Next() {
+		var sl Slide
+		var focus string
+		if err := rows.Scan(&sl.ID, &sl.SubjectType, &sl.SubjectID, &sl.Mime, &sl.TakenOn, &sl.CreatedAt, &sl.Size, &focus, &sl.Label); err != nil {
+			return nil, err
+		}
+		if focus != "" {
+			var f Focus
+			if json.Unmarshal([]byte(focus), &f) == nil && f.Check() == nil {
+				sl.Focus = &f
+			}
+		}
+		out = append(out, sl)
+	}
+	return out, rows.Err()
+}
+
+// PhotoMeta returns a photo's details without the picture.
+func (s *Store) PhotoMeta(ctx context.Context, farmID, id string) (Photo, error) {
+	return s.photo(ctx, farmID, id)
+}
+
+// SubjectLabel describes what a photo shows, e.g. "Cow (Gir)" or "Chicken flock", for the AI.
+func (s *Store) SubjectLabel(ctx context.Context, farmID, typ, id string) string {
+	var sp, extra string
+	switch typ {
+	case "animal":
+		_ = s.DB.QueryRowContext(ctx, `SELECT species_id, breed FROM animals WHERE id=? AND farm_id=?`, id, farmID).Scan(&sp, &extra)
+	case "batch":
+		_ = s.DB.QueryRowContext(ctx, `SELECT species_id, 'group' FROM batches WHERE id=? AND farm_id=?`, id, farmID).Scan(&sp, &extra)
+	case "houseplant":
+		return "a house plant"
+	}
+	if sp == "" {
+		return "a farm animal"
+	}
+	label := "a " + strings.ReplaceAll(sp, "_", " ")
+	if extra != "" {
+		label += " (" + extra + ")"
+	}
+	return label
 }

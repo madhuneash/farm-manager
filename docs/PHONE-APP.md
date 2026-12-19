@@ -64,6 +64,20 @@ Plant identification needs the laptop: the phone sends the photo (shrunk, with i
 over the paired link, the laptop hands it to its local agent, and the answer comes back at the next sync.
 On a phone that isn't paired, the Identify screen says so.
 
+### Photo slideshow and framing the head
+
+In the professional look, the background is a slow slideshow of the farm's own animal photos, each zooming in on the
+animal's head and fading into the next (it stays still if the phone's animations are turned off). After adding a
+photo, a **🎯 Frame the head** box opens: drag it over the head and pinch to resize. With Claude or a local model,
+**✨ Find the head for me** places it. Photos without a frame show their middle. With no photos the page stays plain.
+
+### Your own AI on the phone
+
+⚙️ Settings → 🤖 AI takes your own Claude API key, so the phone does the disease and scheme checks, crop advice
+and plant photos without a laptop. See [AGENT.md](AGENT.md#option-2-your-own-claude-api-key-built-in-paid-per-request).
+The overnight check runs while the phone is online after 2 am; Android may delay it, and a check that runs longer
+than about 9 minutes finishes on a later turn.
+
 ## First start
 
 - **Pair with my laptop:** brings your farms from the laptop. On the laptop open **Farm setup → 📱 Phones →

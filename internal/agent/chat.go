@@ -1,6 +1,8 @@
 package agent
 
 import (
+	"github.com/anthropics/anthropic-sdk-go/v2"
+
 	"bytes"
 	"context"
 	"encoding/json"
@@ -29,8 +31,10 @@ import (
 type chat struct {
 	base, key, model string
 	timeout          time.Duration
-	http             *http.Client // to the model: long timeout, local addresses allowed
-	fetch            *http.Client // to the cited pages: public addresses only
+	http             *http.Client      // to the model: long timeout, local addresses allowed
+	fetch            *http.Client      // to the cited pages: public addresses only
+	claude           *anthropic.Client // set when the farmer uses their own Claude API key instead of a local model
+	usage            *usage
 	mu               sync.Mutex
 }
 
@@ -111,6 +115,9 @@ func (c *chat) modelName(ctx context.Context) (string, error) {
 
 // complete sends one system and user message (with an optional image) and returns the reply text.
 func (c *chat) complete(ctx context.Context, system, user, imageDataURL string) (string, string, error) {
+	if c.claude != nil {
+		return c.claudeSend(ctx, system, user, imageDataURL, true)
+	}
 	model, err := c.modelName(ctx)
 	if err != nil {
 		return "", "", err
@@ -314,7 +321,7 @@ func (c *chat) watch(ctx context.Context, req WatchRequest) (WatchResult, error)
 	if dropped > 0 {
 		out.Summary = strings.TrimSpace(out.Summary + fmt.Sprintf(" (%d report(s) left out: their sources didn't open or didn't mention the disease.)", dropped))
 	}
-	out.Model = clip("local: "+model, 60)
+	out.Model = clip(c.label()+model, 60)
 	return out, nil
 }
 
@@ -363,7 +370,7 @@ func (c *chat) benefits(ctx context.Context, req WatchRequest) (BenefitsResult, 
 		out.Summary = strings.TrimSpace(out.Summary + fmt.Sprintf(" (%d item(s) left out: their sources didn't open or didn't mention them.)", dropped))
 	}
 	out.Items = kept
-	out.Model = clip("local: "+model, 60)
+	out.Model = clip(c.label()+model, 60)
 	return out, nil
 }
 
@@ -398,7 +405,7 @@ func (c *chat) advice(ctx context.Context, req Request) (Result, error) {
 	}
 	out = Clean(out)
 	out.Sources = c.verify(ctx, out.Sources, keyWords(req.Plot.Crop))
-	out.Model = clip("local: "+model, 60)
+	out.Model = clip(c.label()+model, 60)
 	return out, nil
 }
 
@@ -440,7 +447,7 @@ func (c *chat) plant(ctx context.Context, req PlantRequest) (PlantResult, error)
 	}
 	text, model, err := c.complete(ctx, localPlantPrompt, info, image)
 	if err != nil {
-		if image != "" {
+		if image != "" && c.claude == nil {
 			return PlantResult{}, fmt.Errorf("%w (the local model may not read pictures: try typing the plant's name)", err)
 		}
 		return PlantResult{}, err
@@ -458,6 +465,6 @@ func (c *chat) plant(ctx context.Context, req PlantRequest) (PlantResult, error)
 		words = keyWords(out.Matches[0].ScientificName, out.Matches[0].CommonName)
 	}
 	out.Sources = c.verify(ctx, out.Sources, words)
-	out.Model = clip("local: "+model, 60)
+	out.Model = clip(c.label()+model, 60)
 	return out, nil
 }
