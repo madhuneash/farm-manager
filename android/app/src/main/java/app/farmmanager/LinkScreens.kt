@@ -107,7 +107,7 @@ fun PairForm(m: AppModel) {
     var code by rememberSaveable { mutableStateOf("") }
     val p = m.probe
     if (p == null) {
-        Text("On the laptop, open Farm Manager → ☰ More → 📱 Phones → Pair a phone. Type one of the addresses it shows.",
+        Text("On the laptop, open Farm Manager, then ☰ More, then 📱 Phones, then Pair a phone. Type one of the addresses it shows.",
             fontSize = 13.sp, color = Color.Gray)
         OutlinedTextField(address, { address = it; m.error = null }, label = { Text("Laptop address") }, singleLine = true,
             placeholder = { Text("e.g. 192.168.1.20") },
@@ -173,7 +173,7 @@ fun LaptopScreen(m: AppModel) {
                 OutlinedButton({ m.openFullApp() }, modifier = Modifier.fillMaxWidth()) { Text("Open all features") }
             }
         }
-        TextButton({ m.showLaptop = false; m.cancelPairing() }) { Text("← Back to the farm") }
+        TextButton({ m.showLaptop = false; m.cancelPairing() }) { Text("Back to the farm") }
     }
 }
 
@@ -189,7 +189,7 @@ fun FullAppScreen(m: AppModel) {
     }
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ m.closeFullApp() }) { Text("← Done") }
+            TextButton({ m.closeFullApp() }) { Text("Done") }
             Text("All features", fontWeight = FontWeight.Bold, color = Dark)
         }
         AndroidView(modifier = Modifier.fillMaxSize().imePadding(), factory = { ctx ->

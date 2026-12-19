@@ -149,6 +149,9 @@ func TestBatchVaccinesFollowHatchDate(t *testing.T) {
 	}
 	found := false
 	for _, r := range rem {
+		if r.Kind == "vaccine_due" && r.DaysLeft < -14 {
+			t.Errorf("a long-missed dose should show as due today: %+v", r)
+		}
 		if r.Kind == "vaccine_due" && strings.Contains(r.Title, "Ranikhet (ND) F1 or LaSota vaccine overdue for "+b.Tag) && strings.Contains(r.Title, "protects against Ranikhet disease") {
 			found = true
 			if r.SubjectID != b.ID || r.Level != "warn" {

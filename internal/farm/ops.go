@@ -538,6 +538,11 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 			r := Reminder{Kind: "vaccine_due", Level: "info", Date: g.Due, Title: g.Title(today)}
 			if g.Overdue {
 				r.Level = "warn"
+				// A dose missed long ago (often the first one, due months after birth) is simply due now:
+				// "1838 days overdue" tells the farmer nothing more than the title's "overdue".
+				if g.Due < addDays(today, -14) {
+					r.Date = today
+				}
 			}
 			if len(g.Subjects) == 1 {
 				r.SubjectType, r.SubjectID, _ = strings.Cut(g.Subjects[0], "|")
