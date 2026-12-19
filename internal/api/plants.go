@@ -1,0 +1,305 @@
+package api
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/madhuneash/farm-manager/internal/account"
+	"github.com/madhuneash/farm-manager/internal/agent"
+	"github.com/madhuneash/farm-manager/internal/catalog"
+	"github.com/madhuneash/farm-manager/internal/farm"
+	"github.com/madhuneash/farm-manager/internal/plantcare"
+)
+
+// houseplantCatalog serves the indoor plant guide. It is public: anyone can read care guides.
+func (s *Server) houseplantCatalog(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	writeJSON(w, 200, catalog.HousePlants())
+}
+
+// ---------- My plants ----------
+
+func (s *Server) listHousePlants(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	hp, err := s.Farms.ListHousePlants(r.Context(), f.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	props, err := s.Farms.ListPropagations(r.Context(), f.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if f.Role == "worker" {
+		for i := range props {
+			props[i].IncomeMinor = 0
+		}
+	}
+	lat, _, _ := s.farmSeason(r.Context(), f)
+	writeJSON(w, 200, map[string]any{"plants": hp, "propagations": props, "season": plantcare.Season(time.Now().Format("2006-01-02"), lat, southern(f.Country)),
+		"identify_enabled": s.Agent != nil})
+}
+
+func (s *Server) farmSeason(ctx context.Context, f account.Farm) (*float64, bool, error) {
+	land, err := s.Farms.GetLand(ctx, f.ID)
+	if err != nil {
+		return nil, false, err
+	}
+	return land.Latitude, southern(f.Country), nil
+}
+
+func southern(country string) bool { return farm.SouthernCountry(country) }
+
+func (s *Server) createHousePlant(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	var in farm.HousePlant
+	if !decode(w, r, &in) {
+		return
+	}
+	h, err := s.Farms.CreateHousePlant(r.Context(), f.ID, u.ID, in)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, h)
+}
+
+func (s *Server) updateHousePlant(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	var in farm.HousePlant
+	if !decode(w, r, &in) {
+		return
+	}
+	h, err := s.Farms.UpdateHousePlant(r.Context(), f.ID, u.ID, r.PathValue("id"), in)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, 200, h)
+}
+
+func (s *Server) getHousePlant(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	ctx := r.Context()
+	id := r.PathValue("id")
+	h, err := s.Farms.GetHousePlant(ctx, f.ID, id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	logs, err := s.Farms.ListHousePlantLogs(ctx, f.ID, id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := map[string]any{"plant": h, "logs": logs}
+	if g, ok := catalog.GetHousePlant(h.PlantID); ok {
+		out["guide"] = g
+	} else if h.Care != nil {
+		out["guide"] = h.Care
+	}
+	writeJSON(w, 200, out)
+}
+
+func (s *Server) addHousePlantLog(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	var in farm.HousePlantLog
+	if !decode(w, r, &in) {
+		return
+	}
+	in.HousePlantID = r.PathValue("id")
+	if f.Role == "worker" {
+		delete(in.Data, "cost_minor")
+	}
+	l, err := s.Farms.AddHousePlantLog(r.Context(), f.ID, u.ID, f.Currency, in)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, l)
+}
+
+func (s *Server) voidHousePlantLog(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	var in struct{ Reason string }
+	if !decode(w, r, &in) {
+		return
+	}
+	if err := s.Farms.VoidHousePlantLog(r.Context(), f.ID, u.ID, r.PathValue("id"), in.Reason); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+// ---------- Propagation ----------
+
+func (s *Server) createPropagation(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	var in farm.Propagation
+	if !decode(w, r, &in) {
+		return
+	}
+	p, err := s.Farms.CreatePropagation(r.Context(), f.ID, u.ID, in)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, p)
+}
+
+func (s *Server) updatePropagation(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	var in farm.Propagation
+	if !decode(w, r, &in) {
+		return
+	}
+	p, err := s.Farms.UpdatePropagation(r.Context(), f.ID, u.ID, r.PathValue("id"), in)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, 200, p)
+}
+
+func (s *Server) sellPropagation(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	var in struct {
+		Count      int    `json:"count"`
+		PriceMinor int64  `json:"price_minor"`
+		Date       string `json:"date"`
+		Buyer      string `json:"buyer"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	p, err := s.Farms.SellPropagation(r.Context(), f.ID, u.ID, f.Currency, r.PathValue("id"), in.Count, in.PriceMinor, in.Date, in.Buyer)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, 200, p)
+}
+
+// ---------- Identification ----------
+
+var imageTypes = map[string]bool{"image/jpeg": true, "image/png": true, "image/webp": true}
+
+// identifyPlant starts an identification from a photo, or a look-up by name. The photo is passed to the
+// agent in memory and never stored.
+func (s *Server) identifyPlant(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	if s.Agent == nil {
+		writeErr(w, http.StatusConflict, "plant identification needs a local agent on this server: see docs/AGENT.md")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
+	var in struct {
+		ImageBase64 string `json:"image_base64"`
+		Name        string `json:"name"`
+		Note        string `json:"note"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeErr(w, http.StatusBadRequest, "the photo is too large or the request is malformed (5 MB at most)")
+		return
+	}
+	in.Name, in.Note = strings.TrimSpace(in.Name), strings.TrimSpace(in.Note)
+	if len(in.Name) > 100 || len(in.Note) > 300 {
+		writeErr(w, http.StatusBadRequest, "the name or note is too long")
+		return
+	}
+	req := agent.PlantRequest{Name: in.Name, Note: in.Note, Country: f.Country, Units: f.Units, Today: time.Now().Format("2006-01-02")}
+	lat, south, err := s.farmSeason(r.Context(), f)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	req.Season = plantcare.Season(req.Today, lat, south)
+	kind := "name"
+	if in.ImageBase64 != "" {
+		if i := strings.Index(in.ImageBase64, ","); i >= 0 && strings.HasPrefix(in.ImageBase64, "data:") {
+			in.ImageBase64 = in.ImageBase64[i+1:]
+		}
+		img, err := base64.StdEncoding.DecodeString(in.ImageBase64)
+		if err != nil || len(img) == 0 {
+			writeErr(w, http.StatusBadRequest, "the photo couldn't be read")
+			return
+		}
+		if len(img) > 5<<20 {
+			writeErr(w, http.StatusBadRequest, "the photo is larger than 5 MB")
+			return
+		}
+		ct := http.DetectContentType(img)
+		if !imageTypes[ct] {
+			writeErr(w, http.StatusBadRequest, "send a JPEG, PNG or WebP photo")
+			return
+		}
+		req.ImageBase64, req.MediaType, kind = in.ImageBase64, ct, "photo"
+	} else if in.Name == "" {
+		writeErr(w, http.StatusBadRequest, "send a photo or a plant name")
+		return
+	}
+	p, err := s.Farms.CreatePlantID(r.Context(), f.ID, u.ID, kind, in.Name)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	go s.runPlantID(p.ID, req)
+	writeJSON(w, http.StatusAccepted, p)
+}
+
+// plantAnswer is what the app shows: the agent's answer plus the built-in guide when the plant is in the catalog.
+type plantAnswer struct {
+	agent.PlantResult
+	CatalogID string `json:"catalog_id,omitempty"`
+}
+
+func (s *Server) runPlantID(id string, req agent.PlantRequest) {
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	select {
+	case s.adviceSlots <- struct{}{}:
+		defer func() { <-s.adviceSlots }()
+	case <-ctx.Done():
+		_ = s.Farms.FinishPlantID(context.Background(), id, nil, "the agent was busy for too long; try again")
+		return
+	}
+	res, err := s.Agent.Plant(ctx, req)
+	if err != nil {
+		s.Log.Warn("plant identification failed", "id", id, "err", err)
+		_ = s.Farms.FinishPlantID(context.Background(), id, nil, err.Error())
+		return
+	}
+	ans := plantAnswer{PlantResult: res}
+	names := []string{}
+	for _, m := range res.Matches {
+		names = append(names, m.ScientificName, m.CommonName)
+		break // only the best match is linked to the catalog
+	}
+	if res.Care != nil {
+		names = append(names, res.Care.Scientific, res.Care.Name)
+	}
+	if g, ok := catalog.MatchHousePlant(names...); ok {
+		ans.CatalogID = g.ID
+	}
+	ans.Care = farm.CleanCare(res.Care)
+	raw, err := json.Marshal(ans)
+	if err != nil {
+		_ = s.Farms.FinishPlantID(context.Background(), id, nil, "couldn't store the answer")
+		return
+	}
+	_ = s.Farms.FinishPlantID(context.Background(), id, raw, "")
+}
+
+func (s *Server) getPlantID(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	p, err := s.Farms.GetPlantID(r.Context(), f.ID, r.PathValue("id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, 200, p)
+}
+
+func (s *Server) listPlantIDs(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	list, err := s.Farms.ListPlantIDs(r.Context(), f.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, 200, list)
+}

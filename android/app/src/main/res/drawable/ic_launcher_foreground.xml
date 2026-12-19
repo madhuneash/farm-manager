@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A green hill, a sun and a barn. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFF6C445" android:pathData="M72,34m-9,0a9,9 0,1 1,18 0a9,9 0,1 1,-18 0" />
+    <path android:fillColor="#FF5FA83A" android:pathData="M18,76 C34,58 58,56 90,70 L90,90 L18,90 Z" />
+    <path android:fillColor="#FFB5432F" android:pathData="M36,60 L48,50 L60,60 L60,76 L36,76 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M44,66 L52,66 L52,76 L44,76 Z" />
+</vector>

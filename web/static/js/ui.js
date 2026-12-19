@@ -1,0 +1,216 @@
+// Small UI toolkit: safe element builder, modals, toasts, formatting.
+// All user data goes in through textContent, never innerHTML, so names can't inject markup.
+
+export function h(tag, attrs, ...children) {
+  const el = document.createElement(tag);
+  if (attrs) {
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k === "class") el.className = v;
+      else if (k === "style" && typeof v === "object") Object.assign(el.style, v);
+      else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2).toLowerCase(), v);
+      else if (k === "dataset") Object.assign(el.dataset, v);
+      else if (k === "value") el.value = v;
+      else if (k === "checked") el.checked = !!v;
+      else if (v === true) el.setAttribute(k, "");
+      else el.setAttribute(k, v);
+    }
+  }
+  append(el, children);
+  return el;
+}
+
+function append(el, children) {
+  for (const c of children) {
+    if (c === null || c === undefined || c === false) continue;
+    if (Array.isArray(c)) append(el, c);
+    else if (c instanceof Node) el.appendChild(c);
+    else el.appendChild(document.createTextNode(String(c)));
+  }
+}
+
+export function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); return el; }
+
+// ---------- Toasts ----------
+export function toast(msg, kind = "") {
+  const root = document.getElementById("toast-root");
+  const t = h("div", { class: "toast " + kind }, msg);
+  root.appendChild(t);
+  setTimeout(() => t.remove(), 3700);
+}
+
+// ---------- Modal ----------
+export function modal({ title, icon = "", body, wide = false, onClose }) {
+  const root = document.getElementById("modal-root");
+  const close = () => {
+    back.remove();
+    document.removeEventListener("keydown", onKey);
+    onClose && onClose();
+  };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const box = h("div", { class: "modal" + (wide ? " wide" : ""), role: "dialog", "aria-modal": "true", "aria-label": title },
+    h("div", { class: "modal-head" },
+      icon ? h("span", { style: { fontSize: "1.6rem" } }, icon) : null,
+      h("h2", null, title),
+      h("button", { class: "btn ghost icon x", "aria-label": "Close", onclick: close }, "✕")),
+    body);
+  const back = h("div", { class: "modal-back", onclick: (e) => { if (e.target === back) close(); } }, box);
+  root.appendChild(back);
+  document.addEventListener("keydown", onKey);
+  const first = box.querySelector("input, select, textarea");
+  if (first) setTimeout(() => first.focus(), 50);
+  return { close, box };
+}
+
+export function confirmBox(title, text, okLabel = "Yes") {
+  return new Promise((resolve) => {
+    let done = false;
+    const m = modal({
+      title, icon: "❓",
+      body: h("div", null, h("p", null, text), h("div", { class: "modal-foot" },
+        h("button", { class: "btn", onclick: () => { done = true; m.close(); resolve(false); } }, "Cancel"),
+        h("button", { class: "btn primary", onclick: () => { done = true; m.close(); resolve(true); } }, okLabel))),
+      onClose: () => { if (!done) resolve(false); },
+    });
+  });
+}
+
+// promptBox asks for one line of text; resolves null if cancelled.
+export function promptBox(title, label, placeholder = "") {
+  return new Promise((resolve) => {
+    let done = false;
+    const input = h("input", { placeholder });
+    const m = modal({
+      title, icon: "✏️",
+      body: h("form", { class: "form", onsubmit: (e) => { e.preventDefault(); done = true; m.close(); resolve(input.value.trim()); } },
+        h("label", null, label, input),
+        h("div", { class: "modal-foot" },
+          h("button", { type: "button", class: "btn", onclick: () => { done = true; m.close(); resolve(null); } }, "Cancel"),
+          h("button", { class: "btn primary" }, "OK"))),
+      onClose: () => { if (!done) resolve(null); },
+    });
+  });
+}
+
+// ---------- Formatting ----------
+const digitsCache = {};
+export function setCurrencyDigits(map) { Object.assign(digitsCache, map); }
+export function currencyDigits(cur) { return digitsCache[cur] ?? 2; }
+
+export function money(minor, cur) {
+  const d = currencyDigits(cur);
+  const v = (minor || 0) / Math.pow(10, d);
+  try {
+    // Whole amounts show no decimals; others show all of them (₹35,767.60, not ₹35,767.6).
+    const whole = Math.abs(v - Math.round(v)) < 1e-9;
+    return new Intl.NumberFormat(undefined, { style: "currency", currency: cur, minimumFractionDigits: whole ? 0 : d, maximumFractionDigits: whole ? 0 : d }).format(v);
+  } catch {
+    return `${cur} ${v.toFixed(d)}`;
+  }
+}
+
+// toMinor turns what the user typed ("1,250.50") into minor units, or null if it isn't a number.
+export function toMinor(text, cur) {
+  const clean = String(text).replace(/[,\s]/g, "");
+  if (clean === "") return 0;
+  if (!/^\d+(\.\d+)?$/.test(clean)) return null;
+  const d = currencyDigits(cur);
+  const [whole, frac = ""] = clean.split(".");
+  if (frac.length > d) return null;
+  return Number(whole) * Math.pow(10, d) + Number((frac + "0".repeat(d)).slice(0, d) || 0);
+}
+
+export function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+export function fmtDate(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso.length === 10 ? iso + "T00:00:00" : iso);
+  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
+export function daysFromToday(iso) {
+  const a = new Date(today() + "T00:00:00"), b = new Date(iso + "T00:00:00");
+  return Math.round((b - a) / 86400000);
+}
+
+export function relDays(iso) {
+  const d = daysFromToday(iso);
+  if (d === 0) return "today";
+  if (d === 1) return "tomorrow";
+  if (d === -1) return "yesterday";
+  return d > 0 ? `in ${d} days` : `${-d} days ago`;
+}
+
+export function age(dob) {
+  if (!dob) return "—";
+  const days = -daysFromToday(dob);
+  if (days < 0) return "—";
+  if (days < 60) return `${days} days`;
+  const months = Math.floor(days / 30.44);
+  if (months < 24) return `${months} months`;
+  const y = Math.floor(months / 12), m = months % 12;
+  return m ? `${y} y ${m} m` : `${y} years`;
+}
+
+export function label(s) {
+  return String(s || "").replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+}
+
+// countUp animates a number from 0 for stat tiles.
+export function countUp(el, target, fmt = (n) => Math.round(n).toLocaleString()) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { el.textContent = fmt(target); return; }
+  const start = performance.now(), dur = 900;
+  const step = (t) => {
+    const p = Math.min(1, (t - start) / dur);
+    const eased = 1 - Math.pow(1 - p, 3);
+    el.textContent = fmt(p < 1 ? Math.round(target * eased) : target);
+    if (p < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+export function empty(icon, text, action) {
+  return h("div", { class: "empty" }, h("span", { class: "big" }, icon), h("p", null, text), action || null);
+}
+
+// field builds a labelled input. opts: {type, value, options:[[value,label]], hint, required, step, min, placeholder}
+export function field(name, labelText, opts = {}) {
+  let input;
+  if (opts.options) {
+    input = h("select", { name, required: opts.required });
+    for (const o of opts.options) {
+      const [v, l] = Array.isArray(o) ? o : [o, label(o)];
+      input.appendChild(h("option", { value: v, selected: String(v) === String(opts.value ?? "") }, l));
+    }
+  } else if (opts.type === "textarea") {
+    input = h("textarea", { name, placeholder: opts.placeholder, value: opts.value ?? "" });
+  } else {
+    input = h("input", {
+      name, type: opts.type || "text", value: opts.value ?? "", required: opts.required, step: opts.step,
+      min: opts.min, max: opts.max, placeholder: opts.placeholder, inputmode: opts.inputmode, autocomplete: opts.autocomplete,
+    });
+  }
+  return h("label", null, labelText, input, opts.hint ? h("div", { class: "hint" }, opts.hint) : null);
+}
+
+export function formData(form) {
+  const out = {};
+  for (const el of form.elements) {
+    if (!el.name) continue;
+    if (el.type === "checkbox") out[el.name] = el.checked;
+    else out[el.name] = el.value;
+  }
+  return out;
+}
+
+// busy disables a button while a promise runs.
+export async function busy(btn, fn) {
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "";
+  btn.append(h("span", { class: "spin" }, "⏳"), " Saving…");
+  try { return await fn(); } finally { btn.disabled = false; btn.textContent = old; }
+}

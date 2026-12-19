@@ -1,0 +1,538 @@
+// Crops & land: the farm's land split into plots, each with a care plan (stage, watering, fertilizer,
+// farm-made inputs from the herd), work logs, and optional research from the local agent.
+
+import { api, newId, postQueued } from "../api.js";
+import { h, clear, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, promptBox } from "../ui.js";
+import { state, farmPath, isManager, conv, species } from "../state.js";
+import { rerender, go } from "../app.js";
+
+const UNIT_LABEL = { m2: "m²", sqft: "sq ft", cent: "cents", guntha: "guntha", acre: "acres", hectare: "ha" };
+const SOILS = [["", "Not sure"], ["sandy", "Sandy / light"], ["loam", "Loam / medium"], ["clay", "Clay / heavy"]];
+const IRRIGATION = [["drip", "💧 Drip"], ["sprinkler", "🌦️ Sprinkler"], ["flood", "🌊 Flood / furrow"], ["manual", "🪣 Hose / can"], ["rainfed", "🌧️ Rain only"]];
+const METHODS = [["organic", "🍃 Organic"], ["inorganic", "🧪 Inorganic (chemical)"], ["mixed", "⚖️ Mixed"]];
+const LOG_ICON = { watering: "💧", fertilizer: "🧪", spray: "🫧", weeding: "🌿", sowing: "🌱", harvest: "🧺", observation: "👀", note: "📝" };
+
+const unitM2 = (u) => state.meta.area_units[u] || 1;
+function fmtArea(m2, unit) {
+  const v = m2 / unitM2(unit);
+  const d = v >= 100 ? 0 : v >= 10 ? 1 : 2;
+  const n = Number(v.toFixed(d));
+  const name = n === 1 && unit === "acre" ? "acre" : n === 1 && unit === "cent" ? "cent" : UNIT_LABEL[unit] || unit;
+  return `${n.toLocaleString()} ${name}`;
+}
+const crops = () => state.meta.crops || [];
+const cropById = (id) => crops().find((c) => c.id === id);
+
+// ---------- List page ----------
+
+export async function cropsPage(el) {
+  const [land, plots] = await Promise.all([api.get(farmPath("/land")), api.get(farmPath("/plots"))]);
+  const unit = land.area_unit;
+  const free = Math.max(0, land.total_area_m2 - land.used_area_m2);
+  const growing = plots.filter((p) => p.status === "growing");
+
+  el.append(h("div", { class: "page-head" },
+    h("div", null, h("h1", null, "🌱 Crops & land"), h("p", { class: "sub" }, "Split your land into plots. Each plot gets a care plan for its crop: watering from local weather, an organic or chemical fertilizer schedule, and fertilizers you can make from your own animals.")),
+    isManager() ? h("div", { class: "row" },
+      h("button", { class: "btn", onclick: () => landModal(land) }, "🗺️ Land settings"),
+      h("button", { class: "btn primary", onclick: () => plotModal(null, land) }, "＋ Add plot")) : null));
+
+  if (!land.total_area_m2 && !plots.length) {
+    el.append(h("div", { class: "card" }, empty("🗺️", "Start by entering how much land you plan to farm and where it is, so advice can follow your local weather.",
+      isManager() ? h("button", { class: "btn primary", onclick: () => landModal(land) }, "Set up my land") : null)));
+    return;
+  }
+
+  const stats = h("div", { class: "stats stagger" },
+    stat("🗺️", land.total_area_m2 ? fmtArea(land.total_area_m2, unit) : "Not set", "Total land", land.latitude != null ? "📍 Location set" : "📍 No location yet"),
+    stat("🌾", fmtArea(land.used_area_m2, unit), "In plots", `${plots.length} plot${plots.length === 1 ? "" : "s"}`),
+    stat("🟩", land.total_area_m2 ? fmtArea(free, unit) : "—", "Free land", land.total_area_m2 ? `${Math.round(free / land.total_area_m2 * 100)}% unused` : ""),
+    stat("🌱", String(growing.length), "Growing now", [...new Set(growing.map((p) => p.crop_name))].slice(0, 3).join(", ")));
+  el.append(stats);
+
+  if (land.latitude == null) {
+    el.append(h("div", { class: "banner", style: { marginTop: "14px" } }, "📍 Add your land's location in Land settings to get watering advice from your local weather forecast.",
+      isManager() ? h("button", { class: "btn small", style: { marginLeft: "8px" }, onclick: () => landModal(land) }, "Add location") : null));
+  }
+
+  el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, "🗺️ Land map"),
+    h("p", { class: "muted small" }, "Each block is sized by its area. Tap a plot to open its care plan."),
+    landMap(plots, land)));
+
+  el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, "📋 Plots"),
+    plots.length ? h("div", { class: "list" }, plots.map((p) => plotItem(p, unit))) : empty("🌱", "No plots yet.")));
+}
+
+function stat(ico, value, lbl, meta) {
+  return h("div", { class: "stat" }, h("span", { class: "big-ico" }, ico), h("div", { class: "num", style: { fontSize: "1.35rem" } }, value), h("div", { class: "lbl" }, lbl), h("div", { class: "meta" }, meta || ""));
+}
+
+function landMap(plots, land) {
+  const total = Math.max(land.total_area_m2, land.used_area_m2) || 1;
+  const map = h("div", { class: "land-map" });
+  plots.forEach((p, i) => {
+    const pct = p.area_m2 / total * 100;
+    map.append(h("a", { class: `plot-tile ${p.status} cat-${p.category}`, href: `#/plot/${p.id}`, style: { flexGrow: String(p.area_m2), flexBasis: `${Math.max(pct, 12)}%`, animationDelay: `${i * 70}ms` },
+      title: `${p.code} · ${p.crop_name} · ${fmtArea(p.area_m2, land.area_unit)}` },
+      h("div", { class: "sprouts" }, Array.from({ length: Math.min(8, Math.max(2, Math.round(pct / 6))) }, (_, k) =>
+        h("span", { class: "sprout", style: { animationDelay: `${(k * 0.37) % 2}s` } }, p.status === "growing" ? p.icon : p.status === "harvested" ? "🟫" : p.status === "planned" ? "·" : ""))),
+      h("div", { class: "tile-label" }, h("b", null, p.code), " ", p.crop_name, h("div", { class: "faint" }, fmtArea(p.area_m2, land.area_unit)))));
+  });
+  const free = land.total_area_m2 - land.used_area_m2;
+  if (free > land.total_area_m2 * 0.005) {
+    map.append(h("div", { class: "plot-tile free", style: { flexGrow: String(free), flexBasis: `${Math.max(free / total * 100, 12)}%` } },
+      h("div", { class: "tile-label" }, h("b", null, "Free"), h("div", { class: "faint" }, fmtArea(free, land.area_unit)))));
+  }
+  return map;
+}
+
+function plotItem(p, unit) {
+  const bits = [fmtArea(p.area_m2, unit)];
+  if (p.status === "growing") bits.push(`day ${p.day_of_crop}`, p.stage?.name);
+  if (p.harvest && p.status === "growing") bits.push(`🧺 ${p.harvest.label.toLowerCase()} ${relDays(p.harvest.from)}`);
+  if (p.next_water) bits.push(`💧 ${p.next_water <= today() ? "water today" : "water " + relDays(p.next_water)}`);
+  return h("a", { class: "item", href: `#/plot/${p.id}` }, h("span", { class: "ico" }, p.icon),
+    h("div", { class: "main-text" },
+      h("div", { class: "title" }, `${p.code} · ${p.crop_name}`, p.variety ? h("span", { class: "faint" }, ` (${p.variety})`) : null,
+        p.name && p.name !== p.code ? h("span", { class: "faint" }, ` · ${p.name}`) : null),
+      h("div", { class: "meta" }, bits.filter(Boolean).join(" · ")),
+      p.status === "growing" && p.stage?.index >= 0 ? h("div", { class: "progress", style: { marginTop: "6px", height: "6px" } }, h("span", { style: { width: `${Math.min(100, overallPct(p))}%` } })) : null),
+    p.due_doses ? h("span", { class: "pill pregnant" }, `🧪 ${p.due_doses} due`) : null,
+    h("span", { class: `pill ${p.status === "growing" ? "active" : p.status === "harvested" ? "closed" : ""}` }, label(p.status)));
+}
+
+function overallPct(p) {
+  const c = cropById(p.crop_id);
+  if (!c) return 0;
+  const total = c.stage_days.reduce((a, b) => a + b, 0);
+  return p.day_of_crop / total * 100;
+}
+
+// ---------- Land settings ----------
+
+export function landModal(land) {
+  const unit = land.area_unit || "acre";
+  const err = h("p", { class: "error-text" });
+  const status = h("div", { class: "hint" });
+  const lat = h("input", { name: "latitude", type: "number", step: "0.0001", min: -90, max: 90, value: land.latitude ?? "", placeholder: "e.g. 11.0168" });
+  const lon = h("input", { name: "longitude", type: "number", step: "0.0001", min: -180, max: 180, value: land.longitude ?? "", placeholder: "e.g. 76.9558" });
+  const form = h("form", { class: "form" },
+    h("div", { class: "two" },
+      field("area", "Total land you plan to farm", { type: "number", step: "any", min: 0, value: land.total_area_m2 ? +(land.total_area_m2 / unitM2(unit)).toFixed(4) : "", required: true }),
+      field("area_unit", "Unit", { options: Object.keys(UNIT_LABEL).map((u) => [u, UNIT_LABEL[u]]), value: unit, hint: "Areas are shown in this unit everywhere" })),
+    h("div", { class: "two" }, h("label", null, "Latitude", lat), h("label", null, "Longitude", lon)),
+    h("div", { class: "row" }, h("button", { type: "button", class: "btn small", onclick: () => {
+      if (!navigator.geolocation) { status.textContent = "This browser can't share its location: type the numbers, or copy them from a map app."; return; }
+      status.textContent = "Finding you…";
+      navigator.geolocation.getCurrentPosition((pos) => {
+        lat.value = pos.coords.latitude.toFixed(4); lon.value = pos.coords.longitude.toFixed(4);
+        status.textContent = "✅ Location filled in. Stand on the land when you do this for the best result.";
+      }, () => { status.textContent = "Couldn't get your location. Type the numbers, or copy them from a map app (long-press on the field)."; }, { timeout: 15000 });
+    } }, "📍 Use my current location"), status),
+    h("p", { class: "hint" }, "The location is used only to look up local weather (Open-Meteo). It is rounded to about 1 km before leaving the server."),
+    h("div", { class: "two" }, field("soil", "Main soil type", { options: SOILS, value: land.soil }),
+      field("water_source", "Water source", { value: land.water_source, placeholder: "Borewell, canal, pond, rain…" })),
+    err,
+    h("div", { class: "modal-foot" }, h("button", { class: "btn primary" }, "Save land")));
+  const m = modal({ title: "Land settings", icon: "🗺️", body: form });
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const d = formData(form);
+    const btn = form.querySelector(".btn.primary");
+    busy(btn, async () => {
+      try {
+        const body = { total_area_m2: Number(d.area) * unitM2(d.area_unit), area_unit: d.area_unit, soil: d.soil, water_source: d.water_source,
+          latitude: d.latitude === "" ? null : Number(d.latitude), longitude: d.longitude === "" ? null : Number(d.longitude) };
+        await api.put(farmPath("/land"), body);
+        m.close(); toast("✅ Land saved"); rerender();
+      } catch (ex) { err.textContent = ex.message; }
+    });
+  };
+}
+
+// ---------- Add / edit plot ----------
+
+function cropOptions(selected) {
+  const groups = {};
+  for (const c of crops()) (groups[c.category] ||= []).push(c);
+  const sel = h("select", { name: "crop_id" },
+    h("option", { value: "", selected: selected === "" }, "🟫 Nothing yet (fallow / planning)"),
+    Object.keys(groups).sort().map((g) => h("optgroup", { label: label(g) },
+      groups[g].map((c) => h("option", { value: c.id, selected: c.id === selected }, `${c.icon} ${c.name}`)))),
+    h("option", { value: "custom", selected: selected === "custom" }, "🌱 Other crop (type its name)…"));
+  return sel;
+}
+
+export function plotModal(plot, land, opts = {}) {
+  const editing = !!plot;
+  const unit = land.area_unit || "acre";
+  const p = plot || { crop_id: "", status: "planned", method: "organic", irrigation: "manual", soil: "" };
+  const err = h("p", { class: "error-text" });
+  const freeM2 = land.total_area_m2 ? land.total_area_m2 - land.used_area_m2 + (editing ? p.area_m2 : 0) : 0;
+  const cropSel = cropOptions(opts.newSeason ? "" : p.crop_id);
+  const customName = field("crop_name", "Crop name", { value: p.crop_id === "custom" ? p.crop_name : "", placeholder: "e.g. Taro, Drumstick, Marigold" });
+  const cropInfo = h("div", { class: "hint" });
+  const syncCrop = () => {
+    customName.style.display = cropSel.value === "custom" ? "" : "none";
+    const c = cropById(cropSel.value);
+    cropInfo.textContent = c ? `${c.icon} About ${c.stage_days.reduce((a, b) => a + b, 0)} days to harvest${c.perennial ? " (keeps producing)" : ""}. Grows best at ${c.temp_c[0]}–${c.temp_c[1]} °C.${c.legume ? " A legume: it feeds its own nitrogen." : ""}` :
+      cropSel.value === "custom" ? "The app will still plan watering; ask the local agent for a full plan for this crop." : "";
+  };
+  cropSel.onchange = syncCrop;
+  const status = field("status", "Status", { options: [["planned", "📝 Planned"], ["growing", "🌱 Growing"], ["harvested", "🧺 Harvested"], ["fallow", "🟫 Resting / fallow"]], value: opts.newSeason ? "growing" : p.status });
+  const form = h("form", { class: "form" },
+    h("div", { class: "two" }, field("name", "Plot name", { value: p.name && p.name !== p.code ? p.name : "", placeholder: editing ? p.code : "e.g. North field, Kitchen garden" }),
+      field("variety", "Variety (optional)", { value: opts.newSeason ? "" : p.variety, placeholder: "e.g. PKM-1, Arka Rakshak" })),
+    h("div", { class: "two" },
+      field("area", `Area (${UNIT_LABEL[unit]})`, { type: "number", step: "any", min: 0, required: true, value: editing ? +(p.area_m2 / unitM2(unit)).toFixed(4) : "",
+        hint: land.total_area_m2 ? `${fmtArea(Math.max(0, freeM2), unit)} of your land is free` : "Set your total land in Land settings to keep plots within it" }),
+      h("label", null, "Crop", cropSel, cropInfo)),
+    customName,
+    h("div", { class: "two" }, status, field("planted_on", "Sown / planted on", { type: "date", value: opts.newSeason ? today() : p.planted_on || "", hint: "Leave empty if not sown yet" })),
+    h("div", { class: "three" }, field("method", "Fertilizer approach", { options: METHODS, value: p.method }),
+      field("irrigation", "Watering", { options: IRRIGATION, value: p.irrigation }),
+      field("soil", "Soil (if different)", { options: [["", `Same as farm${land.soil ? " (" + land.soil + ")" : ""}`], ...SOILS.slice(1)], value: p.soil })),
+    field("notes", "Notes", { type: "textarea", value: opts.newSeason ? "" : p.notes }),
+    err,
+    h("div", { class: "modal-foot" }, h("button", { class: "btn primary" }, opts.newSeason ? "Start new season" : editing ? "Save plot" : "Add plot")));
+  syncCrop();
+  const m = modal({ title: opts.newSeason ? `New season on ${p.code}` : editing ? `Edit ${p.code}` : "Add a plot", icon: "🌱", body: form, wide: true });
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const d = formData(form);
+    busy(form.querySelector(".btn.primary"), async () => {
+      try {
+        const body = { name: d.name, variety: d.variety, area_m2: Number(d.area) * unitM2(unit), crop_id: d.crop_id, crop_name: d.crop_id === "custom" ? d.crop_name : "",
+          status: d.status, planted_on: d.planted_on || null, method: d.method, irrigation: d.irrigation, soil: d.soil, notes: d.notes };
+        const saved = editing ? await api.put(farmPath(`/plots/${p.id}`), body) : await api.post(farmPath("/plots"), body);
+        m.close();
+        toast(editing ? "✅ Plot saved" : `✅ ${saved.code} added`);
+        if (editing) rerender(); else go(`plot/${saved.id}`);
+      } catch (ex) { err.textContent = ex.message; }
+    });
+  };
+}
+
+// ---------- Plot profile ----------
+
+export async function plotProfile(el, id, method = "") {
+  const [data, land] = await Promise.all([api.get(farmPath(`/plots/${id}${method ? "?method=" + method : ""}`)), api.get(farmPath("/land"))]);
+  const { plot: p, plan, logs, advice } = data;
+  const unit = land.area_unit;
+
+  el.append(h("div", { class: "page-head" },
+    h("div", null,
+      h("a", { href: "#/crops", class: "small" }, "← Crops & land"),
+      h("h1", null, h("span", { class: "bob", style: { display: "inline-block" } }, p.icon), ` ${p.code} · ${p.crop_name}`),
+      h("p", { class: "sub" }, [p.name !== p.code && p.name, p.variety, fmtArea(p.area_m2, unit), label(p.method), IRRIGATION.find((x) => x[0] === p.irrigation)?.[1]].filter(Boolean).join(" · "),
+        " ", h("span", { class: `pill ${p.status === "growing" ? "active" : ""}` }, label(p.status)))),
+    h("div", { class: "row" },
+      h("button", { class: "btn", onclick: () => logModal(p, "watering") }, "💧 Watered"),
+      h("button", { class: "btn", onclick: () => logModal(p, "harvest") }, "🧺 Harvest"),
+      isManager() ? h("button", { class: "btn", onclick: () => plotModal(p, land) }, "✏️ Edit") : null,
+      isManager() && (p.status === "harvested" || p.status === "fallow" || p.status === "planned" || plan.stage.index === 4) ?
+        h("button", { class: "btn primary", onclick: () => plotModal(p, land, { newSeason: true }) }, "🌱 New season") : null)));
+
+  if (plan.planted) el.append(stageCard(plan));
+  else if (p.crop_id) el.append(h("div", { class: "banner" }, `📝 Not sown yet. Set the sowing date (Edit) when you plant ${p.crop_name.toLowerCase()} and the plan will start counting days.`));
+
+  const grid = h("div", { class: "grid cols-2", style: { marginTop: "16px" } });
+  el.append(grid);
+  grid.append(weatherCard(plan, land), waterCard(plan, p));
+  if (plan.care?.length) grid.append(careCard(plan));
+  if (data.money) grid.append(moneyCard(data.money));
+
+  el.append(fertilizerCard(plan, p, el, method || p.method));
+  el.append(farmMadeCard(plan));
+  el.append(agentCard(p, advice, data.agent_enabled));
+  el.append(historyCard(p, logs));
+}
+
+function stageCard(plan) {
+  const total = plan.stages.reduce((a, s) => a + s.days, 0) || 1;
+  const day = Math.min(plan.day_of_crop, total);
+  const cycleDay = plan.cycle > 0 ? null : day;
+  return h("div", { class: "card" },
+    h("div", { class: "row between" },
+      h("h2", null, "🌿 ", plan.stage.name, plan.stage.index < 4 && plan.stage.days_left > 0 ? h("span", { class: "faint small" }, ` · next stage in ${plan.stage.days_left} days`) : null),
+      h("div", { class: "row" }, h("span", { class: "pill" }, `day ${plan.day_of_crop}`),
+        plan.harvest ? h("span", { class: "pill active" }, `🧺 ${plan.harvest.label} ${plan.harvest.days_left > 0 ? "in " + plan.harvest.days_left + " days" : "now"}`) : null)),
+    h("div", { class: "stage-track" },
+      plan.stages.map((s, i) => h("div", { class: `seg${i === plan.stage.index ? " on" : ""}${i < plan.stage.index ? " done" : ""}`, style: { flexGrow: String(s.days) } },
+        h("span", null, s.name), h("small", null, `${s.days} d`))),
+      cycleDay != null ? h("div", { class: "marker", style: { left: `${day / total * 100}%` } }, plan.icon) : null),
+    plan.stage.tip ? h("p", { style: { marginTop: "10px" } }, "💡 ", plan.stage.tip) : null,
+    plan.harvest ? h("p", { class: "muted small" }, `${plan.harvest.label}: ${fmtDate(plan.harvest.from)} – ${fmtDate(plan.harvest.to)}`) : null);
+}
+
+function weatherCard(plan, land) {
+  const w = plan.weather;
+  if (!w) {
+    return h("div", { class: "card" }, h("h2", null, "🌦️ Local weather"),
+      h("p", { class: "muted" }, land.latitude == null ? "Add your land's location in Land settings to see the forecast and get watering that follows the rain." :
+        state.meta.weather_enabled ? "The forecast couldn't be loaded right now. The plan uses typical values until it can." : "Weather lookups are turned off on this server."),
+      land.latitude == null && isManager() ? h("button", { class: "btn small", onclick: () => landModal(land) }, "📍 Add location") : null);
+  }
+  const ico = (d) => d.rain_mm >= 10 ? "🌧️" : d.rain_mm >= 2 ? "🌦️" : d.tmax_c >= 35 ? "🔥" : d.rain_pct >= 50 ? "⛅" : "☀️";
+  const deg = (c) => `${Math.round(conv.cOut(c))}°`;
+  return h("div", { class: "card" }, h("h2", null, "🌦️ Next 7 days"),
+    h("div", { class: "wx-strip" }, w.forecast.map((d, i) => h("div", { class: "wx-day", style: { animationDelay: `${i * 60}ms` } },
+      h("div", { class: "faint small" }, i === 0 ? "Today" : new Date(d.date + "T00:00").toLocaleDateString(undefined, { weekday: "short" })),
+      h("div", { class: "wx-ico" }, ico(d)),
+      h("div", null, h("b", null, deg(d.tmax_c)), " ", h("span", { class: "faint" }, deg(d.tmin_c))),
+      h("div", { class: "small", style: { color: "var(--info)" } }, d.rain_mm >= 0.5 ? `${d.rain_mm.toFixed(0)} mm` : "—")))),
+    h("p", { class: "faint small", style: { marginTop: "8px" } }, `Rain in the last 7 days: ${w.past.reduce((a, d) => a + d.rain_mm, 0).toFixed(0)} mm · Source: ${w.source}`));
+}
+
+function waterCard(plan, p) {
+  const w = plan.water;
+  const done = w.next_date && w.next_date > today();
+  return h("div", { class: "card" }, h("h2", null, "💧 Watering"),
+    h("div", { class: `rem ${w.skip ? "" : !done && plan.planted && !w.rainfed && !w.flooded ? "warn" : ""}` }, h("span", { class: "ico" }, w.skip ? "🌧️" : "💧"), h("div", null, w.advice)),
+    plan.planted && !w.rainfed && !w.flooded ? h("div", { class: "facts", style: { marginTop: "10px" } },
+      fact("Every", `${w.interval_days} day${w.interval_days === 1 ? "" : "s"}`),
+      fact("Each time", `${Math.round(w.per_watering_l).toLocaleString()} L`),
+      fact("Per week", `${Math.round(w.per_week_l).toLocaleString()} L`),
+      fact("Next", w.next_date ? (w.next_date <= today() ? "Today" : relDays(w.next_date)) : "—")) : null,
+    h("p", { class: "faint small", style: { marginTop: "8px" } },
+      `Crop uses about ${w.crop_mm_day} mm a day (crop factor ${w.kc} × evaporation ${w.et0_mm} mm)${w.estimated ? ", estimated without local weather" : ""}. Water reaching the roots: ${Math.round(w.efficiency * 100)}%.`),
+    plan.planted ? h("button", { class: "btn small", onclick: () => logModal(p, "watering") }, "💧 I watered today") : null);
+}
+
+function fact(k, v) { return h("div", { class: "fact" }, h("div", { class: "faint small" }, k), h("b", null, v)); }
+
+function careCard(plan) {
+  return h("div", { class: "card" }, h("h2", null, "🩺 Care right now"),
+    h("div", { class: "list" }, plan.care.map((t) => h("div", { class: `rem ${t.level === "alert" ? "alert" : t.level === "warn" ? "warn" : ""}` },
+      h("span", { class: "ico" }, t.level === "alert" ? "⚠️" : t.level === "warn" ? "👉" : "💡"), h("div", null, t.text)))));
+}
+
+function moneyCard(m) {
+  const cur = state.farm.currency;
+  return h("div", { class: "card" }, h("h2", null, "💰 This plot's money"),
+    h("div", { class: "facts" }, fact("Spent", money(m.cost, cur)), fact("Earned", money(m.income, cur)),
+      h("div", { class: "fact" }, h("div", { class: "faint small" }, "Net"), h("b", { class: m.net >= 0 ? "pos" : "neg" }, money(m.net, cur)))),
+    h("p", { class: "faint small" }, "Costs from fertilizer, spray and seed entries, and harvest sales, are added here automatically. Add other costs on the Money page and link them to this plot."));
+}
+
+function fertilizerCard(plan, p, el, method) {
+  const f = plan.fertilizer;
+  const tabs = h("div", { class: "tabs" }, METHODS.map(([m, l]) => h("button", { class: m === method ? "on" : "", onclick: async () => {
+    if (m === method) return;
+    clear(el); await plotProfile(el, p.id, m);
+  } }, l)));
+  const status = { done: ["✅", "Done"], due: ["👉", "Due now"], missed: ["⏰", "Missed: apply soon"], upcoming: ["🗓️", "Coming up"], planned: ["📅", "Planned"] };
+  return h("div", { class: "card", style: { marginTop: "16px" } },
+    h("h2", null, "🧪 Fertilizer plan"),
+    tabs,
+    method !== p.method ? h("p", { class: "hint" }, `Showing a ${label(method)} plan to compare. This plot is set to ${label(p.method)}; change it with Edit.`) : null,
+    f.need_kg && (f.need_kg[0] || f.need_kg[1] || f.need_kg[2]) ? h("p", { class: "muted small" },
+      `This plot needs about ${f.need_kg[0].toFixed(1)} kg nitrogen (N), ${f.need_kg[1].toFixed(1)} kg phosphate (P₂O₅) and ${f.need_kg[2].toFixed(1)} kg potash (K₂O)${plan.cycle > 0 ? " for this cut" : " for the season"}.`) : null,
+    f.doses.length ? h("div", { class: "doses" }, f.doses.map((d) => h("div", { class: `dose ${d.status}` },
+      h("div", { class: "dose-head" }, h("span", null, status[d.status]?.[0] || "📅"), h("b", null, d.label), h("span", { class: "faint" }, ` · ${fmtDate(d.date)}`),
+        h("span", { class: "spacer" }), h("span", { class: "small" }, status[d.status]?.[1] || d.status),
+        d.status !== "done" && plan.planted && method === p.method ? h("button", { class: "btn small", onclick: () => logModal(p, "fertilizer", d) }, "Mark applied") : null),
+      h("ul", { class: "dose-items" }, d.items.map((it) => h("li", null,
+        h("b", null, it.kg ? `${fmtQty(it.kg)} ${it.name}` : it.litres ? `${fmtQty(it.litres, "L")} ${it.name}` : it.name),
+        it.from_farm ? h("span", { class: "pill active", style: { marginLeft: "6px" } }, "from your farm") : null,
+        it.organic ? null : h("span", { class: "pill", style: { marginLeft: "6px" } }, "chemical"),
+        it.how ? h("div", { class: "faint small" }, it.how) : null)))))) :
+      h("p", { class: "muted" }, plan.custom ? "No built-in fertilizer schedule for this crop yet. Ask the local agent below for one." : "Nothing to apply."),
+    f.notes?.length ? h("div", { class: "list", style: { marginTop: "10px" } }, f.notes.map((n) => h("div", { class: "rem" }, h("span", { class: "ico" }, "💡"), h("div", { class: "small" }, n)))) : null,
+    sourcesLine(plan));
+}
+
+function fmtQty(v, unit = "kg") {
+  if (unit === "kg") {
+    const out = conv.kgOut(v);
+    return `${out >= 10 ? Math.round(out).toLocaleString() : out.toFixed(1)} ${conv.kgUnit()}`;
+  }
+  return `${v >= 10 ? Math.round(v).toLocaleString() : v.toFixed(1)} ${unit}`;
+}
+
+function sourcesLine(plan) {
+  return h("p", { class: "faint small", style: { marginTop: "10px" } },
+    h("span", { class: plan.verified ? "badge-verified" : "badge-unverified" }, plan.verified ? "✔ Sourced values" : "⚠ Typical textbook values: check with your local agriculture office or a soil test"),
+    " ", (plan.sources || []).map((u, i) => h("a", { href: u, target: "_blank", rel: "noopener noreferrer", style: { marginRight: "8px" } }, `Source ${i + 1}`)));
+}
+
+function farmMadeCard(plan) {
+  const fm = plan.farm_made;
+  const card = h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, "♻️ Fertilizer from your own animals"));
+  if (!fm.supply?.length) {
+    card.append(h("p", { class: "muted" }, "Add your animals and the app will work out how much manure they make, and which fertilizers you can make from it (compost, vermicompost, jeevamrutha, fish amino and more)."));
+  } else {
+    card.append(h("div", { class: "table-wrap" }, h("table", null,
+      h("thead", null, h("tr", null, h("th", null, "Animals"), h("th", null, "Manure / month"), h("th", null, "N-P-K / month"), h("th", null, "Note"))),
+      h("tbody", null, fm.supply.map((s) => h("tr", null, h("td", null, `${species(s.species).icon} ${species(s.species).name} × ${s.heads.toLocaleString()}`), h("td", null, fmtQty(s.month_kg)),
+        h("td", null, s.npk_kg.map((x) => x.toFixed(1)).join(" - ") + " kg"), h("td", { class: "faint small" }, s.note)))))));
+    if (fm.need_n_kg > 0) {
+      card.append(h("div", { style: { marginTop: "10px" } },
+        h("div", { class: "row between small" }, h("span", null, `Your manure, composted, could give about ${fm.season_n_kg.toFixed(1)} kg nitrogen this season. This plot needs ${fm.need_n_kg.toFixed(1)} kg.`), h("b", null, `${Math.round(Math.min(fm.covers_pct, 999))}%`)),
+        h("div", { class: "progress", style: { marginTop: "6px" } }, h("span", { style: { width: `${Math.min(100, fm.covers_pct)}%` } }))));
+    }
+  }
+  const recipes = [...(fm.recipes || [])].sort((a, b) => (b.have - a.have));
+  card.append(h("h3", { style: { marginTop: "14px" } }, "Recipes"), h("div", { class: "grid cols-3" }, recipes.map((r) => {
+    const steps = h("ol", { class: "small hidden", style: { paddingLeft: "18px" } }, r.steps.map((s) => h("li", null, s)));
+    return h("div", { class: `fact recipe${r.have ? "" : " dim"}` },
+      h("div", { class: "row" }, h("span", { style: { fontSize: "1.5rem" } }, r.icon), h("div", null, h("b", null, r.name),
+        h("div", { class: r.have ? "pos small" : "faint small" }, r.have ? `✅ You can make this${r.using?.length ? " (" + r.using.map(herdName).join(", ") + ")" : ""}` : `Needs: ${r.needs_any.map(herdName).join(" or ")}`))),
+      h("div", { class: "small", style: { marginTop: "6px" } }, h("b", null, "You need: "), r.ingredients),
+      h("div", { class: "small" }, h("b", null, "Use: "), r.use, r.ready_days ? ` · ready in about ${r.ready_days} days` : ""),
+      h("button", { class: "btn small ghost", style: { marginTop: "6px" }, onclick: (e) => { steps.classList.toggle("hidden"); e.target.textContent = steps.classList.contains("hidden") ? "How to make it ▾" : "Hide steps ▴"; } }, "How to make it ▾"),
+      steps);
+  })));
+  if (fm.safety?.length) card.append(h("div", { class: "list", style: { marginTop: "12px" } }, fm.safety.map((s) => h("div", { class: "rem warn" }, h("span", { class: "ico" }, "🧤"), h("div", { class: "small" }, s)))));
+  return card;
+}
+
+// ---------- Local agent ----------
+
+function agentCard(p, advice, enabled) {
+  const card = h("div", { class: "card agent-card", style: { marginTop: "16px" } }, h("h2", null, "🤖 Local research agent"));
+  const latest = advice?.[0];
+  if (!enabled) {
+    card.append(h("p", { class: "muted" }, "This server has no local agent set up. With one, you can send this plot's details (crop, stage, rounded location, weather and your animals: no names or emails) to an agent that searches the web for advice that fits your area, with sources."),
+      h("p", { class: "faint small" }, "Whoever runs the server can start the reference agent in the agent/ folder and set FARM_AGENT_URL. See docs/AGENT.md."));
+    if (latest?.status === "done") card.append(adviceView(latest));
+    return card;
+  }
+  const out = h("div");
+  const q = h("textarea", { placeholder: "Optional: ask something specific, e.g. \"Leaves are curling, what could it be?\" or \"Cheapest organic plan for this season\"", maxlength: 1000, rows: 2 });
+  const btn = h("button", { class: "btn primary" }, "🔎 Ask the agent");
+  const poll = (id) => {
+    clear(out).append(h("div", { class: "rem" }, h("span", { class: "ico spin" }, "⏳"), h("div", null, "The agent is researching local advice. This can take a minute or two; you can leave this page and come back.")));
+    const tick = async () => {
+      if (!document.body.contains(out)) return;
+      try {
+        const a = await api.get(farmPath(`/advice/${id}`));
+        if (a.status === "pending") { setTimeout(tick, 4000); return; }
+        clear(out).append(a.status === "done" ? adviceView(a) : h("p", { class: "error-text" }, "⚠️ " + a.error));
+        btn.disabled = false;
+      } catch { setTimeout(tick, 8000); }
+    };
+    setTimeout(tick, 3000);
+  };
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try {
+      const a = await api.post(farmPath(`/plots/${p.id}/advice`), { question: q.value.trim() });
+      poll(a.id);
+    } catch (ex) { toast("⚠️ " + ex.message, "err"); btn.disabled = false; }
+  };
+  card.append(h("p", { class: "muted small" }, "Sends this plot's crop, stage, rounded location, local weather, your animal counts and the built-in plan (no names or emails) to the agent your server runs. It searches the web and answers with sources."),
+    isManager() ? h("div", { class: "form" }, q, h("div", { class: "row" }, btn)) : h("p", { class: "faint small" }, "Managers and owners can ask the agent."), out);
+  if (latest?.status === "pending") { btn.disabled = true; poll(latest.id); }
+  else if (latest?.status === "done") out.append(adviceView(latest));
+  else if (latest?.status === "failed") out.append(h("p", { class: "error-text" }, "⚠️ Last request failed: " + latest.error));
+  return card;
+}
+
+function adviceView(a) {
+  const r = a.result || {};
+  const sec = (title, body) => body ? h("div", { style: { marginTop: "12px" } }, h("h3", null, title), body) : null;
+  return h("div", { class: "advice" },
+    h("div", { class: "faint small" }, `Answered ${fmtDate(a.finished_at?.slice(0, 10) || a.created_at.slice(0, 10))}${a.question ? ` · You asked: "${a.question}"` : ""}${r.model ? " · " + r.model : ""}`),
+    r.summary ? h("p", { style: { marginTop: "8px" } }, r.summary) : null,
+    sec("📍 Local conditions", r.local_conditions ? h("p", { class: "small" }, r.local_conditions) : null),
+    sec("💧 Watering", r.watering ? h("p", { class: "small" }, r.watering.advice,
+      r.watering.interval_days ? h("b", null, r.watering.interval_days === 1 ? " Every day" : ` Every ${r.watering.interval_days} days`) : null, r.watering.litres_per_m2 ? h("b", null, `, ${r.watering.litres_per_m2} L/m²`) : null) : null),
+    sec("🧪 Fertilizer", r.fertilizer?.length ? h("div", { class: "table-wrap" }, h("table", null,
+      h("thead", null, h("tr", null, h("th", null, "When"), h("th", null, "What"), h("th", null, "Amount"), h("th", null, "How"))),
+      h("tbody", null, r.fertilizer.map((f) => h("tr", null, h("td", null, f.when), h("td", null, f.what, f.type ? h("span", { class: "pill", style: { marginLeft: "4px" } }, f.type) : null), h("td", null, f.amount), h("td", { class: "small" }, f.how)))))) : null),
+    sec("♻️ Make it on your farm", r.farm_made?.length ? h("div", { class: "grid cols-2" }, r.farm_made.map((f) => h("div", { class: "fact small" }, h("b", null, f.name), f.from ? h("div", null, "From: ", f.from) : null, f.how ? h("div", null, f.how) : null, f.use ? h("div", { class: "faint" }, f.use) : null))) : null),
+    sec("🩺 Care", r.care?.length ? h("ul", { class: "small" }, r.care.map((c) => h("li", null, c))) : null),
+    sec("⚠️ Watch out", r.warnings?.length ? h("div", { class: "list" }, r.warnings.map((w) => h("div", { class: "rem warn small" }, w))) : null),
+    sec("🔗 Sources", r.sources?.length ? h("ul", { class: "small" }, r.sources.map((s) => h("li", null, h("a", { href: s.url, target: "_blank", rel: "noopener noreferrer" }, s.title)))) : null),
+    h("p", { class: "faint small", style: { marginTop: "10px" } }, "AI research can be wrong. Check doses with your local agriculture office, and follow the label on any product."));
+}
+
+// ---------- Work logs ----------
+
+export function logModal(p, type, dose = null) {
+  const cur = state.farm.currency;
+  const err = h("p", { class: "error-text" });
+  const typeSel = field("type", "What was done", { options: state.meta.plot_log_types.map((t) => [t, `${LOG_ICON[t] || ""} ${label(t)}`]), value: type });
+  const extra = h("div");
+  const build = () => {
+    clear(extra);
+    const t = typeSel.querySelector("select").value;
+    if (t === "watering") extra.append(field("litres", "Litres (optional)", { type: "number", step: "any", min: 0 }));
+    if (t === "fertilizer" || t === "spray") extra.append(h("div", { class: "two" },
+      field("product", "Product", { value: dose ? dose.items.map((i) => i.name).join(" + ") : "", placeholder: t === "spray" ? "e.g. Neem oil 3%" : "e.g. Compost, Urea" }),
+      field("kg", "Amount (kg or L)", { type: "number", step: "any", min: 0, value: dose ? +dose.items.reduce((a, i) => a + (i.kg || i.litres || 0), 0).toFixed(1) : "" })),
+    isManager() ? field("cost", `Cost (${cur}, optional)`, { type: "number", step: "any", min: 0, hint: "Added to this plot's costs" }) : null);
+    if (t === "sowing" && isManager()) extra.append(field("cost", `Seed / seedling cost (${cur}, optional)`, { type: "number", step: "any", min: 0 }));
+    if (t === "harvest") extra.append(h("div", { class: "two" }, field("qty_kg", `Quantity (${conv.kgUnit()})`, { type: "number", step: "any", min: 0, required: true }),
+      isManager() ? field("price", `Sold for (${cur}, optional)`, { type: "number", step: "any", min: 0, hint: "Adds income for this crop" }) : h("div")),
+    h("label", { class: "row" }, h("input", { type: "checkbox", name: "end_season" }), "This was the last picking: the season is over"));
+  };
+  typeSel.querySelector("select").onchange = build;
+  build();
+  const form = h("form", { class: "form" }, h("div", { class: "two" }, typeSel, field("date", "Date", { type: "date", value: today(), max: today() })),
+    extra, field("notes", "Notes", { type: "textarea", placeholder: dose ? dose.label : "" }), err,
+    h("div", { class: "modal-foot" }, h("button", { class: "btn primary" }, "Save")));
+  const m = modal({ title: `${p.code} · ${p.crop_name}`, icon: LOG_ICON[type] || "📝", body: form });
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const d = formData(form);
+    const data = {};
+    if (d.litres) data.litres = Number(d.litres);
+    if (d.product) data.product = d.product;
+    if (d.kg) data.kg = Number(d.kg);
+    if (d.qty_kg) data.qty_kg = conv.kgIn(Number(d.qty_kg));
+    if (d.cost) data.cost_minor = toMinor(d.cost, cur);
+    if (d.price) data.price_minor = toMinor(d.price, cur);
+    if (d.end_season) data.end_season = true;
+    if (dose && d.type === "fertilizer") data.dose = dose.key;
+    busy(form.querySelector(".btn.primary"), async () => {
+      try {
+        const res = await postQueued(farmPath(`/plots/${p.id}/logs`), { id: newId(), type: d.type, date: d.date, data, notes: d.notes });
+        m.close();
+        toast(res?.queued ? "📴 Saved on this device; it will be sent when you're online" : `✅ ${label(d.type)} saved`);
+        rerender();
+      } catch (ex) { err.textContent = ex.message; }
+    });
+  };
+}
+
+function historyCard(p, logs) {
+  const cur = state.farm.currency;
+  const describe = (l) => {
+    const d = l.data || {};
+    return [d.product, d.kg && `${Math.round(d.kg * 10) / 10} kg or L`, d.litres && `${d.litres} L`, d.qty_kg && fmtQty(d.qty_kg), d.price_minor && `sold ${money(d.price_minor, cur)}`, d.cost_minor && `cost ${money(d.cost_minor, cur)}`, d.end_season && "season ended", l.notes].filter(Boolean).join(" · ");
+  };
+  return h("div", { class: "card", style: { marginTop: "16px" } },
+    h("div", { class: "row between" }, h("h2", null, "📜 Work on this plot"),
+      h("button", { class: "btn small", onclick: () => logModal(p, "observation") }, "＋ Add entry")),
+    logs.length ? h("div", { class: "timeline" }, logs.map((l) => h("div", { class: "tl", "data-ico": LOG_ICON[l.type] || "📝", style: l.voided_at ? { opacity: ".5", textDecoration: "line-through" } : null },
+      h("div", { class: "what" }, label(l.type), h("span", { class: "faint small" }, ` · ${fmtDate(l.date)} · ${l.created_by_name}`)),
+      h("div", { class: "small" }, describe(l)),
+      l.voided_at ? h("div", { class: "faint small" }, `Void: ${l.void_reason}`) : isManager() ? h("button", { class: "btn small ghost", onclick: async () => {
+        const reason = await promptBox("Void this entry", "Why is it wrong?");
+        if (!reason) return;
+        try { await api.post(farmPath(`/plot-logs/${l.id}/void`), { reason }); toast("Entry voided"); rerender(); } catch (ex) { toast("⚠️ " + ex.message, "err"); }
+      } }, "Void") : null))) : empty("📜", "Nothing logged yet. Log watering, fertilizer, sprays and harvests to keep the plan up to date."));
+}
+
+// cropsSummary is the small card on the dashboard.
+export async function cropsSummary() {
+  const plots = await api.get(farmPath("/plots"));
+  if (!plots.length) return null;
+  const growing = plots.filter((p) => p.status === "growing");
+  const waterToday = growing.filter((p) => p.next_water && p.next_water <= today());
+  const due = growing.reduce((a, p) => a + (p.due_doses || 0), 0);
+  return h("div", { class: "card" }, h("h2", null, "🌱 Crops", h("span", { class: "spacer" }), h("a", { href: "#/crops", class: "small" }, "Open →")),
+    h("div", { class: "facts" }, fact("Growing", String(growing.length)), fact("Water today", String(waterToday.length)), fact("Feeding due", String(due))),
+    h("div", { class: "list", style: { marginTop: "10px" } }, growing.slice(0, 4).map((p) => h("a", { class: "item", href: `#/plot/${p.id}` }, h("span", { class: "ico" }, p.icon),
+      h("div", { class: "main-text" }, h("div", { class: "title" }, `${p.code} · ${p.crop_name}`), h("div", { class: "meta" }, `day ${p.day_of_crop} · ${p.stage?.name || ""}`))))));
+}
+
+// herdName names a species id, or a fish category, for recipe lists.
+function herdName(id) {
+  if (id === "fish_edible") return "edible fish";
+  if (id === "fish_ornamental") return "ornamental fish";
+  const s = species(id);
+  return s.name === id ? label(id) : s.name.toLowerCase();
+}

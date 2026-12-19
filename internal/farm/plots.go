@@ -1,0 +1,645 @@
+package farm
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"strings"
+
+	"github.com/madhuneash/farm-manager/internal/advisor"
+	"github.com/madhuneash/farm-manager/internal/catalog"
+)
+
+// AreaUnits are the area units a farm can see its land in, as square metres per unit.
+var AreaUnits = map[string]float64{
+	"m2": 1, "sqft": 0.09290304, "cent": 40.468564224, "guntha": 101.17141056, "acre": 4046.8564224, "hectare": 10000,
+}
+
+// Land is the farm's land: total area, where it is (for local weather) and the main soil type.
+type Land struct {
+	TotalAreaM2 float64  `json:"total_area_m2"`
+	AreaUnit    string   `json:"area_unit"`
+	Latitude    *float64 `json:"latitude"`
+	Longitude   *float64 `json:"longitude"`
+	Soil        string   `json:"soil"`
+	WaterSource string   `json:"water_source"`
+	UsedAreaM2  float64  `json:"used_area_m2"`
+	PlotCount   int      `json:"plot_count"`
+}
+
+var soils = map[string]bool{"": true, "sandy": true, "loam": true, "clay": true}
+
+// GetLand returns the land settings, with defaults when none were saved yet.
+func (s *Store) GetLand(ctx context.Context, farmID string) (Land, error) {
+	l := Land{AreaUnit: "acre"}
+	err := s.DB.QueryRowContext(ctx, `SELECT total_area_m2, area_unit, latitude, longitude, soil, water_source FROM land WHERE farm_id=?`, farmID).
+		Scan(&l.TotalAreaM2, &l.AreaUnit, &l.Latitude, &l.Longitude, &l.Soil, &l.WaterSource)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return l, err
+	}
+	err = s.DB.QueryRowContext(ctx, `SELECT COALESCE(SUM(area_m2),0), COUNT(*) FROM plots WHERE farm_id=?`, farmID).Scan(&l.UsedAreaM2, &l.PlotCount)
+	return l, err
+}
+
+// SetLand saves the land settings.
+func (s *Store) SetLand(ctx context.Context, farmID, userID string, l Land) (Land, error) {
+	if _, ok := AreaUnits[l.AreaUnit]; !ok {
+		return l, Invalid("unknown area unit %q", l.AreaUnit)
+	}
+	if l.TotalAreaM2 < 0 || math.IsNaN(l.TotalAreaM2) || l.TotalAreaM2 > 1e10 {
+		return l, Invalid("total area must be a positive number")
+	}
+	if (l.Latitude == nil) != (l.Longitude == nil) {
+		return l, Invalid("give both latitude and longitude, or neither")
+	}
+	if l.Latitude != nil && (*l.Latitude < -90 || *l.Latitude > 90 || *l.Longitude < -180 || *l.Longitude > 180) {
+		return l, Invalid("latitude must be -90 to 90 and longitude -180 to 180")
+	}
+	if !soils[l.Soil] {
+		return l, Invalid("soil must be sandy, loam or clay")
+	}
+	cur, err := s.GetLand(ctx, farmID)
+	if err != nil {
+		return l, err
+	}
+	if l.TotalAreaM2 > 0 && cur.UsedAreaM2 > l.TotalAreaM2*1.0001 {
+		return l, Invalid("the plots already cover more than that; shrink or remove plots first")
+	}
+	_, err = s.DB.ExecContext(ctx, `INSERT INTO land(farm_id,total_area_m2,area_unit,latitude,longitude,soil,water_source,updated_at) VALUES (?,?,?,?,?,?,?,?)
+		ON CONFLICT(farm_id) DO UPDATE SET total_area_m2=excluded.total_area_m2, area_unit=excluded.area_unit, latitude=excluded.latitude,
+		longitude=excluded.longitude, soil=excluded.soil, water_source=excluded.water_source, updated_at=excluded.updated_at`,
+		farmID, l.TotalAreaM2, l.AreaUnit, l.Latitude, l.Longitude, l.Soil, strings.TrimSpace(l.WaterSource), s.stamp())
+	if err != nil {
+		return l, err
+	}
+	_ = s.Audit(ctx, s.DB, farmID, userID, "land.update", "land", farmID, fmt.Sprintf("%.0f m²", l.TotalAreaM2))
+	return s.GetLand(ctx, farmID)
+}
+
+// Plot is one partition of the land with what grows on it.
+type Plot struct {
+	ID         string  `json:"id"`
+	Code       string  `json:"code"`
+	Name       string  `json:"name"`
+	AreaM2     float64 `json:"area_m2"`
+	CropID     string  `json:"crop_id"`
+	CropName   string  `json:"crop_name"`
+	Variety    string  `json:"variety"`
+	Status     string  `json:"status"`
+	PlantedOn  *string `json:"planted_on"`
+	Method     string  `json:"method"`
+	Irrigation string  `json:"irrigation"`
+	Soil       string  `json:"soil"`
+	Notes      string  `json:"notes"`
+	CreatedAt  string  `json:"created_at"`
+	Icon       string  `json:"icon"`
+	Category   string  `json:"category"`
+}
+
+var (
+	plotStatuses = map[string]bool{"planned": true, "growing": true, "harvested": true, "fallow": true}
+	plotMethods  = map[string]bool{"organic": true, "inorganic": true, "mixed": true}
+	irrigations  = map[string]bool{"drip": true, "sprinkler": true, "flood": true, "manual": true, "rainfed": true}
+)
+
+const plotCols = `id, code, name, area_m2, crop_id, crop_name, variety, status, planted_on, method, irrigation, soil, notes, created_at`
+
+func scanPlot(sc interface{ Scan(...any) error }) (Plot, error) {
+	var p Plot
+	err := sc.Scan(&p.ID, &p.Code, &p.Name, &p.AreaM2, &p.CropID, &p.CropName, &p.Variety, &p.Status, &p.PlantedOn, &p.Method, &p.Irrigation, &p.Soil, &p.Notes, &p.CreatedAt)
+	if err != nil {
+		return p, err
+	}
+	p.fill()
+	return p, nil
+}
+
+// fill adds the display name and icon from the catalog.
+func (p *Plot) fill() {
+	switch p.CropID {
+	case "":
+		p.Icon, p.Category = "🟫", "fallow"
+		if p.CropName == "" {
+			p.CropName = "Nothing planted"
+		}
+	case "custom":
+		p.Icon, p.Category = "🌱", "other"
+	default:
+		if c, ok := catalog.GetCrop(p.CropID); ok {
+			p.CropName, p.Icon, p.Category = c.Name, c.Icon, c.Category
+		}
+	}
+}
+
+func (s *Store) validatePlot(ctx context.Context, farmID, selfID string, p *Plot) error {
+	p.Name = strings.TrimSpace(p.Name)
+	p.CropName = strings.TrimSpace(p.CropName)
+	p.Variety = strings.TrimSpace(p.Variety)
+	if !(p.AreaM2 > 0) || p.AreaM2 > 1e10 {
+		return Invalid("area must be more than zero")
+	}
+	switch p.CropID {
+	case "":
+		p.CropName = ""
+	case "custom":
+		if p.CropName == "" {
+			return Invalid("give the crop's name")
+		}
+		if len(p.CropName) > 60 {
+			return Invalid("crop name is too long")
+		}
+	default:
+		if _, ok := catalog.GetCrop(p.CropID); !ok {
+			return Invalid("unknown crop %q", p.CropID)
+		}
+		p.CropName = ""
+	}
+	if p.Status == "" {
+		p.Status = "planned"
+	}
+	if p.Method == "" {
+		p.Method = "organic"
+	}
+	if p.Irrigation == "" {
+		p.Irrigation = "manual"
+	}
+	if !plotStatuses[p.Status] || !plotMethods[p.Method] || !irrigations[p.Irrigation] || !soils[p.Soil] {
+		return Invalid("status, method, irrigation or soil is not valid")
+	}
+	if p.PlantedOn != nil && *p.PlantedOn == "" {
+		p.PlantedOn = nil
+	}
+	if p.PlantedOn != nil {
+		if _, err := ParseDate(*p.PlantedOn); err != nil {
+			return err
+		}
+		if p.Status == "planned" && *p.PlantedOn <= s.today() {
+			p.Status = "growing"
+		}
+	}
+	if p.Status == "growing" && p.PlantedOn == nil {
+		t := s.today()
+		p.PlantedOn = &t
+	}
+	if p.CropID == "" && p.Status == "growing" {
+		return Invalid("choose a crop for a plot that is growing")
+	}
+	land, err := s.GetLand(ctx, farmID)
+	if err != nil {
+		return err
+	}
+	if land.TotalAreaM2 > 0 {
+		var others float64
+		if err := s.DB.QueryRowContext(ctx, `SELECT COALESCE(SUM(area_m2),0) FROM plots WHERE farm_id=? AND id<>?`, farmID, selfID).Scan(&others); err != nil {
+			return err
+		}
+		if others+p.AreaM2 > land.TotalAreaM2*1.0001 {
+			return Invalid("only %.0f m² of land is free; the plots can't add up to more than the farm's land", math.Max(0, land.TotalAreaM2-others))
+		}
+	}
+	return nil
+}
+
+// CreatePlot adds a partition of land.
+func (s *Store) CreatePlot(ctx context.Context, farmID, userID string, p Plot) (Plot, error) {
+	if err := s.validatePlot(ctx, farmID, "", &p); err != nil {
+		return p, err
+	}
+	p.ID = NewID()
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		n, err := nextNumber(ctx, tx, farmID, "plot", 0)
+		if err != nil {
+			return err
+		}
+		p.Code = LocationCode("PLT", n)
+		if p.Name == "" {
+			p.Name = p.Code
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO plots(farm_id, `+plotCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, farmID,
+			p.ID, p.Code, p.Name, p.AreaM2, p.CropID, p.CropName, p.Variety, p.Status, p.PlantedOn, p.Method, p.Irrigation, p.Soil, strings.TrimSpace(p.Notes), s.stamp())
+		if err != nil {
+			return err
+		}
+		return s.Audit(ctx, tx, farmID, userID, "plot.create", "plot", p.ID, p.Code)
+	})
+	if err != nil {
+		return p, err
+	}
+	return s.GetPlot(ctx, farmID, p.ID)
+}
+
+// UpdatePlot changes a plot (crop, area, method ...). Starting a new season is an update with a new crop and date.
+func (s *Store) UpdatePlot(ctx context.Context, farmID, userID, id string, p Plot) (Plot, error) {
+	cur, err := s.GetPlot(ctx, farmID, id)
+	if err != nil {
+		return p, err
+	}
+	if err := s.validatePlot(ctx, farmID, id, &p); err != nil {
+		return p, err
+	}
+	if p.Name == "" {
+		p.Name = cur.Code
+	}
+	_, err = s.DB.ExecContext(ctx, `UPDATE plots SET name=?, area_m2=?, crop_id=?, crop_name=?, variety=?, status=?, planted_on=?, method=?, irrigation=?, soil=?, notes=?
+		WHERE id=? AND farm_id=?`, p.Name, p.AreaM2, p.CropID, p.CropName, p.Variety, p.Status, p.PlantedOn, p.Method, p.Irrigation, p.Soil, strings.TrimSpace(p.Notes), id, farmID)
+	if err != nil {
+		return p, err
+	}
+	_ = s.Audit(ctx, s.DB, farmID, userID, "plot.update", "plot", id, cur.Code)
+	return s.GetPlot(ctx, farmID, id)
+}
+
+// GetPlot returns one plot.
+func (s *Store) GetPlot(ctx context.Context, farmID, id string) (Plot, error) {
+	p, err := scanPlot(s.DB.QueryRowContext(ctx, `SELECT `+plotCols+` FROM plots WHERE id=? AND farm_id=?`, id, farmID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return p, ErrNotFound
+	}
+	return p, err
+}
+
+// ListPlots lists the farm's plots by code.
+func (s *Store) ListPlots(ctx context.Context, farmID string) ([]Plot, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+plotCols+` FROM plots WHERE farm_id=? ORDER BY code`, farmID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Plot{}
+	for rows.Next() {
+		p, err := scanPlot(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// ---------- Work logs ----------
+
+// PlotLog is one piece of work on a plot.
+type PlotLog struct {
+	ID            string         `json:"id"`
+	PlotID        string         `json:"plot_id"`
+	Type          string         `json:"type"`
+	Date          string         `json:"date"`
+	Data          map[string]any `json:"data"`
+	Notes         string         `json:"notes"`
+	CreatedBy     string         `json:"created_by"`
+	CreatedByName string         `json:"created_by_name"`
+	CreatedAt     string         `json:"created_at"`
+	VoidedAt      *string        `json:"voided_at"`
+	VoidReason    string         `json:"void_reason"`
+}
+
+// PlotLogTypes are the kinds of work that can be logged.
+var PlotLogTypes = []string{"watering", "fertilizer", "spray", "weeding", "sowing", "harvest", "observation", "note"}
+
+func num(d map[string]any, k string) float64 {
+	switch v := d[k].(type) {
+	case float64:
+		return v
+	case json.Number:
+		f, _ := v.Float64()
+		return f
+	}
+	return 0
+}
+
+func dataStr(d map[string]any, k string) string {
+	v, _ := d[k].(string)
+	return strings.TrimSpace(v)
+}
+
+// AddPlotLog records work on a plot. A harvest with a price adds income; a fertilizer or spray with a cost adds a running cost.
+func (s *Store) AddPlotLog(ctx context.Context, farmID, userID, currency string, l PlotLog) (PlotLog, error) {
+	if len(l.ID) > 64 {
+		return l, Invalid("id too long")
+	}
+	if l.ID != "" {
+		var n int
+		if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM plot_logs WHERE id=?`, l.ID).Scan(&n); err != nil {
+			return l, err
+		}
+		if n > 0 { // offline retry: already saved
+			return s.getPlotLog(ctx, farmID, l.ID)
+		}
+	} else {
+		l.ID = NewID()
+	}
+	valid := false
+	for _, t := range PlotLogTypes {
+		valid = valid || t == l.Type
+	}
+	if !valid {
+		return l, Invalid("unknown work type %q", l.Type)
+	}
+	if l.Date == "" {
+		l.Date = s.today()
+	}
+	if _, err := ParseDate(l.Date); err != nil {
+		return l, err
+	}
+	if l.Date > s.today() {
+		return l, Invalid("the date can't be in the future")
+	}
+	plot, err := s.GetPlot(ctx, farmID, l.PlotID)
+	if err != nil {
+		return l, err
+	}
+	if l.Data == nil {
+		l.Data = map[string]any{}
+	}
+	for _, k := range []string{"qty_kg", "litres", "kg", "price_minor", "cost_minor"} {
+		if num(l.Data, k) < 0 {
+			return l, Invalid("%s can't be negative", k)
+		}
+	}
+	raw, err := json.Marshal(l.Data)
+	if err != nil || len(raw) > 8<<10 {
+		return l, Invalid("details are too large")
+	}
+	err = s.withTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO plot_logs(id,farm_id,plot_id,type,date,data,notes,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?)`,
+			l.ID, farmID, l.PlotID, l.Type, l.Date, string(raw), strings.TrimSpace(l.Notes), userID, s.stamp()); err != nil {
+			return err
+		}
+		src := l.ID
+		addMoney := func(kind, cat string, amount int64, desc string) error {
+			if amount <= 0 {
+				return nil
+			}
+			_, err := s.insertMoney(ctx, tx, farmID, userID, MoneyEntry{ID: NewID(), Kind: kind, Category: cat, AmountMinor: amount, Currency: currency,
+				Date: l.Date, Description: desc, LinkType: "plot", LinkID: l.PlotID, SourceEventID: &src})
+			return err
+		}
+		switch l.Type {
+		case "harvest":
+			if err := addMoney("income", "crop_sale", int64(num(l.Data, "price_minor")), fmt.Sprintf("%s harvest, %s", plot.CropName, plot.Code)); err != nil {
+				return err
+			}
+			if v, _ := l.Data["end_season"].(bool); v {
+				if _, err := tx.ExecContext(ctx, `UPDATE plots SET status='harvested' WHERE id=?`, l.PlotID); err != nil {
+					return err
+				}
+			}
+		case "fertilizer":
+			if err := addMoney("running", "fertilizer", int64(num(l.Data, "cost_minor")), fmt.Sprintf("Fertilizer for %s: %s", plot.Code, dataStr(l.Data, "product"))); err != nil {
+				return err
+			}
+		case "spray":
+			if err := addMoney("running", "crop_protection", int64(num(l.Data, "cost_minor")), fmt.Sprintf("Spray for %s: %s", plot.Code, dataStr(l.Data, "product"))); err != nil {
+				return err
+			}
+		case "sowing":
+			if err := addMoney("running", "seeds", int64(num(l.Data, "cost_minor")), fmt.Sprintf("Seed / seedlings for %s", plot.Code)); err != nil {
+				return err
+			}
+		}
+		return s.Audit(ctx, tx, farmID, userID, "plot.log", "plot", l.PlotID, l.Type)
+	})
+	if err != nil {
+		return l, err
+	}
+	return s.getPlotLog(ctx, farmID, l.ID)
+}
+
+const plotLogCols = `l.id, l.plot_id, l.type, l.date, l.data, l.notes, l.created_by, COALESCE(u.name,''), l.created_at, l.voided_at, l.void_reason`
+
+func scanPlotLog(sc interface{ Scan(...any) error }) (PlotLog, error) {
+	var l PlotLog
+	var raw string
+	if err := sc.Scan(&l.ID, &l.PlotID, &l.Type, &l.Date, &raw, &l.Notes, &l.CreatedBy, &l.CreatedByName, &l.CreatedAt, &l.VoidedAt, &l.VoidReason); err != nil {
+		return l, err
+	}
+	l.Data = map[string]any{}
+	_ = json.Unmarshal([]byte(raw), &l.Data)
+	return l, nil
+}
+
+func (s *Store) getPlotLog(ctx context.Context, farmID, id string) (PlotLog, error) {
+	l, err := scanPlotLog(s.DB.QueryRowContext(ctx, `SELECT `+plotLogCols+` FROM plot_logs l LEFT JOIN users u ON u.id=l.created_by WHERE l.id=? AND l.farm_id=?`, id, farmID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return l, ErrNotFound
+	}
+	return l, err
+}
+
+// ListPlotLogs returns a plot's work, newest first.
+func (s *Store) ListPlotLogs(ctx context.Context, farmID, plotID string, limit int) ([]PlotLog, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 200
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+plotLogCols+` FROM plot_logs l LEFT JOIN users u ON u.id=l.created_by
+		WHERE l.farm_id=? AND l.plot_id=? ORDER BY l.date DESC, l.created_at DESC LIMIT ?`, farmID, plotID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []PlotLog{}
+	for rows.Next() {
+		l, err := scanPlotLog(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+// VoidPlotLog marks a wrong entry as void, with any money it created.
+func (s *Store) VoidPlotLog(ctx context.Context, farmID, userID, id, reason string) error {
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		return Invalid("give a reason")
+	}
+	l, err := s.getPlotLog(ctx, farmID, id)
+	if err != nil {
+		return err
+	}
+	if l.VoidedAt != nil {
+		return Invalid("already void")
+	}
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		now := s.stamp()
+		if _, err := tx.ExecContext(ctx, `UPDATE plot_logs SET voided_at=?, void_reason=? WHERE id=?`, now, reason, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE money_entries SET voided_at=?, void_reason=? WHERE farm_id=? AND source_event_id=? AND voided_at IS NULL`, now, reason, farmID, id); err != nil {
+			return err
+		}
+		return s.Audit(ctx, tx, farmID, userID, "plot.void", "plot", l.PlotID, reason)
+	})
+}
+
+// ---------- Plan ----------
+
+// PlotPlan builds the care plan for a plot. With network false only cached weather is used.
+func (s *Store) PlotPlan(ctx context.Context, farmID, plotID, method string, network bool) (advisor.Plan, error) {
+	p, err := s.GetPlot(ctx, farmID, plotID)
+	if err != nil {
+		return advisor.Plan{}, err
+	}
+	land, err := s.GetLand(ctx, farmID)
+	if err != nil {
+		return advisor.Plan{}, err
+	}
+	return s.planFor(ctx, farmID, p, land, method, network)
+}
+
+func (s *Store) planFor(ctx context.Context, farmID string, p Plot, land Land, method string, network bool) (advisor.Plan, error) {
+	if method == "" || !plotMethods[method] {
+		method = p.Method
+	}
+	in := advisor.Input{AreaM2: p.AreaM2, Today: s.today(), Irrigation: p.Irrigation, Soil: p.Soil, Method: method,
+		Herd: map[string]int{}, HerdCat: map[string]string{}, DoneDoses: map[string]bool{}}
+	if in.Soil == "" {
+		in.Soil = land.Soil
+	}
+	switch p.CropID {
+	case "", "custom":
+		in.Custom = true
+		in.CropName = p.CropName
+		if p.CropID == "" {
+			in.CropName = "Fallow land"
+		}
+	default:
+		in.Crop, _ = catalog.GetCrop(p.CropID)
+	}
+	if p.PlantedOn != nil && (p.Status == "growing" || p.Status == "planned") {
+		in.PlantedOn = *p.PlantedOn
+	}
+	counts, err := s.HeadCounts(ctx, farmID)
+	if err != nil {
+		return advisor.Plan{}, err
+	}
+	for sp, c := range counts {
+		in.Herd[sp] = c.Total
+		if base, ok := catalog.Get(sp); ok {
+			in.HerdCat[sp] = base.Category
+		}
+	}
+	logs, err := s.ListPlotLogs(ctx, farmID, p.ID, 300)
+	if err != nil {
+		return advisor.Plan{}, err
+	}
+	for _, l := range logs {
+		if l.VoidedAt != nil {
+			continue
+		}
+		if l.Type == "fertilizer" {
+			if k := dataStr(l.Data, "dose"); k != "" {
+				in.DoneDoses[k] = true
+			}
+		}
+		if l.Type == "watering" && in.LastWatered == "" {
+			in.LastWatered = l.Date
+		}
+	}
+	if land.Latitude != nil && s.Weather != nil {
+		if network {
+			if w, err := s.Weather.Get(ctx, *land.Latitude, *land.Longitude); err == nil {
+				in.Weather = w
+			}
+		} else {
+			in.Weather = s.Weather.Cached(*land.Latitude, *land.Longitude)
+		}
+	}
+	return advisor.Build(in), nil
+}
+
+// ---------- Advice from the local agent ----------
+
+// Advice is one request to the local agent and its answer.
+type Advice struct {
+	ID         string          `json:"id"`
+	PlotID     string          `json:"plot_id"`
+	Status     string          `json:"status"` // pending | done | failed
+	Question   string          `json:"question"`
+	Result     json.RawMessage `json:"result"`
+	Error      string          `json:"error"`
+	CreatedBy  string          `json:"created_by"`
+	CreatedAt  string          `json:"created_at"`
+	FinishedAt *string         `json:"finished_at"`
+}
+
+const adviceCols = `id, plot_id, status, question, result, error, created_by, created_at, finished_at`
+
+func scanAdvice(sc interface{ Scan(...any) error }) (Advice, error) {
+	var a Advice
+	var res string
+	err := sc.Scan(&a.ID, &a.PlotID, &a.Status, &a.Question, &res, &a.Error, &a.CreatedBy, &a.CreatedAt, &a.FinishedAt)
+	a.Result = json.RawMessage(res)
+	return a, err
+}
+
+// CreateAdvice opens a pending request. Only one request per plot runs at a time.
+func (s *Store) CreateAdvice(ctx context.Context, farmID, plotID, userID, question string) (Advice, error) {
+	question = strings.TrimSpace(question)
+	if len(question) > 1000 {
+		return Advice{}, Invalid("the question is too long (1000 characters at most)")
+	}
+	if _, err := s.GetPlot(ctx, farmID, plotID); err != nil {
+		return Advice{}, err
+	}
+	var n int
+	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM advice WHERE plot_id=? AND status='pending'`, plotID).Scan(&n); err != nil {
+		return Advice{}, err
+	}
+	if n > 0 {
+		return Advice{}, fmt.Errorf("%w: the agent is already working on this plot", ErrConflict)
+	}
+	a := Advice{ID: NewID(), PlotID: plotID, Status: "pending", Question: question, Result: json.RawMessage("{}"), CreatedBy: userID, CreatedAt: s.stamp()}
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO advice(id,farm_id,plot_id,status,question,created_by,created_at) VALUES (?,?,?,?,?,?,?)`,
+		a.ID, farmID, plotID, a.Status, a.Question, userID, a.CreatedAt)
+	return a, err
+}
+
+// FinishAdvice stores the agent's answer or the reason it failed.
+func (s *Store) FinishAdvice(ctx context.Context, id string, result json.RawMessage, failure string) error {
+	status := "done"
+	if failure != "" {
+		status = "failed"
+		result = json.RawMessage("{}")
+	}
+	_, err := s.DB.ExecContext(ctx, `UPDATE advice SET status=?, result=?, error=?, finished_at=? WHERE id=? AND status='pending'`,
+		status, string(result), failure, s.stamp(), id)
+	return err
+}
+
+// GetAdvice returns one advice record.
+func (s *Store) GetAdvice(ctx context.Context, farmID, id string) (Advice, error) {
+	a, err := scanAdvice(s.DB.QueryRowContext(ctx, `SELECT `+adviceCols+` FROM advice WHERE id=? AND farm_id=?`, id, farmID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return a, ErrNotFound
+	}
+	return a, err
+}
+
+// ListAdvice returns a plot's advice, newest first.
+func (s *Store) ListAdvice(ctx context.Context, farmID, plotID string) ([]Advice, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+adviceCols+` FROM advice WHERE farm_id=? AND plot_id=? ORDER BY created_at DESC LIMIT 20`, farmID, plotID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Advice{}
+	for rows.Next() {
+		a, err := scanAdvice(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// FailStaleAdvice marks requests left pending by a restart as failed.
+func (s *Store) FailStaleAdvice(ctx context.Context) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE advice SET status='failed', error='the server restarted before the agent answered; ask again', finished_at=? WHERE status='pending'`, s.stamp())
+	return err
+}

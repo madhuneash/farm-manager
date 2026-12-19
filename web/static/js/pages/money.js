@@ -1,0 +1,185 @@
+// Money: setup costs, running costs and income; profit per species; investment and payback.
+
+import { api, postQueued } from "../api.js";
+import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate, empty, promptBox, countUp } from "../ui.js";
+import { state, farmPath, species, enabledSpecies, isManager, cur } from "../state.js";
+import { rerender } from "../app.js";
+
+const KIND_ICON = { setup: "🏗️", running: "🔁", income: "💵" };
+
+function periodRange(p) {
+  const t = today();
+  const y = t.slice(0, 4);
+  switch (p) {
+    case "month": return [t.slice(0, 8) + "01", t];
+    case "year": return [y + "-01-01", t];
+    case "12m": { const d = new Date(); d.setMonth(d.getMonth() - 11); return [d.toISOString().slice(0, 8) + "01", t]; }
+    case "last_year": return [`${+y - 1}-01-01`, `${+y - 1}-12-31`];
+    default: return ["2000-01-01", t];
+  }
+}
+
+export async function moneyPage(el) {
+  let period = sessionStorage.getItem("fm.period") || "year";
+  const c = cur();
+  const body = h("div", { class: "stack" });
+  const periodSel = h("select", { style: { maxWidth: "200px" }, onchange: () => { period = periodSel.value; sessionStorage.setItem("fm.period", period); load(); } },
+    [["month", "This month"], ["year", "This year"], ["12m", "Last 12 months"], ["last_year", "Last year"], ["all", "All time"]].map(([v, l]) => h("option", { value: v, selected: v === period }, l)));
+
+  el.append(h("div", { class: "page-head" },
+    h("div", null, h("h1", null, "💰 Money"), h("p", { class: "sub" }, `Setup costs, running costs and income in ${c}. Profit per species.`)),
+    h("div", { class: "row" }, periodSel,
+      h("a", { class: "btn", href: "#", onclick: (e) => { e.preventDefault(); const [f, t] = periodRange(period); location.href = farmPath(`/reports/money.csv?from=${f}&to=${t}`); } }, "⬇️ Export CSV"),
+      h("button", { class: "btn primary", onclick: () => addMoneyModal() }, "＋ Add entry"))), body);
+
+  async function load() {
+    const [from, to] = periodRange(period);
+    const [rep, entries] = await Promise.all([
+      api.get(farmPath(`/reports/profit?from=${from}&to=${to}`)),
+      api.get(farmPath(`/money?from=${from}&to=${to}&voided=1`)),
+    ]);
+    clear(body);
+    const fmt = (v) => money(v, c);
+    const tiles = [
+      ["Income", rep.totals.income, "income", "💵"],
+      ["Running costs", rep.totals.running, "cost", "🔁"],
+      ["Depreciation", rep.totals.depreciation, "cost", "📉"],
+      ["Profit", rep.totals.profit, rep.totals.profit >= 0 ? "income" : "cost", "📈"],
+      ["Setup spent (period)", rep.totals.setup, "", "🏗️"],
+    ];
+    const stats = h("div", { class: "stats stagger" }, tiles.map(([l, v, cls, ico]) => {
+      const n = h("div", { class: "num" });
+      countUp(n, v, fmt);
+      return h("div", { class: "stat money " + cls }, h("span", { class: "big-ico", style: { fontSize: "1.5rem" } }, ico), n, h("div", { class: "lbl" }, l));
+    }));
+
+    const payback = h("div", { class: "card" }, h("h2", null, "🏗️ Investment and payback"),
+      h("div", { class: "facts" },
+        h("div", { class: "fact" }, h("div", { class: "k" }, "Total invested (all time)"), h("div", { class: "v" }, fmt(rep.investment))),
+        h("div", { class: "fact" }, h("div", { class: "k" }, "Net so far (all time)"), h("div", { class: "v " + (rep.cumulative_net >= 0 ? "pos" : "neg") }, fmt(rep.cumulative_net))),
+        h("div", { class: "fact" }, h("div", { class: "k" }, "Monthly profit (recent)"), h("div", { class: "v " + (rep.avg_monthly_net >= 0 ? "pos" : "neg") }, fmt(rep.avg_monthly_net))),
+        h("div", { class: "fact" }, h("div", { class: "k" }, "Payback"), h("div", { class: "v" },
+          rep.recovered ? "✅ Recovered" : rep.payback_months != null ? `≈ ${rep.payback_months} months` : rep.investment ? "Not yet profitable" : "—"))),
+      rep.investment ? h("div", { style: { marginTop: "12px" } },
+        h("div", { class: "progress" }, h("span", { style: { width: `${Math.max(0, Math.min(100, ((rep.investment + rep.cumulative_net) / rep.investment) * 100))}%` } })),
+        h("div", { class: "hint" }, "How much of the setup money has come back")) : null);
+
+    const maxAbs = Math.max(1, ...rep.species.map((s) => Math.max(s.income, s.running + s.depreciation)));
+    const bySpecies = h("div", { class: "card" }, h("h2", null, "🐾 Profit by species"),
+      rep.species.length ? h("div", { class: "table-wrap" }, h("table", null,
+        h("thead", null, h("tr", null, ["Species", "Income", "Running", "Depreciation", "Profit", "Cost per unit"].map((t, i) => h("th", { class: i ? "num" : "" }, t)))),
+        h("tbody", null, rep.species.map((s) => {
+          const sp = s.species_id === "_farm" ? { icon: "🏡", name: "Whole farm (not split)" } : s.species_id === "plants:all" ? { icon: "🪴", name: "House plants & nursery" } : s.species_id.startsWith("crop:") ? cropLabel(s.species_id) : species(s.species_id);
+          const cpu = Object.entries(s.cost_per_unit || {}).map(([k, v]) => `${fmt(v)}/${k === "eggs" ? "egg" : k === "milk" ? "litre" : k}`).join(", ");
+          return h("tr", null,
+            h("td", null, `${sp.icon} ${sp.name}`, h("div", { class: "hbar" }, h("span", { style: { width: `${(s.income / maxAbs) * 100}%`, background: "var(--income)" } }))),
+            h("td", { class: "num pos" }, fmt(s.income)), h("td", { class: "num neg" }, fmt(s.running)), h("td", { class: "num" }, fmt(s.depreciation)),
+            h("td", { class: "num " + (s.profit >= 0 ? "pos" : "neg") }, fmt(s.profit)), h("td", { class: "num faint" }, cpu || "—"));
+        })))) : empty("🐾", "No money recorded in this period."),
+      h("p", { class: "hint" }, "Costs for the whole farm or a shed are split between species by head count. Profit = income − running costs − depreciation."));
+
+    const cats = h("div", { class: "card" }, h("h2", null, "🗂️ By category"),
+      ["income", "running", "setup"].map((k) => {
+        const entries = Object.entries(rep.by_category[k] || {}).sort((a, b) => b[1] - a[1]);
+        if (!entries.length) return null;
+        const max = entries[0][1];
+        return h("div", { style: { marginBottom: "12px" } }, h("h3", null, `${KIND_ICON[k]} ${label(k)}`),
+          entries.map(([cat, v]) => h("div", { style: { marginBottom: "6px" } }, h("div", { class: "row between small" }, h("span", null, label(cat)), h("b", null, fmt(v))),
+            h("div", { class: "hbar" }, h("span", { style: { width: `${(v / max) * 100}%`, background: k === "income" ? "var(--income)" : k === "running" ? "var(--cost)" : "var(--info)" } })))));
+      }).filter(Boolean));
+
+    const list = h("div", { class: "card" }, h("h2", null, `📒 Entries (${entries.filter((e) => !e.voided_at).length})`),
+      entries.length ? h("div", { class: "table-wrap" }, h("table", null,
+        h("thead", null, h("tr", null, ["Date", "", "Category", "For", "Description", "Amount", ""].map((t, i) => h("th", { class: i === 5 ? "num" : "" }, t)))),
+        h("tbody", null, entries.map((m) => h("tr", { class: m.voided_at ? "voided" : "" },
+          h("td", null, fmtDate(m.date)), h("td", { title: m.kind }, KIND_ICON[m.kind]), h("td", null, label(m.category)),
+          h("td", null, m.link_type === "animal" || m.link_type === "batch" || m.link_type === "plot" ? h("a", { href: `#/${m.link_type}/${m.link_id}` }, m.link_label) :
+            m.link_type === "species" ? `${species(m.link_id).icon} ${species(m.link_id).name}` : m.link_label),
+          h("td", null, m.description || "—", m.useful_life_years ? h("div", { class: "faint" }, `lasts ${m.useful_life_years} years`) : null),
+          h("td", { class: "num " + (m.kind === "income" ? "pos" : "neg") }, (m.kind === "income" ? "+" : "−") + fmt(m.amount_minor)),
+          h("td", null, !m.voided_at && !m.source_event_id ? h("button", { class: "btn ghost small", title: "Void", onclick: () => voidEntry(m) }, "↩︎") : null)))))) :
+        empty("📒", "No entries yet. Add your setup costs (sheds, ponds, equipment) first, then running costs and income."));
+
+    body.append(stats, h("div", { class: "grid cols-2" }, payback, cats), bySpecies, list);
+  }
+  await load();
+}
+
+async function voidEntry(m) {
+  const reason = await promptBox("Void this entry?", "Reason", "e.g. entered twice");
+  if (reason === null) return;
+  await api.post(farmPath(`/money/${m.id}/void`), { reason });
+  toast("↩︎ Voided");
+  rerender();
+}
+
+// addMoneyModal adds a setup cost, running cost or income, linked to the farm, a species, a place, an animal or a batch.
+export async function addMoneyModal(preset = {}) {
+  const c = cur();
+  const kinds = isManager() ? [["running", "🔁 Running cost"], ["setup", "🏗️ Setup cost"], ["income", "💵 Income"]] : [["running", "🔁 Running cost"]];
+  let kind = preset.kind || "running";
+  const err = h("p", { class: "error-text" });
+  const tabs = h("div", { class: "tabs" });
+  const catWrap = h("div");
+  const lifeWrap = h("div");
+  const linkTarget = h("div");
+  const [animals, batches, plots] = await Promise.all([api.get(farmPath("/animals")), api.get(farmPath("/batches")), api.get(farmPath("/plots"))]);
+
+  const linkSel = h("select", { name: "link_type" },
+    [["farm", "Whole farm (split by head count)"], ["species", "A species"], ["location", "A shed / pond / tank"], ["animal", "One animal"], ["batch", "One batch / flock / lot"], ["plot", "A crop plot"]].map(([v, l]) => h("option", { value: v }, l)));
+  const drawTarget = () => {
+    clear(linkTarget);
+    const t = linkSel.value;
+    let opts = null;
+    if (t === "species") opts = enabledSpecies().map((s) => [s.id, `${s.icon} ${s.name}`]);
+    if (t === "location") opts = state.locations.map((l) => [l.id, `${l.code} ${l.name !== l.code ? l.name : ""}`]);
+    if (t === "animal") opts = animals.map((a) => [a.id, `${species(a.species_id).icon} ${a.tag}${a.nickname ? " · " + a.nickname : ""}`]);
+    if (t === "batch") opts = batches.map((b) => [b.id, `${species(b.species_id).icon} ${b.tag}${b.name ? " · " + b.name : ""}`]);
+    if (t === "plot") opts = plots.map((p) => [p.id, `${p.icon} ${p.code} · ${p.crop_name}`]);
+    if (opts) linkTarget.append(field("link_id", "Which one", { options: opts.length ? opts : [["", "— none yet —"]], value: preset.link_id }));
+  };
+  linkSel.addEventListener("change", drawTarget);
+  if (preset.link_type) linkSel.value = preset.link_type;
+
+  const draw = () => {
+    clear(tabs).append(...kinds.map(([v, l]) => h("button", { type: "button", class: kind === v ? "on" : "", onclick: () => { kind = v; draw(); } }, l)));
+    clear(catWrap).append(field("category", "Category", { options: state.meta.money_categories[kind].map((x) => [x, label(x)]) }));
+    clear(lifeWrap).append(kind === "setup" ? field("useful_life_years", "How many years will it last? (optional)", { type: "number", min: 1, max: 50,
+      hint: "Used to spread the cost over its life (depreciation), so yearly profit is fair. Leave empty to skip." }) : h("span"));
+  };
+  draw();
+  drawTarget();
+
+  const form = h("form", { class: "form" }, tabs,
+    h("div", { class: "two" }, catWrap, field("amount", `Amount (${c})`, { required: true, inputmode: "decimal", placeholder: "0" })),
+    h("div", { class: "two" }, field("date", "Date", { type: "date", value: today(), max: today(), required: true }), h("label", null, "For", linkSel)),
+    linkTarget,
+    field("description", "Description", { placeholder: "e.g. 10 bags cattle feed, cow shed roof, milk to dairy" }),
+    lifeWrap, err,
+    h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"), h("button", { class: "btn primary" }, "Save")));
+  const m = modal({ title: "Add money entry", icon: "💸", body: form });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const d = formData(form);
+    try {
+      const amount = toMinor(d.amount, c);
+      if (!amount) throw new Error("Enter an amount more than zero");
+      if (d.link_type !== "farm" && !d.link_id) throw new Error("Choose which one this is for");
+      const body = { kind, category: d.category, amount_minor: amount, date: d.date, description: d.description, link_type: d.link_type, link_id: d.link_type === "farm" ? "" : d.link_id };
+      if (kind === "setup" && d.useful_life_years) body.useful_life_years = Number(d.useful_life_years);
+      const res = await busy(form.querySelector("button.primary"), () => postQueued(farmPath("/money"), body));
+      m.close();
+      toast(res.queued ? "📴 Saved on this device; will send when online" : `${KIND_ICON[kind]} Saved ${money(amount, c)}`);
+      if (!res.queued) rerender();
+    } catch (ex) { err.textContent = ex.message; }
+  });
+}
+
+// cropLabel names a crop row in the profit report ("crop:tomato", "crop:custom:Taro").
+function cropLabel(key) {
+  const id = key.slice(5);
+  if (id === "fallow") return { icon: "🟫", name: "Fallow land" };
+  if (id.startsWith("custom:")) return { icon: "🌱", name: id.slice(7) + " (crop)" };
+  const c = (state.meta.crops || []).find((x) => x.id === id);
+  return c ? { icon: c.icon, name: c.name + " (crop)" } : { icon: "🌱", name: id };
+}

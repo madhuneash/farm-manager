@@ -1,0 +1,470 @@
+// Animals: list by species, add animal / batch, and the profile page for one animal or batch.
+
+import { api } from "../api.js";
+import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate, age, relDays, daysFromToday, empty, confirmBox, promptBox } from "../ui.js";
+import { state, farmPath, species, enabledSpecies, isManager, locationOptions, locationLabel, conv, cur } from "../state.js";
+import { go, query, rerender } from "../app.js";
+import { eventModal, animalEvents, batchEvents, eventIcon, eventName, eventSummary } from "./events.js";
+
+// ---------- List ----------
+
+export async function animalsPage(el) {
+  const q = query();
+  let sp = q.get("species") || "";
+  let status = q.get("status") || "";
+  const enabled = enabledSpecies();
+  const counts = (await api.get(farmPath("/dashboard"))).counts;
+
+  const head = h("div", { class: "page-head" },
+    h("div", null, h("h1", null, "🐾 Animals"), h("p", { class: "sub" }, "Every animal, flock and fish lot on the farm. Tap one to see its full record.")),
+    h("div", { class: "row" },
+      h("button", { class: "btn", onclick: () => addBatchModal(sp) }, "👥 Add batch"),
+      h("button", { class: "btn primary", onclick: () => addAnimalModal(sp) }, "＋ Add animal")));
+
+  const chips = h("div", { class: "chips", style: { marginBottom: "14px" } });
+  const body = h("div", { class: "stack" });
+  const search = h("input", { type: "search", placeholder: "Filter by ID, name or breed…", style: { maxWidth: "320px" } });
+  const statusSel = h("select", { style: { maxWidth: "200px" } },
+    h("option", { value: "" }, "On the farm"), h("option", { value: "all" }, "All, including sold/dead"),
+    ["pregnant", "served", "lactating", "dry", "sick", "quarantine", "sold", "died", "slaughtered"].map((s) => h("option", { value: s }, label(s))));
+  statusSel.value = status;
+
+  const drawChips = () => {
+    clear(chips).append(h("button", { class: "chip" + (!sp ? " on" : ""), onclick: () => { sp = ""; drawChips(); load(); } }, "All"),
+      enabled.map((s) => h("button", { class: "chip" + (sp === s.id ? " on" : ""), onclick: () => { sp = s.id; drawChips(); load(); } },
+        s.icon, " ", s.name, h("span", { class: "count" }, counts[s.id]?.total || 0))));
+  };
+
+  let timer;
+  search.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(load, 200); });
+  statusSel.addEventListener("change", () => { status = statusSel.value; load(); });
+
+  async function load() {
+    const qs = new URLSearchParams();
+    if (sp) qs.set("species", sp);
+    if (search.value.trim()) qs.set("q", search.value.trim());
+    const aqs = new URLSearchParams(qs);
+    if (status) aqs.set("status", status);
+    const bqs = new URLSearchParams(qs);
+    if (status === "all") bqs.set("status", "all");
+    const [animals, batches] = await Promise.all([api.get(farmPath("/animals?" + aqs)), api.get(farmPath("/batches?" + bqs))]);
+    clear(body);
+    if (!animals.length && !batches.length) {
+      body.append(h("div", { class: "card" }, empty(sp ? species(sp).icon : "🌱", "No animals here yet.",
+        h("div", { class: "row", style: { justifyContent: "center" } },
+          h("button", { class: "btn primary", onclick: () => addAnimalModal(sp) }, "＋ Add animal"),
+          h("button", { class: "btn", onclick: () => addBatchModal(sp) }, "👥 Add batch")))));
+      return;
+    }
+    if (batches.length) {
+      body.append(h("div", { class: "card" }, h("h2", null, "👥 Batches, flocks and fish lots"),
+        h("div", { class: "list stagger" }, batches.map((b) => {
+          const s = species(b.species_id);
+          return h("a", { class: "item", href: `#/batch/${b.id}` }, h("span", { class: "ico" }, s.icon),
+            h("div", { class: "main-text" }, h("div", { class: "title" }, b.tag, b.name ? ` · ${b.name}` : ""),
+              h("div", { class: "meta" }, [s.name, b.stage && label(b.stage), b.location_code, `since ${fmtDate(b.start_date)}`].filter(Boolean).join(" · "))),
+            h("div", { class: "center" }, h("div", { style: { fontWeight: 800, fontSize: "1.3rem" } }, b.live_count.toLocaleString()), h("div", { class: "faint" }, b.stage === "incubating" ? "eggs" : "head")),
+            b.status !== "active" ? h("span", { class: "pill closed" }, b.status) : null);
+        }))));
+    }
+    if (animals.length) {
+      body.append(h("div", { class: "card" }, h("h2", null, `🏷️ Individual animals (${animals.length})`),
+        h("div", { class: "table-wrap" }, h("table", null,
+          h("thead", null, h("tr", null, ["", "ID", "Name / tag", "Breed", "Sex", "Age", "Location", "Status"].map((t) => h("th", null, t)))),
+          h("tbody", null, animals.map((a) => {
+            const s = species(a.species_id);
+            return h("tr", { style: { cursor: "pointer" }, onclick: () => go(`animal/${a.id}`) },
+              h("td", { style: { fontSize: "1.4rem" } }, s.icon),
+              h("td", null, h("a", { href: `#/animal/${a.id}`, style: { fontWeight: 700 } }, a.tag)),
+              h("td", null, [a.nickname, a.own_tag].filter(Boolean).join(" · ") || "—"),
+              h("td", null, a.breed || "—"),
+              h("td", null, a.sex === "female" ? "♀" : a.sex === "male" ? "♂" : "?"),
+              h("td", null, age(a.dob)),
+              h("td", null, a.location_code || "—"),
+              h("td", null, h("span", { class: "pill " + a.status }, label(a.status))));
+          }))))));
+    }
+  }
+
+  el.append(head, h("div", { class: "row", style: { marginBottom: "12px" } }, search, statusSel), chips, body);
+  drawChips();
+  await load();
+}
+
+// ---------- Add forms ----------
+
+function speciesOptions(filter) {
+  return enabledSpecies().filter(filter).map((s) => [s.id, `${s.icon} ${s.name}`]);
+}
+
+export function addAnimalModal(preset = "") {
+  const opts = speciesOptions(() => true);
+  if (!opts.length) { toast("Turn on some species first (Farm setup → Species)", "warn"); go("farm/species"); return; }
+  const err = h("p", { class: "error-text" });
+  const def = opts.find((o) => o[0] === preset) ? preset : (opts.find((o) => species(o[0]).mode === "individual") || opts[0])[0];
+  const form = h("form", { class: "form" },
+    h("div", { class: "two" }, field("species_id", "Species", { options: opts, value: def, required: true }),
+      field("sex", "Sex", { options: [["female", "Female ♀"], ["male", "Male ♂"], ["unknown", "Not sure"]] })),
+    h("div", { class: "two" }, field("nickname", "Name (optional)", { placeholder: "e.g. Lakshmi" }), field("own_tag", "Your ear tag / govt ID (optional)")),
+    h("div", { class: "two" }, field("breed", "Breed", { placeholder: "e.g. Gir, Murrah, Boer" }), field("location_id", "Location", { options: locationOptions() })),
+    h("div", { class: "two" }, field("dob", "Date of birth", { type: "date", max: today() }), h("label", { style: { alignSelf: "end" } }, h("input", { type: "checkbox", name: "dob_estimated" }), " Date of birth is a guess")),
+    h("div", { class: "two" },
+      field("source", "How it came", { options: [["purchased", "Bought"], ["born", "Born here"], ["gift", "Gift"]] }),
+      field("date", "Date added / bought", { type: "date", value: today(), max: today() })),
+    isManager() ? h("div", { class: "two" },
+      field("price", `Price paid (${cur()}, optional)`, { inputmode: "decimal", placeholder: "0" }),
+      field("purchase_kind", "Count price as", { options: [["setup", "Setup cost (starting stock)"], ["running", "Running cost"]] })) : null,
+    field("notes", "Notes", { type: "textarea" }),
+    h("p", { class: "hint" }, "The app gives it the next ID automatically, e.g. COW-26-0004."),
+    err,
+    h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"), h("button", { class: "btn primary" }, "Add animal")));
+  const m = modal({ title: "Add an animal", icon: "🐄", body: form });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const d = formData(form);
+    try {
+      const price = d.price ? toMinor(d.price, cur()) : 0;
+      if (price === null) throw new Error("Price must be a number");
+      const a = await busy(form.querySelector("button.primary"), () => api.post(farmPath("/animals"), {
+        species_id: d.species_id, sex: d.sex, nickname: d.nickname, own_tag: d.own_tag, breed: d.breed,
+        location_id: d.location_id || null, dob: d.dob || null, dob_estimated: d.dob_estimated, source: d.source, date: d.date,
+        notes: d.notes, purchase_price_minor: price, purchase_kind: d.purchase_kind || "setup",
+      }));
+      m.close();
+      toast(`${species(a.species_id).icon} ${a.tag} added`);
+      go(`animal/${a.id}`);
+    } catch (ex) { err.textContent = ex.message; }
+  });
+}
+
+export function addBatchModal(preset = "") {
+  const opts = speciesOptions(() => true);
+  if (!opts.length) { toast("Turn on some species first (Farm setup → Species)", "warn"); go("farm/species"); return; }
+  const err = h("p", { class: "error-text" });
+  const def = opts.find((o) => o[0] === preset) ? preset : (opts.find((o) => species(o[0]).mode === "batch") || opts[0])[0];
+  const stageWrap = h("div");
+  const purposeWrap = h("div");
+  const info = h("div", { class: "hint" });
+  const speciesSel = field("species_id", "Species", { options: opts, value: def, required: true });
+  const drawSpecies = () => {
+    const s = species(speciesSel.querySelector("select").value);
+    clear(stageWrap).append(field("stage", "Starting stage", { options: s.stages?.length ? s.stages : ["growing"] }));
+    clear(purposeWrap).append(s.purposes ? field("purpose", "Purpose", { options: s.purposes }) : field("purpose", "Purpose (optional)", { placeholder: "e.g. grow-out, breeding, sale" }));
+    const bits = [];
+    if (s.incubation_days) bits.push(`Incubation ${s.incubation_days} days${s.incubation_note ? ` (${s.incubation_note})` : ""}. Choose "incubating" to track eggs until they hatch.`);
+    if (s.temperature_c) bits.push(`Water ${s.temperature_c.optimal_min}–${s.temperature_c.optimal_max} °C`);
+    if (s.ph) bits.push(`pH ${s.ph.min}–${s.ph.max}`);
+    if (s.target_harvest_g) bits.push(`harvest ${s.target_harvest_g.min}–${s.target_harvest_g.max} g`);
+    info.textContent = bits.join(" · ");
+  };
+  speciesSel.querySelector("select").addEventListener("change", drawSpecies);
+  const form = h("form", { class: "form" },
+    h("div", { class: "two" }, speciesSel, field("live_count", "How many (or eggs set)", { type: "number", min: 0, step: 1, required: true, inputmode: "numeric" })),
+    info,
+    h("div", { class: "two" }, stageWrap, purposeWrap),
+    h("div", { class: "two" }, field("name", "Name (optional)", { placeholder: "e.g. March layers, Pond 2 tilapia" }), field("location_id", "Shed / pond / tank", { options: locationOptions() })),
+    h("div", { class: "two" }, field("start_date", "Start date", { type: "date", value: today(), max: today() }),
+      isManager() ? field("cost", `Cost of chicks / fingerlings / eggs (${cur()})`, { inputmode: "decimal", placeholder: "0" }) : h("span")),
+    isManager() ? field("cost_kind", "Count cost as", { options: [["running", "Running cost"], ["setup", "Setup cost (starting stock)"]] }) : null,
+    err,
+    h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"), h("button", { class: "btn primary" }, "Start batch")));
+  drawSpecies();
+  const m = modal({ title: "Add a batch, flock or fish lot", icon: "👥", body: form });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const d = formData(form);
+    try {
+      const cost = d.cost ? toMinor(d.cost, cur()) : 0;
+      if (cost === null) throw new Error("Cost must be a number");
+      const b = await busy(form.querySelector("button.primary"), () => api.post(farmPath("/batches"), {
+        species_id: d.species_id, live_count: Number(d.live_count), stage: d.stage, purpose: d.purpose, name: d.name,
+        location_id: d.location_id || null, start_date: d.start_date, cost_minor: cost, cost_kind: d.cost_kind || "running",
+      }));
+      m.close();
+      toast(`${species(b.species_id).icon} ${b.tag} started`);
+      go(`batch/${b.id}`);
+    } catch (ex) { err.textContent = ex.message; }
+  });
+}
+
+// ---------- Profile pieces ----------
+
+function qrBlock(tag) {
+  const src = farmPath(`/qr?tag=${encodeURIComponent(tag)}`);
+  return h("div", { class: "qr" },
+    h("img", { src, alt: `QR code for ${tag}`, title: "Print a QR label", onclick: () => printLabel(tag, src) }),
+    h("div", { class: "faint" }, "Tap to print label"));
+}
+
+function printLabel(tag, src) {
+  const w = window.open("", "_blank", "width=420,height=520");
+  if (!w) return toast("Allow pop-ups to print labels", "warn");
+  const doc = w.document;
+  doc.title = `Label ${tag}`;
+  const box = doc.createElement("div");
+  box.style.cssText = "font-family:sans-serif;text-align:center;padding:20px";
+  const img = doc.createElement("img");
+  img.src = new URL(src, location.href).href;
+  img.style.cssText = "width:260px;height:260px";
+  const t = doc.createElement("div");
+  t.textContent = tag;
+  t.style.cssText = "font-size:28px;font-weight:800;margin-top:8px;letter-spacing:1px";
+  const f = doc.createElement("div");
+  f.textContent = state.farm.name;
+  box.append(img, t, f);
+  doc.body.append(box);
+  img.onload = () => w.print();
+}
+
+function timeline(events, onVoid) {
+  if (!events.length) return empty("📝", "No history yet.");
+  return h("div", { class: "timeline" }, events.map((e) =>
+    h("div", { class: "tl" + (e.voided_at ? " voided" : ""), "data-ico": eventIcon(e.type) },
+      h("div", { class: "row" }, h("span", { class: "what" }, eventName(e.type)), h("span", { class: "faint" }, fmtDate(e.date)),
+        isManager() && !e.voided_at && !e.data?.opening ? h("button", { class: "btn ghost small", title: "Void this entry", onclick: () => onVoid(e) }, "↩︎ Void") : null),
+      h("div", { class: "detail" }, eventSummary(e)),
+      h("div", { class: "by" }, `by ${e.created_by_name}`))));
+}
+
+async function voidEvent(e) {
+  const reason = await promptBox("Void this entry?", "Reason (kept in the history)", "e.g. entered twice");
+  if (reason === null) return;
+  await api.post(farmPath(`/events/${e.id}/void`), { reason });
+  toast("↩︎ Entry voided");
+  rerender();
+}
+
+function fact(k, v) { return h("div", { class: "fact" }, h("div", { class: "k" }, k), h("div", { class: "v" }, v ?? "—")); }
+
+function withdrawalBanner(ws) {
+  if (!ws.length) return null;
+  return h("div", { class: "banner alert" }, "⛔",
+    h("div", null, h("div", null, "Do not sell: ", ws.map((w) => `${w.product} until ${fmtDate(w.until)}`).join(", ")),
+      h("div", { class: "small", style: { fontWeight: 400 } }, `Withdrawal period after ${[...new Set(ws.map((w) => w.reason))].join(", ")}`)));
+}
+
+function moneyBlock(m) {
+  if (!m) return null;
+  const c = cur();
+  return h("div", { class: "card" }, h("h2", null, "💰 Money"),
+    h("div", { class: "facts" },
+      fact("Spent directly", money(m.direct_cost, c)),
+      fact("Share of shared costs", money(m.shared_cost, c)),
+      fact("Earned", money(m.direct_income, c)),
+      h("div", { class: "fact" }, h("div", { class: "k" }, "Net"), h("div", { class: "v " + (m.net >= 0 ? "pos" : "neg") }, money(m.net, c)))),
+    h("p", { class: "hint" }, "Shared costs (feed for the whole species, farm labour…) are split by head count."));
+}
+
+function treeNode(n, self) {
+  if (!n) return h("span", { class: "tree-node unknown" }, "unknown");
+  return h("a", { class: "tree-node" + (self ? " self" : ""), href: `#/animal/${n.id}` }, `${n.sex === "male" ? "♂" : n.sex === "female" ? "♀" : ""} ${n.tag}${n.nickname ? " · " + n.nickname : ""}`);
+}
+
+function familyTree(tree, kids) {
+  const p = [tree.dam, tree.sire];
+  const gp = [tree.dam?.dam, tree.dam?.sire, tree.sire?.dam, tree.sire?.sire];
+  return h("div", { class: "card" }, h("h2", null, "🌳 Family"),
+    h("div", { class: "tree" },
+      h("div", { class: "tree-col" }, treeNode(tree, true)),
+      h("div", { class: "tree-col" }, p.map((x) => treeNode(x))),
+      h("div", { class: "tree-col" }, gp.map((x) => treeNode(x)))),
+    h("h3", { style: { marginTop: "14px" } }, `Offspring (${kids.length})`),
+    kids.length ? h("div", { class: "chips" }, kids.map((k) => h("a", { class: "chip", href: `#/animal/${k.id}` }, k.tag, k.nickname ? ` · ${k.nickname}` : "", " ", h("span", { class: "pill " + k.status }, label(k.status))))) :
+      h("p", { class: "faint" }, "None recorded."));
+}
+
+// ---------- Animal profile ----------
+
+export async function animalProfile(el, id) {
+  const d = await api.get(farmPath(`/animals/${id}`));
+  const a = d.animal, sp = d.species;
+  const reload = () => rerender();
+  const events = d.events;
+  const lastWeigh = events.find((e) => e.type === "weigh" && !e.voided_at);
+  const service = events.find((e) => e.type === "service" && !e.voided_at);
+  const onFarm = state.meta.active_statuses.includes(a.status);
+
+  // Pregnancy countdown
+  let preg = null;
+  if ((a.status === "served" || a.status === "pregnant") && service) {
+    const g = sp.gestation_days || sp.incubation_days;
+    if (g) {
+      const due = new Date(service.date + "T00:00:00");
+      due.setDate(due.getDate() + g);
+      const dueIso = due.toISOString().slice(0, 10);
+      const left = daysFromToday(dueIso);
+      const pct = Math.max(0, Math.min(100, ((g - left) / g) * 100));
+      preg = h("div", { class: "card" }, h("h2", null, a.status === "pregnant" ? "🤰 Pregnant" : "💞 Served, not yet checked"),
+        h("div", { class: "row" },
+          h("div", { class: "ring", style: { "--p": pct.toFixed(0) } }, h("div", null, h("div", { class: "n" }, left >= 0 ? left : `+${-left}`), h("div", { class: "faint" }, left >= 0 ? "days left" : "days late"))),
+          h("div", null,
+            h("p", null, h("b", null, "Due: "), fmtDate(dueIso), ` (${relDays(dueIso)})`),
+            h("p", null, h("b", null, "Served: "), fmtDate(service.date), service.data.sire_tag || service.data.sire_note ? ` by ${service.data.sire_tag || service.data.sire_note}` : ""),
+            service.data.inbreeding ? h("p", { class: "error-text" }, `⚠️ Inbreeding: ${service.data.inbreeding}`) : null,
+            h("div", { class: "actions" },
+              a.status === "served" ? h("button", { class: "btn small", onclick: () => eventModal("animal", a, "preg_check", reload) }, "🩺 Pregnancy check") : null,
+              h("button", { class: "btn small primary", onclick: () => eventModal("animal", a, "birth", reload) }, "🍼 Record birth")))));
+    }
+  }
+
+  const types = onFarm ? animalEvents(a, sp) : ["note"];
+  const editBtn = h("button", { class: "btn small", onclick: () => editAnimal(a, reload) }, "✏️ Edit");
+
+  el.append(
+    h("div", { class: "card" },
+      h("div", { class: "hero" },
+        h("div", { class: "avatar" }, sp.icon),
+        h("div", null,
+          h("div", { class: "tag" }, a.tag),
+          h("div", { class: "muted" }, [a.nickname, a.own_tag && `tag ${a.own_tag}`, sp.name, a.breed].filter(Boolean).join(" · ")),
+          h("div", { class: "row", style: { marginTop: "6px" } }, h("span", { class: "pill " + a.status }, label(a.status)), editBtn)),
+        qrBlock(a.tag)),
+      h("div", { class: "facts", style: { marginTop: "16px" } },
+        fact("Sex", a.sex === "female" ? "♀ Female" : a.sex === "male" ? "♂ Male" : "Not known"),
+        fact("Age", age(a.dob) + (a.dob_estimated ? " (est.)" : "")),
+        fact("Born", fmtDate(a.dob)),
+        fact("Location", locationLabel(a.location_id)),
+        fact("Mother", a.dam_id ? h("a", { href: `#/animal/${a.dam_id}` }, a.dam_tag) : "—"),
+        fact("Father", a.sire_id ? h("a", { href: `#/animal/${a.sire_id}` }, a.sire_tag) : a.sire_note || "—"),
+        fact("Came", label(a.source)),
+        fact("Last weight", lastWeigh ? `${conv.kgOut(lastWeigh.data.weight_kg).toFixed(1)} ${conv.kgUnit()} (${fmtDate(lastWeigh.date)})` : "—")),
+      a.notes ? h("p", { class: "muted", style: { marginTop: "10px" } }, "📝 ", a.notes) : null),
+    h("div", { class: "stack", style: { marginTop: "16px" } },
+      withdrawalBanner(d.withdrawals),
+      h("div", { class: "card" }, h("h2", null, "⚡ Record"), h("div", { class: "actions" },
+        types.map((t) => h("button", { class: "btn small" + (["birth", "service"].includes(t) ? " primary" : ""), onclick: () => eventModal("animal", a, t, reload) }, `${eventIcon(t)} ${eventName(t)}`)))),
+      preg,
+      h("div", { class: "grid cols-2" },
+        h("div", { class: "card" }, h("h2", null, "🕘 History"), timeline(events, voidEvent)),
+        h("div", { class: "stack" },
+          moneyBlock(d.money),
+          familyTree(d.tree, d.offspring),
+          a.sex === "female" && d.performance.births ? h("div", { class: "card" }, h("h2", null, "📊 Breeding record"),
+            h("div", { class: "facts" },
+              fact("Births", d.performance.births),
+              fact("Born alive", d.performance.born_alive),
+              fact("Born dead", d.performance.born_dead),
+              fact("Avg litter", d.performance.avg_litter),
+              fact("Days between births", d.performance.avg_interval_days || "—"))) : null,
+          productionCard(events)))));
+}
+
+function productionCard(events) {
+  const prod = events.filter((e) => e.type === "production" && !e.voided_at).slice(0, 30);
+  if (!prod.length) return null;
+  const total = prod.reduce((s, e) => s + Number(e.data.qty || 0), 0);
+  return h("div", { class: "card" }, h("h2", null, "🥛 Production (last entries)"),
+    h("p", null, `${total.toFixed(1)} ${prod[0].data.unit || ""} ${prod[0].data.product} over ${prod.length} entries · average ${(total / prod.length).toFixed(1)} per entry`));
+}
+
+function editAnimal(a, done) {
+  const err = h("p", { class: "error-text" });
+  const form = h("form", { class: "form" },
+    h("div", { class: "two" }, field("nickname", "Name", { value: a.nickname }), field("own_tag", "Your tag / govt ID", { value: a.own_tag })),
+    h("div", { class: "two" }, field("breed", "Breed", { value: a.breed }), field("sex", "Sex", { options: [["female", "Female"], ["male", "Male"], ["unknown", "Not known"]], value: a.sex })),
+    field("dob", "Date of birth", { type: "date", value: a.dob || "", max: today() }),
+    field("notes", "Notes", { type: "textarea", value: a.notes }),
+    h("p", { class: "hint" }, "To move, sell or record a death, use the Record buttons so the history is kept."),
+    err,
+    h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"), h("button", { class: "btn primary" }, "Save")));
+  const m = modal({ title: `Edit ${a.tag}`, icon: "✏️", body: form });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await busy(form.querySelector("button.primary"), () => api.patch(farmPath(`/animals/${a.id}`), formData(form)));
+      m.close(); toast("Saved"); done();
+    } catch (ex) { err.textContent = ex.message; }
+  });
+}
+
+// ---------- Batch profile ----------
+
+export async function batchProfile(el, id) {
+  const d = await api.get(farmPath(`/batches/${id}`));
+  const b = d.batch, sp = d.species;
+  const reload = () => rerender();
+  const fish = (sp.category || "").startsWith("fish");
+  const types = b.status === "active" ? batchEvents(b, sp) : ["note"];
+  const lastSample = d.events.find((e) => (e.type === "sample" || e.type === "weigh") && !e.voided_at);
+  const eggs = d.events.filter((e) => e.type === "production" && !e.voided_at && e.data.product === "eggs");
+  const eggsWeek = eggs.filter((e) => daysFromToday(e.date) > -7).reduce((s, e) => s + Number(e.data.qty || 0), 0);
+  const ageDays = -daysFromToday(b.start_date);
+
+  // Stage progress from the catalog
+  const stages = sp.stages || [];
+  const idx = stages.indexOf(b.stage);
+  const stageBar = stages.length ? h("div", { class: "stages" }, stages.map((s, i) => h("span", { class: i < idx ? "done" : i === idx ? "now" : "" }, label(s)))) : null;
+
+  let incub = null;
+  if (b.stage === "incubating" && sp.incubation_days) {
+    const left = sp.incubation_days - ageDays;
+    incub = h("div", { class: "banner info" }, "🐣", `Incubating: day ${ageDays} of ${sp.incubation_days}. ${left > 0 ? `Should hatch in ${left} days.` : "Hatching is due now: record the hatch."}`);
+  }
+
+  el.append(
+    h("div", { class: "card" },
+      h("div", { class: "hero" },
+        h("div", { class: "avatar" }, sp.icon),
+        h("div", null,
+          h("div", { class: "tag" }, b.tag),
+          h("div", { class: "muted" }, [b.name, sp.name, b.purpose && label(b.purpose)].filter(Boolean).join(" · ")),
+          h("div", { class: "row", style: { marginTop: "6px" } }, h("span", { class: "pill " + (b.status === "active" ? "active" : "closed") }, b.status),
+            h("button", { class: "btn small", onclick: () => editBatch(b, reload) }, "✏️ Edit"))),
+        qrBlock(b.tag)),
+      h("div", { class: "facts", style: { marginTop: "16px" } },
+        fact(b.stage === "incubating" ? "Eggs" : "Head count", b.live_count.toLocaleString()),
+        fact("Stage", label(b.stage)),
+        fact("Started", `${fmtDate(b.start_date)} (${ageDays} days)`),
+        fact("Location", locationLabel(b.location_id)),
+        d.stats.survival_pct != null ? fact("Survival", `${d.stats.survival_pct}%`) : null,
+        b.dam_id ? fact("Mother", h("a", { href: `#/animal/${b.dam_id}` }, b.dam_tag)) : null,
+        lastSample ? fact(fish ? "Avg weight" : "Avg weight", `${lastSample.data.avg_weight_g} g`) : null,
+        lastSample?.data.est_biomass_kg ? fact("Est. total weight", `${lastSample.data.est_biomass_kg} kg`) : null,
+        eggs.length ? fact("Eggs this week", eggsWeek.toLocaleString()) : null),
+      stageBar ? h("div", { style: { marginTop: "14px" } }, stageBar) : null),
+    h("div", { class: "stack", style: { marginTop: "16px" } },
+      incub,
+      withdrawalBanner(d.withdrawals),
+      fish ? fishTargets(sp, lastSample) : null,
+      h("div", { class: "card" }, h("h2", null, "⚡ Record"), h("div", { class: "actions" },
+        types.map((t) => h("button", { class: "btn small", onclick: () => eventModal("batch", b, t, reload) }, `${eventIcon(t)} ${eventName(t)}`)))),
+      h("div", { class: "grid cols-2" },
+        h("div", { class: "card" }, h("h2", null, "🕘 History"), timeline(d.events, voidEvent)),
+        h("div", { class: "stack" }, moneyBlock(d.money)))));
+}
+
+function fishTargets(sp, sample) {
+  const bits = [];
+  if (sp.target_harvest_g) {
+    const avg = sample?.data.avg_weight_g;
+    const pct = avg ? Math.min(100, (avg / sp.target_harvest_g.min) * 100) : 0;
+    bits.push(h("div", null, h("div", { class: "row between" }, h("b", null, "Growth to harvest size"), h("span", { class: "faint" }, avg ? `${avg} g of ${sp.target_harvest_g.min}–${sp.target_harvest_g.max} g` : "Take a weight sample")),
+      h("div", { class: "progress" }, h("span", { style: { width: pct + "%" } }))));
+  }
+  const ranges = [];
+  if (sp.temperature_c) ranges.push(`🌡️ ${sp.temperature_c.optimal_min}–${sp.temperature_c.optimal_max} °C`);
+  if (sp.ph) ranges.push(`⚗️ pH ${sp.ph.min}–${sp.ph.max}`);
+  if (sp.dissolved_oxygen_mg_l) ranges.push(`🫧 O₂ ≥ ${sp.dissolved_oxygen_mg_l.min} mg/L`);
+  if (sp.fcr) ranges.push(`🍽️ FCR ${sp.fcr.min}–${sp.fcr.max}`);
+  return h("div", { class: "card" }, h("h2", null, "🎯 Targets for ", sp.name), ...bits,
+    h("p", { class: "muted", style: { marginTop: "10px" } }, ranges.join("  ·  ")),
+    h("p", { class: sp.verified ? "badge-verified" : "badge-unverified" }, sp.verified ? "✔ Values checked against sources" : "⚠ Typical values: please check locally"));
+}
+
+function editBatch(b, done) {
+  const err = h("p", { class: "error-text" });
+  const form = h("form", { class: "form" },
+    field("name", "Name", { value: b.name }), field("purpose", "Purpose", { value: b.purpose }), field("notes", "Notes", { type: "textarea", value: b.notes }),
+    err,
+    h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"), h("button", { class: "btn primary" }, "Save")));
+  const m = modal({ title: `Edit ${b.tag}`, icon: "✏️", body: form });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await busy(form.querySelector("button.primary"), () => api.patch(farmPath(`/batches/${b.id}`), formData(form)));
+      m.close(); toast("Saved"); done();
+    } catch (ex) { err.textContent = ex.message; }
+  });
+}
+
+export { confirmBox };

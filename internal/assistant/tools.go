@@ -1,0 +1,877 @@
+package assistant
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"math"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/madhuneash/farm-manager/internal/account"
+	"github.com/madhuneash/farm-manager/internal/catalog"
+	"github.com/madhuneash/farm-manager/internal/farm"
+	"github.com/madhuneash/farm-manager/internal/geo"
+)
+
+// arg describes one allowed argument.
+type arg struct {
+	kind string // string | int | date | month
+	max  int    // longest string, or largest int
+	min  int    // smallest int
+	desc string
+	enum []string
+}
+
+type tool struct {
+	desc string
+	args map[string]arg
+	req  []string
+}
+
+var dateRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+
+const farmDesc = "Farm name or id. Leave out when the owner has only one farm."
+
+func farmArg() arg { return arg{kind: "string", max: 80, desc: farmDesc} }
+
+var tools = map[string]tool{
+	"farm_overview": {
+		desc: "Start here. The farms the owner can see and, for each, head counts per species (animals, flocks and fish), today's tasks, " +
+			"pregnancies, crop plots, house plants and, for owners and managers, money over the last 12 months.",
+		args: map[string]arg{"farm": farmArg()},
+	},
+	"find": {
+		desc: "Find an animal, flock or fish batch, shed or pond, crop plot, house plant or propagation batch by its ID tag (e.g. COW-26-0001), " +
+			"own ear tag, nickname or name. When one animal or batch matches, its full record comes back: age, parents, status, " +
+			"breeding history, health treatments, withdrawal periods still running, offspring and what it has cost and earned.",
+		args: map[string]arg{"query": {kind: "string", max: 60, desc: "Tag, nickname or name, or part of one."}, "farm": farmArg()},
+		req:  []string{"query"},
+	},
+	"list_animals": {
+		desc: "Individually tracked animals (cows, buffalo, goats, pigs, horses, breeding rabbits), filtered by species, status or sex, " +
+			"plus flocks and fish batches for that species.",
+		args: map[string]arg{
+			"species": {kind: "string", max: 30, desc: "Species id, e.g. cow, buffalo, goat, pig, horse, rabbit, chicken, duck, quail, or a fish id such as tilapia."},
+			"status":  {kind: "string", max: 20, desc: "on_farm (default), all, or one status such as pregnant, lactating, sick, sold, dead."},
+			"sex":     {kind: "string", max: 6, enum: []string{"female", "male"}},
+			"limit":   {kind: "int", min: 1, max: 200, desc: "Most animals to return (default 50)."},
+			"farm":    farmArg(),
+		},
+	},
+	"breeding": {
+		desc: "Every served or pregnant female with the service date, sire, expected due date and days left, soonest first.",
+		args: map[string]arg{"farm": farmArg()},
+	},
+	"tasks": {
+		desc: "Today's tasks and reminders: births due, pregnancy checks, heats, hatching, vaccines, weaning, withdrawal periods ending, " +
+			"low feed, pond water problems, crop watering and fertilizer doses, and house plants to water, feed or repot.",
+		args: map[string]arg{"farm": farmArg()},
+	},
+	"money": {
+		desc: "Profit report for a period: income, running costs, setup costs with depreciation, and profit for each species, crop and " +
+			"house plants, cost per litre, egg or kg, monthly totals, money still to recover from setup, and payback time. " +
+			"Owners and managers only.",
+		args: map[string]arg{
+			"from": {kind: "date", desc: "First day, YYYY-MM-DD. Default: 12 months ago."},
+			"to":   {kind: "date", desc: "Last day, YYYY-MM-DD. Default: today."},
+			"farm": farmArg(),
+		},
+	},
+	"money_entries": {
+		desc: "Individual money entries (setup, running costs, income) with category, date, description and what they are for. Owners and managers only.",
+		args: map[string]arg{
+			"kind":     {kind: "string", max: 10, enum: []string{"setup", "running", "income"}},
+			"category": {kind: "string", max: 30, desc: "e.g. feed, medicine, vet, labour, housing, fertilizer, milk, eggs, animal_sale, crop_sale."},
+			"from":     {kind: "date"},
+			"to":       {kind: "date"},
+			"limit":    {kind: "int", min: 1, max: 200, desc: "Default 50."},
+			"farm":     farmArg(),
+		},
+	},
+	"events": {
+		desc: "Recorded events, newest first: births, matings, pregnancy checks, treatments, vaccinations, deaths, sales, weights, milk, eggs, " +
+			"fish harvests and more. Filter by type and dates.",
+		args: map[string]arg{
+			"type":  {kind: "string", max: 30, desc: "One event type, e.g. birth, mating, treatment, vaccination, death, sale, milk, eggs, weight, harvest."},
+			"from":  {kind: "date"},
+			"to":    {kind: "date"},
+			"limit": {kind: "int", min: 1, max: 200, desc: "Default 30."},
+			"farm":  farmArg(),
+		},
+	},
+	"feed_stock": {
+		desc: "Feed, medicine and other stock: amount on hand, average daily use, days left and whether it is running low.",
+		args: map[string]arg{"farm": farmArg()},
+	},
+	"crops": {
+		desc: "Land and crop plots: crop, area, day of crop and growth stage, expected harvest, next watering and litres, and fertilizer doses " +
+			"due. Name one plot to get its full watering and fertilizer plan, including fertilizer the farm can make from its own animals.",
+		args: map[string]arg{"plot": {kind: "string", max: 60, desc: "Plot code or name for the full plan."}, "farm": farmArg()},
+	},
+	"house_plants": {
+		desc: "House plants with when each needs watering, feeding and repotting, whether the light suits it, plus propagation batches for sale.",
+		args: map[string]arg{"farm": farmArg()},
+	},
+	"species_info": {
+		desc: "General facts the app uses for a species: gestation or incubation days, heat cycle, pregnancy check and weaning days, " +
+			"and for fish the water temperature, pH and oxygen ranges. Not farm data.",
+		args: map[string]arg{"species": {kind: "string", max: 30, desc: "Species id or name, e.g. goat, cow, tilapia, guppy."}},
+		req:  []string{"species"},
+	},
+}
+
+func toolList() []any {
+	names := make([]string, 0, len(tools))
+	for n := range tools {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	out := []any{}
+	for _, n := range names {
+		t := tools[n]
+		props := map[string]any{}
+		for k, a := range t.args {
+			p := map[string]any{}
+			switch a.kind {
+			case "int":
+				p["type"], p["minimum"], p["maximum"] = "integer", a.min, a.max
+			case "date":
+				p["type"], p["pattern"] = "string", `^\d{4}-\d{2}-\d{2}$`
+			default:
+				p["type"], p["maxLength"] = "string", a.max
+			}
+			if a.desc != "" {
+				p["description"] = a.desc
+			}
+			if len(a.enum) > 0 {
+				p["enum"] = a.enum
+			}
+			props[k] = p
+		}
+		schema := map[string]any{"type": "object", "properties": props, "additionalProperties": false}
+		if len(t.req) > 0 {
+			schema["required"] = t.req
+		}
+		out = append(out, map[string]any{"name": n, "description": t.desc, "inputSchema": schema,
+			"annotations": map[string]any{"readOnlyHint": true, "openWorldHint": false}})
+	}
+	return out
+}
+
+// check rejects unknown fields, wrong types, out-of-range numbers, bad dates and missing required fields.
+func (t tool) check(args map[string]any) error {
+	for _, r := range t.req {
+		if v, ok := args[r].(string); !ok || strings.TrimSpace(v) == "" {
+			return fmt.Errorf("%s is required", r)
+		}
+	}
+	for k, v := range args {
+		a, ok := t.args[k]
+		if !ok {
+			return fmt.Errorf("unknown argument %q", safe(k))
+		}
+		switch a.kind {
+		case "int":
+			f, ok := v.(float64)
+			if !ok || f != math.Trunc(f) || f < float64(a.min) || f > float64(a.max) {
+				return fmt.Errorf("%s must be a whole number from %d to %d", k, a.min, a.max)
+			}
+		case "date":
+			s, ok := v.(string)
+			if !ok || !dateRe.MatchString(s) {
+				return fmt.Errorf("%s must be a date like 2026-04-30", k)
+			}
+			if _, err := time.Parse("2006-01-02", s); err != nil {
+				return fmt.Errorf("%s is not a real date", k)
+			}
+		default:
+			s, ok := v.(string)
+			if !ok || len(s) > a.max {
+				return fmt.Errorf("%s must be text of at most %d characters", k, a.max)
+			}
+			if len(a.enum) > 0 && s != "" && !contains(a.enum, s) {
+				return fmt.Errorf("%s must be one of %s", k, strings.Join(a.enum, ", "))
+			}
+		}
+	}
+	return nil
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+var unsafeRe = regexp.MustCompile(`[^A-Za-z0-9_.-]`)
+
+// safe shortens a name taken from a request so it can be echoed back.
+func safe(s string) string {
+	s = unsafeRe.ReplaceAllString(s, "")
+	if len(s) > 30 {
+		s = s[:30]
+	}
+	return s
+}
+
+func str(args map[string]any, k string) string {
+	s, _ := args[k].(string)
+	return strings.TrimSpace(s)
+}
+
+func num(args map[string]any, k string, def int) int {
+	if f, ok := args[k].(float64); ok {
+		return int(f)
+	}
+	return def
+}
+
+// owner is the account the tools act for.
+func (s *Server) owner(ctx context.Context) (account.User, error) {
+	var u account.User
+	q := `SELECT id, email, name FROM users`
+	var args []any
+	if s.User != "" {
+		q += ` WHERE email = ? COLLATE NOCASE`
+		args = append(args, s.User)
+	}
+	rows, err := s.Farms.DB.QueryContext(ctx, q+` LIMIT 2`, args...)
+	if err != nil {
+		return u, err
+	}
+	defer rows.Close()
+	n := 0
+	for rows.Next() {
+		if err := rows.Scan(&u.ID, &u.Email, &u.Name); err != nil {
+			return u, err
+		}
+		n++
+	}
+	if err := rows.Err(); err != nil {
+		return u, err
+	}
+	switch {
+	case n == 0:
+		return u, refuse("no Farm Manager account is set up for the assistant (see docs/ASSISTANT.md)")
+	case n > 1:
+		return u, refuse("this Farm Manager has several accounts: set the assistant's account (FARM_ASSISTANT_USER, see docs/ASSISTANT.md)")
+	}
+	return u, nil
+}
+
+// farms returns the farms the account can see, and the one the request names (nil when it names none and there are several).
+func (s *Server) pick(ctx context.Context, args map[string]any) ([]account.Farm, *account.Farm, error) {
+	u, err := s.owner(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	all, err := s.Accounts.Farms(ctx, u.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(all) == 0 {
+		return nil, nil, refuse("the account has no farm yet")
+	}
+	want := str(args, "farm")
+	if want == "" {
+		if len(all) == 1 {
+			return all, &all[0], nil
+		}
+		return all, nil, nil
+	}
+	for i := range all {
+		if all[i].ID == want || strings.EqualFold(all[i].Name, want) {
+			return all, &all[i], nil
+		}
+	}
+	for i := range all {
+		if strings.Contains(strings.ToLower(all[i].Name), strings.ToLower(want)) {
+			return all, &all[i], nil
+		}
+	}
+	return all, nil, refuse("no farm called %q; the farms are: %s", safe(want), farmNames(all))
+}
+
+func farmNames(all []account.Farm) string {
+	n := []string{}
+	for _, f := range all {
+		n = append(n, f.Name)
+	}
+	return strings.Join(n, ", ")
+}
+
+// one returns the named farm, or refuses when the request must name one.
+func (s *Server) one(ctx context.Context, args map[string]any) (account.Farm, error) {
+	all, f, err := s.pick(ctx, args)
+	if err != nil {
+		return account.Farm{}, err
+	}
+	if f == nil {
+		return account.Farm{}, refuse("there are several farms; pass farm as one of: %s", farmNames(all))
+	}
+	return *f, nil
+}
+
+func canSeeMoney(f account.Farm) bool { return f.Role == "owner" || f.Role == "manager" }
+
+// money turns minor units into an amount in the farm's currency.
+type money struct {
+	digits int
+}
+
+func moneyFor(f account.Farm) money { return money{geo.MinorDigits(f.Currency)} }
+
+func (m money) v(minor int64) float64 {
+	return float64(minor) / math.Pow10(m.digits)
+}
+
+func farmHeader(f account.Farm) map[string]any {
+	return map[string]any{"name": f.Name, "id": f.ID, "country": f.Country, "region": f.Region, "currency": f.Currency, "units": f.Units, "role": f.Role}
+}
+
+func (s *Server) answer(ctx context.Context, name string, args map[string]any) (any, error) {
+	if name == "species_info" {
+		return speciesInfo(str(args, "species"))
+	}
+	if name == "farm_overview" {
+		all, f, err := s.pick(ctx, args)
+		if err != nil {
+			return nil, err
+		}
+		list := all
+		if f != nil {
+			list = []account.Farm{*f}
+		}
+		out := []any{}
+		for _, fm := range list {
+			o, err := s.overview(ctx, fm)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, o)
+		}
+		return map[string]any{"today": s.now().Format("2006-01-02"), "farms": out}, nil
+	}
+	f, err := s.one(ctx, args)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{"farm": farmHeader(f), "today": s.now().Format("2006-01-02")}
+	switch name {
+	case "find":
+		err = s.find(ctx, f, str(args, "query"), out)
+	case "list_animals":
+		err = s.listAnimals(ctx, f, args, out)
+	case "breeding":
+		var p []farm.Pregnancy
+		p, err = s.Farms.Pregnancies(ctx, f.ID)
+		out["pregnancies"] = p
+	case "tasks":
+		var r []farm.Reminder
+		r, err = s.Farms.Reminders(ctx, f.ID)
+		out["tasks"] = r
+	case "money":
+		err = s.profit(ctx, f, args, out)
+	case "money_entries":
+		err = s.entries(ctx, f, args, out)
+	case "events":
+		var ev []farm.Event
+		filter := farm.EventFilter{From: str(args, "from"), To: str(args, "to"), Limit: num(args, "limit", 30)}
+		if t := str(args, "type"); t != "" {
+			filter.Types = []string{t}
+		}
+		ev, err = s.Farms.ListEvents(ctx, f.ID, filter)
+		out["events"] = trimEvents(ev, canSeeMoney(f))
+	case "feed_stock":
+		var st []farm.StockItem
+		st, err = s.Farms.ListStock(ctx, f.ID)
+		out["stock"] = st
+	case "crops":
+		err = s.crops(ctx, f, str(args, "plot"), out)
+	case "house_plants":
+		err = s.housePlants(ctx, f, out)
+	default:
+		return nil, refuse("unknown tool")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (s *Server) overview(ctx context.Context, f account.Farm) (map[string]any, error) {
+	counts, err := s.Farms.HeadCounts(ctx, f.ID)
+	if err != nil {
+		return nil, err
+	}
+	herd := []any{}
+	keys := make([]string, 0, len(counts))
+	for k := range counts {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		c := counts[k]
+		sp, _ := catalog.Get(k)
+		herd = append(herd, map[string]any{"species": k, "name": sp.Name, "total": c.Total, "females": c.Females, "males": c.Males,
+			"tracked_one_by_one": c.Individuals, "in_flocks_or_batches": c.InBatches, "flocks_or_batches": c.Batches})
+	}
+	rem, err := s.Farms.Reminders(ctx, f.ID)
+	if err != nil {
+		return nil, err
+	}
+	preg, err := s.Farms.Pregnancies(ctx, f.ID)
+	if err != nil {
+		return nil, err
+	}
+	plots, err := s.Farms.ListPlots(ctx, f.ID)
+	if err != nil {
+		return nil, err
+	}
+	plants, err := s.Farms.ListHousePlants(ctx, f.ID)
+	if err != nil {
+		return nil, err
+	}
+	land, err := s.Farms.GetLand(ctx, f.ID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) && !errors.Is(err, farm.ErrNotFound) {
+		return nil, err
+	}
+	o := map[string]any{"farm": farmHeader(f), "animals": herd, "tasks_today": len(rem), "tasks": firstN(rem, 10),
+		"pregnancies": len(preg), "crop_plots": len(plots), "house_plants": len(plants), "land": land}
+	if canSeeMoney(f) {
+		now := s.now()
+		rep, err := s.Farms.Profit(ctx, f.ID, f.Currency, now.AddDate(0, -11, 0).Format("2006-01")+"-01", now.Format("2006-01-02"))
+		if err != nil {
+			return nil, err
+		}
+		m := moneyFor(f)
+		o["money_last_12_months"] = map[string]any{"currency": f.Currency, "income": m.v(rep.Totals.Income), "running_costs": m.v(rep.Totals.Running),
+			"setup_costs": m.v(rep.Totals.Setup), "profit": m.v(rep.Totals.Profit), "all_setup_ever": m.v(rep.Investment),
+			"net_since_start": m.v(rep.CumulativeNet), "setup_recovered": rep.Recovered}
+	}
+	return o, nil
+}
+
+func firstN[T any](list []T, n int) []T {
+	if len(list) > n {
+		return list[:n]
+	}
+	return list
+}
+
+func (s *Server) find(ctx context.Context, f account.Farm, q string, out map[string]any) error {
+	found, err := s.Farms.Lookup(ctx, f.ID, q)
+	if err != nil {
+		return err
+	}
+	out["matches"] = found
+	if len(found) == 0 {
+		out["note"] = "Nothing on this farm matches. Try part of the tag, e.g. 0001, or a nickname."
+		return nil
+	}
+	// Exact tag wins; otherwise show the record only when there is one match.
+	pick := -1
+	for i, r := range found {
+		if strings.EqualFold(r.Tag, q) {
+			pick = i
+			break
+		}
+	}
+	if pick < 0 && len(found) == 1 {
+		pick = 0
+	}
+	if pick < 0 {
+		return nil
+	}
+	r := found[pick]
+	switch r.Type {
+	case "animal":
+		rec, err := s.animal(ctx, f, r.ID)
+		if err != nil {
+			return err
+		}
+		out["record"] = rec
+	case "batch":
+		b, err := s.Farms.GetBatch(ctx, f.ID, r.ID)
+		if err != nil {
+			return err
+		}
+		ev, err := s.Farms.ListEvents(ctx, f.ID, farm.EventFilter{SubjectType: "batch", SubjectID: b.ID, Limit: 40})
+		if err != nil {
+			return err
+		}
+		wd, err := s.Farms.ActiveWithdrawals(ctx, f.ID, "batch", b.ID)
+		if err != nil {
+			return err
+		}
+		rec := map[string]any{"type": "batch", "batch": b, "events": trimEvents(ev, canSeeMoney(f)), "withdrawals_running": wd}
+		if canSeeMoney(f) {
+			sm, err := s.Farms.MoneyForSubject(ctx, f.ID, f.Currency, "batch", b.ID, b.SpeciesID, b.LiveCount)
+			if err != nil {
+				return err
+			}
+			rec["money"] = subjectMoney(f, sm)
+		}
+		out["record"] = rec
+	case "houseplant":
+		h, err := s.Farms.GetHousePlant(ctx, f.ID, r.ID)
+		if err != nil {
+			return err
+		}
+		logs, err := s.Farms.ListHousePlantLogs(ctx, f.ID, h.ID)
+		if err != nil {
+			return err
+		}
+		h.Care = nil
+		out["record"] = map[string]any{"type": "houseplant", "plant": h, "history": firstN(logs, 20)}
+	case "propagation":
+		p, err := s.Farms.GetPropagation(ctx, f.ID, r.ID)
+		if err != nil {
+			return err
+		}
+		if !canSeeMoney(f) {
+			p.IncomeMinor = 0
+		}
+		out["record"] = map[string]any{"type": "propagation", "batch": p, "income": moneyFor(f).v(p.IncomeMinor)}
+	case "plot":
+		return s.crops(ctx, f, r.Tag, out)
+	}
+	return nil
+}
+
+func (s *Server) animal(ctx context.Context, f account.Farm, id string) (map[string]any, error) {
+	a, err := s.Farms.GetAnimal(ctx, f.ID, id)
+	if err != nil {
+		return nil, err
+	}
+	ev, err := s.Farms.ListEvents(ctx, f.ID, farm.EventFilter{SubjectType: "animal", SubjectID: a.ID, Limit: 40})
+	if err != nil {
+		return nil, err
+	}
+	wd, err := s.Farms.ActiveWithdrawals(ctx, f.ID, "animal", a.ID)
+	if err != nil {
+		return nil, err
+	}
+	_, kids, err := s.Farms.FamilyTree(ctx, f.ID, a.ID)
+	if err != nil {
+		return nil, err
+	}
+	perf, err := s.Farms.Performance(ctx, f.ID, a.ID)
+	if err != nil {
+		return nil, err
+	}
+	offspring := []any{}
+	for _, k := range kids {
+		offspring = append(offspring, map[string]any{"tag": k.Tag, "nickname": k.Nickname, "sex": k.Sex, "dob": k.DOB, "status": k.Status})
+	}
+	rec := map[string]any{"type": "animal", "animal": a, "age": age(a.DOB, s.now()), "events": trimEvents(ev, canSeeMoney(f)),
+		"withdrawals_running": wd, "offspring": offspring, "breeding_performance": perf}
+	if canSeeMoney(f) {
+		heads := 0
+		for _, st := range farm.ActiveStatuses {
+			if st == a.Status {
+				heads = 1
+			}
+		}
+		sm, err := s.Farms.MoneyForSubject(ctx, f.ID, f.Currency, "animal", a.ID, a.SpeciesID, heads)
+		if err != nil {
+			return nil, err
+		}
+		rec["money"] = subjectMoney(f, sm)
+	}
+	return rec, nil
+}
+
+func subjectMoney(f account.Farm, sm farm.SubjectMoney) map[string]any {
+	m := moneyFor(f)
+	return map[string]any{"currency": f.Currency, "spent_directly": m.v(sm.DirectCost), "earned_directly": m.v(sm.DirectIncome),
+		"share_of_shared_costs": m.v(sm.SharedCost), "net": m.v(sm.Net)}
+}
+
+// age says how old an animal is, from its date of birth.
+func age(dob *string, now time.Time) string {
+	if dob == nil || *dob == "" {
+		return "unknown"
+	}
+	d, err := time.Parse("2006-01-02", *dob)
+	if err != nil {
+		return "unknown"
+	}
+	days := int(now.Sub(d).Hours() / 24)
+	switch {
+	case days < 0:
+		return "unknown"
+	case days < 60:
+		return fmt.Sprintf("%d days", days)
+	case days < 730:
+		return fmt.Sprintf("%d months", days/30)
+	}
+	y, mo := days/365, (days%365)/30
+	if mo == 0 {
+		return fmt.Sprintf("%d years", y)
+	}
+	return fmt.Sprintf("%d years %d months", y, mo)
+}
+
+// trimEvents leaves out who typed each entry and money amounts for workers.
+func trimEvents(ev []farm.Event, money bool) []any {
+	out := []any{}
+	for _, e := range ev {
+		data := map[string]any{}
+		for k, v := range e.Data {
+			if k == "undo" || k == "created" {
+				continue
+			}
+			if !money && (strings.Contains(k, "price") || strings.Contains(k, "cost") || strings.HasSuffix(k, "_minor")) {
+				continue
+			}
+			data[k] = v
+		}
+		out = append(out, map[string]any{"type": e.Type, "date": e.Date, "subject": e.SubjectTag, "details": data})
+	}
+	return out
+}
+
+func (s *Server) listAnimals(ctx context.Context, f account.Farm, args map[string]any, out map[string]any) error {
+	status := str(args, "status")
+	if status == "on_farm" {
+		status = ""
+	}
+	sp := str(args, "species")
+	if sp != "" {
+		if c, ok := lookupSpecies(sp); ok {
+			sp = c.ID
+		}
+	}
+	list, err := s.Farms.ListAnimals(ctx, f.ID, farm.AnimalFilter{SpeciesID: sp, Status: status, Sex: str(args, "sex")})
+	if err != nil {
+		return err
+	}
+	limit := num(args, "limit", 50)
+	rows := []any{}
+	for _, a := range firstN(list, limit) {
+		rows = append(rows, map[string]any{"tag": a.Tag, "own_tag": a.OwnTag, "nickname": a.Nickname, "species": a.SpeciesID, "breed": a.Breed,
+			"sex": a.Sex, "age": age(a.DOB, s.now()), "status": a.Status, "shed": a.LocationCode, "mother": a.DamTag, "father": a.SireTag})
+	}
+	out["animals"], out["total_matching"] = rows, len(list)
+	if len(list) > limit {
+		out["note"] = fmt.Sprintf("Showing %d of %d; raise limit for more.", limit, len(list))
+	}
+	if status == "" || status == "all" {
+		bs, err := s.Farms.ListBatches(ctx, f.ID, sp, "", "")
+		if err != nil {
+			return err
+		}
+		batches := []any{}
+		for _, b := range bs {
+			batches = append(batches, map[string]any{"tag": b.Tag, "name": b.Name, "species": b.SpeciesID, "purpose": b.Purpose, "stage": b.Stage,
+				"live_count": b.LiveCount, "started": b.StartDate, "status": b.Status, "location": b.LocationCode})
+		}
+		out["flocks_and_batches"] = batches
+	}
+	return nil
+}
+
+func (s *Server) profit(ctx context.Context, f account.Farm, args map[string]any, out map[string]any) error {
+	if !canSeeMoney(f) {
+		return refuse("money is only for the farm's owner and managers")
+	}
+	now := s.now()
+	from, to := str(args, "from"), str(args, "to")
+	if from == "" {
+		from = now.AddDate(0, -11, 0).Format("2006-01") + "-01"
+	}
+	if to == "" {
+		to = now.Format("2006-01-02")
+	}
+	if from > to {
+		return refuse("from must be on or before to")
+	}
+	rep, err := s.Farms.Profit(ctx, f.ID, f.Currency, from, to)
+	if err != nil {
+		return err
+	}
+	m := moneyFor(f)
+	parts := []any{}
+	for _, sp := range rep.Species {
+		cpu := map[string]float64{}
+		for k, v := range sp.CostPerUnit {
+			cpu[k] = m.v(v)
+		}
+		parts = append(parts, map[string]any{"what": label(sp.SpeciesID), "income": m.v(sp.Income), "running_costs": m.v(sp.Running),
+			"setup_costs": m.v(sp.Setup), "depreciation": m.v(sp.Depreciation), "profit": m.v(sp.Profit),
+			"production": sp.Production, "running_cost_per_unit": cpu})
+	}
+	cats := map[string]map[string]float64{}
+	for kind, byCat := range rep.ByCategory {
+		cats[kind] = map[string]float64{}
+		for c, v := range byCat {
+			cats[kind][c] = m.v(v)
+		}
+	}
+	months := []any{}
+	for _, mo := range rep.Monthly {
+		months = append(months, map[string]any{"month": mo.Month, "income": m.v(mo.Income), "running": m.v(mo.Running), "setup": m.v(mo.Setup)})
+	}
+	t := rep.Totals
+	out["money"] = map[string]any{"currency": f.Currency, "from": from, "to": to,
+		"totals": map[string]any{"income": m.v(t.Income), "running_costs": m.v(t.Running), "setup_costs": m.v(t.Setup),
+			"depreciation": m.v(t.Depreciation), "profit": m.v(t.Profit)},
+		"by_species_or_crop": parts, "by_category": cats, "monthly": months,
+		"all_setup_ever": m.v(rep.Investment), "net_since_start": m.v(rep.CumulativeNet),
+		"average_monthly_net_last_6_months": m.v(rep.AvgMonthlyNet), "payback_months_left": rep.PaybackMonths, "setup_recovered": rep.Recovered,
+		"how": "profit = income - running costs - depreciation of setup costs; shared costs are split by head count"}
+	return nil
+}
+
+// label names a profit row: a species, a crop ("crop:<id>") or the house plants.
+func label(key string) string {
+	if key == farm.PlantsKey {
+		return "house plants and nursery"
+	}
+	if strings.HasPrefix(key, "crop:") {
+		if c, ok := catalog.GetCrop(strings.TrimPrefix(key, "crop:")); ok {
+			return "crop: " + c.Name
+		}
+		return key
+	}
+	if sp, ok := catalog.Get(key); ok {
+		return sp.Name
+	}
+	return key
+}
+
+func (s *Server) entries(ctx context.Context, f account.Farm, args map[string]any, out map[string]any) error {
+	if !canSeeMoney(f) {
+		return refuse("money is only for the farm's owner and managers")
+	}
+	list, err := s.Farms.ListMoney(ctx, f.ID, farm.MoneyFilter{Kind: str(args, "kind"), From: str(args, "from"), To: str(args, "to")})
+	if err != nil {
+		return err
+	}
+	cat := str(args, "category")
+	m := moneyFor(f)
+	rows := []any{}
+	var total int64
+	for _, e := range list {
+		if cat != "" && e.Category != cat {
+			continue
+		}
+		total += e.AmountMinor
+		rows = append(rows, map[string]any{"date": e.Date, "kind": e.Kind, "category": e.Category, "amount": m.v(e.AmountMinor),
+			"description": e.Description, "for": e.LinkLabel})
+	}
+	limit := num(args, "limit", 50)
+	out["currency"], out["count"], out["total_of_all_matching"] = f.Currency, len(rows), m.v(total)
+	out["entries"] = firstN(rows, limit)
+	return nil
+}
+
+func (s *Server) crops(ctx context.Context, f account.Farm, want string, out map[string]any) error {
+	land, err := s.Farms.GetLand(ctx, f.ID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) && !errors.Is(err, farm.ErrNotFound) {
+		return err
+	}
+	out["land"] = land
+	plots, err := s.Farms.ListPlots(ctx, f.ID)
+	if err != nil {
+		return err
+	}
+	rows := []any{}
+	for _, p := range plots {
+		if want != "" && !strings.EqualFold(p.Code, want) && !strings.EqualFold(p.Name, want) {
+			continue
+		}
+		plan, err := s.Farms.PlotPlan(ctx, f.ID, p.ID, "", false)
+		if err != nil {
+			return err
+		}
+		row := map[string]any{"code": p.Code, "name": p.Name, "crop": plan.CropName, "variety": p.Variety, "area_m2": p.AreaM2, "status": p.Status,
+			"planted_on": p.PlantedOn, "method": p.Method, "irrigation": p.Irrigation, "day_of_crop": plan.DayOfCrop, "stage": plan.Stage.Name,
+			"harvest": plan.Harvest}
+		if plan.Planted && !plan.Water.Rainfed {
+			row["next_watering"], row["litres_per_watering"], row["water_every_days"] = plan.Water.NextDate, plan.Water.PerWateringL, plan.Water.IntervalDays
+		}
+		due := []any{}
+		for _, d := range plan.Fertilizer.Doses {
+			if d.Status == "due" || d.Status == "upcoming" || (want != "" && d.Status != "done") {
+				due = append(due, d)
+			}
+		}
+		row["fertilizer_doses"] = due
+		if want != "" {
+			row["water"], row["fertilizer_need_kg_npk"], row["fertilizer_notes"] = plan.Water, plan.Fertilizer.NeedKg, plan.Fertilizer.Notes
+			row["farm_made_fertilizer"], row["care"], row["figures_verified"] = plan.FarmMade, plan.Care, plan.Verified
+		}
+		rows = append(rows, row)
+	}
+	if want != "" && len(rows) == 0 {
+		return refuse("no plot called %q", safe(want))
+	}
+	out["plots"] = rows
+	return nil
+}
+
+func (s *Server) housePlants(ctx context.Context, f account.Farm, out map[string]any) error {
+	plants, err := s.Farms.ListHousePlants(ctx, f.ID)
+	if err != nil {
+		return err
+	}
+	rows := []any{}
+	for _, h := range plants {
+		row := map[string]any{"code": h.Code, "name": h.Name, "nickname": h.Nickname, "room": h.Room, "light": h.Light, "pot_cm": h.PotCm,
+			"purpose": h.Purpose, "status": h.Status}
+		if sc := h.Schedule; sc != nil {
+			row["season"], row["water_every_days"], row["next_water"], row["water_status"] = sc.Season, sc.WaterEvery, sc.NextWater, sc.WaterStatus
+			row["next_feed"], row["feed_status"], row["feed"], row["repot_due"], row["light_match"] = sc.NextFeed, sc.FeedStatus, sc.Feed, sc.RepotDue, sc.LightMatch
+		}
+		rows = append(rows, row)
+	}
+	props, err := s.Farms.ListPropagations(ctx, f.ID)
+	if err != nil {
+		return err
+	}
+	m := moneyFor(f)
+	pr := []any{}
+	for _, p := range props {
+		row := map[string]any{"code": p.Code, "plant": p.Name, "method": p.Method, "started_on": p.StartedOn, "started": p.Started, "rooted": p.Rooted,
+			"sold": p.Sold, "lost": p.Lost, "kept": p.Kept, "ready_to_sell": p.Sellable, "stage": p.Stage, "ready_around": p.ReadyAround}
+		if canSeeMoney(f) {
+			row["income"] = m.v(p.IncomeMinor)
+		}
+		pr = append(pr, row)
+	}
+	out["house_plants"], out["propagation_batches"] = rows, pr
+	return nil
+}
+
+func lookupSpecies(q string) (catalog.Species, bool) {
+	if sp, ok := catalog.Get(strings.ToLower(q)); ok {
+		return sp, true
+	}
+	for _, sp := range catalog.All() {
+		if strings.EqualFold(sp.Name, q) || strings.EqualFold(sp.ScientificName, q) || strings.EqualFold(sp.Code, q) {
+			return sp, true
+		}
+	}
+	return catalog.Species{}, false
+}
+
+func speciesInfo(q string) (any, error) {
+	sp, ok := lookupSpecies(q)
+	if !ok {
+		ids := []string{}
+		for _, s := range catalog.All() {
+			ids = append(ids, s.ID)
+		}
+		return nil, refuse("unknown species; known ids: %s", strings.Join(ids, ", "))
+	}
+	return map[string]any{"species": sp, "note": "Typical values from the app's catalog; a farm may override them."}, nil
+}

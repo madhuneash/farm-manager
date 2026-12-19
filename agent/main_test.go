@@ -1,0 +1,32 @@
+package main
+
+import "testing"
+
+func TestParseResult(t *testing.T) {
+	res, err := parseResult("Here you go:\n```json\n{\"summary\":\"Water less\",\"care\":[\"mulch\"],\"sources\":[{\"title\":\"TNAU\",\"url\":\"https://agritech.tnau.ac.in\"}]}\n```")
+	if err != nil || res.Summary != "Water less" || len(res.Care) != 1 || len(res.Sources) != 1 {
+		t.Fatalf("%v %+v", err, res)
+	}
+	for _, bad := range []string{"no json here", "{\"care\":[]}", "{broken"} {
+		if _, err := parseResult(bad); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+}
+
+func TestParsePlant(t *testing.T) {
+	res, err := parsePlant("Here you go:\n{\"is_plant\":true,\"matches\":[{\"common_name\":\"Monstera\",\"scientific_name\":\"Monstera deliciosa\",\"confidence\":0.92}],\"care\":{\"name\":\"Monstera\"}}")
+	if err != nil || len(res.Matches) != 1 || string(res.Care) != `{"name":"Monstera"}` {
+		t.Fatalf("%v %+v", err, res)
+	}
+	if _, err := parsePlant(`{"is_plant":true,"matches":[]}`); err == nil {
+		t.Error("a plant with no match should fail")
+	}
+	if res, err := parsePlant(`{"is_plant":false,"matches":[],"health":"a cat"}`); err != nil || res.IsPlant {
+		t.Errorf("not a plant: %v %+v", err, res)
+	}
+	got := keepSources([]source{{URL: "https://made.up"}, {URL: "https://rhs.org.uk/x"}}, map[string]string{"https://rhs.org.uk/x": "RHS"})
+	if len(got) != 1 || got[0].Title != "RHS" {
+		t.Errorf("sources: %+v", got)
+	}
+}

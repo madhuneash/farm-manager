@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Farm Manager</title>
+  <meta name="description" content="Free, open-source farm management: livestock, poultry and fish, breeding, health, stock and profit.">
+  <meta name="theme-color" content="#3f8f4a">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <!-- Living farm background. Decorative only, hidden from screen readers. -->
+  <div class="scene" aria-hidden="true">
+    <svg class="scene-svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
+      <defs>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" class="sky-top"/>
+          <stop offset="1" class="sky-bottom"/>
+        </linearGradient>
+        <radialGradient id="sunglow">
+          <stop offset="0" stop-color="#fff6c2" stop-opacity=".95"/>
+          <stop offset=".45" stop-color="#ffd54f" stop-opacity=".45"/>
+          <stop offset="1" stop-color="#ffd54f" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="moonglow">
+          <stop offset="0" stop-color="#fffbe6" stop-opacity=".7"/>
+          <stop offset="1" stop-color="#fffbe6" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" class="water-top"/>
+          <stop offset="1" class="water-bottom"/>
+        </linearGradient>
+        <g id="cloud">
+          <ellipse cx="0" cy="0" rx="70" ry="28"/>
+          <ellipse cx="-50" cy="10" rx="50" ry="22"/>
+          <ellipse cx="55" cy="10" rx="55" ry="22"/>
+          <ellipse cx="10" cy="-20" rx="45" ry="30"/>
+        </g>
+        <g id="tree">
+          <rect x="-6" y="0" width="12" height="46" rx="3" class="trunk"/>
+          <circle cx="0" cy="-10" r="34" class="leaf"/>
+          <circle cx="-20" cy="6" r="24" class="leaf"/>
+          <circle cx="22" cy="6" r="24" class="leaf"/>
+        </g>
+      </defs>
+
+      <rect width="1600" height="900" fill="url(#sky)"/>
+
+      <g class="stars"></g>
+
+      <g class="sun">
+        <circle cx="1280" cy="170" r="170" fill="url(#sunglow)" class="sun-glow"/>
+        <circle cx="1280" cy="170" r="62" fill="#ffd54f"/>
+        <g class="sun-rays" stroke="#ffe082" stroke-width="6" stroke-linecap="round">
+          <line x1="1280" y1="70" x2="1280" y2="40"/><line x1="1280" y1="270" x2="1280" y2="300"/>
+          <line x1="1180" y1="170" x2="1150" y2="170"/><line x1="1380" y1="170" x2="1410" y2="170"/>
+          <line x1="1209" y1="99" x2="1188" y2="78"/><line x1="1351" y1="241" x2="1372" y2="262"/>
+          <line x1="1209" y1="241" x2="1188" y2="262"/><line x1="1351" y1="99" x2="1372" y2="78"/>
+        </g>
+      </g>
+      <g class="moon">
+        <circle cx="1280" cy="160" r="140" fill="url(#moonglow)"/>
+        <circle cx="1280" cy="160" r="52" fill="#fff8dc"/>
+        <circle cx="1302" cy="148" r="48" class="moon-cut"/>
+      </g>
+
+      <g class="clouds">
+        <use href="#cloud" class="cloud c1" x="0" y="140"/>
+        <use href="#cloud" class="cloud c2" x="0" y="230"/>
+        <use href="#cloud" class="cloud c3" x="0" y="100"/>
+        <use href="#cloud" class="cloud c4" x="0" y="300"/>
+      </g>
+
+      <g class="birds">
+        <g class="flock f1">
+          <path class="bird" d="M0 0 q10 -10 20 0 q10 -10 20 0"/>
+          <path class="bird b2" d="M40 22 q8 -8 16 0 q8 -8 16 0"/>
+          <path class="bird b3" d="M-30 26 q8 -8 16 0 q8 -8 16 0"/>
+        </g>
+        <g class="flock f2">
+          <path class="bird" d="M0 0 q9 -9 18 0 q9 -9 18 0"/>
+          <path class="bird b2" d="M32 16 q7 -7 14 0 q7 -7 14 0"/>
+        </g>
+      </g>
+
+      <!-- Far hills -->
+      <g class="parallax" data-depth="0.35">
+        <path class="hill h1" d="M-200 620 C 100 500, 300 520, 520 580 S 900 480, 1150 560 S 1550 500, 1800 570 L1800 900 L-200 900Z"/>
+      </g>
+
+      <!-- Middle hills with windmill, barn and trees -->
+      <g class="parallax" data-depth="0.6">
+        <path class="hill h2" d="M-200 690 C 120 600, 380 640, 640 670 S 1080 600, 1320 650 S 1650 640, 1800 660 L1800 900 L-200 900Z"/>
+        <g class="windmill" transform="translate(330 560)">
+          <path d="M-14 0 L14 0 L8 -120 L-8 -120Z" class="mill-tower"/>
+          <g transform="translate(0 -124)">
+            <g class="blade-spin">
+              <rect x="-4" y="-80" width="8" height="80" rx="3" class="blade"/>
+              <rect x="-4" y="-80" width="8" height="80" rx="3" class="blade" transform="rotate(90)"/>
+              <rect x="-4" y="-80" width="8" height="80" rx="3" class="blade" transform="rotate(180)"/>
+              <rect x="-4" y="-80" width="8" height="80" rx="3" class="blade" transform="rotate(270)"/>
+              <circle r="8" class="hub"/>
+            </g>
+          </g>
+        </g>
+        <g class="barn" transform="translate(1080 600)">
+          <rect x="-70" y="-60" width="140" height="70" class="barn-wall"/>
+          <path d="M-82 -58 L0 -118 L82 -58Z" class="barn-roof"/>
+          <rect x="-20" y="-40" width="40" height="50" class="barn-door"/>
+          <path d="M-20 -40 L20 10 M20 -40 L-20 10" class="barn-cross"/>
+          <rect x="-55" y="-46" width="22" height="18" class="barn-win"/>
+          <rect x="33" y="-46" width="22" height="18" class="barn-win"/>
+        </g>
+        <g transform="translate(560 610)"><g class="sway"><use href="#tree"/></g></g>
+        <g transform="translate(1240 600)"><g class="sway s2"><use href="#tree"/></g></g>
+        <g transform="translate(1420 620)"><g class="sway s3"><use href="#tree"/></g></g>
+      </g>
+
+      <!-- Near hill with animals walking -->
+      <g class="parallax" data-depth="1">
+        <path class="hill h3" d="M-200 760 C 200 700, 500 730, 800 760 S 1300 700, 1800 750 L1800 900 L-200 900Z"/>
+        <g class="walker w-cow"><g class="bob"><text class="emoji" font-size="54">🐄</text></g></g>
+        <g class="walker w-goat"><g class="bob"><text class="emoji" font-size="40">🐐</text></g></g>
+        <g class="peck"><text class="emoji" x="760" y="790" font-size="34">🐔</text></g>
+        <g class="peck p2"><text class="emoji" x="810" y="800" font-size="24">🐤</text></g>
+        <g class="pond">
+          <ellipse cx="1330" cy="815" rx="190" ry="42" fill="url(#water)"/>
+          <ellipse class="ripple r1" cx="1290" cy="815" rx="20" ry="5"/>
+          <ellipse class="ripple r2" cx="1390" cy="822" rx="20" ry="5"/>
+          <ellipse class="ripple r3" cx="1340" cy="808" rx="20" ry="5"/>
+          <g transform="translate(1350 815)"><g class="jumper"><text class="emoji" font-size="30" x="-15" y="0">🐟</text></g></g>
+          <g class="paddle"><text class="emoji" x="1220" y="822" font-size="30">🦆</text></g>
+        </g>
+        <g class="grass"></g>
+      </g>
+
+      <g class="fireflies"></g>
+    </svg>
+    <div class="scene-veil"></div>
+  </div>
+
+  <div id="app" class="app">
+    <div class="boot">
+      <div class="boot-logo">🌾</div>
+      <p>Loading Farm Manager…</p>
+    </div>
+  </div>
+  <div id="modal-root"></div>
+  <div id="toast-root" role="status" aria-live="polite"></div>
+  <noscript><p class="noscript">Farm Manager needs JavaScript turned on.</p></noscript>
+</body>
+</html>

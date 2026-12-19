@@ -1,0 +1,324 @@
+// Package api is the HTTP JSON API and static file server.
+package api
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"log/slog"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/madhuneash/farm-manager/internal/account"
+	"github.com/madhuneash/farm-manager/internal/agent"
+	"github.com/madhuneash/farm-manager/internal/farm"
+)
+
+const sessionCookie = "fm_session"
+
+// Server wires the account and farm layers to HTTP.
+type Server struct {
+	Accounts *account.Service
+	Farms    *farm.Store
+	Static   fs.FS
+	// SecureCookies marks cookies Secure (set when served over HTTPS).
+	SecureCookies bool
+	Log           *slog.Logger
+	// Agent is the optional local advice agent (nil when none is configured).
+	Agent *agent.Client
+
+	limiter     *rateLimiter
+	adviceSlots chan struct{}
+}
+
+// Handler returns the full HTTP handler.
+func (s *Server) Handler() http.Handler {
+	if s.Log == nil {
+		s.Log = slog.Default()
+	}
+	s.limiter = newRateLimiter(10, time.Minute)
+	s.adviceSlots = make(chan struct{}, 2) // at most 2 agent calls at once
+	mux := http.NewServeMux()
+
+	// Public
+	mux.HandleFunc("POST /api/auth/register", s.register)
+	mux.HandleFunc("POST /api/auth/login", s.login)
+	mux.HandleFunc("POST /api/auth/logout", s.logout)
+	mux.HandleFunc("GET /api/meta", s.meta)
+	mux.HandleFunc("GET /api/houseplant-catalog", s.houseplantCatalog)
+	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) })
+
+	// Signed in
+	mux.Handle("GET /api/me", s.auth(s.me))
+	mux.Handle("GET /api/farms", s.auth(s.listFarms))
+	mux.Handle("POST /api/farms", s.auth(s.createFarm))
+
+	// Inside a farm. The minimum role is checked per route.
+	f := func(pattern string, role string, h farmHandler) { mux.Handle(pattern, s.auth(s.inFarm(role, h))) }
+	f("GET /api/farms/{farm}", "worker", s.getFarm)
+	f("PUT /api/farms/{farm}", "owner", s.updateFarm)
+	f("GET /api/farms/{farm}/members", "worker", s.listMembers)
+	f("POST /api/farms/{farm}/members", "owner", s.addMember)
+	f("DELETE /api/farms/{farm}/members/{user}", "owner", s.removeMember)
+	f("GET /api/farms/{farm}/species", "worker", s.listSpecies)
+	f("PUT /api/farms/{farm}/species/{species}", "manager", s.setSpecies)
+	f("GET /api/farms/{farm}/locations", "worker", s.listLocations)
+	f("POST /api/farms/{farm}/locations", "manager", s.createLocation)
+	f("GET /api/farms/{farm}/animals", "worker", s.listAnimals)
+	f("POST /api/farms/{farm}/animals", "worker", s.createAnimal)
+	f("GET /api/farms/{farm}/animals/{id}", "worker", s.getAnimal)
+	f("PATCH /api/farms/{farm}/animals/{id}", "worker", s.updateAnimal)
+	f("GET /api/farms/{farm}/batches", "worker", s.listBatches)
+	f("POST /api/farms/{farm}/batches", "worker", s.createBatch)
+	f("GET /api/farms/{farm}/batches/{id}", "worker", s.getBatch)
+	f("PATCH /api/farms/{farm}/batches/{id}", "worker", s.updateBatch)
+	f("GET /api/farms/{farm}/events", "worker", s.listEvents)
+	f("POST /api/farms/{farm}/events", "worker", s.recordEvent)
+	f("POST /api/farms/{farm}/events/{id}/void", "manager", s.voidEvent)
+	f("GET /api/farms/{farm}/lookup", "worker", s.lookup)
+	f("GET /api/farms/{farm}/breeding", "worker", s.breeding)
+	f("GET /api/farms/{farm}/breeding/check", "worker", s.checkPairing)
+	f("GET /api/farms/{farm}/money", "manager", s.listMoney)
+	f("POST /api/farms/{farm}/money", "worker", s.addMoney)
+	f("POST /api/farms/{farm}/money/{id}/void", "manager", s.voidMoney)
+	f("GET /api/farms/{farm}/reports/profit", "manager", s.profit)
+	f("GET /api/farms/{farm}/reports/money.csv", "manager", s.moneyCSV)
+	f("GET /api/farms/{farm}/health-products", "worker", s.listHealthProducts)
+	f("POST /api/farms/{farm}/health-products", "manager", s.addHealthProduct)
+	f("GET /api/farms/{farm}/stock", "worker", s.listStock)
+	f("POST /api/farms/{farm}/stock", "manager", s.addStockItem)
+	f("POST /api/farms/{farm}/stock/{id}/moves", "worker", s.moveStock)
+	f("GET /api/farms/{farm}/water", "worker", s.listWater)
+	f("POST /api/farms/{farm}/water", "worker", s.addWater)
+	f("GET /api/farms/{farm}/reminders", "worker", s.reminders)
+	f("GET /api/farms/{farm}/dashboard", "worker", s.dashboard)
+	f("GET /api/farms/{farm}/qr", "worker", s.qr)
+	f("GET /api/farms/{farm}/audit", "owner", s.audit)
+	f("GET /api/farms/{farm}/land", "worker", s.getLand)
+	f("PUT /api/farms/{farm}/land", "manager", s.setLand)
+	f("GET /api/farms/{farm}/plots", "worker", s.listPlots)
+	f("POST /api/farms/{farm}/plots", "manager", s.createPlot)
+	f("GET /api/farms/{farm}/plots/{id}", "worker", s.getPlot)
+	f("PUT /api/farms/{farm}/plots/{id}", "manager", s.updatePlot)
+	f("GET /api/farms/{farm}/plots/{id}/plan", "worker", s.plotPlan)
+	f("POST /api/farms/{farm}/plots/{id}/logs", "worker", s.addPlotLog)
+	f("POST /api/farms/{farm}/plot-logs/{id}/void", "manager", s.voidPlotLog)
+	f("POST /api/farms/{farm}/plots/{id}/advice", "manager", s.askAdvice)
+	f("GET /api/farms/{farm}/advice/{id}", "worker", s.getAdvice)
+	f("GET /api/farms/{farm}/houseplants", "worker", s.listHousePlants)
+	f("POST /api/farms/{farm}/houseplants", "manager", s.createHousePlant)
+	f("GET /api/farms/{farm}/houseplants/{id}", "worker", s.getHousePlant)
+	f("PUT /api/farms/{farm}/houseplants/{id}", "manager", s.updateHousePlant)
+	f("POST /api/farms/{farm}/houseplants/{id}/logs", "worker", s.addHousePlantLog)
+	f("POST /api/farms/{farm}/houseplant-logs/{id}/void", "manager", s.voidHousePlantLog)
+	f("POST /api/farms/{farm}/propagations", "manager", s.createPropagation)
+	f("PUT /api/farms/{farm}/propagations/{id}", "worker", s.updatePropagation)
+	f("POST /api/farms/{farm}/propagations/{id}/sell", "manager", s.sellPropagation)
+	f("POST /api/farms/{farm}/plant-id", "worker", s.identifyPlant)
+	f("GET /api/farms/{farm}/plant-id", "worker", s.listPlantIDs)
+	f("GET /api/farms/{farm}/plant-id/{id}", "worker", s.getPlantID)
+
+	mux.Handle("/api/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeErr(w, http.StatusNotFound, "no such API route")
+	}))
+	if s.Static != nil {
+		mux.Handle("/", s.static())
+	}
+	return s.secure(s.logRequests(mux))
+}
+
+// ---------- Middleware ----------
+
+type ctxKey int
+
+const (
+	userKey ctxKey = iota
+)
+
+type farmHandler func(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm)
+
+func (s *Server) auth(h func(http.ResponseWriter, *http.Request, account.User)) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := r.Cookie(sessionCookie)
+		token := ""
+		if err == nil {
+			token = c.Value
+		}
+		u, err := s.Accounts.SessionUser(r.Context(), token)
+		if err != nil {
+			writeErr(w, http.StatusUnauthorized, "please sign in")
+			return
+		}
+		h(w, r.WithContext(context.WithValue(r.Context(), userKey, u)), u)
+	})
+}
+
+var roleRank = map[string]int{"worker": 1, "manager": 2, "owner": 3}
+
+func (s *Server) inFarm(minRole string, h farmHandler) func(http.ResponseWriter, *http.Request, account.User) {
+	return func(w http.ResponseWriter, r *http.Request, u account.User) {
+		f, err := s.Accounts.GetFarm(r.Context(), u.ID, r.PathValue("farm"))
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if roleRank[f.Role] < roleRank[minRole] {
+			writeErr(w, http.StatusForbidden, "your role ("+f.Role+") can't do this")
+			return
+		}
+		h(w, r, u, f)
+	}
+}
+
+// secure adds security headers and blocks cross-site form posts.
+func (s *Server) secure(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "same-origin")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Permissions-Policy", "camera=(self), geolocation=()")
+		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'")
+		// API writes must come from our own page: browsers won't send this header cross-site without CORS approval.
+		if strings.HasPrefix(r.URL.Path, "/api/") && r.Method != http.MethodGet && r.Method != http.MethodHead {
+			if r.Header.Get("X-Requested-With") != "farm-manager" {
+				writeErr(w, http.StatusForbidden, "missing request header")
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(code int) { w.status = code; w.ResponseWriter.WriteHeader(code) }
+
+func (s *Server) logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		sw := &statusWriter{ResponseWriter: w, status: 200}
+		next.ServeHTTP(sw, r)
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			s.Log.Info("request", "method", r.Method, "path", r.URL.Path, "status", sw.status, "ms", time.Since(start).Milliseconds())
+		}
+	})
+}
+
+// ---------- Helpers ----------
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeErr(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, farm.ErrInvalid):
+		msg := strings.TrimPrefix(err.Error(), farm.ErrInvalid.Error()+": ")
+		writeErr(w, http.StatusBadRequest, msg)
+	case errors.Is(err, farm.ErrNotFound):
+		writeErr(w, http.StatusNotFound, "not found")
+	case errors.Is(err, farm.ErrForbidden):
+		writeErr(w, http.StatusForbidden, "not allowed")
+	case errors.Is(err, farm.ErrConflict):
+		writeErr(w, http.StatusConflict, strings.TrimPrefix(err.Error(), farm.ErrConflict.Error()+": "))
+	case errors.Is(err, account.ErrBadLogin):
+		writeErr(w, http.StatusUnauthorized, err.Error())
+	case errors.Is(err, account.ErrEmailTaken):
+		writeErr(w, http.StatusConflict, err.Error())
+	default:
+		s.Log.Error("request failed", "path", r.URL.Path, "err", err)
+		writeErr(w, http.StatusInternalServerError, "something went wrong")
+	}
+}
+
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad request body: "+err.Error())
+		return false
+	}
+	return true
+}
+
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// rateLimiter allows n attempts per window per key (used for sign-in).
+type rateLimiter struct {
+	mu     sync.Mutex
+	n      int
+	window time.Duration
+	hits   map[string][]time.Time
+}
+
+func newRateLimiter(n int, window time.Duration) *rateLimiter {
+	return &rateLimiter{n: n, window: window, hits: map[string][]time.Time{}}
+}
+
+func (l *rateLimiter) allow(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := time.Now()
+	keep := l.hits[key][:0]
+	for _, t := range l.hits[key] {
+		if now.Sub(t) < l.window {
+			keep = append(keep, t)
+		}
+	}
+	if len(keep) >= l.n {
+		l.hits[key] = keep
+		return false
+	}
+	l.hits[key] = append(keep, now)
+	if len(l.hits) > 10000 { // keep memory bounded
+		l.hits = map[string][]time.Time{}
+	}
+	return true
+}
+
+// static serves the web app, falling back to index.html for app routes.
+func (s *Server) static() http.Handler {
+	files := http.FileServer(http.FS(s.Static))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := strings.TrimPrefix(r.URL.Path, "/")
+		if p == "" {
+			p = "index.html"
+		}
+		if _, err := fs.Stat(s.Static, p); err != nil {
+			r.URL.Path = "/"
+			p = "index.html"
+		}
+		// Always revalidate so a new release never mixes with old modules;
+		// the content-hash ETag makes unchanged files a cheap 304.
+		w.Header().Set("Cache-Control", "no-cache")
+		if b, err := fs.ReadFile(s.Static, p); err == nil {
+			sum := sha256.Sum256(b)
+			w.Header().Set("ETag", `"`+hex.EncodeToString(sum[:8])+`"`)
+		}
+		files.ServeHTTP(w, r)
+	})
+}

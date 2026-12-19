@@ -1,0 +1,8 @@
+# Local databases and builds
+*.db
+*.db-shm
+*.db-wal
+data/
+farm-manager
+farm-manager.exe
+dist/

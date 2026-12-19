@@ -1,0 +1,76 @@
+# 🚜 Farm Manager
+
+An open-source app for small and mid-size farms. It tracks **livestock, poultry and fish** in one place: every animal's ID and history, births and the breeding cycle, health and medicine, feed stock, water quality, and **money**, from setup costs through daily running costs to profit for each species.
+
+It runs as a single Go binary with the web app built in. It works on a phone (you can install it to the home screen, and it keeps working without signal) and on a laptop.
+
+## What it does
+
+| | |
+|---|---|
+| 🐄 **Animals** | Cow, buffalo, goat, pig, horse and rabbit are tracked one by one. Chicken, duck, quail and fish are tracked in batches. Rabbit litters start as a batch, and breeders can be promoted to their own ID. |
+| 🔢 **IDs and QR labels** | Every animal gets an ID like `COW-26-0012`, every batch one like `CHK-26-B004`, and every place one like `PND-02`. Print a QR label and scan it to open the record. |
+| 💞 **Breeding** | Records heat, mating/AI, pregnancy checks and births, with due dates and countdowns. Calves are created automatically with their mother and father. The family tree warns about inbreeding before you pair two animals. |
+| 🥚 **Hatching** | Incubation batches, candling, hatch rate. Chicks move to brooding automatically. |
+| 💉 **Health** | Treatments, vaccines and deworming with due dates. A **withdrawal lock** warns when milk, eggs or meat can't be sold yet. |
+| 🐟 **Fish** | Edible and ornamental fish are kept separate. Covers stages, sampling (average weight and biomass), and harvest. Water tests are checked against each species' range. |
+| 🌾 **Feed and stock** | Tracks feed bought and used, shows days left, and warns when stock is low or near expiry. |
+| 💰 **Money** | Setup, running costs and income, with depreciation, payback and profit for each species. Shared costs are split by head count. Exports to CSV. The currency follows your country. |
+| 🌱 **Crops and land** | Enter your total land and split it into plots, shown on an animated land map. Each plot gets a plan for its crop: growth stage and harvest window, watering worked out from your local weather forecast (FAO-56 crop water use, skipped when rain is coming), and a fertilizer schedule you can switch between organic, inorganic and mixed. Covers 33 crops, plus any crop you name. |
+| ♻️ **Fertilizer from your animals** | Works out how much manure your herd makes and how much nitrogen it could supply, then lists what you can make from it: compost, vermicompost, jeevamrutha, panchagavya, fish amino acid, pond water and more, with steps and safety notes. |
+| 🪴 **House plants** | For homes and small nurseries as well as farms. A care guide for 35 popular indoor plants (light, watering, humidity, feeding, soil, repotting, pet safety, propagation, common problems), searchable by any common name. Your own plants get a schedule that follows the season, the light where they stand and the pot size, with one-tap "Watered" and reminders. Propagation batches track cuttings from mother plants through rooting to sale, and sales go to the money report. Choose "House plants" at sign-up to get a plant-first app with no animals. |
+| 📷 **Identify a plant from a photo** | Take or pick a photo and get the likely species with confidence, any visible health problems, and the full care guide. Plants not in the guide get a care guide from the agent that can be saved with the plant. The photo is shrunk and its location data removed on the phone, and it isn't stored. Needs the local agent. |
+| 🤖 **Local research agent (optional)** | Send a plot to an agent that searches the web for advice that fits your area and season, with sources. Plants can also be identified from a photo or looked up by name. A reference agent using Claude is included. See [docs/AGENT.md](docs/AGENT.md). |
+| 💬 **Ask your own assistant (optional)** | Read-only tools for a personal AI assistant (MCP), so you can ask "which goats are due this month?" or "what did feed cost last month?" and get answers from your records. Token-protected, this computer only, audited. See [docs/ASSISTANT.md](docs/ASSISTANT.md). |
+| 📱 **Android app (early)** | A native app for the field: today's tasks and head counts, find any animal by tag and see its full record, record milk and eggs, one-tap watering for house plants, and crop plots. Uses your own server. See [docs/PHONE-APP.md](docs/PHONE-APP.md). |
+| 👥 **Team** | Owner, manager and worker roles. Workers can log daily entries but can't see profit. Every change is in an activity log. |
+| 🌅 **Animated farm scene** | The background follows your local time: day, dusk or night. You can also pick a time yourself. If the device asks for less motion, the animation stops. |
+
+## Run it
+
+You need [Go 1.26+](https://go.dev/dl/).
+
+```sh
+go run ./cmd/farm-manager            # http://localhost:8080
+```
+
+| Flag | Env var | Default | |
+|---|---|---|---|
+| `-addr` | `FARM_ADDR` | `:8080` | Listen address |
+| `-db` | `FARM_DB` | `farm.db` | SQLite file |
+| `-secure-cookies` | `FARM_SECURE_COOKIES=1` | off | Turn on when behind HTTPS |
+| `-dev-web` | | | Serve `web/static` from disk while editing the front end |
+| `-agent-url` | `FARM_AGENT_URL` | | Local research agent, e.g. `http://127.0.0.1:8090` ([docs/AGENT.md](docs/AGENT.md)) |
+| `-assistant-listen` | `FARM_ASSISTANT_LISTEN` | `wsl` on Windows, else `local` | Where the assistant tools listen when `assistant-token.txt` exists: `wsl`, `local` or `off` ([docs/ASSISTANT.md](docs/ASSISTANT.md)) |
+| | `FARM_AGENT_TOKEN` | | Shared secret sent to the agent |
+| `-no-weather` | `FARM_WEATHER=off` | on | Turn off weather lookups ([Open-Meteo](https://open-meteo.com), no key needed) |
+
+Back up the farm by copying the `.db` file.
+
+## Tests
+
+```sh
+go vet ./... && go test ./...
+```
+
+## How it is built
+
+- **Go** standard library HTTP server, **SQLite** (pure Go, no C compiler needed), with migrations embedded.
+- **Money** is stored as whole minor units (paise, pence, cents) together with its currency code. It never uses floating point.
+- **Events** are append-only. A wrong entry is voided with a reason, and voiding undoes what the entry changed.
+- **Front end:** plain JavaScript modules with no build step. Text is never inserted as HTML. There's a strict Content Security Policy, and a CSRF header is required on every change.
+- **Offline:** a service worker caches the app. Entries made without signal wait in an outbox and are sent later. Each entry has an ID the app makes itself, so sending twice never saves twice.
+
+See [docs/SPEC.md](docs/SPEC.md) for the full design.
+
+## Species catalog
+
+[`internal/catalog/crops.json`](internal/catalog/crops.json) holds crop stages, crop water factors (FAO-56) and fertilizer needs, and [`internal/catalog/manure.json`](internal/catalog/manure.json) holds manure output per animal and the farm-made fertilizer recipes. Crop values are typical figures marked "please verify" until a source is added.
+
+[`internal/catalog/houseplants.json`](internal/catalog/houseplants.json) holds the indoor plant guide, with typical values from common care guides (not yet sourced).
+
+[`internal/catalog/species.json`](internal/catalog/species.json) holds default values for each species: gestation, heat cycle, incubation, water ranges and growth stages. Values with a source are marked verified. Farms can override any value. Corrections with a source link are welcome as pull requests.
+
+## Licence
+
+The code is under the MIT licence. The species catalog is under CC BY 4.0.

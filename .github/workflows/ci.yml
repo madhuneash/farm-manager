@@ -1,0 +1,28 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Format
+        run: test -z "$(gofmt -l .)"
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -race ./...
+      - name: Check web scripts parse
+        run: for f in web/static/sw.js web/static/js/*.js web/static/js/pages/*.js; do node --check "$f"; done
+      - name: Build
+        run: go build -o farm-manager ./cmd/farm-manager
+      - name: Reference agent (separate module)
+        working-directory: agent
+        run: go vet ./... && go test ./... && go build -o farm-agent .

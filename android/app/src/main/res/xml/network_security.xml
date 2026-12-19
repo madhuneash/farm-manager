@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  HTTPS everywhere, as for any app. Plain http is allowed too, because many people run Farm Manager on a
+  computer at home (http://192.168.x.x:8080) or over Tailscale. The app itself refuses plain http to any
+  address that is not private (see Api.kt), so a password never crosses the internet unencrypted.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors><certificates src="system" /></trust-anchors>
+    </base-config>
+</network-security-config>
