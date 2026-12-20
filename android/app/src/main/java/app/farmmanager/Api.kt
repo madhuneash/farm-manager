@@ -37,6 +37,10 @@ class Api(private val base: String, private val localToken: String, var session:
         JSONObject(call("POST", "/api/local/pair", JSONObject().put("url", url).put("fingerprint", fingerprint).put("code", code),
             local = true, timeout = 300_000))
 
+    /** Points the pairing at another address of the same laptop (checked by its certificate). */
+    suspend fun moveTo(address: String): JSONObject =
+        JSONObject(call("PUT", "/api/local/address", JSONObject().put("address", address), local = true, timeout = 30_000))
+
     suspend fun unpair() { call("DELETE", "/api/local/pair", null, local = true) }
 
     suspend fun sync(): JSONObject = JSONObject(call("POST", "/api/local/sync", JSONObject(), local = true, timeout = 300_000))

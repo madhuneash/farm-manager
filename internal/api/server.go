@@ -75,6 +75,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/me", s.auth(s.me))
 	mux.Handle("GET /api/farms", s.auth(s.listFarms))
 	mux.Handle("POST /api/farms", s.auth(s.createFarm))
+	mux.Handle("GET /api/geocode", s.auth(s.geocode))
 
 	// Inside a farm. The minimum role is checked per route.
 	f := func(pattern string, role string, h farmHandler) { mux.Handle(pattern, s.auth(s.inFarm(role, h))) }
@@ -173,6 +174,8 @@ func (s *Server) Handler() http.Handler {
 	f("POST /api/farms/{farm}/plant-id", "worker", s.identifyPlant)
 	f("GET /api/farms/{farm}/plant-id", "worker", s.listPlantIDs)
 	f("GET /api/farms/{farm}/plant-id/{id}", "worker", s.getPlantID)
+	f("DELETE /api/farms/{farm}/plant-id/{id}", "worker", s.deletePlantID)
+	f("DELETE /api/farms/{farm}/plant-id", "worker", s.deletePlantID)
 
 	s.linkRoutes(mux)
 	mux.Handle("/api/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

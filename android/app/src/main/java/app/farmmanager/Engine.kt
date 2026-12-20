@@ -54,6 +54,10 @@ object Engine {
                 "-local-token-file", File(app.noBackupFilesDir, "engine-token").also { token(app) }.absolutePath,
                 "-device-name", "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
             ).directory(app.filesDir).redirectErrorStream(true).redirectOutput(log)
+            // Android keeps its trusted certificates here, not where a Linux program looks; without them every
+            // HTTPS request (weather, place search, Pl@ntNet, the AI provider) fails.
+            pb.environment()["SSL_CERT_DIR"] = "/apex/com.android.conscrypt/cacerts:/system/etc/security/cacerts"
+            dnsServers(app).takeIf { it.isNotEmpty() }?.let { pb.environment()["FARM_DNS"] = it }
             AiKey.read(app)?.let { key ->
                 // The farmer's own Claude key: only this app's engine can read its environment.
                 pb.environment()["FARM_CLAUDE_KEY"] = key
@@ -69,6 +73,12 @@ object Engine {
             throw ApiError("The farm engine did not start in time.")
         }
     }
+
+    /** The phone's DNS servers, for the engine: Android has no /etc/resolv.conf for it to read. */
+    private fun dnsServers(app: Context): String = try {
+        val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
+        cm?.getLinkProperties(cm.activeNetwork)?.dnsServers.orEmpty().mapNotNull { it.hostAddress }.joinToString(",")
+    } catch (e: Exception) { "" }
 
     /** A short reason from the engine's log: its first line usually says it (the rest is in engine.log). */
     fun startFailure(log: String): String {

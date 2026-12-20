@@ -27,6 +27,7 @@ func (s *Server) linkRoutes(mux *http.ServeMux) {
 		mux.Handle("POST /api/local/probe", s.local(s.localProbe))
 		mux.Handle("POST /api/local/pair", s.local(s.localPair))
 		mux.Handle("DELETE /api/local/pair", s.local(s.localUnpair))
+		mux.Handle("PUT /api/local/address", s.local(s.localMove))
 		mux.Handle("POST /api/local/sync", s.local(s.localSync))
 	}
 }
@@ -44,7 +45,7 @@ func (s *Server) listPhones(w http.ResponseWriter, r *http.Request, u account.Us
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"phones": phones, "fingerprint": s.Hub.Fingerprint(), "port": s.HubPort, "addresses": farmsync.LocalAddresses()})
+	writeJSON(w, http.StatusOK, map[string]any{"phones": phones, "fingerprint": s.Hub.Fingerprint(), "port": s.HubPort, "addresses": s.Hub.Addresses(), "usb_only": s.Hub.LoopbackOnly()})
 }
 
 func (s *Server) forgetPhone(w http.ResponseWriter, r *http.Request, u account.User) {
@@ -152,6 +153,23 @@ func (s *Server) localPair(w http.ResponseWriter, r *http.Request) {
 		out["sync_error"] = err.Error()
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) localMove(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Address string }
+	if !decode(w, r, &in) {
+		return
+	}
+	l, err := s.LinkClient.MoveTo(r.Context(), in.Address)
+	if errors.Is(err, farmsync.ErrNotPaired) {
+		writeErr(w, http.StatusConflict, err.Error())
+		return
+	}
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"link": l})
 }
 
 func (s *Server) localUnpair(w http.ResponseWriter, r *http.Request) {

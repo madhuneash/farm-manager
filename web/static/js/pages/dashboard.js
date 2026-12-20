@@ -57,7 +57,15 @@ export async function dashboardPage(el) {
       h("span", { class: "big-ico" }, sp.icon), num, h("div", { class: "lbl" }, sp.name), h("div", { class: "meta" }, meta.join(" · ") || "none yet")));
     countUp(num, n.total);
   }
-  if (!ids.length) tiles.append(h("div", { class: "card" }, empty("🌱", "No animals yet.", h("a", { class: "btn primary", href: "#/farm/species" }, "Choose species"))));
+  // Bees are counted in hives, not heads: one tile for the apiary.
+  const ap = await api.get(farmPath("/apiary")).then((r) => r.apiary).catch(() => null);
+  if (ap && ap.kept > 0) {
+    const num = h("div", { class: "num" }, "0");
+    tiles.append(h("a", { class: "stat", href: "#/apiary" },
+      h("span", { class: "big-ico" }, "🐝"), num, h("div", { class: "lbl" }, "Hives"), h("div", { class: "meta" }, "apiary")));
+    countUp(num, ap.kept);
+  }
+  if (!ids.length && !(ap && ap.kept > 0)) tiles.append(h("div", { class: "card" }, empty("🌱", "No animals yet.", h("a", { class: "btn primary", href: "#/farm/species" }, "Choose species"))));
 
   const remCard = h("div", { class: "card" },
     h("h2", null, "📋 Today's tasks & alerts", h("span", { class: "spacer" }), h("span", { class: "pill" }, d.reminders.length)),

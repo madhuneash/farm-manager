@@ -114,10 +114,10 @@ fun PairForm(m: AppModel) {
     var code by rememberSaveable { mutableStateOf("") }
     val p = m.probe
     if (p == null) {
-        Text("On the laptop, open Farm Manager, then ☰ More, then 📱 Phones, then Pair a phone. Type one of the addresses it shows.",
+        Text(t("On the laptop, open Farm Manager, then ☰ More, then 📱 Phones, then Pair a phone. Type the Tailscale address it shows (100.…): with Tailscale on in this phone, it syncs at home and away."),
             fontSize = 13.sp, color = Color.Gray)
         OutlinedTextField(address, { address = it; m.error = null }, label = { Text("Laptop address") }, singleLine = true,
-            placeholder = { Text("e.g. 192.168.1.20") },
+            placeholder = { Text("e.g. 100.101.102.103") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
         m.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
         Button({ m.findLaptop(address) }, enabled = !m.busy && address.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
@@ -143,6 +143,8 @@ fun PairForm(m: AppModel) {
 @Composable
 fun SyncSection(m: AppModel) {
     var confirm by rememberSaveable { mutableStateOf(false) }
+    var moving by rememberSaveable { mutableStateOf(false) }
+    var newAddress by rememberSaveable { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Card(colors = CardDefaults.cardColors(containerColor = Card)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -159,6 +161,22 @@ fun SyncSection(m: AppModel) {
                     Text(t("The phone syncs when you open the app and about every 15 minutes while the laptop is reachable."), fontSize = 13.sp, color = Color.Gray)
                     Button({ m.syncNow() }, enabled = !m.syncing, modifier = Modifier.fillMaxWidth()) {
                         Text(if (m.syncing) t("Syncing…") else "⇅ " + t("Sync now"))
+                    }
+                    if (!l.url.contains("://100.")) Text(t("Paired over Wi-Fi: it syncs only at home. Switch to the laptop’s Tailscale address to sync anywhere."), fontSize = 13.sp, color = Soft)
+                    if (!moving) {
+                        TextButton({ moving = true; m.error = null }) { Text("🔀 " + t("Change laptop address")) }
+                    } else {
+                        Text(t("The same laptop at another address, such as its Tailscale one (☰ More → 📱 Phones on the laptop). No new code is needed."), fontSize = 13.sp, color = Color.Gray)
+                        OutlinedTextField(newAddress, { newAddress = it; m.error = null }, label = { Text(t("Laptop address")) }, singleLine = true,
+                            placeholder = { Text("e.g. 100.101.102.103") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
+                        m.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton({ moving = false; m.error = null }) { Text(t("Cancel")) }
+                            Button({ m.moveLaptop(newAddress) { moving = false; newAddress = "" } }, enabled = !m.busy && newAddress.isNotBlank()) {
+                                Text(if (m.busy) t("Looking…") else t("Switch"))
+                            }
+                        }
                     }
                     if (!confirm) {
                         TextButton({ confirm = true }) { Text(t("Unpair this phone")) }
@@ -206,7 +224,7 @@ fun FullAppScreen(m: AppModel) {
                     override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean =
                         !r.url.toString().startsWith(base)
                 }
-                loadUrl(view ?: "$base/")
+                loadUrl(view ?: "$base/${m.fullAppPath}")
                 web = this
             }
         }, update = { web = it })

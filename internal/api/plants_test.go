@@ -2,12 +2,14 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"image"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -176,9 +178,98 @@ func TestPlantNetIdentify(t *testing.T) {
 		t.Errorf("agent got: %v", asked)
 	}
 
+	// A very unsure guess (a grey square came back as a tomato at 0.1%) is a failure, not an answer.
+	answer = `{"results":[{"score":0.001,"species":{"scientificNameWithoutAuthor":"Solanum lycopersicum","commonNames":["Garden tomato"]}}]}`
+	if res = identify(); res["status"] != "failed" || !strings.Contains(res["error"].(string), "isn't sure") || len(asked) != 1 {
+		t.Errorf("unsure guess: %v, agent calls %d", res, len(asked))
+	}
+
 	// No plant found: a clear failure, and the photo is not handed to a model that may guess.
 	answer = ""
 	if res = identify(); res["status"] != "failed" || len(asked) != 1 {
 		t.Errorf("not found: %v, agent calls %d", res, len(asked))
+	}
+}
+
+func TestPhotoWithoutMatchFails(t *testing.T) {
+	// A model that can't see pictures answers with no plant: that is a failure with a reason, not an empty answer.
+	reply := map[string]any{"is_plant": false, "matches": []any{}, "health": "The vision server rejected this image (image input is not supported, missing mmproj)."}
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { json.NewEncoder(w).Encode(reply) }))
+	defer fake.Close()
+	conn, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	ag, _ := agent.New(fake.URL, "")
+	s := &Server{Accounts: account.New(conn), Farms: farm.New(conn), Agent: ag}
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	c := newClient(t, ts)
+	c.do("POST", "/api/auth/register", map[string]string{"email": "home@x.com", "name": "Home", "password": "longpassword"}, true)
+	_, f := c.do("POST", "/api/farms", map[string]any{"name": "My home", "country": "IN", "species": []string{}}, true)
+	base := "/api/farms/" + f["id"].(string)
+	var buf bytes.Buffer
+	png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 8, 8)))
+	photo := map[string]any{"image_base64": base64.StdEncoding.EncodeToString(buf.Bytes())}
+	run := func() map[string]any {
+		_, req := c.do("POST", base+"/plant-id", photo, true)
+		var res map[string]any
+		for i := 0; i < 100; i++ {
+			_, res = c.do("GET", base+"/plant-id/"+req["id"].(string), nil, false)
+			if res["status"] != "pending" {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		return res
+	}
+	if res := run(); res["status"] != "failed" || !strings.Contains(res["error"].(string), "couldn't see the photo") {
+		t.Fatalf("blind model: %v", res)
+	}
+	reply = map[string]any{"is_plant": false, "matches": []any{}, "health": "This is a photo of a chair."}
+	if res := run(); res["status"] != "failed" || !strings.Contains(res["error"].(string), "No plant was recognised") {
+		t.Fatalf("not a plant: %v", res)
+	}
+}
+
+func TestDeletePlantIDs(t *testing.T) {
+	conn, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	s := &Server{Accounts: account.New(conn), Farms: farm.New(conn)}
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	c := newClient(t, ts)
+	c.do("POST", "/api/auth/register", map[string]string{"email": "home@x.com", "name": "Home", "password": "longpassword"}, true)
+	_, f := c.do("POST", "/api/farms", map[string]any{"name": "My home", "country": "IN", "species": []string{}}, true)
+	fid := f["id"].(string)
+	ctx := context.Background()
+	ids := []string{}
+	for i := 0; i < 3; i++ {
+		p, err := s.Farms.CreatePlantID(ctx, fid, "u", "name", "jade")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, p.ID)
+		// Only two may run at once: finish the first two as they are made.
+		switch i {
+		case 0:
+			s.Farms.FinishPlantID(ctx, p.ID, json.RawMessage(`{}`), "")
+		case 1:
+			s.Farms.FinishPlantID(ctx, p.ID, nil, "no plant")
+		}
+	}
+	base := "/api/farms/" + fid + "/plant-id"
+	if _, r := c.do("DELETE", base+"/"+ids[0], nil, true); r["deleted"] != float64(1) {
+		t.Fatalf("delete one: %v", r)
+	}
+	if _, r := c.do("DELETE", base, nil, true); r["deleted"] != float64(1) {
+		t.Fatalf("clear finished: %v", r)
+	}
+	if list, _ := s.Farms.ListPlantIDs(ctx, fid); len(list) != 1 || list[0].ID != ids[2] {
+		t.Fatalf("the pending one must stay: %v", list)
 	}
 }

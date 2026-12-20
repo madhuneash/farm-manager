@@ -127,7 +127,7 @@ fun IdentifyScreen(m: AppModel) {
         }
         when {
             run == null -> Panel("📷 What plant is this?") {
-                Text("Take a photo of the plant, or choose one. Your laptop's local agent identifies it and finds how to care for it in your climate. Only the photo is sent: no location.", fontSize = 14.sp, color = Color.Gray)
+                Text("Take a photo of the plant, or choose one. Your laptop identifies it, through Pl@ntNet or its AI agent, and finds how to care for it. Only the photo is sent: no location.", fontSize = 14.sp, color = Color.Gray)
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(note, { note = it.take(300) }, label = { Text("Anything to add? (optional)") }, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
@@ -223,6 +223,8 @@ fun RecentIds(m: AppModel, limit: Int = 8) {
     val list = m.idList.take(limit)
     if (list.isEmpty()) return
     Panel("🕘 " + t("Recent identifications")) {
+        if (list.any { it.optString("status") != "pending" })
+            TextButton({ m.clearIds(null) }) { Text("🧹 " + t("Clear finished")) }
         list.forEach { r ->
             val res = r.optJSONObject("result")
             val label = when (r.optString("status")) {
@@ -237,7 +239,9 @@ fun RecentIds(m: AppModel, limit: Int = 8) {
                     Text(label, fontWeight = FontWeight.Bold)
                     Text(what + " · " + shortDay(r.optString("created_at").take(10)), fontSize = 12.sp, color = Color.Gray)
                 }
-                Text("›", fontSize = 22.sp, color = Color.Gray)
+                if (r.optString("status") != "pending")
+                    TextButton({ m.clearIds(r.optString("id")) }) { Text("✕", fontSize = 18.sp, color = Color.Gray) }
+                else Text("›", fontSize = 22.sp, color = Color.Gray)
             }
         }
     }

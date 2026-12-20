@@ -439,7 +439,7 @@ function identifyTab(el, book, enabled) {
   const out = h("div", { style: { marginTop: "16px" } });
   if (!enabled) {
     el.append(h("div", { class: "card" }, h("h2", null, "📷 Identify a plant"),
-      h("p", { class: "muted" }, "Identifying plants from photos needs a local agent on this server. Whoever runs the server can connect their own model (FARM_LOCAL_MODEL_URL, free) or the reference agent (FARM_AGENT_URL); see docs/AGENT.md."),
+      h("p", { class: "muted" }, "Identifying plants needs a Pl@ntNet key (free, photos only) or an AI agent on this server. Whoever runs the server sets one up: see docs/AGENT.md."),
       h("p", { class: "muted" }, "Meanwhile, search the plant guide by name: many plants have several common names."),
       h("a", { class: "btn", href: "#/plants?tab=guide" }, "📖 Open the guide")));
     return;
@@ -487,7 +487,14 @@ function identifyTab(el, book, enabled) {
   api.get(farmPath("/plant-id")).then((list) => {
     const last = list[0];
     if (last?.status === "pending") poll(last.id, out, book);
-    else if (last?.status === "done") out.append(idResult(last, book));
+    else if (last?.status === "done") {
+      // The last answer is shown again on return; a button clears it (and older finished ones) for good.
+      const wipe = h("button", { class: "btn ghost small", onclick: async () => {
+        await api.del(farmPath("/plant-id")).catch(() => {});
+        clear(out);
+      } }, "🧹 Clear past identifications");
+      out.append(h("div", { class: "row", style: "justify-content:flex-end" }, wipe), idResult(last, book));
+    }
   }).catch(() => {});
 }
 

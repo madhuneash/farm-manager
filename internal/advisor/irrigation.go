@@ -299,18 +299,17 @@ func simulate(c catalog.Crop, in Input, past, next []weather.Day, o simOpts) sim
 		}
 		bd := BalanceDay{Date: d.Date, RainMM: round(rain, 1), ETcMM: round(etc, 1), TAWMM: round(taw, 1), TriggerMM: round(trig, 1), Forecast: forecast}
 
-		// Waterings logged on this day (the start day's refill is already counted).
+		// Waterings logged on this day count like a planned one: they put back the morning's shortfall
+		// and the day's use. A watering without an amount is taken as a full one.
 		applied := 0.0
-		if i != startIdx || r.assumed {
-			for _, l := range logged[d.Date] {
-				if l <= 0 {
-					applied += dr
-					dr = 0
-				} else if in.AreaM2 > 0 {
-					net := math.Min(dr, l*eff/in.AreaM2)
-					applied += net
-					dr -= net
-				}
+		for _, l := range logged[d.Date] {
+			if l <= 0 {
+				applied += math.Max(0, dr+etc)
+				dr = -etc
+			} else if in.AreaM2 > 0 {
+				net := math.Min(math.Max(0, dr+etc), l*eff/in.AreaM2)
+				applied += net
+				dr -= net
 			}
 		}
 		if d.Date == in.Today && len(logged[d.Date]) > 0 {
@@ -671,7 +670,7 @@ func timing(in Input, next []weather.Day) []string {
 	var t []string
 	switch in.Irrigation {
 	case "drip":
-		t = append(t, "Run the drip in the early morning, so the roots have water before the heat of the day. On very hot days (37 °C or more) split it: two-thirds at dawn, the rest in the late afternoon.")
+		t = append(t, "Run the drip in the early morning, so the roots have water before the heat of the day. On very hot days (37 °C or more) split it: two-thirds at dawn, the rest in the late afternoon. Drip puts back what the crop used the day before, so the soil stays nearly full: a high soil figure with a daily drip run is normal.")
 	case "sprinkler":
 		t = append(t, "Sprinklers: morning is best, because the leaves dry during the day and that keeps fungal disease down. Avoid midday (much of the spray evaporates or blows away) and night (leaves stay wet for hours).")
 	case "flood":

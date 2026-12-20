@@ -51,6 +51,9 @@ func main() {
 	flag.Parse()
 
 	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
+	if useDNSServers(os.Getenv("FARM_DNS")) {
+		log.Info("no /etc/resolv.conf: using the DNS servers the app passed", "servers", dnsServers(os.Getenv("FARM_DNS")))
+	}
 	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
 	_ = mime.AddExtensionType(".js", "text/javascript; charset=utf-8") // Windows registry can map .js wrongly
 	conn, err := db.Open(*dbPath)

@@ -3,6 +3,7 @@
 import { api } from "../api.js";
 import { h, clear, field, formData, busy, toast } from "../ui.js";
 import { state } from "../state.js";
+import { locationFields, saveLocation } from "../location.js";
 
 export function authPage(el, onDone) {
   let mode = "login";
@@ -97,45 +98,37 @@ export function onboardingPage(el, onDone, first) {
   country.addEventListener("change", syncCountry);
   syncCountry();
 
-  // Mode: a farm (animals, crops) or a home / small nursery with house plants only.
-  let mode = "farm";
   const nameField = field("name", "Farm name", { required: true, placeholder: "e.g. Green Valley Farm" });
-  const farmBits = h("div", { class: "form" });
-  const modeBtn = (m, ico, title, sub) => h("button", { type: "button", class: "mode-card" + (m === mode ? " on" : ""), onclick: (e) => {
-    mode = m;
-    for (const b of e.currentTarget.parentElement.children) b.classList.toggle("on", b === e.currentTarget);
-    farmBits.hidden = m !== "farm";
-    nameField.firstChild.textContent = m === "farm" ? "Farm name" : "Name for your home or nursery";
-    nameField.querySelector("input").placeholder = m === "farm" ? "e.g. Green Valley Farm" : "e.g. My home, Balcony jungle";
-    submit.textContent = m === "farm" ? "Create my farm 🚜" : "Start with my plants 🪴";
-  } }, h("span", { class: "big" }, ico), h("b", null, title), h("span", { class: "faint small" }, sub));
+  const loc = locationFields(() => country.value, { onboarding: true });
   const submit = h("button", { class: "btn primary", type: "submit" }, "Create my farm 🚜");
   const form = h("form", { class: "form" },
-    h("div", { class: "mode-pick" },
-      modeBtn("farm", "🚜", "A farm", "Animals, fish, crops and money"),
-      modeBtn("home", "🪴", "House plants", "Indoor plants at home, or a small plant nursery")),
     nameField,
-    h("div", { class: "two" }, h("label", null, "Country", country), field("region", "State / region (optional)")),
+    h("label", null, "Country", country),
     h("div", { class: "two" }, h("label", null, "Currency", currency), h("label", null, "Units", unitsSel)),
     note,
-    farmBits,
+    loc.el,
+    h("h2", { style: { marginTop: "10px" } }, "What do you keep?"),
+    h("p", { class: "muted", style: { marginTop: "-6px" } }, "Pick the animals and fish you keep, if any. Crops, house plants, bees, compost and fodder are always included. You can change this later."),
+    speciesPicker(selected, meta.species),
     err,
     h("div", { class: "row" },
       !first ? h("button", { type: "button", class: "btn", onclick: () => history.back() }, "Cancel") : null,
       h("span", { class: "spacer" }),
       submit));
-  farmBits.append(
-    h("h2", { style: { marginTop: "10px" } }, "What do you keep?"),
-    h("p", { class: "muted", style: { marginTop: "-6px" } }, "Pick everything you farm. You can add more later. House plants are always included."),
-    speciesPicker(selected, meta.species));
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const d = formData(form);
-    if (mode === "farm" && !selected.size) { err.textContent = "Pick at least one animal or fish, or choose House plants above."; return; }
+    const where = loc.values();
+    if ((where.latitude == null) !== (where.longitude == null)) { err.textContent = "Give both latitude and longitude, or neither."; return; }
     try {
-      const f = await busy(form.querySelector("button[type=submit]"), () =>
-        api.post("/api/farms", { name: d.name, country: d.country, region: d.region, currency: d.currency, units: d.units, species: mode === "farm" ? [...selected] : [] }));
+      const f = await busy(submit, async () => {
+        const made = await api.post("/api/farms", { name: d.name, country: d.country, region: where.region, currency: d.currency, units: d.units, species: [...selected] });
+        if (where.district || where.latitude != null) {
+          await saveLocation((p) => `/api/farms/${made.id}${p}`, where).catch(() => {});
+        }
+        return made;
+      });
       toast(`🎉 ${f.name} is ready!`);
       onDone(f);
     } catch (ex) {
@@ -145,6 +138,6 @@ export function onboardingPage(el, onDone, first) {
 
   el.append(h("div", { class: "auth" }, h("div", { style: { width: "min(860px, 100%)" } },
     h("div", { class: "auth-hero" }, h("span", { class: "logo" }, "🏡"), h("h1", null, first ? `Welcome, ${state.user.name}!` : "New farm"),
-      h("p", null, "Let's set up your farm, or just your house plants.")),
+      h("p", null, "Let's set up your farm.")),
     h("div", { class: "card" }, form))));
 }

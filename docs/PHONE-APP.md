@@ -125,8 +125,39 @@ administrator PowerShell:
 New-NetFirewallRule -DisplayName "Farm Manager phone link" -Direction Inbound -Protocol TCP -LocalPort 8445 -Profile Private -Action Allow
 ```
 
-Make sure your home Wi-Fi is set as a **private** network in Windows settings. Away from home, put the
-laptop and phone on Tailscale and pair with the laptop's Tailscale address.
+Make sure your home Wi-Fi is set as a **private** network in Windows settings.
+
+### Sync anywhere with Tailscale (recommended)
+
+[Tailscale](https://tailscale.com) gives each of your devices a fixed address (100.x.y.z) that reaches the
+others wherever they are online, encrypted between your own devices. With it, the phone syncs at home and
+away, with no change to your router and nothing opened to the internet.
+
+1. Install Tailscale on the laptop and the phone, and sign in to the same account on both.
+2. On the laptop, open **☰ More → 📱 Phones → Pair a phone**. The address marked **Tailscale** comes first.
+3. In the phone app, pair with that address. Already paired over Wi-Fi? Use **⚙️ Settings → Sync →
+   🔀 Change laptop address** and type the Tailscale one: no new code, and the laptop is checked by its
+   certificate, so no other computer can take its place.
+
+Windows puts the Tailscale network in the **private** profile, so the firewall rule above covers it.
+
+### Start it at every login
+
+To have Farm Manager running whenever you are logged in, like a service, run this once:
+
+```powershell
+.\scripts\autostart.ps1
+```
+
+It starts `scripts\run.ps1` with no window. Settings go in `data\settings.env`, one `NAME=value` per line, for example:
+
+```
+FARM_PLANTNET_KEY_FILE=data/plantnet-key.txt
+FARM_LOCAL_MODEL_URL=http://127.0.0.1:8642/v1
+FARM_LOCAL_MODEL_KEY_FILE=data/hermes-key.txt
+```
+
+The server's messages go to `data\server.log`. To take it off: `.\scripts\autostart.ps1 -Remove`.
 
 **Phone on a USB cable (testing):** with USB debugging on, run `adb reverse tcp:8445 tcp:8445` and pair with
 the address `127.0.0.1`. Nothing is opened on the network; the tunnel ends when the cable is unplugged.

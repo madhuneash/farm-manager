@@ -21,9 +21,10 @@ func TestDrySpellMakesWateringDue(t *testing.T) {
 	if w.Status != "water_today" || len(w.Schedule) == 0 || w.Schedule[0].Date != today {
 		t.Fatalf("3 dry days at 6.9 mm should make watering due today: %+v", w)
 	}
-	// 3 days used (20.7 mm) + today's 6.9 mm = 27.6 mm net; hand watering reaches the roots at 70%.
+	// The watering 3 days ago covered that day; 2 days used since (13.8 mm) + today's 6.9 mm = 20.7 mm net.
+	// Hand watering reaches the roots at 70%.
 	e := w.Schedule[0]
-	if !near(e.NetMM, 27.6, 0.1) || !near(e.Litres, 27.6/0.7*100, 3) || e.Cans != 394 {
+	if !near(e.NetMM, 20.7, 0.1) || !near(e.Litres, 20.7/0.7*100, 3) || e.Cans != 296 {
 		t.Errorf("amount: %+v", e)
 	}
 	if e.Window != "5:30–8:30 am" || e.AltWindow != "4:30–6:15 pm" {
@@ -81,11 +82,12 @@ func TestDripRunTimeAndHeat(t *testing.T) {
 		t.Fatalf("drip waters little and often: %+v", w)
 	}
 	e := w.Schedule[0]
-	// 6.9 + 6.9 mm at 90% over 100 m² = 1533 L; 6.1 L per dripper at 2 L/h = 183 min.
-	if !near(e.Litres, 13.8/0.9*100, 2) || !near(e.PerEmitL, 6.1, 0.05) || e.Minutes != 183 {
+	// Yesterday's run covered yesterday, so today's 6.9 mm at 90% over 100 m² = 767 L;
+	// 3.1 L per dripper at 2 L/h = 93 min.
+	if !near(e.Litres, 6.9/0.9*100, 2) || !near(e.PerEmitL, 3.1, 0.05) || e.Minutes != 93 {
 		t.Errorf("drip amount: %+v", e)
 	}
-	if e.Pulses != 2 || !e.Hot || e.Window != "5:30–7:30 am" || !strings.Contains(e.How, "3 h 3 min") {
+	if e.Pulses != 2 || !e.Hot || e.Window != "5:30–7:30 am" || !strings.Contains(e.How, "1 h 33 min") {
 		t.Errorf("very hot day should split the drip and finish early: %+v", e)
 	}
 	if !strings.Contains(strings.Join(w.Timing, " "), "Hot days ahead") {
@@ -98,8 +100,8 @@ func TestSprinklerAndFloodAmounts(t *testing.T) {
 	in.Waterings = []Watering{{Date: addDays(today, -3)}}
 	in.Weather.Forecast[0].WindKmh = 28
 	e := Build(in).Water.Schedule[0]
-	// 27.6 mm at 75% = 36.8 mm; at the typical 10 mm an hour that's 3 h 41 min.
-	if !near(e.GrossMM, 36.8, 0.1) || e.Minutes != 221 || !strings.Contains(e.How, "Wind up to 28") {
+	// 20.7 mm at 75% = 27.6 mm; at the typical 10 mm an hour that's 2 h 46 min.
+	if !near(e.GrossMM, 27.6, 0.1) || e.Minutes != 166 || !strings.Contains(e.How, "Wind up to 28") {
 		t.Errorf("sprinkler: %+v", e)
 	}
 	in.Irrigation = "flood"
@@ -156,5 +158,25 @@ func TestNothingLoggedStartsSensibly(t *testing.T) {
 	in.Weather.Past[len(in.Weather.Past)-4].RainMM = 40
 	if w := Build(in).Water; !w.Assumed || !near(w.DeficitMM, 3*6.9, 0.2) {
 		t.Errorf("start from the soaking rain: deficit %.1f, want %.1f", w.DeficitMM, 3*6.9)
+	}
+}
+
+// A watering logged without an amount right after the plan asked for one counts as that amount, so the
+// next day only needs the next day's use (and not twice that).
+func TestLoggedWateringMatchesThePlan(t *testing.T) {
+	in := tomato(t, "drip", 6)
+	in.Waterings = []Watering{{Date: addDays(today, -1)}}
+	before := Build(in).Water
+	if before.Status != "water_today" || len(before.Schedule) < 2 {
+		t.Fatalf("drip should be due today: %+v", before)
+	}
+	tomorrow := before.Schedule[1].NetMM
+	in.Waterings = append(in.Waterings, Watering{Date: today})
+	after := Build(in).Water
+	if after.Status != "watered" || len(after.Schedule) == 0 {
+		t.Fatalf("watered today: %+v", after)
+	}
+	if after.Schedule[0].Date != addDays(today, 1) || !near(after.Schedule[0].NetMM, tomorrow, 0.1) {
+		t.Errorf("tomorrow should stay at %.1f mm after watering today, got %+v", tomorrow, after.Schedule[0])
 	}
 }

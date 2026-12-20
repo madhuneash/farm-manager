@@ -5,6 +5,7 @@ import { h, clear, modal, field, formData, busy, toast, empty, label, confirmBox
 import { state, farmPath, isManager, isOwner, refreshFarmData, loadMe } from "../state.js";
 import { go, rerender } from "../app.js";
 import { speciesPicker } from "./auth.js";
+import { locationFields, saveLocation } from "../location.js";
 
 const TABS = [
   ["locations", "📍 Locations"],
@@ -159,7 +160,7 @@ async function settings(el) {
   });
   const form = h("form", { class: "form" },
     field("name", "Farm name", { value: f.name, required: true }),
-    h("div", { class: "two" }, h("label", null, "Country", country), field("region", "Region", { value: f.region })),
+    h("label", null, "Country", country),
     h("div", { class: "two" }, h("label", null, "Currency", currency), h("label", null, "Units", unitsSel)),
     h("p", { class: "hint" }, "Changing currency doesn't convert old entries: reports show only entries in the current currency."),
     err,
@@ -168,12 +169,36 @@ async function settings(el) {
     e.preventDefault();
     try {
       const d = formData(form);
-      state.farm = await busy(form.querySelector("button.primary"), () => api.put(farmPath(""), { name: d.name, country: d.country, region: d.region, currency: d.currency, units: d.units, language: f.language }));
+      state.farm = await busy(form.querySelector("button.primary"), () => api.put(farmPath(""), { name: d.name, country: d.country, region: f.region, currency: d.currency, units: d.units, language: f.language }));
       await loadMe();
       toast("⚙️ Settings saved"); rerender();
     } catch (ex) { err.textContent = ex.message; }
   });
   el.append(h("div", { class: "card" }, h("h2", null, "⚙️ Farm settings"), form));
+
+  // Where the farm is: the state lives on the farm (owner), the district and point on the land (manager).
+  const land = await api.get(farmPath("/land")).catch(() => ({}));
+  const loc = locationFields(() => country.value, { region: f.region, district: land.district, latitude: land.latitude, longitude: land.longitude });
+  const lerr = h("p", { class: "error-text" });
+  const save = h("button", { class: "btn primary" }, "Save location");
+  const lform = h("form", { class: "form" }, loc.el, lerr,
+    isManager() ? h("div", { class: "row" }, h("span", { class: "spacer" }), save) : h("p", { class: "faint" }, "Only an owner or manager can change the location."));
+  lform.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const where = loc.values();
+    if ((where.latitude == null) !== (where.longitude == null)) { lerr.textContent = "Give both latitude and longitude, or neither."; return; }
+    try {
+      await busy(save, async () => {
+        if (isOwner() && where.region !== f.region) {
+          state.farm = await api.put(farmPath(""), { name: f.name, country: f.country, region: where.region, currency: f.currency, units: f.units, language: f.language });
+        }
+        await saveLocation(farmPath, where);
+      });
+      await loadMe();
+      toast("📍 Location saved"); rerender();
+    } catch (ex) { lerr.textContent = ex.message; }
+  });
+  el.append(h("div", { class: "card" }, lform));
 }
 
 async function activity(el) {
@@ -230,8 +255,17 @@ async function phones(el) {
     h("div", { class: "row between" }, h("h2", { style: { margin: 0 } }, "📱 Phones"),
       h("button", { class: "btn primary", onclick: () => pairModal(info) }, "＋ Pair a phone")),
     h("p", { class: "muted small" }, "The phone app keeps a full copy of your farms on the phone and works with no signal. " +
-      "Whenever it can reach this computer (same Wi-Fi or Tailscale) it syncs, so both have everything. Nothing goes to the internet."),
+      "Whenever it can reach this computer it syncs, so both have everything. Pair it with this computer’s Tailscale address and it syncs at home and away; " +
+      "Tailscale carries the data encrypted between your own devices."),
+    info.usb_only ? h("p", { class: "error-text" }, "⚠️ Farm Manager on this computer was started to accept phones only through a USB cable (its -link setting is 127.0.0.1). " +
+      "Phones on Wi-Fi or Tailscale can't reach it: start it without -link, or with -link :8445.") : null,
     list));
+}
+
+// Tailscale gives each device an address in 100.64.0.0/10, reachable wherever both are online.
+function isTailscale(a) {
+  const m = /^100\.(\d+)\./.exec(a);
+  return !!m && +m[1] >= 64 && +m[1] <= 127;
 }
 
 async function pairModal(info) {
@@ -243,9 +277,12 @@ async function pairModal(info) {
     return;
   }
   const addrs = code.addresses.length ? code.addresses : ["(no network address found: connect to Wi-Fi)"];
+  const ts = code.addresses.filter(isTailscale);
   modal({ title: "Pair a phone", icon: "📱", body: h("div", null,
     h("p", null, "In the Farm Manager phone app, choose ", h("b", null, "Pair with my laptop"), " (or tap 💻) and type one of these addresses:"),
-    h("div", { class: "chips" }, addrs.map((a) => h("span", { class: "chip on" }, a))),
+    h("div", { class: "chips" }, addrs.map((a) => h("span", { class: "chip on" }, a + ":" + code.port, isTailscale(a) ? " · Tailscale" : " · this Wi-Fi"))),
+    ts.length ? h("p", { class: "muted small" }, "Use the Tailscale address (" + ts[0] + "): with Tailscale on in the phone, it syncs at home and away. The Wi-Fi address only works on this Wi-Fi.")
+      : h("p", { class: "muted small" }, "Tailscale isn’t running on this computer, so the phone can sync only on this Wi-Fi. With Tailscale on both, it syncs anywhere."),
     h("p", null, "Check the phone shows exactly these characters:"),
     h("pre", { style: { whiteSpace: "pre-wrap", fontSize: ".95rem" } }, code.fingerprint),
     h("p", null, "Then type this code on the phone:"),

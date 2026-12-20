@@ -80,6 +80,17 @@ private fun FarmSection(m: AppModel) {
             }
         }
     }
+    LaunchedEffect(f?.id) { if (f != null) m.loadLand() }
+    Panel("📍 " + t("Farm location")) {
+        val land = m.landInfo
+        val district = land?.optString("district").orEmpty()
+        val placed = land != null && !land.isNull("latitude")
+        Field(t("District"), district.ifEmpty { t("Not set") })
+        Field(t("Exact location"), if (placed) "%.3f, %.3f".format(land!!.optDouble("latitude"), land.optDouble("longitude")) else t("Not set"))
+        Text(t("Used for the weather, the watering plan, and disease alerts and government schemes near you."), fontSize = 13.sp, color = Color.Gray)
+        Spacer(Modifier.height(6.dp))
+        OutlinedButton({ m.openFullApp("#/farm/settings") }, modifier = Modifier.fillMaxWidth()) { Text(if (placed) t("Change location") else t("Set the farm's location")) }
+    }
     Panel("🗂️ " + t("Past animals")) {
         Text(t("Animals and flocks that were sold, died, given away or removed, with their full history: breeding, vaccinations, treatments and money."), fontSize = 13.sp, color = Color.Gray)
         Spacer(Modifier.height(6.dp))

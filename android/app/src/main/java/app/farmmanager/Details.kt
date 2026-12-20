@@ -545,7 +545,7 @@ private fun plotLogLine(l: JSONObject, currency: String): String {
     val d = l.optJSONObject("data") ?: JSONObject()
     return when (l.s("type")) {
         "watering" -> "💧 Watered" + if (d.optDouble("litres") > 0) ", ${"%,.0f".format(d.optDouble("litres"))} L" else ""
-        "harvest" -> "🧺 Harvest ${fmtQty(d.optDouble("qty_kg"))} kg" + if (d.optLong("price_minor") > 0) " for ${money(d.optLong("price_minor"), currency)}" else ""
+        "harvest" -> "🧺 Harvest" + d.optDouble("qty_kg", d.optDouble("kg")).let { if (it.isNaN() || it <= 0) "" else " ${fmtQty(it)} kg" } + if (d.optLong("price_minor") > 0) " for ${money(d.optLong("price_minor"), currency)}" else ""
         "fertilizer" -> "🧪 Fertilizer" + if (d.optString("name").isNotEmpty()) ": ${d.optString("name")}" else ""
         "spray" -> "🫧 Spray" + if (d.optString("name").isNotEmpty()) ": ${d.optString("name")}" else ""
         "sowing" -> "🌱 Sown"

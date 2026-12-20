@@ -251,6 +251,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         error = null
     }
 
+    /** Moves the pairing to another address of the same laptop, such as its Tailscale one, then syncs. */
+    fun moveLaptop(address: String, done: () -> Unit) = work { a ->
+        readLink(a.moveTo(address.trim()))
+        done()
+        message = "✅ " + t("The phone now syncs with %s.").format(link?.url?.removePrefix("https://") ?: address)
+        syncNow(quiet = true)
+    }
+
     fun unpair() = work { a ->
         a.unpair()
         link = null
@@ -301,9 +309,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun openFullApp() {
+    var fullAppPath by mutableStateOf("") // the page of the full app to open, e.g. "#/farm/settings"
+    var landInfo by mutableStateOf<JSONObject?>(null) // the farm's district and location, for Settings
+
+    fun openFullApp(path: String = "") {
+        fullAppPath = path
         showFullApp = true
     }
+
+    fun loadLand() = work { a -> landInfo = a.getObject("/api/farms/${farm!!.id}/land") }
 
     // ---------------------------------------------------------------- farm
 
@@ -387,7 +401,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (catalogIcons.isEmpty()) catalogIcons = runCatching { a.getArray("/api/farms/${f.id}/species").list { getJSONObject(it) }.associate { it.s("id") to it.s("icon") } }.getOrDefault(emptyMap())
         loadSlides(a)
         when (tab) {
-            Tab.Today -> {}
+            Tab.Today -> apiary = runCatching { a.getObject("/api/farms/${f.id}/apiary") }.getOrDefault(apiary)
             Tab.Animals -> {
                 val st = if (past) "past" else ""
                 animals = a.animals(f.id, query.trim(), st)
@@ -660,6 +674,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private var idWatch: Job? = null
 
+    /** Clears one finished identification, or every finished one when [id] is null; ones still working stay. */
+    fun clearIds(id: String?) = work { a ->
+        val f = farm!!.id
+        a.delete("/api/farms/$f/plant-id" + (id?.let { "/$it" } ?: ""))
+        idList = idList.filter { it.optString("status") == "pending" || (id != null && it.optString("id") != id) }
+        message = t("Cleared")
+    }
+
     private suspend fun loadIdList(a: Api) {
         val f = farm?.id ?: return
         val got = runCatching { a.getArray("/api/farms/$f/plant-id").list { getJSONObject(it) } }.getOrNull()
@@ -760,7 +782,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
-fun fmtQty(q: Double): String = if (q == Math.floor(q)) q.toLong().toString() else "%.1f".format(q)
+fun fmtQty(q: Double): String = when {
+    q.isNaN() -> "–"
+    kotlin.math.abs(q) >= 100 -> "%,.0f".format(q) // 10,117 kg, not 10117.2 kg
+    q == Math.floor(q) -> q.toLong().toString()
+    else -> "%.1f".format(q)
+}
 
 fun syncMessage(sent: Int, received: Int): String = when {
     sent == 0 && received == 0 -> "⇅ " + t("Up to date with the laptop")

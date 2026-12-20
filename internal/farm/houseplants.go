@@ -845,6 +845,21 @@ func (s *Store) ListPlantIDs(ctx context.Context, farmID string) ([]PlantIDReque
 	return out, rows.Err()
 }
 
+// DeletePlantIDs removes finished identifications: one by id, or every finished one when id is empty.
+// One still being worked on is kept, so its answer has somewhere to land.
+func (s *Store) DeletePlantIDs(ctx context.Context, farmID, id string) (int64, error) {
+	q, args := `DELETE FROM plant_ids WHERE farm_id=? AND status<>'pending'`, []any{farmID}
+	if id != "" {
+		q += ` AND id=?`
+		args = append(args, id)
+	}
+	res, err := s.DB.ExecContext(ctx, q, args...)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 // FailStalePlantIDs marks identifications left pending by a restart as failed.
 func (s *Store) FailStalePlantIDs(ctx context.Context) error {
 	_, err := s.DB.ExecContext(ctx, `UPDATE plant_ids SET status='failed', error='the server restarted before the answer came; try again', finished_at=? WHERE status='pending'`, s.stamp())

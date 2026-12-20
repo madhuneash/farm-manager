@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -43,8 +44,9 @@ type Hub struct {
 	// identifies a photo). It gets the phone's account and the request body and returns a status and JSON.
 	Ask func(ctx context.Context, userID, kind string, body []byte) (int, []byte)
 
-	mu      sync.Mutex
-	pairing *pairing
+	mu       sync.Mutex
+	pairing  *pairing
+	loopback bool // listening only on this computer: phones reach it only through a USB forward
 }
 
 type pairing struct {
@@ -121,7 +123,7 @@ func (h *Hub) NewPairCode(userID string, port int) PairCode {
 	h.mu.Lock()
 	h.pairing = &pairing{codeHash: sha256.Sum256([]byte(code)), user: userID, expires: time.Now().Add(10 * time.Minute)}
 	h.mu.Unlock()
-	return PairCode{Code: code, ExpiresAt: h.pairing.expires, Fingerprint: h.Fingerprint(), Addresses: LocalAddresses(), Port: port}
+	return PairCode{Code: code, ExpiresAt: h.pairing.expires, Fingerprint: h.Fingerprint(), Addresses: h.Addresses(), Port: port}
 }
 
 // checkCode spends one attempt; five wrong codes end the window.
@@ -180,6 +182,31 @@ func IsPrivate(ip net.IP) bool {
 	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || cgnat.Contains(ip)
 }
 
+// Addresses lists the addresses a phone can pair with: only this computer when the hub listens
+// only here (a phone then needs a USB forward), else the home-network and Tailscale addresses.
+func (h *Hub) Addresses() []string {
+	h.mu.Lock()
+	lb := h.loopback
+	h.mu.Unlock()
+	if lb {
+		return []string{"127.0.0.1"}
+	}
+	return LocalAddresses()
+}
+
+// IsTailscale reports a Tailscale address, which a phone reaches at home and away alike.
+func IsTailscale(addr string) bool {
+	ip := net.ParseIP(addr)
+	return ip != nil && cgnat.Contains(ip)
+}
+
+// LoopbackOnly reports that phones can reach the hub only through a USB forward.
+func (h *Hub) LoopbackOnly() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.loopback
+}
+
 // LocalAddresses lists this computer's home-network and Tailscale addresses, for the pairing screen.
 func LocalAddresses() []string {
 	var out []string
@@ -204,6 +231,8 @@ func LocalAddresses() []string {
 			}
 		}
 	}
+	// Tailscale first: it works at home and away, so it is the address to pair with.
+	sort.SliceStable(out, func(i, j int) bool { return IsTailscale(out[i]) && !IsTailscale(out[j]) })
 	return out
 }
 
@@ -473,6 +502,13 @@ func (h *Hub) Serve(ctx context.Context, addr string) error {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
+	}
+	if host, _, err := net.SplitHostPort(addr); err == nil {
+		if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() || host == "localhost" {
+			h.mu.Lock()
+			h.loopback = true
+			h.mu.Unlock()
+		}
 	}
 	srv := &http.Server{
 		Handler:           h.Handler(),

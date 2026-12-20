@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -263,7 +264,10 @@ func (s *Server) startPlantID(ctx context.Context, f account.Farm, userID string
 	in.Name, in.Note = strings.TrimSpace(in.Name), strings.TrimSpace(in.Note)
 	if s.Agent == nil && (s.PlantNet == nil || in.ImageBase64 == "") {
 		// Pl@ntNet alone can name a plant from a photo; looking one up by name needs the agent.
-		return bad(http.StatusConflict, "plant identification needs a local agent or a Pl@ntNet key on this server: see docs/AGENT.md")
+		if in.ImageBase64 == "" && s.PlantNet != nil {
+			return bad(http.StatusConflict, "looking a plant up by name needs an AI agent on the laptop; photos work already, through Pl@ntNet (docs/AGENT.md)")
+		}
+		return bad(http.StatusConflict, "identifying plants needs a Pl@ntNet key or an AI agent on the laptop: see docs/AGENT.md")
 	}
 	if len(in.Name) > 100 || len(in.Note) > 300 {
 		return bad(http.StatusBadRequest, "the name or note is too long")
@@ -342,8 +346,33 @@ func (s *Server) runPlantID(id string, req agent.PlantRequest) {
 		_ = s.Farms.FinishPlantID(context.Background(), id, nil, msg)
 		return
 	}
+	if req.ImageBase64 != "" && len(res.Matches) == 0 {
+		// No name for the photo is a failed identification, not an empty answer: say why, so the person
+		// can retry with another photo or type the name.
+		_ = s.Farms.FinishPlantID(context.Background(), id, nil, noMatchReason(res, s.Agent.Local()))
+		return
+	}
 	s.finishPlantID(id, res)
 }
+
+// noMatchReason explains a photo that came back without any plant name.
+func noMatchReason(res agent.PlantResult, local bool) string {
+	text := strings.ToLower(res.Health)
+	blind := false
+	for _, w := range []string{"not supported", "mmproj", "can't see", "cannot see", "could not see", "no visual", "rejected this image", "unable to view"} {
+		blind = blind || strings.Contains(text, w)
+	}
+	if blind || (local && !res.IsPlant && text == "") {
+		return "Your laptop's AI model couldn't see the photo: it isn't set up to read pictures. Type the plant's name instead, or add a Pl@ntNet key (docs/AGENT.md)."
+	}
+	if !res.IsPlant {
+		return "No plant was recognised in this photo: try a clear, close photo of the leaves in daylight, or type the plant's name."
+	}
+	return "The plant couldn't be named from this photo: try a closer photo of the leaves or a flower, or type its name."
+}
+
+// minPlantNetScore is the least Pl@ntNet must be sure of its best species for the app to use it.
+const minPlantNetScore = 0.15
 
 // plantNetID names the plant with Pl@ntNet, then gets care for that name from the built-in guide and
 // the agent. It reports true when it stored an answer; false sends the photo on to the agent instead.
@@ -379,6 +408,17 @@ func (s *Server) plantNetID(ctx context.Context, id string, req agent.PlantReque
 		res.Matches = append(res.Matches, agent.PlantMatch{CommonName: name, ScientificName: m.Scientific, Confidence: m.Score, Why: why})
 	}
 	best := pn.Matches[0]
+	if best.Score < minPlantNetScore {
+		// Pl@ntNet always offers its nearest species, even for a blurry photo or no plant at all: a guess
+		// this unsure is not an answer.
+		guess := best.Scientific
+		if len(best.Common) > 0 {
+			guess = best.Common[0]
+		}
+		_ = s.Farms.FinishPlantID(context.Background(), id, nil, fmt.Sprintf("Pl@ntNet isn't sure what this is (best guess %s, only %.0f%% sure): "+
+			"try a clear, close photo of one plant's leaves in daylight, or type its name", guess, best.Score*100))
+		return true
+	}
 	if _, inGuide := catalog.MatchHousePlant(append([]string{best.Scientific}, best.Common...)...); !inGuide && s.Agent != nil {
 		// Not in the built-in guide: ask the agent for care by name, which works even when its model can't see pictures.
 		look := req
@@ -423,6 +463,16 @@ func (s *Server) finishPlantID(id string, res agent.PlantResult) {
 		return
 	}
 	_ = s.Farms.FinishPlantID(context.Background(), id, raw, "")
+}
+
+// deletePlantID clears one finished identification, or all finished ones when no id is given.
+func (s *Server) deletePlantID(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	n, err := s.Farms.DeletePlantIDs(r.Context(), f.ID, r.PathValue("id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": n})
 }
 
 func (s *Server) getPlantID(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {

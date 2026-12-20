@@ -312,7 +312,8 @@ fun TodayScreen(m: AppModel) {
             val counts = d.optJSONObject("counts")
             Panel(t("Animals")) {
                 val keys = counts?.keys()?.asSequence()?.toList()?.sorted().orEmpty()
-                if (keys.isEmpty()) Text(t("No animals yet."), color = Color.Gray)
+                val hivesKept = m.apiary?.optJSONObject("apiary")?.optInt("kept") ?: 0
+                if (keys.isEmpty() && hivesKept == 0) Text(t("No animals yet."), color = Color.Gray)
                 else Text(t("Tap an animal to see its list."), fontSize = 12.sp, color = Color.Gray)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     keys.forEach { k ->
@@ -322,6 +323,15 @@ fun TodayScreen(m: AppModel) {
                             Text(speciesIcon(k), fontSize = 28.sp)
                             Text(c.optInt("total").toString(), fontWeight = FontWeight.Bold, fontSize = 18.sp)
                             Text(t(speciesName(k)), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (hivesKept > 0) {
+                        // Bees are counted in hives, not heads: the tile opens the Bees list.
+                        Column(horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.width(80.dp).background(Look.primary.copy(alpha = 0.08f), RoundedCornerShape(12.dp)).clickable { m.openSpecies("bees") }.padding(vertical = 6.dp)) {
+                            Text("🐝", fontSize = 28.sp)
+                            Text(hivesKept.toString(), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            Text(t("Hives"), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -635,6 +645,8 @@ fun ListPicture(m: AppModel, key: String, icon: String) {
 @Composable
 fun RecentIdsLink(m: AppModel) {
     Panel("🕘 " + t("Recent identifications")) {
+        if (m.idList.any { it.optString("status") != "pending" })
+            TextButton({ m.clearIds(null) }) { Text("🧹 " + t("Clear finished")) }
         m.idList.take(3).forEach { r ->
             val res = r.optJSONObject("result")
             val label = when (r.optString("status")) {

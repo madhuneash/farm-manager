@@ -488,3 +488,42 @@ func TestPhotosTravelInPagesBySize(t *testing.T) {
 		t.Error("the removal did not reach the phone")
 	}
 }
+
+func TestMovingToAnotherAddress(t *testing.T) {
+	ctx := context.Background()
+	p := pairUp(t, nil)
+	// The same laptop at a second address (as its Tailscale one would be): the pairing moves and syncs.
+	second := httptest.NewUnstartedServer(p.hub.Handler())
+	second.TLS = &tls.Config{Certificates: []tls.Certificate{p.hub.Cert}, MinVersion: tls.VersionTLS13}
+	second.StartTLS()
+	defer second.Close()
+	l, err := p.client.MoveTo(ctx, second.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want, _ := NormalizeURL(second.URL); l.URL != want {
+		t.Fatalf("link at %q, want %q", l.URL, want)
+	}
+	p.syncOK(t)
+	// Another computer at that address is refused, and the pairing stays where it was.
+	other, err := LoadOrCreateCert(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	impostor := httptest.NewUnstartedServer((&Hub{Store: p.laptop.sync, Cert: other}).Handler())
+	impostor.TLS = &tls.Config{Certificates: []tls.Certificate{other}, MinVersion: tls.VersionTLS13}
+	impostor.StartTLS()
+	defer impostor.Close()
+	if _, err := p.client.MoveTo(ctx, impostor.URL); err == nil || !strings.Contains(err.Error(), "isn't the laptop") {
+		t.Fatalf("moved to another computer: %v", err)
+	}
+	if now, _ := p.client.Status(ctx); now.URL != l.URL {
+		t.Fatalf("link moved to %q", now.URL)
+	}
+}
+
+func TestTailscaleListedFirst(t *testing.T) {
+	if !IsTailscale("100.101.102.103") || IsTailscale("192.168.1.50") || IsTailscale("nonsense") {
+		t.Fatal("IsTailscale")
+	}
+}

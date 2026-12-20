@@ -83,7 +83,9 @@ func httpClient(pin string, seen *string) *http.Client {
 			return nil
 		},
 	}
-	return &http.Client{Timeout: 90 * time.Second, Transport: &http.Transport{TLSClientConfig: cfg, Proxy: nil}}
+	// An unreachable laptop fails within seconds; a reachable one gets time to send a big first sync.
+	dial := &net.Dialer{Timeout: 8 * time.Second}
+	return &http.Client{Timeout: 90 * time.Second, Transport: &http.Transport{TLSClientConfig: cfg, Proxy: nil, DialContext: dial.DialContext, TLSHandshakeTimeout: 8 * time.Second}}
 }
 
 // Probe connects to a laptop and returns its certificate's fingerprint, to show before pairing.
@@ -268,6 +270,7 @@ func (c *Client) Sync(ctx context.Context) (Summary, error) {
 	sum, err := c.run(ctx, l)
 	msg := ""
 	if err != nil {
+		err = plainNetError(err, l.URL)
 		msg = err.Error()
 	}
 	if err == nil {
@@ -359,4 +362,42 @@ func (c *Client) Ask(ctx context.Context, kind string, body []byte) (int, []byte
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	return resp.StatusCode, raw, err
+}
+
+// plainNetError turns a failed connection into words a farmer can act on; other errors pass through.
+func plainNetError(err error, url string) error {
+	var ne net.Error
+	var op *net.OpError
+	if errors.As(err, &op) || (errors.As(err, &ne) && ne.Timeout()) {
+		return fmt.Errorf("can't reach the laptop at %s: check that Farm Manager is running there and that the phone is on the same Wi-Fi or Tailscale", url)
+	}
+	return err
+}
+
+// MoveTo points the pairing at another address of the same laptop, such as its Tailscale address in
+// place of its Wi-Fi one. The laptop must show the certificate paired with, so no other computer can
+// take its place.
+func (c *Client) MoveTo(ctx context.Context, addr string) (Link, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	l, err := c.Store.link(ctx)
+	if err != nil {
+		return l, err
+	}
+	u, fp, err := c.Probe(ctx, addr)
+	if err != nil {
+		return l, err
+	}
+	if !sameFingerprint(fp, l.Fingerprint) {
+		return l, errors.New("that address answers, but it isn't the laptop this phone is paired with (its certificate differs)")
+	}
+	if _, err := c.Store.DB.ExecContext(ctx, `UPDATE sync_link SET url=?, last_error='' WHERE id=1`, u); err != nil {
+		return l, err
+	}
+	return c.Store.link(ctx)
+}
+
+func sameFingerprint(a, b string) bool {
+	norm := func(s string) string { return strings.ToUpper(strings.NewReplacer(" ", "", ":", "").Replace(s)) }
+	return norm(a) != "" && norm(a) == norm(b)
 }
