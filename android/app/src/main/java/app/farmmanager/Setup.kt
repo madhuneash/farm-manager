@@ -157,7 +157,7 @@ fun LandDialog(m: AppModel, close: () -> Unit) {
                 m.placeHits = null
                 m.saveLand(body)
                 close()
-            }, enabled = value != null && value > 0 && !tooSmall) { Text(t("Save")) }
+            }, enabled = (area.isBlank() || (value != null && value > 0)) && !tooSmall) { Text(t("Save")) } // the location can be saved before the land size is known
         },
         dismissButton = { TextButton(close) { Text(t("Close")) } },
     )
