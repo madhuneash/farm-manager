@@ -158,6 +158,8 @@ func main() {
 		srv.SingleUser = true
 		*link, *assistantListen = "off", "off"
 	}
+	// Flocks and fish batches move on to their next growth stage by age (the laptop does it for a paired phone).
+	go srv.KeepGrowth(ctx)
 	if *link != "off" {
 		if err := startLink(ctx, srv, syncStore, *dbPath, *link, log); err != nil {
 			log.Error("phone link", "err", err)

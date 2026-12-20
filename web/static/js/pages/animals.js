@@ -6,6 +6,15 @@ import { state, farmPath, species, enabledSpecies, isManager, locationOptions, l
 import { go, query, rerender } from "../app.js";
 import { notesCard } from "./notes.js";
 import { eventModal, animalEvents, batchEvents, eventIcon, eventName, eventSummary } from "./events.js";
+import { growthCard } from "./growth.js";
+
+// The growth card goes right under the profile's first card.
+async function withGrowth(el, id, body) {
+  await body(el, id);
+  const g = await growthCard(id).catch(() => null);
+  const first = el.querySelector(".card");
+  if (g) first ? first.after(g) : el.append(g);
+}
 
 // ---------- List ----------
 
@@ -331,7 +340,8 @@ function familyTree(tree, kids) {
 
 // ---------- Animal profile ----------
 
-export async function animalProfile(el, id) {
+export async function animalProfile(el, id) { return withGrowth(el, id, animalProfileBody); }
+async function animalProfileBody(el, id) {
   const d = await api.get(farmPath(`/animals/${id}`));
   const a = d.animal, sp = d.species;
   const reload = () => rerender();
@@ -437,7 +447,8 @@ function editAnimal(a, done) {
 
 // ---------- Batch profile ----------
 
-export async function batchProfile(el, id) {
+export async function batchProfile(el, id) { return withGrowth(el, id, batchProfileBody); }
+async function batchProfileBody(el, id) {
   const d = await api.get(farmPath(`/batches/${id}`));
   const b = d.batch, sp = d.species;
   const reload = () => rerender();

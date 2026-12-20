@@ -129,10 +129,10 @@ func TestFeedUseEstimate(t *testing.T) {
 		}
 		return list[0]
 	}
-	// Nothing logged as used: 20 hens eat about 0.11 kg a day each, from the day after the delivery.
+	// Nothing logged as used: 20 hens eat about 0.115 kg (laying) a day each, from the day after the delivery.
 	it := get()
-	if it.UseBasis != "estimate" || it.AvgDailyUse != 2.2 || it.TypicalDailyUse != 2.2 || it.Head != 20 || it.EstimatedOnHand == nil ||
-		*it.EstimatedOnHand != 91.2 || it.NotLoggedSince != "2026-05-27" || it.OnHand != 100 {
+	if it.UseBasis != "estimate" || it.AvgDailyUse != 2.3 || it.TypicalDailyUse != 2.3 || it.Head != 20 || it.EstimatedOnHand == nil ||
+		*it.EstimatedOnHand != 90.8 || it.NotLoggedSince != "2026-05-27" || it.OnHand != 100 {
 		t.Fatalf("estimate: %+v", it)
 	}
 	// Use logged every day: the logs count, and nothing is estimated once today's is in.
@@ -180,7 +180,7 @@ func TestFeedTracks(t *testing.T) {
 	if x.PricePerUnit != 3500 || x.Currency != "INR" || x.MonthlyCost != int64(math.Round(3500*x.MonthlyUse)) || x.BoughtLast30 != 50 || x.UsedLast30 != 11.2 {
 		t.Errorf("money: %+v", x)
 	}
-	if x.Head != 20 || x.TypicalPerHead != 0.11 || x.PerHead <= 0 {
+	if x.Head != 20 || x.TypicalPerHead != 0.115 || x.PerHead <= 0 {
 		t.Errorf("per head: %+v", x)
 	}
 	// Workers don't see the money.

@@ -302,6 +302,7 @@ internal fun Empty(text: String) = Panel { Text(text, color = Color.Gray) }
 /** Where a task leads when tapped, if it is about one record. */
 fun taskPage(r: JSONObject): Page? {
     if (r.s("kind") == "feed_running_out") return Page.Feed
+    if (r.s("subject_type") == "stock" && r.s("subject_id").isNotEmpty()) return Page.FeedItem(r.s("subject_id"))
     val id = r.s("subject_id")
     if (id.isEmpty()) return null
     return when (r.s("subject_type")) {

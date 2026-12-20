@@ -171,6 +171,16 @@ var tools = map[string]tool{
 			"farm":    farmArg(),
 		},
 	},
+	"growth": {
+		desc: "Where each animal, flock and fish batch is in its growth, from its birth or hatch date: age, current stage, the feed for " +
+			"that stage, about how much feed one animal eats in the stage and the whole cycle, the next stage with its date and feed, and " +
+			"care for the stage. Also the feeds the farm could grow itself (azolla, black soldier fly larvae, sprouted fodder ...) for its " +
+			"animals. Figures are typical textbook values: say so.",
+		args: map[string]arg{
+			"tag":  {kind: "string", max: 40, desc: "Only this animal or batch, by its tag such as CHK-26-B001 (optional)."},
+			"farm": farmArg(),
+		},
+	},
 	"buyers": {
 		desc: "People the farm sold animals, birds, fish or produce to, from the sale entries: name, phone, email, what they bought, " +
 			"when, and how much they paid in total. Use it to find a buyer's contact details. Owners and managers only.",
@@ -491,6 +501,8 @@ func (s *Server) answer(ctx context.Context, name string, args map[string]any) (
 		err = s.buyers(ctx, f, str(args, "query"), out)
 	case "feed_prices":
 		err = s.feedPrices(ctx, f, str(args, "species"), out)
+	case "growth":
+		err = s.growthTool(ctx, f, str(args, "tag"), out)
 	default:
 		return nil, refuse("unknown tool")
 	}
@@ -1076,7 +1088,7 @@ func (s *Server) feedPrices(ctx context.Context, f account.Farm, species string,
 		}
 		it := map[string]any{"species": o.Species, "brand": o.Brand, "product": o.Product, "kind": o.Kind, "pack": o.Pack, "pack_kg": o.PackKg,
 			"price_per_pack": m.v(o.PriceMinor), "currency": o.Currency, "price_confirmed_on_page": o.PriceSeen, "price_on": o.PriceOn,
-			"seller": o.Seller, "seller_type": o.SellerType, "place": o.Place, "contact": o.Contact, "rating": o.Rating, "reviews": o.Reviews,
+			"seller": o.Seller, "seller_type": o.SellerType, "place": o.Place, "contact": o.Contact, "distance_km": o.DistanceKm, "ingredients": o.Ingredients, "nutrition": o.Nutrition, "rating": o.Rating, "reviews": o.Reviews,
 			"what_buyers_say": o.ReviewSummary, "why_it_suits": o.Why, "agents_pick": o.Pick, "chosen_by_farmer": o.ChosenAt != nil, "sources": o.Sources}
 		if o.PerKgMinor > 0 {
 			it["price_per_kg"] = m.v(o.PerKgMinor)
@@ -1265,5 +1277,43 @@ func (s *Server) compostFodder(ctx context.Context, f account.Farm, store string
 		"dry_left_kg": b.DryLeftKg, "silage_still_fermenting_kg": b.GreenComing, "green_days_left": b.GreenDays, "dry_days_left": b.DryDays,
 		"by_species": b.Needs, "note": b.Note}
 	out["compost"] = map[string]any{"left_kg": b.CompostLeft, "heaps_making": b.CompostSoon, "heaps_ready_to_harvest": b.CompostReady}
+	return nil
+}
+
+func (s *Server) growthTool(ctx context.Context, f account.Farm, tag string, out map[string]any) error {
+	list, err := s.Farms.FarmGrowth(ctx, f.ID)
+	if err != nil {
+		return err
+	}
+	rows := []map[string]any{}
+	for _, g := range list {
+		if tag != "" && !strings.EqualFold(g.Tag, strings.TrimSpace(tag)) {
+			continue
+		}
+		row := map[string]any{"tag": g.Tag, "label": g.Label, "species": g.SpeciesID, "head": g.Head, "age_days": g.AgeDays,
+			"stage": g.Stage.Name, "feed_now": g.Stage.Feed, "kg_per_head_per_day": g.Stage.KgPerDay, "stage_since": g.StageSince,
+			"stage_kg_per_head": g.StageKg, "cycle_kg_per_head": g.CycleKg, "care": g.Stage.Care}
+		if g.InStage {
+			row["age_days_note"] = "days in this stage (fish are counted from stocking or the last stage change)"
+		}
+		if g.FromStart {
+			row["age_note"] = "no hatch date was recorded: age counted from the batch's start"
+		}
+		if g.Next != nil {
+			row["next_stage"], row["next_on"], row["next_feed"], row["days_to_next"] = g.Next.Name, g.NextOn, g.Next.Feed, g.DaysToNext
+		}
+		rows = append(rows, row)
+	}
+	out["growth"] = rows
+	out["note"] = catalog.GrowthNote()
+	species := []string{}
+	for _, g := range list {
+		species = append(species, g.SpeciesID)
+	}
+	diy := []map[string]any{}
+	for _, d := range catalog.DIYFeeds(species) {
+		diy = append(diy, map[string]any{"name": d.Name, "needs": d.Space, "what": d.What, "first_harvest_days": d.StartDays, "yield": d.Yield, "how_to_grow": d.Grow, "feeding": d.Feeding, "care": d.Care, "sources": d.Sources})
+	}
+	out["grow_your_own_feed"] = diy
 	return nil
 }

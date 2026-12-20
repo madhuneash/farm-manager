@@ -124,8 +124,8 @@ func (s *Store) FeedTracks(ctx context.Context, farmID string, withMoney bool) (
 			t.MonthlyUse = round1(it.AvgDailyUse * 30)
 			if it.Head > 0 {
 				t.PerHead = math.Round(it.AvgDailyUse/float64(it.Head)*1000) / 1000
-				if per, ok := dailyFeedKg[it.SpeciesID]; ok {
-					t.TypicalPerHead = per
+				if it.TypicalDailyUse > 0 { // by each animal's age when known
+					t.TypicalPerHead = math.Round(it.TypicalDailyUse/float64(it.Head)*1000) / 1000
 				}
 			}
 		}

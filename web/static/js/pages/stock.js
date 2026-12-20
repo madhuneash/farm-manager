@@ -5,6 +5,7 @@ import { h, modal, field, formData, busy, toast, today, toMinor, empty, label, m
 import { farmPath, species, enabledSpecies, isManager, cur } from "../state.js";
 import { rerender } from "../app.js";
 import { feedSuggestions } from "./feed.js";
+import { upcomingSwitches, diyFeeds } from "./growth.js";
 
 export async function stockPage(el) {
   const [items, track] = await Promise.all([api.get(farmPath("/stock")), api.get(farmPath("/feed/track")).catch(() => ({ feeds: [] }))]);
@@ -15,7 +16,9 @@ export async function stockPage(el) {
 
   if (!items.length) {
     el.append(h("div", { class: "card" }, empty("🌾", "Add your feeds and medicines to track stock.", isManager() ? h("button", { class: "btn primary", onclick: addItemModal }, "＋ Add item") : null)));
+    await upcomingSwitches(el);
     await feedSuggestions(el);
+    await diyFeeds(el);
     return;
   }
   const feeds = items.filter((it) => byId[it.id]);
@@ -23,6 +26,7 @@ export async function stockPage(el) {
     el.append(h("h2", { class: "section-title" }, "🌾 Feed"));
     el.append(h("div", { class: "grid cols-2 stagger" }, feeds.map((it) => feedCard(byId[it.id]))));
   }
+  await upcomingSwitches(el);
   const rest = items.filter((it) => !byId[it.id]);
   if (rest.length) el.append(h("h2", { class: "section-title" }, "📦 Other stock"));
   el.append(h("div", { class: "grid cols-3 stagger" }, rest.map((it) => {
@@ -41,6 +45,7 @@ export async function stockPage(el) {
         h("button", { class: "btn small primary", onclick: () => moveModal(it, "in") }, "➕ Bought / received")));
   })));
   await feedSuggestions(el);
+  await diyFeeds(el);
 }
 
 function addItemModal() {

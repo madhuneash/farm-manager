@@ -388,8 +388,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private suspend fun loadDetail(a: Api) {
         val f = farm ?: return
         when (val p = page) {
-            is Page.Animal -> { detail = a.animal(f.id, p.id); detailMoney = moneyFor(a, "animal", p.id); detailPhotos = photosFor(a, "animal", p.id) }
-            is Page.Batch -> { detail = a.batch(f.id, p.id); detailMoney = moneyFor(a, "batch", p.id); detailPhotos = photosFor(a, "batch", p.id) }
+            is Page.Animal -> { detail = a.animal(f.id, p.id); detailMoney = moneyFor(a, "animal", p.id); detailPhotos = photosFor(a, "animal", p.id); loadGrowth(a) }
+            is Page.Batch -> { detail = a.batch(f.id, p.id); detailMoney = moneyFor(a, "batch", p.id); detailPhotos = photosFor(a, "batch", p.id); loadGrowth(a) }
             is Page.Plant -> { detail = a.housePlant(f.id, p.id); detailPhotos = photosFor(a, "houseplant", p.id) }
             is Page.Plot -> detail = a.plot(f.id, p.id)
             is Page.Hive -> detail = a.getObject("/api/farms/${f.id}/hives/${p.id}")
@@ -523,7 +523,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 batches = a.batches(f.id, st)
                 apiary = runCatching { a.getObject("/api/farms/${f.id}/apiary") }.getOrDefault(apiary)
             }
-            Tab.Feed -> loadFeedTracks(a)
+            Tab.Feed -> { loadFeedTracks(a); loadGrowth(a, diy = true) }
             Tab.Plants -> { plants = a.housePlants(f.id); loadIdList(a) }
             Tab.Crops -> {
                 plots = a.plots(f.id)
@@ -709,6 +709,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** Each feed's stock over the last 30 days, the forecast and its cost: the Feed tab. */
     var feedTracks by mutableStateOf<List<JSONObject>>(emptyList())
+    var growth by mutableStateOf<List<JSONObject>>(emptyList())
+    var diyFeeds by mutableStateOf<JSONObject?>(null)
+
+    private suspend fun loadGrowth(a: Api, diy: Boolean = false) {
+        val f = farm ?: return
+        growth = runCatching { a.getObject("/api/farms/${f.id}/growth").optJSONArray("growth").list { getJSONObject(it) } }.getOrDefault(growth)
+        if (diy) diyFeeds = runCatching { a.getObject("/api/farms/${f.id}/feed/diy") }.getOrDefault(diyFeeds)
+    }
 
     private suspend fun loadFeedTracks(a: Api) {
         val f = farm ?: return

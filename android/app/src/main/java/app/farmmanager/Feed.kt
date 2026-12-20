@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -141,12 +142,21 @@ private fun OfferCard(m: AppModel, o: JSONObject, cur: String, need: JSONObject?
             if (perLine.isNotEmpty()) Text(perLine.joinToString(" · "), fontSize = 13.sp)
             if (price > 0 && !o.optBoolean("price_seen")) Text(t("Price not confirmed on the page: ask the seller."), fontSize = 12.sp, color = Color(0xFFC62828))
             Spacer(Modifier.height(4.dp))
-            val seller = listOf(sellerLabel[o.s("seller_type")]?.let { t(it) }.orEmpty(), o.s("seller"), o.s("place")).filter { it.isNotEmpty() }.joinToString(" · ")
+            val km = o.optDouble("distance_km").let { if (it.isNaN() || it <= 0) "" else t("about %d km away").format(Math.round(it)) }
+            val seller = listOf(sellerLabel[o.s("seller_type")]?.let { t(it) }.orEmpty(), o.s("seller"), o.s("place"), km).filter { it.isNotEmpty() }.joinToString(" · ")
             if (seller.isNotEmpty()) Text(seller, fontSize = 13.sp)
             Text(if (o.optDouble("rating") > 0) "⭐ %.1f".format(o.optDouble("rating")) + (if (o.optInt("reviews") > 0) " (" + t("%d reviews").format(o.optInt("reviews")) + ")" else "")
                 else t("No ratings shown"), fontSize = 13.sp)
             if (o.s("review_summary").isNotEmpty()) Text("“" + o.s("review_summary") + "”", fontSize = 12.sp, color = Color.Gray)
             if (o.s("why").isNotEmpty()) Text("✅ " + o.s("why"), fontSize = 13.sp)
+            if (o.s("ingredients").isNotEmpty() || o.s("nutrition").isNotEmpty()) {
+                var open by remember(o.s("key")) { mutableStateOf(false) }
+                TextButton({ open = !open }, contentPadding = PaddingValues(0.dp)) { Text((if (open) "▾ " else "▸ ") + "🧾 " + t("What's in it"), fontSize = 13.sp) }
+                if (open) {
+                    if (o.s("ingredients").isNotEmpty()) Text(t("Ingredients:") + " " + o.s("ingredients"), fontSize = 12.sp)
+                    if (o.s("nutrition").isNotEmpty()) Text(t("Analysis:") + " " + o.s("nutrition"), fontSize = 12.sp)
+                }
+            } else Text(t("Ingredients not listed on the seller's page"), fontSize = 12.sp, color = Color.Gray)
             val sources = o.optJSONArray("sources").list { getJSONObject(it) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (o.s("contact").isNotEmpty()) TextButton({

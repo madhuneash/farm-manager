@@ -197,6 +197,7 @@ fun AnimalDetail(m: AppModel) {
             "Health" -> historySection(events.filter { it.s("type") in healthTypes }, t("No treatments or vaccinations recorded."))
             "Photos" -> item { PhotosPanel(m, "animal", a.getString("id")) }
             else -> item {
+                if (a.s("status") !in gone) GrowthPanel(m, a.s("id"))
                 val milkDays = dailyTotals(events, "milk", LocalDate.now())
                 if (milkDays.any { it.second != null }) ProductionChart("🥛 " + t("Milk, last 30 days"), "L", milkDays)
                 Panel(t("Details")) {
@@ -264,6 +265,7 @@ fun BatchDetail(m: AppModel) {
             "Health" -> historySection(events.filter { it.s("type") in healthTypes }, t("No treatments or vaccinations recorded."))
             "Photos" -> item { PhotosPanel(m, "batch", b.getString("id")) }
             else -> item {
+                if (b.s("status") == "active") GrowthPanel(m, b.s("id"))
                 val eggDays = dailyTotals(events, "eggs", LocalDate.now())
                 if (poultry && eggDays.any { it.second != null }) ProductionChart("🥚 " + t("Eggs, last 30 days"), t("eggs"), eggDays)
                 Panel(t("Details")) {

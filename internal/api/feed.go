@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"sort"
 	"strings"
@@ -197,6 +198,10 @@ func (s *Server) feedRequest(ctx context.Context, farmID string) (agent.FeedRequ
 	}
 	req := agent.FeedRequest{Today: time.Now().Format("2006-01-02"), Country: country, State: region, District: district, Currency: currency,
 		Animals: []agent.FeedAnimals{}, Current: []agent.FeedNow{}}
+	// The farm's rough position (about 10 km) helps find the closest shops; never the exact spot.
+	if land, err := s.Farms.GetLand(ctx, farmID); err == nil && land.Latitude != nil && land.Longitude != nil {
+		req.Near = fmt.Sprintf("%.1f, %.1f", *land.Latitude, *land.Longitude)
+	}
 	for _, n := range needs {
 		name := n.SpeciesID
 		if cs, ok := catalog.Get(n.SpeciesID); ok {
@@ -244,7 +249,7 @@ func (s *Server) runFeedCheck(farmID, runID, currency string, req agent.FeedRequ
 	for _, it := range res.Items {
 		found = append(found, farm.FeedFinding{Species: it.Species, Brand: it.Brand, Product: it.Product, Kind: it.Kind, Pack: it.Pack,
 			PackKg: it.PackKg, Price: it.Price, PriceSeen: it.PriceSeen, PriceOn: it.PriceOn, Seller: it.Seller, SellerType: it.SellerType,
-			Place: it.Place, Contact: it.Contact, Rating: it.Rating, Reviews: it.Reviews, ReviewSummary: it.ReviewSummary, Why: it.Why,
+			Place: it.Place, Contact: it.Contact, DistanceKm: it.DistanceKm, Ingredients: it.Ingredients, Nutrition: it.Nutrition, Rating: it.Rating, Reviews: it.Reviews, ReviewSummary: it.ReviewSummary, Why: it.Why,
 			Pick: it.Pick, Sources: sources(it.Sources)})
 	}
 	if err := s.Farms.FinishFeedRun(context.Background(), farmID, runID, currency, res.Summary, found, ""); err != nil {

@@ -79,9 +79,11 @@ fun FeedTabScreen(m: AppModel) {
                 }
             }
         }
+        item { SwitchesPanel(m) }
         items(feeds, key = { it.s("id") }) { f ->
             FeedCard(m, f, onMove = { dir -> move = f to dir }, onOpen = { m.open(Page.FeedItem(f.s("id"))) })
         }
+        item { DiyFeedsPanel(m) }
         item { Spacer(Modifier.height(90.dp)) }
     }
     if (adding) StockDialog(m, "feed") { adding = false }

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"sort"
 	"strconv"
@@ -36,6 +37,9 @@ type FeedOffer struct {
 	SellerType     string        `json:"seller_type"`
 	Place          string        `json:"place"`
 	Contact        string        `json:"contact"`
+	DistanceKm     float64       `json:"distance_km"`
+	Ingredients    string        `json:"ingredients"`
+	Nutrition      string        `json:"nutrition"`
 	Rating         float64       `json:"rating"`
 	Reviews        int           `json:"reviews"`
 	ReviewSummary  string        `json:"review_summary"`
@@ -64,6 +68,9 @@ type FeedFinding struct {
 	SellerType    string
 	Place         string
 	Contact       string
+	DistanceKm    float64
+	Ingredients   string
+	Nutrition     string
 	Rating        float64
 	Reviews       int
 	ReviewSummary string
@@ -86,6 +93,14 @@ type FeedRun struct {
 var feedKinds = map[string]bool{"complete": true, "concentrate": true, "mineral": true, "supplement": true, "fodder": true, "fish": true, "other": true}
 var sellerTypes = map[string]bool{"local_dealer": true, "cooperative": true, "government": true, "online": true, "brand": true}
 
+// km keeps a distance sensible: 0 when unknown, negative or absurd, else to one decimal.
+func km(d float64) float64 {
+	if math.IsNaN(d) || d <= 0 || d > 5000 {
+		return 0
+	}
+	return math.Round(d*10) / 10
+}
+
 // feedAge is how long an offer stays up after the last check that found it: prices move, so not long.
 const feedAge = 21
 
@@ -100,7 +115,7 @@ var dailyFeedKg = map[string]float64{
 }
 
 const feedCols = `id, key, species, brand, product, kind, pack, pack_kg, price_minor, prev_price_minor, currency, price_seen, price_on,
-	seller, seller_type, place, contact, rating, reviews, review_summary, why, pick, sources, chosen_at, found_at, updated_at, seen_at, dismissed_at`
+	seller, seller_type, place, contact, distance_km, ingredients, nutrition, rating, reviews, review_summary, why, pick, sources, chosen_at, found_at, updated_at, seen_at, dismissed_at`
 
 // FeedOffers returns the offers found in the last three weeks, or chosen by the farmer, cheapest per kg first
 // within each animal. Dismissed ones are left out unless asked for.
@@ -117,7 +132,7 @@ func (s *Store) FeedOffers(ctx context.Context, farmID string, withDismissed boo
 		var sp, src string
 		var seen, pick int
 		if err := rows.Scan(&o.ID, &o.Key, &sp, &o.Brand, &o.Product, &o.Kind, &o.Pack, &o.PackKg, &o.PriceMinor, &o.PrevPriceMinor, &o.Currency,
-			&seen, &o.PriceOn, &o.Seller, &o.SellerType, &o.Place, &o.Contact, &o.Rating, &o.Reviews, &o.ReviewSummary, &o.Why, &pick, &src,
+			&seen, &o.PriceOn, &o.Seller, &o.SellerType, &o.Place, &o.Contact, &o.DistanceKm, &o.Ingredients, &o.Nutrition, &o.Rating, &o.Reviews, &o.ReviewSummary, &o.Why, &pick, &src,
 			&o.ChosenAt, &o.FoundAt, &o.UpdatedAt, &o.SeenAt, &o.DismissedAt); err != nil {
 			return nil, err
 		}
@@ -271,18 +286,19 @@ func (s *Store) FinishFeedRun(ctx context.Context, farmID, runID, currency, summ
 				pick = 1
 			}
 			_, err := tx.ExecContext(ctx, `INSERT INTO feed_offers(id,farm_id,key,species,brand,product,kind,pack,pack_kg,price_minor,currency,price_seen,price_on,
-				  seller,seller_type,place,contact,rating,reviews,review_summary,why,pick,sources,found_at,updated_at,seen_at)
-				VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+				  seller,seller_type,place,contact,distance_km,ingredients,nutrition,rating,reviews,review_summary,why,pick,sources,found_at,updated_at,seen_at)
+				VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 				ON CONFLICT(farm_id,key) DO UPDATE SET species=excluded.species, kind=excluded.kind, pack=excluded.pack,
 				  prev_price_minor=CASE WHEN excluded.price_minor>0 AND excluded.price_minor<>feed_offers.price_minor THEN feed_offers.price_minor ELSE feed_offers.prev_price_minor END,
 				  price_minor=CASE WHEN excluded.price_minor>0 THEN excluded.price_minor ELSE feed_offers.price_minor END,
 				  currency=excluded.currency, price_seen=excluded.price_seen, price_on=excluded.price_on, seller_type=excluded.seller_type,
-				  place=excluded.place, contact=excluded.contact, rating=excluded.rating, reviews=excluded.reviews, review_summary=excluded.review_summary,
+				  place=excluded.place, contact=excluded.contact, distance_km=excluded.distance_km, ingredients=excluded.ingredients, nutrition=excluded.nutrition, rating=excluded.rating, reviews=excluded.reviews, review_summary=excluded.review_summary,
 				  why=excluded.why, pick=excluded.pick, sources=excluded.sources, updated_at=excluded.updated_at, seen_at=excluded.seen_at,
 				  dismissed_at=CASE WHEN excluded.price_minor>0 AND excluded.price_minor<>feed_offers.price_minor THEN NULL ELSE feed_offers.dismissed_at END`,
 				NewID(), farmID, key, string(spJSON), clipRunes(strings.TrimSpace(f.Brand), 80), f.Product, f.Kind, clipRunes(strings.TrimSpace(f.Pack), 60),
 				f.PackKg, price, currency, seen, cleanDate(f.PriceOn), clipRunes(strings.TrimSpace(f.Seller), 120), f.SellerType,
-				clipRunes(strings.TrimSpace(f.Place), 120), clipRunes(strings.TrimSpace(f.Contact), 160), math.Round(f.Rating*10)/10, f.Reviews,
+				clipRunes(strings.TrimSpace(f.Place), 120), clipRunes(strings.TrimSpace(f.Contact), 160), km(f.DistanceKm),
+				clipRunes(strings.TrimSpace(f.Ingredients), 800), clipRunes(strings.TrimSpace(f.Nutrition), 400), math.Round(f.Rating*10)/10, f.Reviews,
 				clipRunes(strings.TrimSpace(f.ReviewSummary), 600), clipRunes(strings.TrimSpace(f.Why), 600), pick, string(srcJSON), now, now, now)
 			if err != nil {
 				return err
@@ -376,6 +392,19 @@ func (s *Store) FeedNeeds(ctx context.Context, farmID string) ([]FeedNeed, error
 	if err != nil {
 		return nil, err
 	}
+	typical, err := s.typicalFeedKg(ctx, farmID)
+	if err != nil {
+		return nil, err
+	}
+	// Animals about to move on need the next stage's feed: say so, so the price check looks for it too.
+	if growth, err := s.FarmGrowth(ctx, farmID); err == nil {
+		for _, g := range growth {
+			if g.Next != nil && g.DaysToNext >= 0 && g.DaysToNext <= 14 && g.Next.Feed != g.Stage.Feed {
+				groups[g.SpeciesID] = append(groups[g.SpeciesID], fmt.Sprintf("%d move to the %s stage in %d days and will need: %s",
+					g.Head, strings.ToLower(g.Next.Name), g.DaysToNext, g.Next.Feed))
+			}
+		}
+	}
 	out := []FeedNeed{}
 	for sp, c := range counts {
 		if c.Total <= 0 {
@@ -384,8 +413,8 @@ func (s *Store) FeedNeeds(ctx context.Context, farmID string) ([]FeedNeed, error
 		n := FeedNeed{SpeciesID: sp, Head: c.Total, Groups: nonNil(groups[sp])}
 		if u := used[sp]; u > 0 {
 			n.KgPerDay, n.Logged = math.Round(u*100)/100, true
-		} else if per, ok := dailyFeedKg[sp]; ok {
-			n.KgPerDay = math.Round(per*float64(c.Total)*100) / 100
+		} else if per := typical[sp]; per > 0 {
+			n.KgPerDay = math.Round(per*100) / 100
 		}
 		out = append(out, n)
 	}

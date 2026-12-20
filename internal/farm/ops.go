@@ -331,6 +331,10 @@ func (s *Store) estimateUse(ctx context.Context, farmID, today string, items []S
 	if err != nil {
 		return err
 	}
+	typical, err := s.typicalFeedKg(ctx, farmID)
+	if err != nil {
+		return err
+	}
 	share := map[string]int{}
 	for _, it := range items {
 		if kgFeed(it) {
@@ -347,8 +351,8 @@ func (s *Store) estimateUse(ctx context.Context, farmID, today string, items []S
 			continue
 		}
 		it.Head = c.Total
-		if per, ok := dailyFeedKg[it.SpeciesID]; ok {
-			it.TypicalDailyUse = round2(per * float64(c.Total) / float64(share[it.SpeciesID]))
+		if per := typical[it.SpeciesID]; per > 0 {
+			it.TypicalDailyUse = round2(per / float64(share[it.SpeciesID]))
 		}
 		since, gap := "", 0
 		switch {
@@ -741,6 +745,19 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 		}
 		if it.ExpiryDate != nil && daysBetween(today, *it.ExpiryDate) <= 30 {
 			add(Reminder{Kind: "expiry", Level: "warn", Date: *it.ExpiryDate, Title: fmt.Sprintf("%s expires", it.Name)})
+		}
+		if r, ok := excessReminder(it); ok {
+			r.Date = today
+			add(r)
+		}
+	}
+
+	// Growth: get the next stage's feed ready a week before animals move on.
+	if growth, err := s.FarmGrowth(ctx, farmID); err == nil {
+		for _, g := range growth {
+			if g.SwitchSoon() {
+				add(switchReminder(g))
+			}
 		}
 	}
 

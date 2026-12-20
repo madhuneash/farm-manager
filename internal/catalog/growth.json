@@ -1,0 +1,107 @@
+{
+  "note": "Typical ages at which animals move to the next growth stage and the feed for each stage. Textbook values for planning: breeds and farms differ, so please verify with your vet or feed supplier. Fish stages come from the fish catalog.",
+  "plans": [
+    {"species": "chicken", "purposes": ["layer", "breeder"], "stages": [
+      {"id": "chick", "name": "Chick", "from_days": 0, "batch_stage": "brooding", "feed": "Chick starter mash or crumbs (about 20% protein)", "kg_per_day": 0.03,
+       "care": ["Keep the brooder at 32–35 °C the first week, about 3 °C cooler each week", "Clean water always; chick vaccines by age are under Health"]},
+      {"id": "grower", "name": "Grower", "from_days": 56, "batch_stage": "growing", "feed": "Grower or developer feed (about 16% protein, low calcium)", "kg_per_day": 0.07,
+       "weight": "about 0.6–0.8 kg at 8 weeks", "care": ["Separate cockerels you won't keep for breeding", "Weigh a few birds every two weeks"]},
+      {"id": "prelay", "name": "Pre-lay", "from_days": 126, "batch_stage": "growing", "feed": "Pre-layer feed (about 2–2.5% calcium)", "kg_per_day": 0.09,
+       "care": ["Give 14–16 hours of light a day", "Put out nest boxes", "Country breeds start laying later, around 22–26 weeks"]},
+      {"id": "laying", "name": "Laying", "from_days": 140, "batch_stage": "laying", "feed": "Layer feed (about 16–17% protein, 3.5–4% calcium); breeder birds: breeder feed", "kg_per_day": 0.115,
+       "care": ["Shell grit free choice", "Log eggs daily so a drop shows up early"]}]},
+    {"species": "chicken", "purposes": ["broiler"], "stages": [
+      {"id": "prestarter", "name": "Pre-starter", "from_days": 0, "batch_stage": "brooding", "feed": "Broiler pre-starter crumbs (about 22–23% protein)", "kg_per_day": 0.02},
+      {"id": "starter", "name": "Starter", "from_days": 10, "batch_stage": "brooding", "feed": "Broiler starter (about 21–22% protein)", "kg_per_day": 0.065},
+      {"id": "finisher", "name": "Finisher", "from_days": 22, "batch_stage": "growing", "feed": "Broiler finisher (about 19–20% protein)", "kg_per_day": 0.16,
+       "care": ["Stop coccidiostat or medicated feed for the withdrawal period before sale"]},
+      {"id": "market", "name": "Ready for sale", "from_days": 42, "batch_stage": "market", "feed": "Keep on broiler finisher until sold", "kg_per_day": 0.18,
+       "weight": "about 2–2.5 kg", "care": ["Feed costs climb fast after 6 weeks: sell soon"]}]},
+    {"species": "chicken", "purposes": ["dual"], "stages": [
+      {"id": "chick", "name": "Chick", "from_days": 0, "batch_stage": "brooding", "feed": "Native-chicken or chick starter (about 18–20% protein)", "kg_per_day": 0.025},
+      {"id": "grower", "name": "Grower", "from_days": 42, "batch_stage": "growing", "feed": "Native-chicken grower (about 16–18% protein), plus greens", "kg_per_day": 0.06},
+      {"id": "finisher", "name": "Finisher", "from_days": 84, "batch_stage": "growing", "feed": "Native-chicken finisher, plus greens and kitchen scraps", "kg_per_day": 0.08,
+       "care": ["Pick the hens you will keep for eggs; the rest go for meat"]},
+      {"id": "market", "name": "Ready for sale or laying", "from_days": 112, "batch_stage": "market", "feed": "Finisher for birds being sold; layer feed for hens you keep", "kg_per_day": 0.09,
+       "weight": "about 1.2–1.5 kg"}]},
+    {"species": "duck", "purposes": ["layer", "breeder"], "stages": [
+      {"id": "duckling", "name": "Duckling", "from_days": 0, "batch_stage": "brooding", "feed": "Duck starter (about 20–22% protein); chick starter without medicine also works", "kg_per_day": 0.05,
+       "care": ["Water deep enough to dip the head, but keep ducklings dry and warm"]},
+      {"id": "grower", "name": "Grower", "from_days": 21, "batch_stage": "growing", "feed": "Duck grower (about 16% protein)", "kg_per_day": 0.12},
+      {"id": "prelay", "name": "Pre-lay", "from_days": 126, "batch_stage": "growing", "feed": "Pre-layer or duck layer feed", "kg_per_day": 0.15},
+      {"id": "laying", "name": "Laying", "from_days": 140, "batch_stage": "laying", "feed": "Duck layer feed (about 16–18% protein, 3% calcium)", "kg_per_day": 0.16}]},
+    {"species": "duck", "purposes": ["meat"], "stages": [
+      {"id": "duckling", "name": "Duckling", "from_days": 0, "batch_stage": "brooding", "feed": "Duck starter (about 20–22% protein)", "kg_per_day": 0.05},
+      {"id": "finisher", "name": "Finisher", "from_days": 21, "batch_stage": "growing", "feed": "Duck finisher (about 16–18% protein)", "kg_per_day": 0.17},
+      {"id": "market", "name": "Ready for sale", "from_days": 49, "batch_stage": "market", "feed": "Keep on finisher until sold", "kg_per_day": 0.2, "weight": "about 2.5–3 kg"}]},
+    {"species": "quail", "purposes": ["layer", "breeder"], "stages": [
+      {"id": "chick", "name": "Chick", "from_days": 0, "batch_stage": "brooding", "feed": "Quail or turkey starter (about 24–27% protein)", "kg_per_day": 0.012},
+      {"id": "grower", "name": "Grower", "from_days": 21, "batch_stage": "growing", "feed": "Quail grower (about 22% protein)", "kg_per_day": 0.02},
+      {"id": "laying", "name": "Laying", "from_days": 42, "batch_stage": "laying", "feed": "Quail layer feed (about 20–22% protein, 2.5–3% calcium)", "kg_per_day": 0.025}]},
+    {"species": "quail", "purposes": ["meat"], "stages": [
+      {"id": "chick", "name": "Chick", "from_days": 0, "batch_stage": "brooding", "feed": "Quail starter (about 24–27% protein)", "kg_per_day": 0.012},
+      {"id": "finisher", "name": "Finisher", "from_days": 21, "batch_stage": "growing", "feed": "Quail finisher (about 20–22% protein)", "kg_per_day": 0.025},
+      {"id": "market", "name": "Ready for sale", "from_days": 35, "batch_stage": "market", "feed": "Keep on finisher until sold", "kg_per_day": 0.028, "weight": "about 180–220 g"}]},
+    {"species": "cow", "stages": [
+      {"id": "calf", "name": "Calf on milk", "from_days": 0, "feed": "Colostrum the first 3 days, then milk (about a tenth of body weight a day); calf starter and soft hay from 2 weeks", "kg_per_day": 0.2,
+       "care": ["Deworm at about 2 weeks and then monthly to 6 months"]},
+      {"id": "weaned", "name": "Weaned calf", "from_days": 90, "feed": "Calf starter (about 20–22% protein), green fodder and good hay", "kg_per_day": 1.0},
+      {"id": "heifer", "name": "Growing heifer or young bull", "from_days": 180, "feed": "Grower ration 1–2 kg a day, green and dry fodder, mineral mixture", "kg_per_day": 1.5,
+       "care": ["Heifers are first bred at about 15–18 months, when about two-thirds of adult weight"]},
+      {"id": "adult", "name": "Adult", "from_days": 730, "feed": "Cattle feed by milk yield: about 1 kg for every 2.5 L of milk plus 1–1.5 kg for upkeep; mineral mixture daily", "kg_per_day": 3}]},
+    {"species": "buffalo", "stages": [
+      {"id": "calf", "name": "Calf on milk", "from_days": 0, "feed": "Colostrum the first 3 days, then milk; calf starter and soft hay from 2 weeks", "kg_per_day": 0.2},
+      {"id": "weaned", "name": "Weaned calf", "from_days": 90, "feed": "Calf starter, green fodder and good hay", "kg_per_day": 1.0},
+      {"id": "heifer", "name": "Growing heifer or young bull", "from_days": 180, "feed": "Grower ration 1.5–2 kg a day, green and dry fodder, mineral mixture", "kg_per_day": 1.8,
+       "care": ["Buffalo heifers are usually bred at about 24–30 months"]},
+      {"id": "adult", "name": "Adult", "from_days": 1095, "feed": "Cattle or buffalo feed by milk yield: about 1 kg for every 2 L of milk plus 1.5–2 kg for upkeep; mineral mixture daily", "kg_per_day": 3.5}]},
+    {"species": "goat", "stages": [
+      {"id": "kid", "name": "Kid on milk", "from_days": 0, "feed": "Mother's milk; creep feed (about 18–20% protein) and tender leaves from 2 weeks", "kg_per_day": 0.05},
+      {"id": "weaned", "name": "Weaned kid", "from_days": 90, "feed": "Goat grower feed 100–200 g a day plus green fodder and tree leaves", "kg_per_day": 0.15,
+       "care": ["Separate young bucks from does by 4 months"]},
+      {"id": "grower", "name": "Grower", "from_days": 180, "feed": "Goat grower feed 200–300 g a day plus fodder", "kg_per_day": 0.25},
+      {"id": "adult", "name": "Adult", "from_days": 365, "feed": "Goat feed 250–400 g a day (more in late pregnancy and milk) plus fodder and mineral mixture", "kg_per_day": 0.3}]},
+    {"species": "sheep", "stages": [
+      {"id": "lamb", "name": "Lamb on milk", "from_days": 0, "feed": "Mother's milk; creep feed and tender grass from 2 weeks", "kg_per_day": 0.05},
+      {"id": "weaned", "name": "Weaned lamb", "from_days": 90, "feed": "Sheep grower feed 100–200 g a day plus grazing", "kg_per_day": 0.15,
+       "care": ["Separate ram lambs from ewes by 4 months"]},
+      {"id": "grower", "name": "Grower", "from_days": 180, "feed": "Sheep grower feed 200–300 g a day plus grazing", "kg_per_day": 0.25},
+      {"id": "adult", "name": "Adult", "from_days": 365, "feed": "Sheep feed 250–400 g a day (more before tupping and lambing) plus grazing and mineral mixture", "kg_per_day": 0.3}]},
+    {"species": "pig", "stages": [
+      {"id": "piglet", "name": "Piglet on milk", "from_days": 0, "feed": "Sow's milk; creep feed from 1 week; iron injection at 3 days", "kg_per_day": 0.1},
+      {"id": "weaner", "name": "Weaner", "from_days": 35, "feed": "Pig starter (about 20–22% protein)", "kg_per_day": 0.7},
+      {"id": "grower", "name": "Grower", "from_days": 70, "feed": "Pig grower (about 16–18% protein)", "kg_per_day": 1.5},
+      {"id": "finisher", "name": "Finisher", "from_days": 120, "feed": "Pig finisher (about 14–16% protein)", "kg_per_day": 2.3},
+      {"id": "adult", "name": "Ready for sale or breeding", "from_days": 180, "feed": "Finisher until sold; gilts kept for breeding move to sow ration", "kg_per_day": 2.5, "weight": "about 90–100 kg"}]},
+    {"species": "horse", "stages": [
+      {"id": "foal", "name": "Foal", "from_days": 0, "feed": "Mare's milk; foal creep feed from about 2 months", "kg_per_day": 0.5},
+      {"id": "weanling", "name": "Weanling", "from_days": 180, "feed": "Growth feed for young horses with good hay", "kg_per_day": 2},
+      {"id": "yearling", "name": "Yearling", "from_days": 365, "feed": "Grower feed with hay or pasture", "kg_per_day": 2.5},
+      {"id": "adult", "name": "Adult", "from_days": 1095, "feed": "Hay or pasture first; concentrate only for work, pregnancy or milk", "kg_per_day": 2.5}]},
+    {"species": "rabbit", "stages": [
+      {"id": "kit", "name": "Kit on milk", "from_days": 0, "feed": "Mother's milk; pellets and hay from about 3 weeks", "kg_per_day": 0.02},
+      {"id": "weaner", "name": "Weaner", "from_days": 35, "feed": "Rabbit grower pellets (about 16–18% protein) with hay and greens", "kg_per_day": 0.08,
+       "care": ["Meat rabbits are usually sold at 10–12 weeks"]},
+      {"id": "adult", "name": "Adult", "from_days": 120, "feed": "Adult or breeder pellets with hay; more for does feeding kits", "kg_per_day": 0.12}]},
+    {"species": "dog", "stages": [
+      {"id": "newborn", "name": "Newborn puppy", "from_days": 0, "feed": "Mother's milk; softened puppy food from 3–4 weeks", "kg_per_day": 0.05},
+      {"id": "puppy", "name": "Puppy", "from_days": 56, "feed": "Puppy food, 3–4 meals a day", "kg_per_day": 0.25},
+      {"id": "junior", "name": "Junior", "from_days": 180, "feed": "Puppy food, 2–3 meals a day (large breeds stay on it to 12–18 months)", "kg_per_day": 0.35},
+      {"id": "adult", "name": "Adult", "from_days": 365, "feed": "Adult dog food, 2 meals a day", "kg_per_day": 0.35},
+      {"id": "senior", "name": "Senior", "from_days": 2555, "feed": "Senior dog food, lighter and easy to digest", "kg_per_day": 0.3}]}
+  ],
+  "fish_feeds": {
+    "spawn": "Egg yolk paste or live food (infusoria, rotifers)",
+    "larva": "Live food and very fine larval feed",
+    "wriggler": "Nothing until free-swimming, then live baby brine shrimp",
+    "alevin": "Nothing until the yolk sac is used, then starter crumble",
+    "fry": "Fry powder feed (about 35–45% protein) or live food, 4–6 times a day",
+    "post_larva": "Fine crumble (about 35–40% protein)",
+    "fingerling": "Crumbles or 1–2 mm pellets (about 30–35% protein)",
+    "juvenile": "Crumbles or micro pellets (about 30–40% protein)",
+    "tosai": "Small koi pellets (about 35% protein)",
+    "grow_out": "Floating pellets 2–4 mm (about 25–32% protein), by fish size",
+    "graded": "Adult flakes or pellets, plus live food for colour",
+    "jarred": "Betta pellets and live food"
+  }
+}

@@ -24,7 +24,8 @@ func TestFeedOffersStore(t *testing.T) {
 	found := []FeedFinding{
 		{Species: []string{"cow", "unicorn"}, Brand: "Aavin", Product: "Cattle Feed", Kind: "concentrate", Pack: "50 kg bag", PackKg: 50,
 			Price: 1450, PriceSeen: true, Seller: "Coop store", SellerType: "cooperative", Place: "Thanjavur", Rating: 4.3, Reviews: 120,
-			Why: "Made for cows in milk", Pick: true, Sources: src},
+			Why: "Made for cows in milk", Pick: true, Sources: src, Contact: "+91 98765 43210",
+			Ingredients: "maize, de-oiled rice bran, cottonseed cake, salt, mineral mixture", Nutrition: "crude protein 22%, crude fat 3%"},
 		{Species: []string{"cow"}, Brand: "BrandX", Product: "Dairy Pellets", Kind: "made_up", Pack: "70 kg", PackKg: 70, Price: 1820,
 			Seller: "Agro shop", SellerType: "nonsense", Rating: 9, Sources: src},
 		{Species: []string{"cow"}, Product: "No source feed", Price: 100},
@@ -41,7 +42,8 @@ func TestFeedOffersStore(t *testing.T) {
 	}
 	a, b := offers[0], offers[1]
 	// The agent's pick comes first; then cheapest per kg.
-	if a.Brand != "Aavin" || !a.Pick || a.PriceMinor != 145000 || a.PerKgMinor != 2900 || !a.PriceSeen || len(a.Species) != 1 {
+	if a.Brand != "Aavin" || !a.Pick || a.PriceMinor != 145000 || a.PerKgMinor != 2900 || !a.PriceSeen || len(a.Species) != 1 ||
+		a.Contact != "+91 98765 43210" || !strings.HasPrefix(a.Ingredients, "maize, de-oiled rice bran") || a.Nutrition != "crude protein 22%, crude fat 3%" {
 		t.Errorf("pick: %+v", a)
 	}
 	if b.Kind != "other" || b.SellerType != "" || b.Rating != 0 || b.PriceSeen || b.PerKgMinor != 2600 {
