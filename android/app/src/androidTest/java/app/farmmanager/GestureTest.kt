@@ -1,0 +1,154 @@
+package app.farmmanager
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * On-screen tests of the shared gestures and components, using made-up rows only: long-press selection and its
+ * bar, bulk actions, swipe actions, Undo, the clear button, type-ahead, bottom sheets and empty states.
+ */
+@RunWith(AndroidJUnit4::class)
+class GestureTest {
+    @get:Rule
+    val rule = createComposeRule()
+
+    @After
+    fun reset() {
+        Ui.clearSelection(); Ui.hidden.clear(); Ui.snack = null; Ui.scope = null
+    }
+
+    /** A small reminders list built from the app's own pieces; [done] and [cancelled] record what really ran. */
+    private val rows = mutableStateListOf("r1" to "Replace the queen", "r2" to "Deworm the goats", "r3" to "Clean the pond")
+    private val done = mutableListOf<String>()
+    private val cancelled = mutableListOf<String>()
+
+    private fun showList() = rule.setContent {
+        FarmTheme {
+            val host = remember { SnackbarHostState() }
+            val sc = rememberCoroutineScope()
+            Ui.snack = host; Ui.scope = sc
+            val all = rows.map { it.first }
+            val bulk = listOf(BulkAction("✔", "Done") { ids -> Ui.undoable(ids, "${ids.size} done") { done += ids; rows.removeAll { it.first in ids } } })
+            Scaffold(snackbarHost = { SnackbarHost(host) }) { pad ->
+                Column(Modifier.padding(pad)) {
+                    if (Ui.selecting) Text("${Ui.selected.size} selected")
+                    if (Ui.selecting) Ui.bulk.forEach { a -> TextButton({ a.run(Ui.selected.toList()); Ui.clearSelection() }) { Text(a.label) } }
+                    rows.filter { it.first !in Ui.hidden }.forEach { (id, name) ->
+                        SwipeRow(id,
+                            startAction = SwipeAction("✔", "Done", Color(0xFF2E7D32)) { Ui.undoable(listOf(id), "Done: $name") { done += id; rows.removeAll { it.first == id } } },
+                            endAction = SwipeAction("🗑️", "Cancel", Color(0xFFB3261E)) { Ui.undoable(listOf(id), "Cancelled: $name") { cancelled += id; rows.removeAll { it.first == id } } },
+                        ) { ListCard("notes", id, all, bulk, onOpen = {}) { Text(name) } }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun longPressSelectsAndTheBarActsOnEveryPickedRow() {
+        showList()
+        rule.onNodeWithText("Replace the queen").performTouchInput { longClick() }
+        rule.onNodeWithText("1 selected").assertIsDisplayed()
+        rule.onNodeWithText("Deworm the goats").performClick() // while selecting, a tap adds the row
+        rule.onNodeWithText("2 selected").assertIsDisplayed()
+        rule.onNodeWithText("Done").performClick()
+        rule.waitUntil(3000) { rule.onAllNodesWithTextCount("Replace the queen") == 0 } // hidden at once
+        rule.onNodeWithText("Undo").performClick()
+        rule.waitUntil(3000) { rule.onAllNodesWithTextCount("Replace the queen") == 1 } // and back after Undo
+        rule.onNodeWithText("Deworm the goats").assertIsDisplayed()
+        assertTrue("Undo must stop the change", done.isEmpty())
+    }
+
+    @Test
+    fun swipeRightMarksDoneOnceUndoIsNotTapped() {
+        showList()
+        rule.onNodeWithText("Clean the pond").performTouchInput { swipeRight() }
+        rule.onNodeWithText("Done: Clean the pond").assertExists()
+        rule.waitUntil(10_000) { done.isNotEmpty() } // the Undo bar times out by itself
+        assertEquals(listOf("r3"), done)
+        rule.waitUntil(8000) { rule.onAllNodesWithTextCount("Clean the pond") == 0 }
+    }
+
+    @Test
+    fun swipeLeftCancelsAndUndoBringsItBack() {
+        showList()
+        rule.onNodeWithText("Deworm the goats").performTouchInput { swipeLeft() }
+        rule.onNodeWithText("Cancelled: Deworm the goats").assertExists()
+        rule.onNodeWithText("Undo").performClick()
+        rule.waitUntil(3000) { rule.onAllNodesWithTextCount("Deworm the goats") == 1 }
+        rule.mainClock.advanceTimeBy(6000)
+        assertTrue(cancelled.isEmpty())
+    }
+
+    @Test
+    fun clearButtonEmptiesTheBox() {
+        var text by mutableStateOf("Lakshmi")
+        rule.setContent { FarmTheme { InputField(text, { text = it }, label = { Text("Name") }) } }
+        rule.onNodeWithText("✕").performClick()
+        rule.waitForIdle()
+        assertEquals("", text)
+        rule.onAllNodesWithTextCount("✕").let { assertEquals("no ✕ on an empty box", 0, it) }
+    }
+
+    @Test
+    fun typeAheadSuggestsAndFills() {
+        var breed by mutableStateOf("")
+        rule.setContent { FarmTheme { AutoField(breed, { breed = it }, listOf("Gir", "Sahiwal", "Red Sindhi", "Kangayam"), label = { Text("Breed") }) } }
+        rule.onNodeWithText("Breed").performTextInput("ka")
+        rule.onNodeWithText("Kangayam").assertIsDisplayed()
+        assertEquals(0, rule.onAllNodesWithTextCount("Sahiwal"))
+        rule.onNodeWithText("Kangayam").performClick()
+        rule.waitForIdle()
+        assertEquals("Kangayam", breed)
+    }
+
+    @Test
+    fun bottomSheetShowsItsTitleAndSaves() {
+        var confirmed = false
+        rule.setContent { FarmTheme { FormSheet({}, confirmButton = { TextButton({ confirmed = true }) { Text("Save") } }, title = { Text("New reminder") }, text = { Text("Body") }) } }
+        rule.onNodeWithText("New reminder").assertIsDisplayed()
+        rule.onNodeWithText("Save").performClick()
+        assertTrue(confirmed)
+    }
+
+    @Test
+    fun emptyStateButtonLeadsOn() {
+        var added = false
+        rule.setContent { FarmTheme { EmptyState("🔔", "No reminders yet.", "＋ Add a reminder") { added = true } } }
+        rule.onNodeWithText("No reminders yet.").assertIsDisplayed()
+        rule.onNodeWithText("＋ Add a reminder").performClick()
+        assertTrue(added)
+    }
+
+    private fun androidx.compose.ui.test.junit4.ComposeTestRule.onAllNodesWithTextCount(t: String) =
+        onAllNodes(androidx.compose.ui.test.hasText(t)).fetchSemanticsNodes().size
+}

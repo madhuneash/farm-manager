@@ -14,6 +14,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     // Your own release key, if you make one (see docs/PHONE-APP.md); otherwise the debug key.
@@ -87,6 +88,13 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("androidx.work:work-runtime-ktx:2.11.0")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0") // QR labels; the scanner runs in Play services, no camera permission
+
+    // On-screen tests of gestures and shared components, run on an emulator (connectedDebugAndroidTest)
+    androidTestImplementation(composeBom)
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517") // Android's org.json, for unit tests on the computer
