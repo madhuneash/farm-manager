@@ -35,6 +35,8 @@ sealed class Page {
     data class Store(val id: String) : Page()
     data object Settings : Page()
     data object Identify : Page()
+    data object Reminders : Page()
+    data object Feed : Page()
 }
 
 /** What the quick-add forms choose from. */
@@ -89,6 +91,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     var latestPhotos by mutableStateOf<Map<String, String>>(emptyMap()) // "animal|id" to its newest photo: the profile picture in lists
     var detailPhotos by mutableStateOf<List<JSONObject>>(emptyList()) // the newest page's photos, newest first
+    var detailNotes by mutableStateOf<List<JSONObject>>(emptyList()) // the newest page's reminders (all of them on the Reminders page)
+    var openNotes by mutableStateOf(0) // open reminders on the farm, for Today's button
     private val photoCache = object : LinkedHashMap<String, ImageBitmap>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?) = size > 40
     }
@@ -348,6 +352,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** From Today: the Animals tab showing one species. */
+    /** Opens the Crops tab on its plots, compost or fodder view. */
+    fun openCrops(view: String) {
+        cropsView = view
+        openTab(Tab.Crops)
+    }
+
     fun openSpecies(id: String?) {
         species = id
         query = ""
@@ -359,6 +369,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         detail = null
         detailMoney = null
         detailPhotos = emptyList()
+        detailNotes = emptyList()
         if (p is Page.Identify) idRun = null
         work { a -> loadDetail(a) }
     }
@@ -382,8 +393,103 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             is Page.Plot -> detail = a.plot(f.id, p.id)
             is Page.Hive -> detail = a.getObject("/api/farms/${f.id}/hives/${p.id}")
             is Page.Store -> detail = a.getObject("/api/farms/${f.id}/stores/${p.id}")
+            is Page.Reminders -> detailNotes = notesFor(a, "", "", "all")
+            is Page.Feed -> detail = a.getObject("/api/farms/${f.id}/feed")
             else -> {}
         }
+        noteSubject(page)?.let { (type, id) -> detailNotes = notesFor(a, type, id, "open") }
+    }
+
+    /** The subject type and id the reminders on this page are about. */
+    private fun noteSubject(p: Page?): Pair<String, String>? = when (p) {
+        is Page.Animal -> "animal" to p.id
+        is Page.Batch -> "batch" to p.id
+        is Page.Plant -> "houseplant" to p.id
+        is Page.Plot -> "plot" to p.id
+        is Page.Hive -> "hive" to p.id
+        is Page.Store -> "store" to p.id
+        else -> null
+    }
+
+    private suspend fun notesFor(a: Api, type: String, id: String, status: String): List<JSONObject> =
+        runCatching { a.getArray("/api/farms/${farm!!.id}/notes?subject_type=$type&subject_id=$id&status=$status").list { getJSONObject(it) } }.getOrDefault(emptyList())
+
+    /** Counts the open reminders and sets this phone's alarms for them. */
+    private suspend fun planNotes(a: Api) {
+        val f = farm ?: return
+        val open = notesFor(a, "", "", "open")
+        openNotes = open.size
+        runCatching { ReminderAlarm.plan(getApplication(), f.id, open) }
+    }
+
+    // ---------------------------------------------------------------- feed prices
+
+    /** Starts a price check: on a phone without its own agent the laptop runs it, and the findings arrive by sync. */
+    fun checkFeed() = work { a ->
+        val f = farm ?: return@work
+        a.post("/api/farms/${f.id}/feed/check", JSONObject())
+        message = t("Checking feed prices… this can take a while. The results arrive with the next sync.")
+        detail = a.getObject("/api/farms/${f.id}/feed")
+        feedPoll?.cancel()
+        feedPoll = viewModelScope.launch {
+            // Look again every 30 seconds while this page is open, syncing first so the laptop's findings come over.
+            repeat(40) {
+                delay(30_000)
+                if (page !is Page.Feed) return@launch
+                val a2 = api ?: return@launch
+                runCatching { if (link != null) a2.sync() }
+                val d = runCatching { a2.getObject("/api/farms/${f.id}/feed") }.getOrNull() ?: return@repeat
+                if (page is Page.Feed) detail = d
+                if (d.optJSONObject("last_check")?.optString("status") != "running") return@launch
+            }
+        }
+    }
+    private var feedPoll: kotlinx.coroutines.Job? = null
+
+    /** Chooses or unchooses an offer, hides it, or adds it to the stock list. */
+    fun feedAction(action: String, key: String, chosen: Boolean?) = work { a ->
+        val f = farm ?: return@work
+        val body = JSONObject().put("key", key)
+        if (chosen != null) body.put("chosen", chosen)
+        val r = a.post("/api/farms/${f.id}/feed/$action", body)
+        if (action == "to-stock") message = t("%s added to your stock.").format(r.optString("name"))
+        detail = a.getObject("/api/farms/${f.id}/feed")
+    }
+
+    // ---------------------------------------------------------------- reminders
+
+    /** Saves a new reminder ([id] null) or changes one. */
+    fun saveNote(id: String?, body: JSONObject) = work { a ->
+        val f = farm!!.id
+        if (id == null) a.post("/api/farms/$f/notes", body) else a.put("/api/farms/$f/notes/$id", body)
+        message = saved("🔔 " + if (id == null) t("Reminder saved") else t("Reminder changed"))
+        afterNoteChange(a)
+    }
+
+    fun noteDone(n: JSONObject) = work { a ->
+        val r = a.post("/api/farms/${farm!!.id}/notes/${n.s("id")}/done", JSONObject())
+        val next = r.optJSONObject("next")
+        message = saved("✅ " + if (next != null) t("Done. Next one: %s").format(shortDay(next.s("due_on"))) else t("Done: %s").format(n.s("title")))
+        afterNoteChange(a)
+    }
+
+    fun snoozeNote(n: JSONObject, day: String, time: String) = work { a ->
+        a.post("/api/farms/${farm!!.id}/notes/${n.s("id")}/snooze", JSONObject().put("due_on", day).put("due_time", time))
+        message = saved("⏰ " + t("Moved to %s").format(shortDay(day)))
+        afterNoteChange(a)
+    }
+
+    fun cancelNote(n: JSONObject) = work { a ->
+        a.delete("/api/farms/${farm!!.id}/notes/${n.s("id")}")
+        message = saved(t("Reminder cancelled"))
+        afterNoteChange(a)
+    }
+
+    private suspend fun afterNoteChange(a: Api) {
+        loadDetail(a)
+        dashboard = a.dashboard(farm!!.id)
+        planNotes(a)
+        if (link != null) syncNow(quiet = true)
     }
 
     private suspend fun photosFor(a: Api, type: String, id: String): List<JSONObject> =
@@ -400,8 +506,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         dashboard = a.dashboard(f.id) // the top bar's ticker shows its urgent tasks on every tab
         if (catalogIcons.isEmpty()) catalogIcons = runCatching { a.getArray("/api/farms/${f.id}/species").list { getJSONObject(it) }.associate { it.s("id") to it.s("icon") } }.getOrDefault(emptyMap())
         loadSlides(a)
+        planNotes(a)
         when (tab) {
-            Tab.Today -> apiary = runCatching { a.getObject("/api/farms/${f.id}/apiary") }.getOrDefault(apiary)
+            Tab.Today -> {
+                // Today's tiles: animals, hives, crop plots, compost and fodder, house plants.
+                apiary = runCatching { a.getObject("/api/farms/${f.id}/apiary") }.getOrDefault(apiary)
+                plots = runCatching { a.plots(f.id) }.getOrDefault(plots)
+                stores = runCatching { a.getObject("/api/farms/${f.id}/stores") }.getOrDefault(stores)
+                plants = runCatching { a.housePlants(f.id) }.getOrDefault(plants)
+            }
             Tab.Animals -> {
                 val st = if (past) "past" else ""
                 animals = a.animals(f.id, query.trim(), st)
@@ -450,7 +563,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------------------------------------------------------- quick add
 
-    fun loadQuick() = work { a ->
+    fun loadQuick() = work { a -> loadQuickNow(a) }
+
+    private suspend fun loadQuickNow(a: Api) {
         val f = farm!!.id
         quick = QuickData(
             a.animals(f, "").list { getJSONObject(it) },
@@ -550,6 +665,43 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         a.post("/api/farms/${farm!!.id}/events/$eventId/void", JSONObject().put("reason", "put back"))
         message = saved("↩️ " + t("%s is back on the farm").format(label))
         refreshNow(a)
+    }
+
+    // ---------------------------------------------------------------- farm setup on the phone
+
+    var cropCatalog by mutableStateOf<List<JSONObject>?>(null) // the crops a plot can grow, from /api/meta
+
+    fun loadCrops() = work { a ->
+        if (cropCatalog == null) cropCatalog = a.getJson("/api/meta").optJSONArray("crops").list { getJSONObject(it) }.sortedBy { it.optString("name") }
+    }
+
+    fun saveLand(body: JSONObject) = work { a ->
+        landInfo = a.put("/api/farms/${farm!!.id}/land", body)
+        message = saved("🗺️ " + t("Land saved"))
+        refreshNow(a)
+    }
+
+    fun addPlot(body: JSONObject) = work { a ->
+        val p = a.post("/api/farms/${farm!!.id}/plots", body)
+        landInfo = runCatching { a.getObject("/api/farms/${farm!!.id}/land") }.getOrDefault(landInfo)
+        message = saved("🌱 " + t("%s added").format(p.optString("code")))
+        plots = runCatching { a.plots(farm!!.id) }.getOrDefault(plots)
+        refreshNow(a)
+    }
+
+    /** A new stock item, and what is in hand now as its first delivery. */
+    fun addStock(item: JSONObject, onHand: Double) = work { a ->
+        val it = a.post("/api/farms/${farm!!.id}/stock", item)
+        if (onHand > 0) a.post("/api/farms/${farm!!.id}/stock/${it.getString("id")}/moves", JSONObject().put("direction", "in").put("qty", onHand).put("date", today()))
+        message = saved("🌾 " + t("%s added").format(it.optString("name")))
+        loadQuickNow(a)
+        refreshNow(a)
+    }
+
+    fun addPlace(body: JSONObject) = work { a ->
+        val l = a.post("/api/farms/${farm!!.id}/locations", body)
+        message = saved("📍 " + t("%s added").format(l.optString("code")))
+        loadQuickNow(a)
     }
 
     fun useStock(itemId: String, qty: Double, label: String) = work { a ->

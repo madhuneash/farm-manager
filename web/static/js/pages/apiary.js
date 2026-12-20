@@ -5,6 +5,7 @@
 import { api, newId, postQueued } from "../api.js";
 import { h, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, promptBox, age } from "../ui.js";
 import { farmPath, isManager, cur } from "../state.js";
+import { notesCard } from "./notes.js";
 import { rerender, go } from "../app.js";
 
 const LOG = {
@@ -117,6 +118,7 @@ export async function hiveProfile(el, id) {
   if (x.swarm_risk) warn.push("⚠️ Queen cells at the last inspection: the colony may swarm. Give it more room, or split it.");
   if (x.harvest_lock_till) warn.push(`🔒 Treated: don't take honey until after ${fmtDate(x.harvest_lock_till)}.`);
   if (warn.length) el.append(h("div", { class: "card warn-card" }, warn.map((w) => h("p", null, w))));
+  if (x.kept) el.append(notesCard({ type: "hive", id: x.id, label: [x.code, x.name].filter(Boolean).join(" · ") }));
 
   const years = Object.keys(x.honey_kg_by_year || {}).sort().reverse();
   el.append(h("div", { class: "grid cols-2", style: { marginTop: "16px" } },

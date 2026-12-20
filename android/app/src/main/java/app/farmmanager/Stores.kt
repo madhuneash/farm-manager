@@ -119,6 +119,7 @@ fun StoreDetail(m: AppModel) {
                 if (compost && x.s("stage") == "making") FilledTonalButton({ log = "turn" }, contentPadding = pad) { Text("🔄 " + t("Turned"), maxLines = 1) }
                 FilledTonalButton({ log = if (compost) "use" else "add" }, contentPadding = pad) { Text("📝 " + t("Log"), maxLines = 1) }
             }
+            if (open) NotesPanel(m, NoteSubject("store", x.s("id"), listOf(x.s("code"), x.s("name")).filter { it.isNotEmpty() }.joinToString(" · ")))
             Panel(t("Details")) {
                 Field(t(if (compost) "Started" else "Made or brought in"), shortDay(x.s("started_on")) + " · " + t("%d days ago").format(x.optInt("age_days")))
                 Field(t("Ready"), x.s("ready_on").ifEmpty { null }?.let { shortDay(it) } ?: t("at once"))
@@ -268,12 +269,14 @@ internal fun StoreQuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
                     FilledTonalButton({ pick = "new" }, modifier = Modifier.fillMaxWidth()) { Text("➕  " + t(if (group == "compost") "Add a compost bed" else "Add a fodder store"), fontSize = 16.sp) }
                     val opts = if (group == "compost") listOf("water", "turn", "harvest", "use") else listOf("use", "add", "sell")
                     opts.forEach { k -> FilledTonalButton({ pick = k }, modifier = Modifier.fillMaxWidth()) { Text(t(storeLogs.toMap()[k]!!), fontSize = 16.sp) } }
+                    FilledTonalButton({ pick = "reminder" }, modifier = Modifier.fillMaxWidth()) { Text("🔔  " + t("A reminder"), fontSize = 16.sp) }
                 }
             },
             confirmButton = {},
             dismissButton = { TextButton(close) { Text(t("Cancel")) } },
         )
         "new" -> NewStoreForm(m, group, close)
+        "reminder" -> NoteForm(m, c.noteSubject(), null, close)
         else -> StoreLogDialog(m, store, p, group, close)
     }
 }

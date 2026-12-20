@@ -18,6 +18,7 @@ import { quickEventModal } from "./pages/events.js";
 import { cropsPage, plotProfile, plotModal } from "./pages/crops.js";
 import { plantsPage, houseplantProfile, guidePage, plantModal, plantBook } from "./pages/plants.js";
 import { apiaryPage, hiveProfile } from "./pages/apiary.js";
+import { remindersPage } from "./pages/notes.js";
 import { storesPage, storeProfile } from "./pages/stores.js";
 
 const app = document.getElementById("app");
@@ -33,6 +34,7 @@ const NAV = [
   { path: "crops", label: "Crops & land", ico: "🌱" },
   { path: "plants", label: "House plants", ico: "🪴" },
   { path: "apiary", label: "Apiary", ico: "🐝" },
+  { path: "reminders", label: "Reminders", ico: "🔔" },
   { path: "stores", label: "Fodder & compost", ico: "🪱" },
   { path: "farm", label: "Farm setup", ico: "⚙️" },
 ];
@@ -61,6 +63,7 @@ const routes = {
   "plant-guide": (el, [id]) => guidePage(el, id),
   apiary: apiaryPage,
   hive: (el, [id]) => hiveProfile(el, id),
+  reminders: remindersPage,
   stores: storesPage,
   store: (el, [id]) => storeProfile(el, id),
   farm: farmPage,

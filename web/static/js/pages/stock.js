@@ -4,6 +4,7 @@ import { api } from "../api.js";
 import { h, modal, field, formData, busy, toast, today, toMinor, empty, label } from "../ui.js";
 import { farmPath, species, enabledSpecies, isManager, cur } from "../state.js";
 import { rerender } from "../app.js";
+import { feedSuggestions } from "./feed.js";
 
 export async function stockPage(el) {
   const items = await api.get(farmPath("/stock"));
@@ -13,6 +14,7 @@ export async function stockPage(el) {
 
   if (!items.length) {
     el.append(h("div", { class: "card" }, empty("🌾", "Add your feeds and medicines to track stock.", isManager() ? h("button", { class: "btn primary", onclick: addItemModal }, "＋ Add item") : null)));
+    await feedSuggestions(el);
     return;
   }
   el.append(h("div", { class: "grid cols-3 stagger" }, items.map((it) => {
@@ -30,6 +32,7 @@ export async function stockPage(el) {
         h("button", { class: "btn small", onclick: () => moveModal(it, "out") }, "➖ Use"),
         h("button", { class: "btn small primary", onclick: () => moveModal(it, "in") }, "➕ Bought / received")));
   })));
+  await feedSuggestions(el);
 }
 
 function addItemModal() {

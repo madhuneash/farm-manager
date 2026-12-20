@@ -4,6 +4,7 @@
 import { api, newId, postQueued } from "../api.js";
 import { h, clear, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, promptBox } from "../ui.js";
 import { state, farmPath, isManager, conv, species } from "../state.js";
+import { notesCard } from "./notes.js";
 import { rerender, go } from "../app.js";
 
 const UNIT_LABEL = { m2: "m²", sqft: "sq ft", cent: "cents", guntha: "guntha", acre: "acres", hectare: "ha" };
@@ -249,6 +250,7 @@ export async function plotProfile(el, id, method = "") {
       isManager() && (p.status === "harvested" || p.status === "fallow" || p.status === "planned" || plan.stage.index === 4) ?
         h("button", { class: "btn primary", onclick: () => plotModal(p, land, { newSeason: true }) }, "🌱 New season") : null)));
 
+  el.append(notesCard({ type: "plot", id: p.id, label: `${p.code} · ${p.crop_name}` }));
   if (plan.planted) el.append(stageCard(plan));
   else if (p.crop_id) el.append(h("div", { class: "banner" }, `📝 Not sown yet. Set the sowing date (Edit) when you plant ${p.crop_name.toLowerCase()} and the plan will start counting days.`));
 

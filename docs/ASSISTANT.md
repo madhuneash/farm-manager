@@ -22,7 +22,8 @@ to research crops and identify plants. This one is called *by your assistant* to
 | `find` | One animal, flock, fish batch, shed, pond, plot, house plant or propagation batch by tag, own tag, nickname or name, with its full record |
 | `list_animals` | Animals by species, status or sex, plus flocks and batches |
 | `breeding` | Served and pregnant females with due dates |
-| `tasks` | Today's reminders: births, checks, vaccines, low feed, water problems, crop and plant care |
+| `tasks` | Today's tasks: reminders the team wrote (due within 3 days or overdue), births, checks, vaccines, low feed, water problems, crop and plant care |
+| `reminders` | Reminders the farmer or team wrote ("replace the queen" on a hive, "deworm" on a goat), with what each is on, when it is due, how it repeats and who it is for; filter by thing (`about`), by days ahead, or ask for the finished ones |
 | `money` | Profit report per species, crop and house plants, by category and month, with payback |
 | `money_entries` | Individual setup, running and income entries |
 | `events` | Births, treatments, sales, milk, eggs, harvests and other records |
@@ -32,6 +33,7 @@ to research crops and identify plants. This one is called *by your assistant* to
 | `vaccines` | Vaccines due or overdue for which animals and batches, with the disease each prevents; one animal's or batch's full plan |
 | `farm_benefits` | Free vaccination and health camps and government schemes, subsidies, insurance, loans and training found for the farm by the nightly check, with dates, how to apply and sources |
 | `buyers` | Everyone the farm sold to, from the sale entries: name, phone, email, what they bought, when and the total paid. Search by part of a name, phone or email. Owners and managers only |
+| `feed_prices` | Feed suggestions from the weekly check: for each kind of animal, feeds that suit it with the price per pack and per kg, seller, place, rating and what buyers say, the agent's pick and the farmer's choice, plus each animal's daily feed and a monthly cost. Optional `species` filter |
 | `disease_alerts` | Outbreaks reported near the farm (with sources) and signs of spread on it, with advice and the animals not vaccinated; when the area was last checked |
 | `species_info` | The catalog's gestation, incubation, heat cycle and water ranges for a species |
 

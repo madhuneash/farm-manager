@@ -317,6 +317,7 @@ func (s *Server) KeepNightlyCheck(ctx context.Context) {
 				}
 				s.Log.Info("nightly check started", "farm", id, "run", run.ID)
 			}
+			s.keepWeeklyFeedCheck(ctx, since)
 		}
 		select {
 		case <-ctx.Done():

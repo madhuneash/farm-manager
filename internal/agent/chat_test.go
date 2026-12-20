@@ -194,3 +194,64 @@ func TestLocalBenefitsChecksSources(t *testing.T) {
 		t.Errorf("benefits: %+v", res)
 	}
 }
+
+func TestLocalFeedChecksSourcesAndPrices(t *testing.T) {
+	pages := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/aavin":
+			fmt.Fprint(w, "<html>Aavin Cattle Feed 50 kg bag: Rs. 1,450/- at our Thanjavur outlet</html>")
+		case "/brandx":
+			fmt.Fprint(w, "<html>BrandX Dairy Pellets, call for price. Pack 11450 grams.</html>")
+		case "/unrelated":
+			fmt.Fprint(w, "<html>Weather is sunny</html>")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer pages.Close()
+	c, _ := testChat(t, modelReplying(t, nil, func(user string) string {
+		if !strings.Contains(user, `"currency":"INR"`) || !strings.Contains(user, `"groups":["2 lactating"]`) {
+			t.Errorf("farm details missing from the prompt: %s", user)
+		}
+		return fmt.Sprintf(`{"summary":"Checked dealers.","items":[
+		 {"species":["cow"],"brand":"Aavin","product":"Cattle Feed","pack":"50 kg bag","pack_kg":50,"price":1450,"pick":true,"sources":[{"title":"Aavin","url":"%[1]s/aavin"}]},
+		 {"species":["cow"],"brand":"BrandX","product":"Dairy Pellets","pack":"70 kg","pack_kg":70,"price":1450,"sources":[{"title":"X","url":"%[1]s/brandx"}]},
+		 {"species":["cow"],"brand":"Fake","product":"Made-up Mash","price":999,"sources":[{"title":"x","url":"%[1]s/unrelated"}]}]}`, pages.URL)
+	}))
+	res, err := c.FeedPrices(context.Background(), FeedRequest{Country: "IN", District: "Thanjavur", Currency: "INR",
+		Animals: []FeedAnimals{{ID: "cow", Name: "Cow", Head: 2, Groups: []string{"2 lactating"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Items) != 2 {
+		t.Fatalf("the offer whose page doesn't name it is dropped: %+v", res.Items)
+	}
+	if !res.Items[0].PriceSeen || res.Items[1].PriceSeen {
+		t.Errorf("price seen only where the page shows it as a number of its own: %+v", res.Items)
+	}
+	if !strings.Contains(res.Summary, "1 offer(s) left out") || !strings.Contains(res.Summary, "1 price(s) not found") {
+		t.Errorf("summary: %q", res.Summary)
+	}
+}
+
+func TestHasPrice(t *testing.T) {
+	cases := []struct {
+		text  string
+		price float64
+		want  bool
+	}{
+		{"Rs. 1,450/-", 1450, true},
+		{"₹1450 per bag", 1450, true},
+		{"price 11450", 1450, false},
+		{"1450.5 kg", 1450, false},
+		{"MRP ₹1,00,000.", 100000, true},
+		{"Price: 95.", 95, true},
+		{"195 rupees", 95, false},
+		{"₹ 1,450.00", 1450, true},
+	}
+	for _, c := range cases {
+		if got := hasPrice(c.text, c.price); got != c.want {
+			t.Errorf("hasPrice(%q, %v) = %v", c.text, c.price, got)
+		}
+	}
+}

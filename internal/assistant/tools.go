@@ -67,9 +67,20 @@ var tools = map[string]tool{
 		args: map[string]arg{"farm": farmArg()},
 	},
 	"tasks": {
-		desc: "Today's tasks and reminders: births due, pregnancy checks, heats, hatching, vaccines, weaning, withdrawal periods ending, " +
+		desc: "Today's tasks and reminders: reminders the team wrote (due within 3 days or overdue), births due, pregnancy checks, heats, hatching, vaccines, weaning, withdrawal periods ending, " +
 			"low feed, pond water problems, crop watering and fertilizer doses, and house plants to water, feed or repot.",
 		args: map[string]arg{"farm": farmArg()},
+	},
+	"reminders": {
+		desc: "Reminders the farmer or the team wrote themselves (such as \"replace the queen\" on a hive, \"deworm\" on a goat, \"spray\" on a plot), " +
+			"with what each is on, the day and time it is due, days left (below 0 when overdue), how it repeats and who it is for. " +
+			"Open ones soonest first; status done lists the finished and cancelled ones, latest first.",
+		args: map[string]arg{
+			"about":  {kind: "string", max: 80, desc: "Only reminders on things whose tag, code or name contains this, e.g. HIV-01, Lakshmi, tomato, or farm."},
+			"days":   {kind: "int", min: 1, max: 366, desc: "Only open reminders due within this many days (overdue ones included). Default: all."},
+			"status": {kind: "string", max: 6, enum: []string{"open", "done"}, desc: "open (default) or done."},
+			"farm":   farmArg(),
+		},
 	},
 	"money": {
 		desc: "Profit report for a period: income, running costs, setup costs with depreciation, and profit for each species, crop and " +
@@ -149,6 +160,16 @@ var tools = map[string]tool{
 			"camps in the district, and government schemes, subsidies, insurance, loans, training and free inputs that fit the farm's " +
 			"animals and crops, with dates, deadlines, how to apply and sources. Also when it was last checked.",
 		args: map[string]arg{"farm": farmArg()},
+	},
+	"feed_prices": {
+		desc: "Feed suggestions from the local agent's weekly check of public pages: for each kind of animal on the farm, feed brands " +
+			"that suit it, the price per pack and per kg from sellers near the farm, the seller and place, buyers' rating and what they say, " +
+			"why it suits the animals, which one the agent would pick and which one the farmer chose. Also each animal's daily feed and a " +
+			"monthly cost at that price, and when prices were last checked. Prices are what pages showed on the date given: say so.",
+		args: map[string]arg{
+			"species": {kind: "string", max: 30, desc: "Only this kind of animal, e.g. chicken, cow (optional)."},
+			"farm":    farmArg(),
+		},
 	},
 	"buyers": {
 		desc: "People the farm sold animals, birds, fish or produce to, from the sale entries: name, phone, email, what they bought, " +
@@ -419,6 +440,23 @@ func (s *Server) answer(ctx context.Context, name string, args map[string]any) (
 		var r []farm.Reminder
 		r, err = s.Farms.Reminders(ctx, f.ID)
 		out["tasks"] = r
+	case "reminders":
+		var notes []farm.Note
+		status := str(args, "status")
+		notes, err = s.Farms.ListNotes(ctx, f.ID, farm.NoteFilter{Status: status})
+		about := strings.ToLower(str(args, "about"))
+		days := num(args, "days", 0)
+		kept := []farm.Note{}
+		for _, n := range notes {
+			if about != "" && !strings.Contains(strings.ToLower(n.SubjectLabel), about) {
+				continue
+			}
+			if days > 0 && n.Status == "open" && n.DaysLeft > days {
+				continue
+			}
+			kept = append(kept, n)
+		}
+		out["reminders"] = firstN(kept, 100)
 	case "money":
 		err = s.profit(ctx, f, args, out)
 	case "money_entries":
@@ -451,6 +489,8 @@ func (s *Server) answer(ctx context.Context, name string, args map[string]any) (
 		err = s.farmBenefits(ctx, f, out)
 	case "buyers":
 		err = s.buyers(ctx, f, str(args, "query"), out)
+	case "feed_prices":
+		err = s.feedPrices(ctx, f, str(args, "species"), out)
 	default:
 		return nil, refuse("unknown tool")
 	}
@@ -998,6 +1038,67 @@ func (s *Server) farmBenefits(ctx context.Context, f account.Farm, out map[strin
 		out["last_check"] = map[string]any{"status": last.Status, "started_at": last.StartedAt, "summary": last.BenefitsSummary, "error": last.BenefitsError}
 	} else {
 		out["last_check"] = "never: the nightly check needs the local agent"
+	}
+	return nil
+}
+
+func (s *Server) feedPrices(ctx context.Context, f account.Farm, species string, out map[string]any) error {
+	offers, err := s.Farms.FeedOffers(ctx, f.ID, false)
+	if err != nil {
+		return err
+	}
+	needs, err := s.Farms.FeedNeeds(ctx, f.ID)
+	if err != nil {
+		return err
+	}
+	want := ""
+	if species != "" {
+		sp, ok := lookupSpecies(species)
+		if !ok {
+			return refuse("unknown kind of animal: use an id such as chicken, cow or goat")
+		}
+		want = sp.ID
+	}
+	m := moneyFor(f)
+	daily := map[string]float64{}
+	list := []any{}
+	for _, n := range needs {
+		if want == "" || n.SpeciesID == want {
+			daily[n.SpeciesID] = n.KgPerDay
+			list = append(list, map[string]any{"species": n.SpeciesID, "head": n.Head, "groups": n.Groups, "kg_per_day": n.KgPerDay,
+				"from": map[bool]string{true: "the farm's logged feed use", false: "a typical amount per head"}[n.Logged]})
+		}
+	}
+	items := []any{}
+	for _, o := range offers {
+		if want != "" && !contains(o.Species, want) {
+			continue
+		}
+		it := map[string]any{"species": o.Species, "brand": o.Brand, "product": o.Product, "kind": o.Kind, "pack": o.Pack, "pack_kg": o.PackKg,
+			"price_per_pack": m.v(o.PriceMinor), "currency": o.Currency, "price_confirmed_on_page": o.PriceSeen, "price_on": o.PriceOn,
+			"seller": o.Seller, "seller_type": o.SellerType, "place": o.Place, "contact": o.Contact, "rating": o.Rating, "reviews": o.Reviews,
+			"what_buyers_say": o.ReviewSummary, "why_it_suits": o.Why, "agents_pick": o.Pick, "chosen_by_farmer": o.ChosenAt != nil, "sources": o.Sources}
+		if o.PerKgMinor > 0 {
+			it["price_per_kg"] = m.v(o.PerKgMinor)
+			if len(o.Species) == 1 && daily[o.Species[0]] > 0 {
+				it["monthly_cost_for_the_animals"] = math.Round(m.v(o.PerKgMinor) * daily[o.Species[0]] * 30)
+			}
+		}
+		if o.PrevPriceMinor > 0 && o.PrevPriceMinor != o.PriceMinor {
+			it["previous_price_per_pack"] = m.v(o.PrevPriceMinor)
+		}
+		items = append(items, it)
+	}
+	out["feeds"] = items
+	out["animals"] = list
+	last, err := s.Farms.LastFeedRun(ctx, f.ID)
+	if err != nil {
+		return err
+	}
+	if last != nil {
+		out["last_check"] = map[string]any{"status": last.Status, "started_at": last.StartedAt, "summary": last.Summary, "error": last.Error}
+	} else {
+		out["last_check"] = "never: the weekly price check needs the local agent"
 	}
 	return nil
 }

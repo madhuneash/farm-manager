@@ -22,6 +22,15 @@ The green **+** button offers what fits the page you are on:
 - **Animals with one species chosen**: entries for that species only. Chickens, ducks and quail: eggs, a death, a sale (some birds from a flock), a new flock, feed. Cows, buffalo, goats and sheep: milk, a new animal, a birth, mating / AI, a death, a sale. Pigs, horses and dogs: the same without milk. Rabbits: also new litters. Fish: a death, a harvest, a new batch, feed.
 - **An animal's or flock's page**: entries for that one, already chosen (milk, birth and mating only for females).
 - **Plants**: identify and add a plant, or an expense. **Crops**: an expense.
+- **Everywhere**: **🔔 a reminder**, on the animal, flock, hive, plot or plant whose page you are on, or on the farm.
+
+**Reminders** are notes with a day and an optional time, like "Replace the queen tomorrow at 7". Each animal,
+flock, hive, plot, house plant and compost or fodder store has a **🔔 Reminders** box at the top of its page, with
+ready-made titles for that kind of thing. They can repeat (every day, week, month, year or few days); marking a
+repeating one done brings back the next. Today has a **🔔 Reminders** button for the whole list and its history,
+and reminders due within 3 days appear among the tasks with **✔ Done** and **⏰ Tomorrow**. At its time the phone shows
+a notice with the same two buttons (Android may hold it back by a few minutes to save the battery; without a time it
+comes at 8 am). Reminders added on the laptop reach the phone at the next sync and get their notice too.
 
 **New animal** gives it the next ID for its kind (such as DOG-26-0002) and, from its date of birth, its vaccination
 schedule; its page opens so you can add a photo. A birth gives each young one its own ID with its mother and father.

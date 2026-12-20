@@ -91,6 +91,26 @@ private fun FarmSection(m: AppModel) {
         Spacer(Modifier.height(6.dp))
         OutlinedButton({ m.openFullApp("#/farm/settings") }, modifier = Modifier.fillMaxWidth()) { Text(if (placed) t("Change location") else t("Set the farm's location")) }
     }
+    Panel("🗺️ " + t("Land, places and stock")) {
+        val land = m.landInfo
+        val unit = land?.optString("area_unit").orEmpty().ifEmpty { "acre" }
+        val total = land?.optDouble("total_area_m2", 0.0) ?: 0.0
+        Field(t("Total land"), if (total > 0) areaText(total, unit) else t("Not set"))
+        if (total > 0) Field(t("In plots"), areaText(land!!.optDouble("used_area_m2", 0.0), unit) + " · " + t("%d plots").format(land.optInt("plot_count")))
+        if (!canSetUp(m)) { AskManager("land, places and stock"); return@Panel }
+        var form by remember { mutableStateOf("") }
+        Spacer(Modifier.height(6.dp))
+        OutlinedButton({ form = "land" }, modifier = Modifier.fillMaxWidth()) { Text("🗺️ " + if (total > 0) t("Change your land") else t("Set your land")) }
+        OutlinedButton({ form = "plot" }, modifier = Modifier.fillMaxWidth()) { Text("🌱 " + t("Add a plot")) }
+        OutlinedButton({ form = "place" }, modifier = Modifier.fillMaxWidth()) { Text("📍 " + t("Add a shed, pen, pond or tank")) }
+        OutlinedButton({ form = "stock" }, modifier = Modifier.fillMaxWidth()) { Text("🌾 " + t("Add feed, medicine or other stock")) }
+        when (form) {
+            "land" -> LandDialog(m) { form = "" }
+            "plot" -> PlotDialog(m) { form = "" }
+            "place" -> PlaceDialog(m) { form = "" }
+            "stock" -> StockDialog(m) { form = "" }
+        }
+    }
     Panel("🗂️ " + t("Past animals")) {
         Text(t("Animals and flocks that were sold, died, given away or removed, with their full history: breeding, vaccinations, treatments and money."), fontSize = 13.sp, color = Color.Gray)
         Spacer(Modifier.height(6.dp))

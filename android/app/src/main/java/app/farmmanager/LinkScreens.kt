@@ -166,7 +166,7 @@ fun SyncSection(m: AppModel) {
                     if (!moving) {
                         TextButton({ moving = true; m.error = null }) { Text("🔀 " + t("Change laptop address")) }
                     } else {
-                        Text(t("The same laptop at another address, such as its Tailscale one (☰ More → 📱 Phones on the laptop). No new code is needed."), fontSize = 13.sp, color = Color.Gray)
+                        Text(t("The same laptop at another address, such as its Tailscale one (☰ More › 📱 Phones on the laptop). No new code is needed."), fontSize = 13.sp, color = Color.Gray)
                         OutlinedTextField(newAddress, { newAddress = it; m.error = null }, label = { Text(t("Laptop address")) }, singleLine = true,
                             placeholder = { Text("e.g. 100.101.102.103") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())

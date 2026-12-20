@@ -35,6 +35,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -106,8 +107,12 @@ fun OfflineBadge(m: AppModel) {
 enum class Quick(val icon: String, val label: String) {
     NewAnimal("➕", "New animal"), NewBatch("🐣", "New flock or batch"), NewFish("🐟", "New fish batch"), Birth("🍼", "A birth"), Mating("💞", "Mating / AI"),
     Eggs("🥚", "Eggs collected"), Milk("🥛", "Milk"), Death("🕊️", "A death"), Sale("💰", "A sale"),
-    Feed("🌾", "Feed used"), Expense("💸", "An expense"), Identify("📷", "Identify and add a plant"),
+    Feed("🌾", "Feed used"), Expense("💸", "An expense"), Identify("📷", "Identify and add a plant"), Reminder("🔔", "A reminder"),
 }
+
+/** What a reminder added from this + is on: the page's animal, hive, plot or plant, or the farm. */
+fun QuickContext.noteSubject(): NoteSubject =
+    if (subjectType != null && subjectId != null) NoteSubject(subjectType, subjectId, label, species ?: "") else NoteSubject("farm", "", t("The farm"))
 
 /** Where the + was pressed: a tab, one species on the Animals tab, or one animal's or batch's page. */
 data class QuickContext(
@@ -119,10 +124,13 @@ data class QuickContext(
 internal val mammals = setOf("cow", "buffalo", "goat", "sheep", "pig", "horse", "rabbit", "dog")
 private val litters = setOf("rabbit") // young kept as a litter; breeders have their own IDs
 
-/** The entries that fit where the + was pressed, most likely first. */
-fun quickOptions(c: QuickContext): List<Quick> {
+/** The entries that fit where the + was pressed, most likely first. Every place offers a reminder last. */
+fun quickOptions(c: QuickContext): List<Quick> = baseOptions(c) + Quick.Reminder
+
+private fun baseOptions(c: QuickContext): List<Quick> {
     val sp = c.species
     return when {
+        c.subjectType == "houseplant" || c.subjectType == "plot" -> listOf(Quick.Expense)
         c.plants -> listOf(Quick.Identify, Quick.Expense)
         c.crops -> listOf(Quick.Expense)
         c.subjectType == "animal" -> listOfNotNull(
@@ -145,6 +153,7 @@ fun QuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
     if (c.storeGroup != null) return StoreQuickAdd(m, c, close)
     val options = quickOptions(c)
     var kind by remember { mutableStateOf(options.singleOrNull()) }
+    var addFeed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { m.loadQuick() }
     val k = kind
     if (k == null) {
@@ -168,8 +177,10 @@ fun QuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
         )
         return
     }
+    if (addFeed) return StockDialog(m, "feed") { addFeed = false }
     if (k == Quick.Identify) { LaunchedEffect(Unit) { close(); m.open(Page.Identify) }; return }
     if (k == Quick.Expense) return ExpenseForm(m, close)
+    if (k == Quick.Reminder) return NoteForm(m, c.noteSubject(), null, close)
     val q = m.quick
     if (q == null) {
         AlertDialog(onDismissRequest = close, title = { Text("${k.icon} ${t(k.label)}") }, text = { Text(t("Loading…")) }, confirmButton = {})
@@ -184,7 +195,7 @@ fun QuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
         Quick.Eggs -> {
             val flocks = batches.filter { it.s("species_id") in poultry }
             PickAndQty(m, "🥚 " + t("Eggs collected today"), flocks.map { it.getString("id") to batchLabel(it) },
-                t("No flocks yet."), t("Number of eggs"), close, pre) { id, qty, _ ->
+                t("No laying flock yet."), t("Number of eggs"), close, pre, t("Add a flock") to { kind = Quick.NewBatch }) { id, qty, _ ->
                 m.logProduction("batch", id, "eggs", qty, flocks.first { it.getString("id") == id }.s("tag"))
             }
         }
@@ -192,7 +203,7 @@ fun QuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
             val cows = animals.filter { it.s("species_id") in dairy && it.s("sex") == "female" }
                 .sortedBy { if (it.s("status") == "lactating") 0 else 1 }
             PickAndQty(m, "🥛 " + t("Milk today"), cows.map { it.getString("id") to animalLabel(it) },
-                t("No milking animals yet."), t("Litres"), close, pre) { id, qty, _ ->
+                t("No milking animals yet."), t("Litres"), close, pre, t("Add an animal") to { kind = Quick.NewAnimal }) { id, qty, _ ->
                 m.logProduction("animal", id, "milk", qty, cows.first { it.getString("id") == id }.s("tag"))
             }
         }
@@ -206,7 +217,7 @@ fun QuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
         Quick.Feed -> {
             val feed = q.stock.filter { it.s("kind") == "feed" }.ifEmpty { q.stock }
             PickAndQty(m, "🌾 " + t("Feed used today"), feed.map { it.getString("id") to "${it.s("name")} (${fmtQty(it.optDouble("on_hand"))} ${it.s("unit")})" },
-                t("No feed in stock yet. Add feed in ⚙️ Settings → Farm → All features."), t("How much"), close) { id, qty, _ ->
+                t("No feed in stock yet."), t("How much"), close, null, if (canSetUp(m)) t("Add a feed") to { addFeed = true } else null) { id, qty, _ ->
                 val item = feed.first { it.getString("id") == id }
                 m.useStock(id, qty, "${fmtQty(qty)} ${item.s("unit")} ${item.s("name")}")
             }
@@ -231,7 +242,7 @@ private fun Picker(items: List<Pair<String, String>>, selected: String?, pick: (
 
 @Composable
 private fun PickAndQty(m: AppModel, title: String, items: List<Pair<String, String>>, none: String, qtyLabel: String,
-                       close: () -> Unit, pre: String? = null, save: (String, Double, String) -> Unit) {
+                       close: () -> Unit, pre: String? = null, add: Pair<String, () -> Unit>? = null, save: (String, Double, String) -> Unit) {
     var sel by remember { mutableStateOf(pre?.takeIf { id -> items.any { it.first == id } } ?: items.singleOrNull()?.first) }
     var text by remember { mutableStateOf("") }
     val qty = text.replace(',', '.').toDoubleOrNull()
@@ -240,8 +251,10 @@ private fun PickAndQty(m: AppModel, title: String, items: List<Pair<String, Stri
         title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (items.isEmpty()) Text(none, color = Color.Gray)
-                else {
+                if (items.isEmpty()) {
+                    Text(none, color = Color.Gray)
+                    add?.let { (label, go) -> Button(go) { Text("＋ $label") } }
+                } else {
                     Picker(items, sel) { sel = it }
                     OutlinedTextField(text, { text = it }, label = { Text(qtyLabel) }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
@@ -864,6 +877,7 @@ private fun NewFishForm(m: AppModel, q: QuickData, preset: String?, close: () ->
     var stage by remember(sp) { mutableStateOf(stages.firstOrNull { it == "fingerling" } ?: stages.firstOrNull() ?: "") }
     val ponds = q.locations.filter { it.s("kind") in setOf("pond", "tank", "aquarium", "cage", "hatchery") }
     var pond by remember { mutableStateOf(ponds.singleOrNull()?.s("id")) }
+    var addPond by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var count by remember { mutableStateOf("") }
     var cost by remember { mutableStateOf("") }
@@ -889,11 +903,13 @@ private fun NewFishForm(m: AppModel, q: QuickData, preset: String?, close: () ->
                 OutlinedTextField(count, { count = it.filter(Char::isDigit).take(7) }, label = { Text(t("How many")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                 Text(t("Pond or tank"), fontSize = 13.sp, color = Color.Gray)
-                if (ponds.isEmpty()) Text(t("No pond or tank yet. Add one in Farm setup on the laptop; the batch can be moved there later."), fontSize = 12.sp, color = Color.Gray)
-                else FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (ponds.isEmpty()) Text(t("No pond or tank yet. You can add one now, or leave it and move the batch later."), fontSize = 12.sp, color = Color.Gray)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ponds.forEach { p -> FilterChip(selected = pond == p.s("id"), onClick = { pond = if (pond == p.s("id")) null else p.s("id") },
                         label = { Text(p.s("code") + " · " + p.s("name")) }) }
+                    if (canSetUp(m)) AssistChip({ addPond = true }, label = { Text("＋ " + t("Pond or tank")) })
                 }
+                if (addPond) PlaceDialog(m, "pond") { addPond = false }
                 OutlinedTextField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (m.farm?.role != "worker") OutlinedTextField(cost, { cost = it.take(12) }, label = { Text(t("Price paid (optional)") + " ($currency)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())

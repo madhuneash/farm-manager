@@ -140,7 +140,7 @@ fun IdentifyScreen(m: AppModel) {
                 }
                 problem?.let { Text(it, color = Color(0xFFB23B3B)) }
                 if (!m.busy) m.error?.let { Text(it, color = Color(0xFFB23B3B)) }
-                if (m.link == null) Text("This needs the laptop: pair it in ⚙ Settings → Sync first.", fontSize = 13.sp, color = Color(0xFFB26A00))
+                if (m.link == null) Text("This needs the laptop: pair it in ⚙ Settings › Sync first.", fontSize = 13.sp, color = Color(0xFFB26A00))
             }
         }
         if (run == null) {

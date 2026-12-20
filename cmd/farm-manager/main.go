@@ -107,6 +107,9 @@ func main() {
 		if err := farms.FailStalePlantIDs(context.Background()); err != nil {
 			log.Error("clean up plant identifications", "err", err)
 		}
+		if err := farms.FailStaleFeedRuns(context.Background()); err != nil {
+			log.Error("clean up feed price checks", "err", err)
+		}
 	}
 	var plantNet *plantnet.Client
 	if key := readSecret("FARM_PLANTNET_KEY"); key != "" {

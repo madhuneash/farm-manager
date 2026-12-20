@@ -158,6 +158,8 @@ fun MainScreen(m: AppModel) {
                 when (m.page) {
                     is Page.Settings -> SettingsScreen(m)
                     is Page.Identify -> IdentifyScreen(m)
+                    is Page.Reminders -> RemindersScreen(m)
+                    is Page.Feed -> FeedScreen(m)
                     is Page.Animal -> AnimalDetail(m)
                     is Page.Batch -> BatchDetail(m)
                     is Page.Plant -> PlantDetail(m)
@@ -196,6 +198,12 @@ fun quickContext(m: AppModel): QuickContext? = when (val p = m.page) {
     }
     is Page.Hive -> m.detail?.optJSONObject("hive")?.takeIf { it.s("id") == p.id && it.optBoolean("kept") }?.let {
         QuickContext(subjectType = "hive", subjectId = p.id, label = it.s("code"), bees = true)
+    }
+    is Page.Plot -> m.detail?.optJSONObject("plot")?.takeIf { it.s("id") == p.id }?.let {
+        QuickContext(subjectType = "plot", subjectId = p.id, label = "${it.s("code")} · ${it.s("name").ifEmpty { it.s("crop_name") }}", crops = true)
+    }
+    is Page.Plant -> m.detail?.optJSONObject("plant")?.takeIf { it.s("id") == p.id }?.let {
+        QuickContext(subjectType = "houseplant", subjectId = p.id, label = it.s("nickname").ifEmpty { it.s("name").ifEmpty { it.s("custom_name") } }, plants = true)
     }
     else -> null
 }
@@ -337,6 +345,8 @@ fun TodayScreen(m: AppModel) {
                 }
             }
         }
+        item { CropTiles(m) }
+        item { PlantTiles(m) }
         item {
             Panel(t("Quick actions")) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -344,6 +354,7 @@ fun TodayScreen(m: AppModel) {
                     ScanButton(m, "🏷️ " + t("Scan a tag"))
                     FilledTonalButton({ m.open(Page.Identify) }) { Text("📷 " + t("Identify a plant")) }
                     FilledTonalButton({ m.openTab(Tab.Crops) }) { Text("💧 " + t("Watering")) }
+                    if ((d.optJSONObject("counts")?.length() ?: 0) > 0) FilledTonalButton({ m.open(Page.Feed) }) { Text("🏷️ " + t("Feed prices")) }
                 }
             }
         }
@@ -359,8 +370,78 @@ fun TodayScreen(m: AppModel) {
             }
         }
         val tasks = d.optJSONArray("reminders").list { getJSONObject(it) }
+        item {
+            Panel {
+                Row(Modifier.fillMaxWidth().clickable { m.open(Page.Reminders) }, verticalAlignment = Alignment.CenterVertically) {
+                    Text("🔔", fontSize = 22.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(t("Reminders"), fontWeight = FontWeight.Bold)
+                        Text(if (m.openNotes > 0) t("%d open").format(m.openNotes) else t("Add notes for yourself and the team, with a day and time."), fontSize = 12.sp, color = Color.Gray)
+                    }
+                    Text("›", fontSize = 22.sp, color = Color.Gray)
+                }
+            }
+        }
         item { Panel(t("Today's tasks") + " (${tasks.size})") { if (tasks.isEmpty()) Text(t("Nothing due.") + " 🌤️", color = Color.Gray) else Text(t("Tap a task to open it."), fontSize = 12.sp, color = Color.Gray) } }
         items(tasks) { r -> TaskRow(m, r) }
+    }
+}
+
+/** A square tile on Today: an icon, a bold line and a small one. */
+@Composable
+private fun Tile(icon: String, big: String, small: String, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.width(80.dp).background(Look.primary.copy(alpha = 0.08f), RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 6.dp, horizontal = 4.dp)) {
+        Text(icon, fontSize = 28.sp)
+        Text(big, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(small, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private const val MOST_TILES = 11 // then a "See all" tile
+
+/** Today's crop plots, and compost beds and fodder stores, each one tap from its page. */
+@Composable
+private fun CropTiles(m: AppModel) {
+    val plots = m.plots.list { getJSONObject(it) }.filter { it.s("status") != "closed" }
+    val stores = m.stores?.optJSONObject("stores")?.optJSONArray("stores").list { getJSONObject(it) }.filter { it.s("stage") != "closed" }
+    val compost = stores.count { it.s("group") == "compost" }
+    val fodder = stores.count { it.s("group") == "fodder" }
+    Panel(t("Crops and land")) {
+        if (plots.isEmpty() && compost == 0 && fodder == 0) {
+            Text(t("No plots yet. Set how much land you have, then add a plot for each crop."), fontSize = 13.sp, color = Color.Gray)
+            CropSetupButtons(m)
+            return@Panel
+        }
+        Text(t("Tap a plot for its watering, fertilizer and work log."), fontSize = 12.sp, color = Color.Gray)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            plots.take(MOST_TILES).forEach { p ->
+                val water = if (p.s("water_status") == "water_today") "💧 " else ""
+                Tile(p.s("icon").ifEmpty { "🌱" }, water + p.s("code"), p.s("crop_name").ifEmpty { p.s("name") }) { m.open(Page.Plot(p.getString("id"))) }
+            }
+            if (plots.size > MOST_TILES) Tile("🗺️", "${plots.size}", t("See all")) { m.openCrops("plots") }
+            if (compost > 0) Tile("🪱", "$compost", t("Compost")) { m.openCrops("compost") }
+            if (fodder > 0) Tile("🌾", "$fodder", t("Fodder")) { m.openCrops("fodder") }
+        }
+    }
+}
+
+/** Today's house plants, each one tap from its care page, and a tile to identify a new one. */
+@Composable
+private fun PlantTiles(m: AppModel) {
+    val plants = m.plants?.optJSONArray("plants").list { getJSONObject(it) }.filter { it.s("status") == "active" }
+    Panel(t("House plants")) {
+        Text(if (plants.isEmpty()) t("No house plants yet.") else t("Tap a plant for its care."), fontSize = 12.sp, color = Color.Gray)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            plants.take(MOST_TILES).forEach { p ->
+                val due = if (p.optJSONObject("schedule")?.s("water_status") == "due") "💧 " else ""
+                val name = p.s("nickname").ifEmpty { p.s("name").ifEmpty { p.s("custom_name") } }
+                Tile(p.s("icon").ifEmpty { "🪴" }, due + name, p.s("room").ifEmpty { p.s("code") }) { m.open(Page.Plant(p.getString("id"))) }
+            }
+            if (plants.size > MOST_TILES) Tile("🪴", "${plants.size}", t("See all")) { m.openTab(Tab.Plants) }
+            Tile("📷", t("Identify"), t("a new plant")) { m.open(Page.Identify) }
+        }
     }
 }
 
@@ -368,7 +449,7 @@ fun TodayScreen(m: AppModel) {
 private fun TaskRow(m: AppModel, r: JSONObject) {
     var open by remember { mutableStateOf(false) }
     val target = taskPage(r)
-    val icon = when (r.s("level")) { "alert" -> "🔴"; "warn" -> "🟠"; else -> "🟢" }
+    val icon = if (r.s("kind") == "note" && r.s("level") != "alert") "🔔" else when (r.s("level")) { "alert" -> "🔴"; "warn" -> "🟠"; else -> "🟢" }
     Panel {
         Row(Modifier.fillMaxWidth().clickable { if (target != null) m.open(target) else open = !open }, verticalAlignment = Alignment.CenterVertically) {
             Text(icon)
@@ -378,6 +459,11 @@ private fun TaskRow(m: AppModel, r: JSONObject) {
                 Text(whenDue(r.optInt("days_left")), fontSize = 12.sp, color = Color.Gray)
             }
             Text(if (target != null) "›" else if (open) "▴" else "▾", fontSize = 20.sp, color = Color.Gray)
+        }
+        if (r.s("kind") == "note" && r.s("note_id").isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 26.dp)) {
+            val n = JSONObject().put("id", r.s("note_id")).put("title", r.s("title")).put("due_time", r.s("time"))
+            FilledTonalButton({ m.noteDone(n) }) { Text("✔ " + t("Done"), maxLines = 1) }
+            TextButton({ m.snoozeNote(n, java.time.LocalDate.now().plusDays(1).toString(), r.s("time")) }) { Text("⏰ " + t("Tomorrow"), maxLines = 1) }
         }
     }
 }
@@ -605,7 +691,7 @@ fun CropsScreen(m: AppModel) {
             }
         }
         if (m.cropsView != "plots") { storesList(m, m.cropsView); return@LazyColumn }
-        item { Panel(t("Crop plots") + " (${plots.size})") { if (plots.isEmpty()) Text(t("No plots yet. Add land and plots in ⚙️ Settings → Farm → All features."), color = Color.Gray) else Text(t("Tap a plot for its watering, fertilizer and work log."), fontSize = 12.sp, color = Color.Gray) } }
+        item { Panel(t("Crop plots") + " (${plots.size})") { if (plots.isEmpty()) { Text(t("No plots yet. Set how much land you have, then add a plot for each crop."), color = Color.Gray); CropSetupButtons(m) } else Text(t("Tap a plot for its watering, fertilizer and work log."), fontSize = 12.sp, color = Color.Gray) } }
         items(plots) { p ->
             Panel {
                 Row(Modifier.fillMaxWidth().clickable { m.open(Page.Plot(p.getString("id"))) }) {

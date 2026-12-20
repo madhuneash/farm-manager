@@ -214,7 +214,7 @@ async function alertsTab(el) {
     res.agent_enabled
       ? h("p", { class: "muted" }, `The local agent checks government animal husbandry departments, WOAH reports, disease forecasts and reliable news for outbreaks near ${where || "your farm"}${everyText(res.watch_at)}`)
       : h("p", { class: "muted" }, "Outbreak checks need the local agent (see docs/AGENT.md). Signs of spread on your own farm are worked out without it."),
-    !place.district ? h("p", { class: "hint" }, "📍 Add your district under ", h("a", { href: "#/crops" }, "Crops & land → Land settings"), " for local alerts.") : null,
+    !place.district ? h("p", { class: "hint" }, "📍 Add your district under ", h("a", { href: "#/farm/settings" }, "Farm setup › ⚙️ Settings › Location"), " for local alerts.") : null,
     last ? h("p", { class: "small" }, pending ? "⏳ Checking now… this can take 15–40 minutes on a local model. You can leave this page." :
       last.status === "failed" ? `⚠️ The last check failed (${fmtDate(last.started_at.slice(0, 10))}): ${last.error}` :
         `Last checked ${fmtDate(last.started_at.slice(0, 10))}. ${last.summary}`) : h("p", { class: "small faint" }, "Not checked yet."),

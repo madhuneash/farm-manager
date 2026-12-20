@@ -5,6 +5,7 @@
 import { api, newId, postQueued } from "../api.js";
 import { h, clear, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, promptBox } from "../ui.js";
 import { state, farmPath, isManager, cur, enabledSpecies } from "../state.js";
+import { notesCard } from "./notes.js";
 import { rerender, go, query } from "../app.js";
 
 const LIGHTS = [["low", "🌑 Low (far from a window)"], ["medium", "⛅ Medium (near a window, no sun)"], ["bright_indirect", "🌤️ Bright, indirect"], ["direct", "☀️ Direct sun"]];
@@ -165,6 +166,7 @@ export async function houseplantProfile(el, id) {
       p.status === "active" ? h("button", { class: "btn", onclick: () => logModal(p) }, "📝 Log care") : null,
       isManager() && p.status === "active" ? h("button", { class: "btn", onclick: () => propModal(null, book, p) }, "🌱 Take cuttings") : null,
       isManager() ? h("button", { class: "btn", onclick: () => plantModal(p, book) }, "✏️ Edit") : null)));
+  if (p.status === "active") el.append(notesCard({ type: "houseplant", id: p.id, label: p.nickname || p.name }));
 
   if (s) {
     const tile = (ico, title, main, sub, cls = "") => h("div", { class: "care-tile " + cls }, h("div", { class: "care-ico" }, ico), h("div", null, h("div", { class: "lbl" }, title), h("div", { class: "care-main" }, main), h("div", { class: "faint small" }, sub)));

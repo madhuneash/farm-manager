@@ -408,7 +408,7 @@ func (s *Store) ListWaterLogs(ctx context.Context, farmID, locationID string, li
 
 // Reminder is a task or alert for the dashboard.
 type Reminder struct {
-	Kind        string `json:"kind"`  // birth_due, overdue, preg_check, heat, hatch_due, vaccine_due, low_stock, water, egg_drop, withdrawal, weaning
+	Kind        string `json:"kind"`  // note (written by someone), birth_due, overdue, preg_check, heat, hatch_due, vaccine_due, low_stock, water, egg_drop, withdrawal, weaning
 	Level       string `json:"level"` // info | warn | alert
 	Date        string `json:"date"`
 	DaysLeft    int    `json:"days_left"`
@@ -416,6 +416,9 @@ type Reminder struct {
 	SubjectType string `json:"subject_type,omitempty"`
 	SubjectID   string `json:"subject_id,omitempty"`
 	SubjectTag  string `json:"subject_tag,omitempty"`
+	NoteID      string `json:"note_id,omitempty"`     // a reminder someone wrote: mark it done or snooze it
+	Time        string `json:"time,omitempty"`        // HH:MM, when the reminder gave one
+	AssignedTo  string `json:"assigned_to,omitempty"` // the team member it is for
 }
 
 // Reminders works out today's tasks and alerts from the records and catalog rules.
@@ -652,6 +655,10 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 		}
 	}
 
+	// Reminders people wrote themselves.
+	if err := s.noteReminders(ctx, farmID, add); err != nil {
+		return nil, err
+	}
 	// Beehives, compost and fodder.
 	if err := s.apiaryReminders(ctx, farmID, add); err != nil {
 		return nil, err

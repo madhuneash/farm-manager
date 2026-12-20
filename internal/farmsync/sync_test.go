@@ -553,3 +553,26 @@ func TestSlowAnswerOutlastsTheUsualTimeLimit(t *testing.T) {
 		t.Fatalf("slow answer: %d %q %v", code, reply, err)
 	}
 }
+
+func TestRemindersTravel(t *testing.T) {
+	ctx := context.Background()
+	p := pairUp(t, nil)
+	p.syncOK(t)
+	n, err := p.phone.farms.CreateNote(ctx, p.farmID, p.user.ID, farm.Note{Title: "Replace the queen", DueOn: "2030-01-02", DueTime: "07:00"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.syncOK(t)
+	got, err := p.laptop.farms.GetNote(ctx, p.farmID, n.ID)
+	if err != nil || got.Title != "Replace the queen" || got.DueTime != "07:00" {
+		t.Fatalf("on the laptop: %+v %v", got, err)
+	}
+	// Done on the laptop: the phone sees it done.
+	if _, _, err := p.laptop.farms.CompleteNote(ctx, p.farmID, p.user.ID, n.ID); err != nil {
+		t.Fatal(err)
+	}
+	p.syncOK(t)
+	if got, _ := p.phone.farms.GetNote(ctx, p.farmID, n.ID); got.Status != "done" {
+		t.Fatalf("on the phone: %+v", got)
+	}
+}

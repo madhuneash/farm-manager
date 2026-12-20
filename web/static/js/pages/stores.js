@@ -4,6 +4,7 @@
 import { api, newId, postQueued } from "../api.js";
 import { h, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, promptBox } from "../ui.js";
 import { farmPath, isManager, cur } from "../state.js";
+import { notesCard } from "./notes.js";
 import { rerender, go } from "../app.js";
 
 const LOG = {
@@ -91,6 +92,7 @@ export async function storeProfile(el, id) {
   if (x.next_turn && x.next_turn <= today()) todo.push("🔄 Time to turn the heap so air gets in.");
   if (compost && x.stage === "ready") todo.push("🧺 It should be ready: dark, crumbly and smelling of earth. Stop watering a few days before, then harvest.");
   if (todo.length) el.append(h("div", { class: "card warn-card" }, todo.map((t) => h("p", null, t))));
+  if (open) el.append(notesCard({ type: "store", id: x.id, label: [x.code, x.name].filter(Boolean).join(" · ") }));
 
   el.append(h("div", { class: "grid cols-2", style: { marginTop: "16px" } },
     h("div", { class: "card" }, h("h2", null, "📋 Details"),

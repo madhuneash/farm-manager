@@ -152,7 +152,7 @@ async function fieldsFor(type, subjectType, subject, sp) {
       const products = state.healthProducts.filter((p) => kinds.includes(p.kind));
       f.push(field("product_id", "Medicine / vaccine", {
         options: [["", "— type a name below —"], ...products.map((p) => [p.id, `${p.name}${p.withdrawal_milk_days || p.withdrawal_meat_days || p.withdrawal_eggs_days ? " ⏳" : ""}`])],
-        hint: "Products with ⏳ have a withdrawal period: the app will warn you not to sell milk, eggs or meat until it ends. Add products under Health." }),
+        hint: "Products with ⏳ have a withdrawal period: the app will warn you not to sell milk, eggs or meat until it ends. Add products under Health › 🧴 Medicines." }),
         field("product_name", "Or name (if not in the list)"),
         h("div", { class: "two" }, field("dose", "Dose", { placeholder: "e.g. 10 ml" }), field("next_due", "Next dose due (optional)", { type: "date" })),
         notes());

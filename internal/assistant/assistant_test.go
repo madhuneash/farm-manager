@@ -275,3 +275,41 @@ func TestListenSetting(t *testing.T) {
 		t.Fatal("a wide address was accepted")
 	}
 }
+
+func TestRemindersTool(t *testing.T) {
+	s, _ := setup(t)
+	ctx := context.Background()
+	cows, err := s.Farms.ListAnimals(ctx, "f1", farm.AnimalFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lakshmi string
+	for _, a := range cows {
+		if a.Nickname == "Lakshmi" {
+			lakshmi = a.ID
+		}
+	}
+	today := s.now().Format("2006-01-02")
+	if _, err := s.Farms.CreateNote(ctx, "f1", "u1", farm.Note{SubjectType: "animal", SubjectID: lakshmi, Title: "Hoof trim", DueOn: today, DueTime: "08:00"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Farms.CreateNote(ctx, "f1", "u1", farm.Note{Title: "Renew the pond licence", DueOn: s.now().AddDate(0, 2, 0).Format("2006-01-02")}); err != nil {
+		t.Fatal(err)
+	}
+	ans, errText := call(t, s, "reminders", nil)
+	if errText != "" || len(ans["reminders"].([]any)) != 2 {
+		t.Fatalf("all reminders: %v %s", ans, errText)
+	}
+	ans, _ = call(t, s, "reminders", map[string]any{"about": "lakshmi"})
+	if r := ans["reminders"].([]any); len(r) != 1 || r[0].(map[string]any)["title"] != "Hoof trim" {
+		t.Fatalf("about Lakshmi: %v", ans)
+	}
+	ans, _ = call(t, s, "reminders", map[string]any{"days": 7})
+	if r := ans["reminders"].([]any); len(r) != 1 {
+		t.Fatalf("this week: %v", ans)
+	}
+	ans, _ = call(t, s, "tasks", nil)
+	if !strings.Contains(fmt.Sprint(ans["tasks"]), "Hoof trim") {
+		t.Fatalf("today's tasks miss the reminder: %v", ans["tasks"])
+	}
+}

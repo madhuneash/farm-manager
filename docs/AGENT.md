@@ -229,3 +229,31 @@ Answer `200` with:
 ```
 
 `kind` is one of `vaccination_camp`, `health_camp`, `scheme`, `subsidy`, `insurance`, `loan`, `training`, `input_supply` or `other`. Dates are `YYYY-MM-DD` or empty. Items without a working source are dropped, as for outbreaks. The same title in the same place updates the item; it drops off after its end date or deadline, or 60 days after it was last found if it has neither. They are listed on Health → Schemes & camps and on the dashboard while new or closing soon. The app tells farmers to check the dates and rules with the office named before going or paying anything.
+
+## Feed prices: `POST /v1/feed-prices`
+
+Once a week, at the nightly-check time, the server asks the agent about feed for each farm that keeps animals; a manager can also press **🔄 Check prices now** (on a phone, the laptop's agent runs it and the findings arrive by sync). The agent looks for 2 to 4 feeds per kind of animal that suit what the animals are doing (laying hens, broilers, cows in milk, fingerlings…), the price per pack from sellers near the farm (local dealers, cooperatives, government outlets, online shops), and the rating and what buyers say where a page shows them. It never makes up a seller, price or rating.
+
+The request:
+
+```json
+{ "today": "2026-12-20", "country": "IN", "state": "Tamil Nadu", "district": "Thanjavur", "currency": "INR",
+  "animals": [ { "id": "chicken", "name": "Chicken", "head": 120, "groups": ["120 layers, laying"], "kg_per_day": 13.2 } ],
+  "current_feeds": [ { "name": "Layer mash", "unit": "kg", "species": "chicken" } ] }
+```
+
+`kg_per_day` is the farm's logged feed use where it has some, otherwise a typical amount per head. No names, emails or coordinates are sent.
+
+Answer `200` with:
+
+```json
+{ "summary": "What was checked and found.",
+  "items": [ { "species": ["chicken"], "brand": "…", "product": "Layer Mash", "kind": "complete", "pack": "50 kg bag", "pack_kg": 50,
+    "price": 1750, "price_on": "2026-12-19", "seller": "…", "seller_type": "local_dealer", "place": "Thanjavur", "contact": "",
+    "rating": 4.4, "reviews": 80, "review_summary": "…", "why": "Why it suits these animals.", "pick": true,
+    "sources": [ { "title": "…", "url": "https://…" } ] } ] }
+```
+
+`price` is per pack, in whole currency units. `kind` is one of `complete`, `concentrate`, `mineral`, `supplement`, `fodder`, `fish` or `other`; `seller_type` one of `local_dealer`, `cooperative`, `government`, `online` or `brand`. Mark one `pick` per kind of animal.
+
+With your own model, the server opens every source: an offer whose page doesn't name the brand or product is dropped, and a price that doesn't appear on the page is shown as "not confirmed". Answers from a remote agent are always shown as not confirmed. A price that changes from one week to the next shows the old one beside it, and a hidden offer comes back when its price changes.

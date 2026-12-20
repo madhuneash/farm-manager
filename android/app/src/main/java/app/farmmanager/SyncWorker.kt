@@ -26,6 +26,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             waitForNightCheck(api)
             try { IrrigationNotice.check(applicationContext, api) } catch (e: Exception) { /* try again next turn */ }
             try { HealthNotice.check(applicationContext, api) } catch (e: Exception) { /* try again next turn */ }
+            try { planReminders(api) } catch (e: Exception) { /* try again next turn */ }
             Result.success()
         } catch (e: Exception) {
             Result.success() // the laptop being away is normal; the next turn tries again
@@ -44,6 +45,17 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val last = runCatching { api.getJson("/api/farms/$farm/health/alerts").optJSONObject("last_check") }.getOrNull()
             if (last?.optString("status") != "pending") return
             kotlinx.coroutines.delay(10_000)
+        }
+    }
+
+    /** Sets this phone's alarms for the reminders, including ones added on the laptop since the last turn. */
+    private suspend fun planReminders(api: Api) {
+        if (api.session == null) api.newSession()
+        val farms = api.farms()
+        for (i in 0 until farms.length()) {
+            val farm = farms.getJSONObject(i).getString("id")
+            val notes = api.getArray("/api/farms/$farm/notes?status=open").list { getJSONObject(it) }
+            ReminderAlarm.plan(applicationContext, farm, notes)
         }
     }
 

@@ -4,6 +4,7 @@ import { api } from "../api.js";
 import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate, age, relDays, daysFromToday, empty, confirmBox, promptBox } from "../ui.js";
 import { state, farmPath, species, enabledSpecies, isManager, locationOptions, locationLabel, conv, cur } from "../state.js";
 import { go, query, rerender } from "../app.js";
+import { notesCard } from "./notes.js";
 import { eventModal, animalEvents, batchEvents, eventIcon, eventName, eventSummary } from "./events.js";
 
 // ---------- List ----------
@@ -387,6 +388,7 @@ export async function animalProfile(el, id) {
     h("div", { class: "stack", style: { marginTop: "16px" } },
       withdrawalBanner(d.withdrawals),
       photosCard("animal", a.id),
+      onFarm ? notesCard({ type: "animal", id: a.id, label: [a.tag, a.nickname].filter(Boolean).join(" · ") }) : null,
       h("div", { class: "card" }, h("h2", null, "⚡ Record"), h("div", { class: "actions" },
         types.map((t) => h("button", { class: "btn small" + (["birth", "service"].includes(t) ? " primary" : ""), onclick: () => eventModal("animal", a, t, reload) }, `${eventIcon(t)} ${eventName(t)}`)))),
       preg,
@@ -484,6 +486,7 @@ export async function batchProfile(el, id) {
       withdrawalBanner(d.withdrawals),
       fish ? fishTargets(sp, lastSample) : null,
       photosCard("batch", b.id),
+      b.status === "active" ? notesCard({ type: "batch", id: b.id, label: [b.tag, b.name].filter(Boolean).join(" · ") }) : null,
       h("div", { class: "card" }, h("h2", null, "⚡ Record"), h("div", { class: "actions" },
         types.map((t) => h("button", { class: "btn small", onclick: () => eventModal("batch", b, t, reload) }, `${eventIcon(t)} ${eventName(t)}`)))),
       h("div", { class: "grid cols-2" },

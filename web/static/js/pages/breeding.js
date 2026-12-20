@@ -63,5 +63,5 @@ function cycleTable() {
         h("td", { class: "num" }, s.heat_cycle_days ? `${s.heat_cycle_days} days` : s.induced_ovulator ? "on mating" : "—"),
         h("td", { class: "num" }, s.gestation_days ? `${s.gestation_days} days` : s.incubation_days ? `${s.incubation_days} days` : s.gestation_range ? `${s.gestation_range.min}–${s.gestation_range.max} days` : "—"),
         h("td", { class: "num" }, s.weaning_days ? `${s.weaning_days} days` : "—")))))) : empty("📅", "Turn on species to see their cycles."),
-    h("p", { class: "hint" }, "Typical values. Change them for your breeds under Farm setup → Species."));
+    h("p", { class: "hint" }, "Typical values. Change them for your breeds under ", h("a", { href: "#/farm/species" }, "Farm setup › Species"), "."));
 }
