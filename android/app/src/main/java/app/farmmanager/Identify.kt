@@ -17,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -127,13 +128,18 @@ fun IdentifyScreen(m: AppModel) {
         }
         when {
             run == null -> Panel("📷 What plant is this?") {
-                Text("Take a photo of the plant, or choose one. Your laptop identifies it, through Pl@ntNet or its AI agent, and finds how to care for it. Only the photo is sent: no location.", fontSize = 14.sp, color = Color.Gray)
+                Text(t("Take a photo of the plant, or choose one. Your laptop identifies it, through Pl@ntNet or its AI agent, and sends the answer straight back with how to care for it. Only the photo is sent: no location."), fontSize = 14.sp, color = Color.Gray)
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(note, { note = it.take(300) }, label = { Text("Anything to add? (optional)") }, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 Button({ camera.launch(shotUri) }, modifier = Modifier.fillMaxWidth(), enabled = !m.busy) { Text("📷 Take a photo") }
                 FilledTonalButton({ gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.fillMaxWidth(), enabled = !m.busy) { Text("🖼️ Choose from the gallery") }
+                if (m.busy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 3.dp)
+                    Text(t("Your laptop is identifying it. The answer appears here, usually within seconds."), fontSize = 14.sp)
+                }
                 problem?.let { Text(it, color = Color(0xFFB23B3B)) }
+                if (!m.busy) m.error?.let { Text(it, color = Color(0xFFB23B3B)) }
                 if (m.link == null) Text("This needs the laptop: pair it in ⚙ Settings → Sync first.", fontSize = 13.sp, color = Color(0xFFB26A00))
             }
         }

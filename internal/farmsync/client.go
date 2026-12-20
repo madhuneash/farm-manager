@@ -355,7 +355,9 @@ func (c *Client) Ask(ctx context.Context, kind string, body []byte) (int, []byte
 	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, l.URL+"/link/v1/ask/"+url.PathEscape(kind), bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+l.token)
-	resp, err := httpClient(l.Fingerprint, nil).Do(req)
+	hc := httpClient(l.Fingerprint, nil)
+	hc.Timeout = AskTimeout // the laptop holds the request open until its answer is ready
+	resp, err := hc.Do(req)
 	if err != nil {
 		return 0, nil, fmt.Errorf("could not reach the laptop: %w", err)
 	}

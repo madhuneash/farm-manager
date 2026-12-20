@@ -705,14 +705,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Sends a photo (a JPEG, base64) or a plant's name to be identified by the laptop's local agent, then
-     * waits for the answer. The request stays in the recent list, so leaving the page loses nothing.
+     * Sends a photo (a JPEG, base64) or a plant's name to the laptop, which identifies it and sends the answer
+     * back in its reply. The request stays in the recent list, so leaving the page loses nothing.
      */
     fun identify(jpegBase64: String, note: String, name: String = "") = work { a ->
         val f = farm!!.id
         val body = JSONObject().put("note", note.trim())
         if (jpegBase64.isNotEmpty()) body.put("image_base64", jpegBase64) else body.put("name", name.trim())
-        val run = a.post("/api/farms/$f/plant-id", body)
+        // The laptop identifies it and answers in the same reply; only a very slow look-up comes back pending.
+        val run = a.postAndWait("/api/farms/$f/plant-id", body)
         if (jpegBase64.isNotEmpty()) {
             runCatching { File(idPhotos, run.getString("id") + ".b64").writeText(jpegBase64) }
             idPhotos.listFiles()?.sortedByDescending { it.lastModified() }?.drop(8)?.forEach { it.delete() } // keep the last few
@@ -720,7 +721,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         // The request was made on the laptop: show it in the list straight away, then fetch the copy.
         idList = listOf(run) + idList.filter { it.optString("id") != run.optString("id") }
         showIdentify(run)
-        if (link != null) runCatching { a.sync() }
+        if (link != null && run.optString("status") == "pending") runCatching { a.sync() }
         loadIdList(a)
     }
 

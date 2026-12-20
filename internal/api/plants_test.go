@@ -273,3 +273,50 @@ func TestDeletePlantIDs(t *testing.T) {
 		t.Fatalf("the pending one must stay: %v", list)
 	}
 }
+
+func TestPhoneWaitsForTheAnswer(t *testing.T) {
+	answer := `{"results":[{"score":0.93,"species":{"scientificNameWithoutAuthor":"Crassula ovata","commonNames":["Jade plant"],"family":{"scientificNameWithoutAuthor":"Crassulaceae"}}}]}`
+	pn := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(answer))
+	}))
+	defer pn.Close()
+	conn, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	s := &Server{Accounts: account.New(conn), Farms: farm.New(conn), PlantNet: plantnet.New("k", pn.URL)}
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	c := newClient(t, ts)
+	c.do("POST", "/api/auth/register", map[string]string{"email": "home@x.com", "name": "Home", "password": "longpassword"}, true)
+	_, f := c.do("POST", "/api/farms", map[string]any{"name": "My home", "country": "IN", "species": []string{}}, true)
+	var userID string
+	if err := conn.QueryRow(`SELECT id FROM users`).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 8, 8)))
+	body, _ := json.Marshal(map[string]any{"farm_id": f["id"], "wait": true, "image_base64": base64.StdEncoding.EncodeToString(buf.Bytes())})
+
+	// The reply carries the finished answer: no polling, no sync.
+	code, raw := s.LinkAsk(context.Background(), userID, "plant-id", body)
+	var got map[string]any
+	json.Unmarshal(raw, &got)
+	if code != http.StatusOK || got["status"] != "done" || !strings.Contains(string(raw), "Crassula ovata") {
+		t.Fatalf("waiting ask: %d %s", code, raw)
+	}
+
+	// An answer slower than the wait comes back pending, to arrive later by sync.
+	old := plantIDWait
+	plantIDWait = 10 * time.Millisecond
+	defer func() { plantIDWait = old }()
+	block := make(chan struct{})
+	pn.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-block; w.Write([]byte(answer)) })
+	code, raw = s.LinkAsk(context.Background(), userID, "plant-id", body)
+	close(block)
+	json.Unmarshal(raw, &got)
+	if code != http.StatusAccepted || got["status"] != "pending" {
+		t.Fatalf("slow ask: %d %s", code, raw)
+	}
+}

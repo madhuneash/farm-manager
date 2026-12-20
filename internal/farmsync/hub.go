@@ -328,6 +328,9 @@ func (h *Hub) peerFor(ctx context.Context, r *http.Request) (peer, error) {
 	return p, err
 }
 
+// AskTimeout is how long a phone's request for the laptop's work may take, end to end.
+const AskTimeout = 6 * time.Minute
+
 func (h *Hub) ask(w http.ResponseWriter, r *http.Request) {
 	p, err := h.peerFor(r.Context(), r)
 	if err != nil {
@@ -343,6 +346,8 @@ func (h *Hub) ask(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "bad request")
 		return
 	}
+	// The answer can take minutes (a local model reading the web): hold the reply open past the usual limit.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(AskTimeout))
 	code, reply := h.Ask(r.Context(), p.user, r.PathValue("kind"), body)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)

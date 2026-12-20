@@ -527,3 +527,29 @@ func TestTailscaleListedFirst(t *testing.T) {
 		t.Fatal("IsTailscale")
 	}
 }
+
+func TestSlowAnswerOutlastsTheUsualTimeLimit(t *testing.T) {
+	ctx := context.Background()
+	p := pairUp(t, nil)
+	p.hub.Ask = func(ctx context.Context, userID, kind string, body []byte) (int, []byte) {
+		select { // longer than the server's normal read and write limits below
+		case <-time.After(600 * time.Millisecond):
+		case <-ctx.Done():
+			return 499, []byte(`{"error":"the request was cancelled while waiting"}`)
+		}
+		return 200, []byte(`{"status":"done"}`)
+	}
+	slow := httptest.NewUnstartedServer(p.hub.Handler())
+	slow.Config.WriteTimeout = 200 * time.Millisecond
+	slow.Config.ReadTimeout = 200 * time.Millisecond
+	slow.TLS = &tls.Config{Certificates: []tls.Certificate{p.hub.Cert}, MinVersion: tls.VersionTLS13}
+	slow.StartTLS()
+	defer slow.Close()
+	if _, err := p.client.MoveTo(ctx, slow.URL); err != nil {
+		t.Fatal(err)
+	}
+	code, reply, err := p.client.Ask(ctx, "plant-id", []byte(`{}`))
+	if err != nil || code != 200 || string(reply) != `{"status":"done"}` {
+		t.Fatalf("slow answer: %d %q %v", code, reply, err)
+	}
+}

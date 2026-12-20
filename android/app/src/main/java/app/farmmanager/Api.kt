@@ -58,6 +58,9 @@ class Api(private val base: String, private val localToken: String, var session:
 
     suspend fun getJson(path: String): JSONObject = JSONObject(get(path))
     suspend fun post(path: String, body: JSONObject): JSONObject = JSONObject(call("POST", path, body, timeout = 120_000))
+
+    /** A request the laptop answers when its work is done, such as identifying a plant: up to 6 minutes. */
+    suspend fun postAndWait(path: String, body: JSONObject): JSONObject = JSONObject(call("POST", path, body, timeout = 370_000))
     suspend fun put(path: String, body: JSONObject): JSONObject = JSONObject(call("PUT", path, body))
     suspend fun patch(path: String, body: JSONObject): JSONObject = JSONObject(call("PATCH", path, body))
     suspend fun housePlants(farm: String): JSONObject = JSONObject(get("/api/farms/$farm/houseplants"))

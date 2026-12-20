@@ -195,6 +195,10 @@ func (s *Server) identifyPlant(w http.ResponseWriter, r *http.Request, u account
 		return
 	}
 	if s.Agent == nil && s.LinkClient != nil {
+		// The laptop answers when its work is done, which can take minutes: hold the reply open for it.
+		if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(farmsync.AskTimeout)); err != nil {
+			s.Log.Warn("couldn't hold the reply open for the laptop's answer", "err", err)
+		}
 		s.askLaptopPlantID(w, r, f, raw)
 		return
 	}
@@ -202,8 +206,8 @@ func (s *Server) identifyPlant(w http.ResponseWriter, r *http.Request, u account
 	writeJSON(w, code, out)
 }
 
-// askLaptopPlantID sends a photo from the phone to the paired laptop, whose local agent identifies it. The
-// answer comes back to the phone with the next sync.
+// askLaptopPlantID sends a photo from the phone to the paired laptop and waits for the answer, which comes
+// back in the reply. Only a look-up slower than plantIDWait arrives later, with a sync.
 func (s *Server) askLaptopPlantID(w http.ResponseWriter, r *http.Request, f account.Farm, raw []byte) {
 	var in map[string]any
 	if err := json.Unmarshal(raw, &in); err != nil {
@@ -211,8 +215,15 @@ func (s *Server) askLaptopPlantID(w http.ResponseWriter, r *http.Request, f acco
 		return
 	}
 	in["farm_id"] = f.ID
+	in["wait"] = true
 	body, _ := json.Marshal(in)
 	code, reply, err := s.LinkClient.Ask(r.Context(), "plant-id", body)
+	if err == nil && code == http.StatusOK {
+		// The answer came back in the reply; a sync stores it on the phone, so the list shows it at once.
+		if _, serr := s.LinkClient.Sync(r.Context()); serr != nil {
+			s.Log.Warn("sync after identification", "err", serr)
+		}
+	}
 	if errors.Is(err, farmsync.ErrNotPaired) {
 		writeErr(w, http.StatusConflict, "plant identification runs on your laptop's local agent: pair this phone with the laptop first (⚙️ Settings → Sync)")
 		return
@@ -237,6 +248,7 @@ func (s *Server) LinkAsk(ctx context.Context, userID, kind string, body []byte) 
 	}
 	var in struct {
 		FarmID string `json:"farm_id"`
+		Wait   bool   `json:"wait"`
 	}
 	if err := json.Unmarshal(body, &in); err != nil || in.FarmID == "" {
 		return fail(http.StatusBadRequest, "the request is malformed")
@@ -245,14 +257,42 @@ func (s *Server) LinkAsk(ctx context.Context, userID, kind string, body []byte) 
 	if err != nil {
 		return fail(http.StatusNotFound, "this farm isn't on the laptop yet: sync first")
 	}
-	code, out := s.startPlantID(ctx, f, userID, body)
+	code, out, done := s.beginPlantID(ctx, f, userID, body)
+	if p, ok := out.(farm.PlantIDRequest); ok && in.Wait && done != nil {
+		// The phone waits for the answer: send it back in this reply, not with a later sync. A slow
+		// look-up is still pending when the wait ends, and its answer then arrives by sync as before.
+		select {
+		case <-done:
+		case <-time.After(plantIDWait):
+		case <-ctx.Done():
+		}
+		if now, err := s.Farms.GetPlantID(context.Background(), f.ID, p.ID); err == nil {
+			out = now
+			if now.Status != "pending" {
+				code = http.StatusOK
+			}
+		}
+	}
 	b, _ := json.Marshal(out)
 	return code, b
 }
 
+// plantIDWait is how long the laptop holds a phone's identification open for the answer. Pl@ntNet
+// answers in seconds; a local model can take minutes.
+var plantIDWait = 4 * time.Minute
+
 // startPlantID checks the request and starts an identification; the answer is stored when the agent replies.
 func (s *Server) startPlantID(ctx context.Context, f account.Farm, userID string, raw []byte) (int, any) {
-	bad := func(code int, msg string) (int, any) { return code, map[string]string{"error": msg} }
+	code, out, _ := s.beginPlantID(ctx, f, userID, raw)
+	return code, out
+}
+
+// beginPlantID is startPlantID that also returns a channel, closed once the answer (or failure) is stored;
+// nil when nothing was started.
+func (s *Server) beginPlantID(ctx context.Context, f account.Farm, userID string, raw []byte) (int, any, <-chan struct{}) {
+	bad := func(code int, msg string) (int, any, <-chan struct{}) {
+		return code, map[string]string{"error": msg}, nil
+	}
 	var in struct {
 		ImageBase64 string `json:"image_base64"`
 		Name        string `json:"name"`
@@ -302,8 +342,12 @@ func (s *Server) startPlantID(ctx context.Context, f account.Farm, userID string
 	if err != nil {
 		return bad(http.StatusInternalServerError, "couldn't save the request")
 	}
-	go s.runPlantID(p.ID, req)
-	return http.StatusAccepted, p
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.runPlantID(p.ID, req)
+	}()
+	return http.StatusAccepted, p, done
 }
 
 // plantAnswer is what the app shows: the agent's answer plus the built-in guide when the plant is in the catalog.

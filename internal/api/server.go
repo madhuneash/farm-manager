@@ -257,6 +257,12 @@ type statusWriter struct {
 
 func (w *statusWriter) WriteHeader(code int) { w.status = code; w.ResponseWriter.WriteHeader(code) }
 
+// Unwrap lets http.ResponseController reach the connection, so a handler can lengthen its own time limit.
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// Without Unwrap, lengthening a reply's time limit fails quietly and slow answers are cut off at 60 seconds.
+var _ interface{ Unwrap() http.ResponseWriter } = (*statusWriter)(nil)
+
 func (s *Server) logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
