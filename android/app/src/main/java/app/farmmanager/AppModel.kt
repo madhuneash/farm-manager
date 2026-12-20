@@ -323,6 +323,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun loadLand() = work { a -> landInfo = a.getObject("/api/farms/${farm!!.id}/land") }
+    var placeHits by mutableStateOf<JSONArray?>(null) // answers to a place search, for the farm's location
+    fun findPlace(q: String) = work { a ->
+        placeHits = null
+        val country = if (farm!!.currency == "INR") "IN" else ""
+        placeHits = a.getArray("/api/geocode?q=" + java.net.URLEncoder.encode(q.trim(), "UTF-8") + "&country=" + country)
+    }
 
     // ---------------------------------------------------------------- farm
 

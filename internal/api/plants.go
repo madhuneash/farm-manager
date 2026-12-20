@@ -249,6 +249,9 @@ func (s *Server) LinkAsk(ctx context.Context, userID, kind string, body []byte) 
 	if kind == "feed-shops" {
 		return s.linkFeedShops(ctx, userID, body)
 	}
+	if kind == "geocode" {
+		return s.linkGeocode(ctx, body)
+	}
 	if kind != "plant-id" {
 		return fail(http.StatusNotFound, "the laptop can't do this")
 	}

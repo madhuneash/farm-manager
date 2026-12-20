@@ -2,6 +2,12 @@ package app.farmmanager
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -74,6 +80,21 @@ fun LandDialog(m: AppModel, close: () -> Unit) {
     var soil by rememberSaveable { mutableStateOf(land.optString("soil")) }
     var water by rememberSaveable { mutableStateOf(land.optString("water_source")) }
     var district by rememberSaveable { mutableStateOf(land.optString("district")) }
+    var lat by rememberSaveable { mutableStateOf(if (land.isNull("latitude")) "" else "%.5f".format(java.util.Locale.ROOT, land.optDouble("latitude"))) }
+    var lon by rememberSaveable { mutableStateOf(if (land.isNull("longitude")) "" else "%.5f".format(java.util.Locale.ROOT, land.optDouble("longitude"))) }
+    var placeQ by rememberSaveable { mutableStateOf("") }
+    var placeNote by rememberSaveable { mutableStateOf("") }
+    val ctx = LocalContext.current
+    val fromPhone = {
+        placeNote = t("Finding you…")
+        phoneLocation(ctx) { p ->
+            if (p == null) placeNote = t("Couldn't get the phone's location. Turn on location, or search for the place.")
+            else { lat = "%.5f".format(java.util.Locale.ROOT, p.first); lon = "%.5f".format(java.util.Locale.ROOT, p.second); placeNote = "✅ " + t("Exact point filled in from the phone.") }
+        }
+    }
+    val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        if (r.values.any { it }) fromPhone() else placeNote = t("Location permission was not given. Search for the place instead.")
+    }
     val value = area.replace(',', '.').toDoubleOrNull()
     val used = land.optDouble("used_area_m2", 0.0)
     val tooSmall = value != null && used > 0 && value * unitM2(unit) < used * 0.9999
@@ -100,13 +121,40 @@ fun LandDialog(m: AppModel, close: () -> Unit) {
                 OutlinedTextField(water, { water = it.take(60) }, label = { Text(t("Water source (optional)")) }, placeholder = { Text(t("Borewell, canal, pond, rain…")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(district, { district = it.take(80) }, label = { Text(t("District (or county)")) }, placeholder = { Text("Coimbatore") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Text(t("The district is used to look for animal disease outbreaks and free camps near you."), fontSize = 12.sp, color = Color.Gray)
+                Text("📍 " + t("Where is the farm?"), fontWeight = FontWeight.Bold)
+                Text(t("The exact spot is used for the weather, the watering plan and feed shops near you."), fontSize = 12.sp, color = Color.Gray)
+                OutlinedTextField(placeQ, { placeQ = it.take(400) }, label = { Text(t("Village, address, Maps link or 10.87, 79.09")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton({ placeNote = ""; m.findPlace(placeQ) }, enabled = placeQ.trim().length >= 2) { Text("🔎 " + t("Find")) }
+                    OutlinedButton({
+                        val ok = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION).any { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
+                        if (ok) fromPhone() else askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                    }) { Text("📍 " + t("Use my phone's location")) }
+                }
+                Text(t("For the exact spot: in Google Maps, press and hold on your farm to drop a pin, tap Share, copy the link and paste it here. Or stand on the farm and use the phone's location."), fontSize = 12.sp, color = Color.Gray)
+                m.placeHits?.let { hits ->
+                    if (hits.length() == 0) Text(t("No place found with that name. Try a nearby town, or paste a Google Maps link to the farm."), fontSize = 12.sp)
+                    for (i in 0 until hits.length()) {
+                        val p = hits.getJSONObject(i)
+                        val label = p.optString("address").ifEmpty { listOf(p.optString("name"), p.optString("district"), p.optString("state")).filter { it.isNotEmpty() }.joinToString(", ") }
+                        TextButton({
+                            lat = "%.5f".format(java.util.Locale.ROOT, p.optDouble("latitude")); lon = "%.5f".format(java.util.Locale.ROOT, p.optDouble("longitude"))
+                            if (p.optString("source") != "pin" && p.optString("district").isNotEmpty()) district = p.optString("district")
+                            placeNote = "✅ " + (if (p.optString("source") == "pin") t("Exact point filled in.") else label)
+                            m.placeHits = null
+                        }) { Text("📍 " + label, fontSize = 13.sp) }
+                    }
+                }
+                if (placeNote.isNotEmpty()) Text(placeNote, fontSize = 13.sp)
+                Text(if (lat.isNotEmpty() && lon.isNotEmpty()) t("Exact point: %s").format("$lat, $lon") else t("Exact point: not set yet"), fontSize = 12.sp, color = Color.Gray)
             }
         },
         confirmButton = {
             Button({
                 val body = JSONObject().put("total_area_m2", (value ?: 0.0) * unitM2(unit)).put("area_unit", unit).put("soil", soil)
                     .put("water_source", water.trim()).put("district", district.trim())
-                    .put("latitude", land.opt("latitude") ?: JSONObject.NULL).put("longitude", land.opt("longitude") ?: JSONObject.NULL)
+                    .put("latitude", lat.toDoubleOrNull() ?: JSONObject.NULL).put("longitude", lon.toDoubleOrNull() ?: JSONObject.NULL)
+                m.placeHits = null
                 m.saveLand(body)
                 close()
             }, enabled = value != null && value > 0 && !tooSmall) { Text(t("Save")) }
@@ -277,4 +325,21 @@ fun CropSetupButtons(m: AppModel) {
     }
     if (landForm) LandDialog(m) { landForm = false }
     if (plotForm) PlotDialog(m) { plotForm = false }
+}
+
+
+/** The phone's current position, once, or its last known one; null when location is off. Needs location permission. */
+@android.annotation.SuppressLint("MissingPermission")
+fun phoneLocation(ctx: android.content.Context, done: (Pair<Double, Double>?) -> Unit) {
+    val lm = ctx.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
+    val providers = listOf(android.location.LocationManager.GPS_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER).filter { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
+    val last = { providers.mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }?.let { it.latitude to it.longitude } }
+    if (providers.isEmpty()) { done(null); return }
+    if (android.os.Build.VERSION.SDK_INT >= 30) {
+        val main = ContextCompat.getMainExecutor(ctx)
+        var answered = false
+        val signal = android.os.CancellationSignal()
+        lm.getCurrentLocation(providers.first(), signal, main) { loc -> if (!answered) { answered = true; done(loc?.let { it.latitude to it.longitude } ?: last()) } }
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ if (!answered) { answered = true; signal.cancel(); done(last()) } }, 20_000)
+    } else done(last())
 }

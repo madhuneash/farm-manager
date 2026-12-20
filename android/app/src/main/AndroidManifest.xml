@@ -4,6 +4,9 @@
     <!-- To talk to the farm engine on this phone (127.0.0.1) and to sync with your own laptop. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Only when the farmer taps "Use my phone's location" while setting where the farm is. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- The morning irrigation notice: which plots to water, and when rain means skipping. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 

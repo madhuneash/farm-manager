@@ -11,18 +11,22 @@ export function locationFields(country, v = {}) {
   const district = h("input", { name: "district", value: v.district || "", placeholder: "e.g. Coimbatore" });
   const lat = h("input", { name: "latitude", type: "number", step: "0.0001", min: -90, max: 90, value: v.latitude ?? "", placeholder: "e.g. 11.0168" });
   const lon = h("input", { name: "longitude", type: "number", step: "0.0001", min: -180, max: 180, value: v.longitude ?? "", placeholder: "e.g. 76.9558" });
-  const place = h("input", { placeholder: "Village or town, e.g. Pollachi" });
+  const place = h("input", { placeholder: "Village, town or address, a Google Maps link, or 10.87, 79.09" });
   const status = h("div", { class: "hint" });
   const picks = h("div", { class: "chips" });
 
   const use = (p) => {
     lat.value = p.latitude.toFixed(4);
     lon.value = p.longitude.toFixed(4);
+    picks.replaceChildren();
+    if (p.source === "pin") {
+      status.textContent = "✅ Exact point filled in. Check the state and district below are right.";
+      return;
+    }
     if (p.state) region.value = p.state;
     if (p.district) district.value = p.district;
     else if (!district.value) district.value = p.name;
-    picks.replaceChildren();
-    status.textContent = `✅ ${[p.name, p.district, p.state].filter(Boolean).join(", ")} filled in.`;
+    status.textContent = `✅ ${p.address || [p.name, p.district, p.state].filter(Boolean).join(", ")} filled in.`;
   };
   const search = async () => {
     const q = place.value.trim() || district.value.trim();
@@ -31,11 +35,11 @@ export function locationFields(country, v = {}) {
     picks.replaceChildren();
     try {
       const found = await api.get(`/api/geocode?q=${encodeURIComponent(q)}&country=${encodeURIComponent(country() || "")}`);
-      if (!found.length) { status.textContent = "No place found with that name. Try a nearby town, or use your current location."; return; }
+      if (!found.length) { status.textContent = "No place found with that name. Try a nearby town, paste a Google Maps link to the farm, or use your current location."; return; }
       if (found.length === 1) { use(found[0]); return; }
       status.textContent = "Which one is it?";
       for (const p of found) {
-        picks.append(h("button", { type: "button", class: "chip", onclick: () => use(p) }, [p.name, p.district, p.state].filter(Boolean).join(", ")));
+        picks.append(h("button", { type: "button", class: "chip", onclick: () => use(p) }, p.address || [p.name, p.district, p.state].filter(Boolean).join(", ")));
       }
     } catch (ex) { status.textContent = ex.message; }
   };
@@ -55,10 +59,11 @@ export function locationFields(country, v = {}) {
     h("div", { class: "row" }, place,
       h("button", { type: "button", class: "btn small", onclick: search }, "🔎 Find"),
       h("button", { type: "button", class: "btn small", onclick: here }, "📍 Use my current location")),
+    h("p", { class: "hint", style: { margin: "2px 0 0" } }, "For the exact spot: in Google Maps, press and hold on your farm to drop a pin, tap Share, copy the link and paste it here. Or stand on the farm and use your current location."),
     picks, status,
     h("div", { class: "two" }, h("label", null, "State / region", region), h("label", null, "District (or county)", district)),
     h("div", { class: "two" }, h("label", null, "Latitude", lat), h("label", null, "Longitude", lon)),
-    h("p", { class: "hint" }, "Only the place name you search for, and the location rounded to about 1 km for the weather, leave this device."));
+    h("p", { class: "hint" }, "Only the place name or link you search for, and the location rounded to about 1 km for the weather, leave this device."));
 
   const values = () => ({
     region: region.value.trim(),
