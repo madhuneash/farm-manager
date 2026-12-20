@@ -41,7 +41,14 @@ export async function feedSuggestions(el) {
         `${n.head} head${n.groups.length ? " (" + n.groups.join(", ") + ")" : ""} · about ${n.kg_per_day} kg of bought feed a day${n.logged ? " (from your feed use)" : " (typical amount: log your feed use for your own figure)"}`) : null,
       h("div", { class: "grid cols-3" }, groups[sp].map((o) => offerCard(o, cur, n))));
   });
-  el.append(h("div", { class: "card", style: { marginTop: "16px" } }, head, about, status,
+  // Feeds that run out within a few days, with what to buy and where.
+  const low = res.running_out.length ? h("div", { class: "rem alert", style: { display: "block", margin: "10px 0" } },
+    h("b", null, "🛒 Buy soon"),
+    res.running_out.map((r) => h("div", { style: { marginTop: "6px" } },
+      h("div", { style: { fontWeight: 700 } }, r.headline),
+      h("div", { class: "small" }, `${+r.on_hand.toFixed(1)} ${r.unit} left, using about ${r.avg_daily_use} ${r.unit} a day`),
+      r.suggestion ? h("div", { class: "small" }, "👉 ", r.suggestion) : h("div", { class: "small faint" }, running ? "Looking for where to buy it…" : "No suggestion yet: press Check prices now.")))) : null;
+  el.append(h("div", { class: "card", style: { marginTop: "16px" } }, head, low, about, status,
     sections.length ? sections : (last && last.status === "done" ? h("p", { class: "faint" }, "Nothing credible found in the last check.") : null)));
 }
 

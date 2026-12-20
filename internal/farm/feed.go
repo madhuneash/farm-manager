@@ -195,7 +195,7 @@ func feedKey(f FeedFinding) string {
 	}
 	pack := norm(f.Pack)
 	if f.PackKg > 0 {
-		pack = strings.TrimRight(strings.TrimRight(strconvFloat(f.PackKg), "0"), ".") + "kg"
+		pack = strconvFloat(f.PackKg) + "kg" // 50 stays 50, 2.5 stays 2.5
 	}
 	return "feed|" + norm(f.Brand) + "|" + norm(f.Product) + "|" + pack + "|" + norm(f.Seller)
 }
@@ -229,6 +229,7 @@ func (s *Store) FinishFeedRun(ctx context.Context, farmID, runID, currency, summ
 	}
 	scale := math.Pow10(geo.MinorDigits(currency))
 	return s.withTx(ctx, func(tx *sql.Tx) error {
+		saved := 0
 		for _, f := range found {
 			f.Product = clipRunes(strings.TrimSpace(f.Product), 160)
 			if f.Product == "" || len(f.Sources) == 0 {
@@ -284,6 +285,17 @@ func (s *Store) FinishFeedRun(ctx context.Context, farmID, runID, currency, summ
 				clipRunes(strings.TrimSpace(f.Place), 120), clipRunes(strings.TrimSpace(f.Contact), 160), math.Round(f.Rating*10)/10, f.Reviews,
 				clipRunes(strings.TrimSpace(f.ReviewSummary), 600), clipRunes(strings.TrimSpace(f.Why), 600), pick, string(srcJSON), now, now, now)
 			if err != nil {
+				return err
+			}
+			saved++
+		}
+		// This check replaces the last one: offers it didn't find again go, unless the farmer chose them (those stay, no
+		// longer the pick). A check that found nothing leaves the list as it was.
+		if saved > 0 {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM feed_offers WHERE farm_id=? AND seen_at<>? AND chosen_at IS NULL`, farmID, now); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE feed_offers SET pick=0 WHERE farm_id=? AND seen_at<>? AND pick<>0`, farmID, now); err != nil {
 				return err
 			}
 		}
@@ -356,7 +368,7 @@ func (s *Store) FeedNeeds(ctx context.Context, farmID string) ([]FeedNeed, error
 	}
 	used := map[string]float64{}
 	for _, it := range stock {
-		if it.Kind == "feed" && it.SpeciesID != "" && it.AvgDailyUse > 0 && (it.Unit == "kg" || it.Unit == "kgs") {
+		if it.Kind == "feed" && it.SpeciesID != "" && it.UseBasis == "logs" && (it.Unit == "kg" || it.Unit == "kgs") {
 			used[it.SpeciesID] += it.AvgDailyUse
 		}
 	}
@@ -401,26 +413,19 @@ func (s *Store) feedGroups(ctx context.Context, farmID string) (map[string][]str
 		}
 	}
 	rows.Close()
-	rows, err = s.DB.QueryContext(ctx, `SELECT species_id, purpose, stage, SUM(live_count) FROM batches WHERE farm_id=? AND status='active' AND live_count>0 GROUP BY species_id, purpose, stage`, farmID)
+	rows, err = s.DB.QueryContext(ctx, `SELECT species_id, purpose, stage, SUM(live_count), COALESCE(MIN(born_on),'') FROM batches WHERE farm_id=? AND status='active' AND live_count>0 GROUP BY species_id, purpose, stage`, farmID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var sp, purpose, stage string
+		var sp, purpose, stage, born string
 		var n int
-		if err := rows.Scan(&sp, &purpose, &stage, &n); err != nil {
+		if err := rows.Scan(&sp, &purpose, &stage, &n, &born); err != nil {
 			return nil, err
 		}
-		parts := []string{}
-		for _, p := range []string{purpose, stage} {
-			if p = strings.TrimSpace(strings.ReplaceAll(p, "_", " ")); p != "" {
-				parts = append(parts, p)
-			}
-		}
-		what := strings.Join(parts, ", ")
-		if what != "" {
-			out[sp] = append(out[sp], strconv.Itoa(n)+" "+what)
+		if what := groupText(n, purpose, stage, born, s.today()); what != "" {
+			out[sp] = append(out[sp], what)
 		}
 	}
 	return out, rows.Err()
@@ -434,4 +439,41 @@ func (s *Store) FarmCurrency(ctx context.Context, farmID string) (string, error)
 		return "", ErrNotFound
 	}
 	return c, err
+}
+
+// purposeText says plainly what a group is kept for, so the agent doesn't take breeders for broilers.
+var purposeText = map[string]string{
+	"layer": "layers (kept for eggs)", "broiler": "broilers (raised for meat, sold young)",
+	"breeder": "breeders (kept to breed from, not broilers or layers)", "dual": "dual-purpose birds (eggs and meat)",
+	"meat": "raised for meat", "grow_out": "being grown out for sale", "sale": "kept for sale",
+}
+
+// groupText describes a group for the feed check: "19 breeders (kept to breed from, ...), growing, 9 weeks old".
+func groupText(n int, purpose, stage, born, today string) string {
+	parts := []string{}
+	if p := strings.TrimSpace(purpose); p != "" {
+		if t, ok := purposeText[strings.TrimSuffix(strings.ToLower(p), "s")]; ok {
+			p = t
+		}
+		parts = append(parts, strings.ReplaceAll(p, "_", " "))
+	}
+	if st := strings.TrimSpace(strings.ReplaceAll(stage, "_", " ")); st != "" {
+		parts = append(parts, st)
+	}
+	if born != "" {
+		if d := daysBetween(born, today); d >= 0 {
+			switch {
+			case d < 14:
+				parts = append(parts, strconv.Itoa(d)+" days old")
+			case d < 120:
+				parts = append(parts, strconv.Itoa(d/7)+" weeks old")
+			default:
+				parts = append(parts, strconv.Itoa(d/30)+" months old")
+			}
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return strconv.Itoa(n) + " " + strings.Join(parts, ", ")
 }

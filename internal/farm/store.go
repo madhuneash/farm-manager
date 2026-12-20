@@ -59,6 +59,9 @@ func NewID() string {
 const dateLayout = "2006-01-02"
 
 func (s *Store) today() string { return s.Now().Format(dateLayout) }
+
+// Today is the farm's date, YYYY-MM-DD.
+func (s *Store) Today() string { return s.today() }
 func (s *Store) stamp() string { return s.Now().UTC().Format(time.RFC3339) }
 
 // ParseDate checks a YYYY-MM-DD date.

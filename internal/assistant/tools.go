@@ -165,7 +165,7 @@ var tools = map[string]tool{
 		desc: "Feed suggestions from the local agent's weekly check of public pages: for each kind of animal on the farm, feed brands " +
 			"that suit it, the price per pack and per kg from sellers near the farm, the seller and place, buyers' rating and what they say, " +
 			"why it suits the animals, which one the agent would pick and which one the farmer chose. Also each animal's daily feed and a " +
-			"monthly cost at that price, and when prices were last checked. Prices are what pages showed on the date given: say so.",
+			"monthly cost at that price, the feeds that run out within 3 days at the logged rate with what to buy and where, and when prices were last checked. Prices are what pages showed on the date given: say so.",
 		args: map[string]arg{
 			"species": {kind: "string", max: 30, desc: "Only this kind of animal, e.g. chicken, cow (optional)."},
 			"farm":    farmArg(),
@@ -1091,6 +1091,18 @@ func (s *Server) feedPrices(ctx context.Context, f account.Farm, species string,
 	}
 	out["feeds"] = items
 	out["animals"] = list
+	low, err := s.Farms.FeedRunningOut(ctx, f.ID)
+	if err != nil {
+		return err
+	}
+	soon := []any{}
+	for _, r := range low {
+		if want == "" || r.SpeciesID == want {
+			soon = append(soon, map[string]any{"feed": r.Name, "species": r.SpeciesID, "left": r.OnHand, "unit": r.Unit, "use_per_day": r.AvgDailyUse,
+				"runs_out_on": r.RunsOutOn, "alert": r.Headline(), "suggestion": r.SuggestionLine()})
+		}
+	}
+	out["running_out_within_3_days"] = soon
 	last, err := s.Farms.LastFeedRun(ctx, f.ID)
 	if err != nil {
 		return err

@@ -244,6 +244,8 @@ The request:
 
 `kg_per_day` is the farm's logged feed use where it has some, otherwise a typical amount per head. No names, emails or coordinates are sent.
 
+When a feed will run out within 3 days at the logged rate, the request also has `"running_out": [ { "name": "Layer mash", "species": "chicken", "days_left": 1.5, "use_per_day": 13, "unit": "kg" } ]`, and the server starts a check at once (at most once every 3 days per farm). Look for those first: where to buy that same feed nearest and cheapest, and the best-reviewed alternative a local seller has.
+
 Answer `200` with:
 
 ```json

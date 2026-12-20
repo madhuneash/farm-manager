@@ -23,7 +23,7 @@ import java.io.File
 /** A farm the account can open. */
 data class Farm(val id: String, val name: String, val currency: String, val role: String)
 
-enum class Tab(val label: String, val icon: String) { Today("Today", "🏡"), Animals("Animals", "🐄"), Plants("Plants", "🪴"), Crops("Crops", "🌾") }
+enum class Tab(val label: String, val icon: String) { Today("Today", "🏡"), Animals("Animals", "🐄"), Feed("Feed", "🌽"), Plants("Plants", "🪴"), Crops("Crops", "🌾") }
 
 /** A page opened on top of the tabs: a record to look into, settings, or plant identification. */
 sealed class Page {
@@ -37,6 +37,7 @@ sealed class Page {
     data object Identify : Page()
     data object Reminders : Page()
     data object Feed : Page()
+    data class FeedItem(val id: String) : Page()
 }
 
 /** What the quick-add forms choose from. */
@@ -395,6 +396,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             is Page.Store -> detail = a.getObject("/api/farms/${f.id}/stores/${p.id}")
             is Page.Reminders -> detailNotes = notesFor(a, "", "", "all")
             is Page.Feed -> detail = a.getObject("/api/farms/${f.id}/feed")
+            is Page.FeedItem -> loadFeedTracks(a)
             else -> {}
         }
         noteSubject(page)?.let { (type, id) -> detailNotes = notesFor(a, type, id, "open") }
@@ -521,6 +523,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 batches = a.batches(f.id, st)
                 apiary = runCatching { a.getObject("/api/farms/${f.id}/apiary") }.getOrDefault(apiary)
             }
+            Tab.Feed -> loadFeedTracks(a)
             Tab.Plants -> { plants = a.housePlants(f.id); loadIdList(a) }
             Tab.Crops -> {
                 plots = a.plots(f.id)
@@ -702,6 +705,25 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val l = a.post("/api/farms/${farm!!.id}/locations", body)
         message = saved("📍 " + t("%s added").format(l.optString("code")))
         loadQuickNow(a)
+    }
+
+    /** Each feed's stock over the last 30 days, the forecast and its cost: the Feed tab. */
+    var feedTracks by mutableStateOf<List<JSONObject>>(emptyList())
+
+    private suspend fun loadFeedTracks(a: Api) {
+        val f = farm ?: return
+        feedTracks = runCatching { a.getObject("/api/farms/${f.id}/feed/track").optJSONArray("feeds").list { getJSONObject(it) } }.getOrDefault(feedTracks)
+    }
+
+    /** Feed used ("out") or bought ("in", with what was paid, saved as a running cost), dated today. */
+    fun feedMove(itemId: String, dir: String, qty: Double, costMinor: Long, label: String) = work { a ->
+        val b = JSONObject().put("direction", dir).put("qty", qty).put("date", today())
+        if (dir == "in" && costMinor > 0) b.put("cost_minor", costMinor)
+        a.post("/api/farms/${farm!!.id}/stock/$itemId/moves", b)
+        message = saved("🌾 " + (if (dir == "in") t("Bought: %s") else t("Used: %s")).format(label))
+        loadQuickNow(a)
+        loadFeedTracks(a)
+        refreshNow(a)
     }
 
     fun useStock(itemId: String, qty: Double, label: String) = work { a ->

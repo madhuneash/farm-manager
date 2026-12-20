@@ -107,7 +107,7 @@ fun OfflineBadge(m: AppModel) {
 enum class Quick(val icon: String, val label: String) {
     NewAnimal("➕", "New animal"), NewBatch("🐣", "New flock or batch"), NewFish("🐟", "New fish batch"), Birth("🍼", "A birth"), Mating("💞", "Mating / AI"),
     Eggs("🥚", "Eggs collected"), Milk("🥛", "Milk"), Death("🕊️", "A death"), Sale("💰", "A sale"),
-    Feed("🌾", "Feed used"), Expense("💸", "An expense"), Identify("📷", "Identify and add a plant"), Reminder("🔔", "A reminder"),
+    Feed("🌾", "Feed used"), FeedBought("🛒", "Feed bought"), Expense("💸", "An expense"), Identify("📷", "Identify and add a plant"), Reminder("🔔", "A reminder"),
 }
 
 /** What a reminder added from this + is on: the page's animal, hive, plot or plant, or the farm. */
@@ -118,7 +118,7 @@ fun QuickContext.noteSubject(): NoteSubject =
 data class QuickContext(
     val species: String? = null, val subjectType: String? = null, val subjectId: String? = null,
     val label: String = "", val female: Boolean = false, val plants: Boolean = false, val crops: Boolean = false,
-    val bees: Boolean = false, val storeGroup: String? = null,
+    val bees: Boolean = false, val storeGroup: String? = null, val feed: Boolean = false,
 )
 
 internal val mammals = setOf("cow", "buffalo", "goat", "sheep", "pig", "horse", "rabbit", "dog")
@@ -132,13 +132,14 @@ private fun baseOptions(c: QuickContext): List<Quick> {
     return when {
         c.subjectType == "houseplant" || c.subjectType == "plot" -> listOf(Quick.Expense)
         c.plants -> listOf(Quick.Identify, Quick.Expense)
+        c.feed -> listOf(Quick.Feed, Quick.FeedBought)
         c.crops -> listOf(Quick.Expense)
         c.subjectType == "animal" -> listOfNotNull(
             Quick.Milk.takeIf { c.female && sp in dairy }, Quick.Birth.takeIf { c.female }, Quick.Mating.takeIf { c.female },
             Quick.Death, Quick.Sale,
         )
         c.subjectType == "batch" -> listOfNotNull(Quick.Eggs.takeIf { sp in poultry }, Quick.Death, Quick.Sale, Quick.Feed)
-        sp == null -> listOf(Quick.NewAnimal, Quick.NewBatch, Quick.NewFish, Quick.Birth, Quick.Death, Quick.Eggs, Quick.Milk, Quick.Sale, Quick.Feed, Quick.Expense)
+        sp == null -> listOf(Quick.NewAnimal, Quick.NewBatch, Quick.NewFish, Quick.Birth, Quick.Death, Quick.Eggs, Quick.Milk, Quick.Sale, Quick.Feed, Quick.FeedBought, Quick.Expense)
         sp in poultry -> listOf(Quick.Eggs, Quick.Death, Quick.Sale, Quick.NewBatch, Quick.Feed)
         sp in litters -> listOf(Quick.NewAnimal, Quick.Birth, Quick.Mating, Quick.Death, Quick.Sale, Quick.NewBatch, Quick.Feed)
         sp in mammals -> listOfNotNull(Quick.Milk.takeIf { sp in dairy }, Quick.NewAnimal, Quick.Birth, Quick.Mating, Quick.Death, Quick.Sale, Quick.Feed)
@@ -221,6 +222,25 @@ fun QuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
                 val item = feed.first { it.getString("id") == id }
                 m.useStock(id, qty, "${fmtQty(qty)} ${item.s("unit")} ${item.s("name")}")
             }
+        }
+        Quick.FeedBought -> {
+            val feed = q.stock.filter { it.s("kind") == "feed" }
+            var chosen by remember { mutableStateOf(feed.singleOrNull()) }
+            val f = chosen
+            if (f != null) FeedMoveDialog(m, f, "in", close)
+            else AlertDialog(
+                onDismissRequest = close,
+                title = { Text("🛒 " + t("Feed bought")) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (feed.isEmpty()) Text(t("No feed in stock yet."))
+                        feed.forEach { s -> FilledTonalButton({ chosen = s }, modifier = Modifier.fillMaxWidth()) { Text(s.s("name")) } }
+                        if (canSetUp(m)) TextButton({ addFeed = true }) { Text("＋ " + t("Add a feed")) }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = { TextButton(close) { Text(t("Cancel")) } },
+            )
         }
         Quick.Expense, Quick.Identify -> {}
     }

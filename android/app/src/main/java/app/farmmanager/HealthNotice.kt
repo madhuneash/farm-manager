@@ -16,9 +16,10 @@ import java.time.LocalTime
 /**
  * The farm's health and help notices, from this phone's own engine (the laptop's nightly check reaches it by
  * sync):
- *  - every morning from 6 am, one "Farm update": outbreaks found near the farm overnight, free camps and
+ *  - every morning from 6 am, one "Farm update": feeds that run out within 3 days (with the feed to buy and
+ *    where), outbreaks found near the farm overnight, free camps and
  *    government schemes found overnight, and the vaccines due this week or overdue;
- *  - during the day (6 am to 10 pm), new alerts or schemes as soon as they appear, for example after someone
+ *  - during the day (6 am to 10 pm), new alerts, schemes or feeds running out as soon as they appear, for example after someone
  *    presses "Check now". Nothing is shown at night.
  */
 object HealthNotice {
@@ -61,23 +62,43 @@ object HealthNotice {
                 help += "🎁 " + benefitLine(b)
             }
         }
-        prefs.edit().putStringSet("alerts", nowAlerts).putStringSet("benefits", nowHelp).apply()
+        // Feeds that run out within 3 days, each with the feed to buy and where, from the latest price check.
+        val seenFeed = prefs.getStringSet("feed", emptySet())!!
+        val nowFeed = mutableSetOf<String>()
+        val feed = mutableListOf<String>()
+        val newFeed = mutableListOf<String>()
+        for (i in 0 until farms.length()) {
+            val farm = farms.getJSONObject(i).getString("id")
+            val low = runCatching { api.getObject("/api/farms/$farm/feed").optJSONArray("running_out") }.getOrNull() ?: continue
+            for (j in 0 until low.length()) {
+                val r = low.getJSONObject(j)
+                // Told again when a suggestion arrives for it.
+                val key = farm + "|" + r.optString("item_id") + "|" + r.optString("suggestion_key")
+                nowFeed += key
+                val line = "🛒 " + r.optString("headline") + r.optString("suggestion").let { if (it.isBlank()) "" else ". " + it }
+                feed += line
+                if (key !in seenFeed) newFeed += line
+            }
+        }
+        prefs.edit().putStringSet("alerts", nowAlerts).putStringSet("benefits", nowHelp).putStringSet("feed", nowFeed).apply()
 
         val today = LocalDate.now().toString()
         if (prefs.getString("day", "") != today) {
             // The morning update: what the night found, then the vaccines.
             val vaccines = vaccineLines(api, farms)
             prefs.edit().putString("day", today).apply()
-            val lines = alerts + help + vaccines.second
+            val lines = feed + alerts + help + vaccines.second
             if (lines.isEmpty()) return
             val parts = listOfNotNull(
+                if (feed.isNotEmpty()) plural(feed.size, "feed running out", "feeds running out") else null,
                 if (alerts.isNotEmpty()) plural(alerts.size, "disease alert") else null,
                 if (help.isNotEmpty()) plural(help.size, "scheme or camp", "schemes or camps") else null,
                 if (vaccines.first > 0) "${vaccines.first} vaccine${if (vaccines.first == 1) "" else "s"} overdue"
                 else if (vaccines.second.isNotEmpty()) "vaccines due" else null)
-            show(context, 2, "🌅 Farm update: " + parts.joinToString(", "), lines, urgent)
+            show(context, 2, "🌅 Farm update: " + parts.joinToString(", "), lines, urgent || feed.isNotEmpty())
             return
         }
+        if (newFeed.isNotEmpty()) show(context, 4, if (newFeed.size == 1) "🛒 Feed running out" else "🛒 " + newFeed.size + " feeds running out", newFeed, true)
         if (alerts.isNotEmpty() || help.isNotEmpty()) {
             val title = when {
                 help.isEmpty() -> if (alerts.size == 1) "🚨 Disease alert" else "🚨 ${alerts.size} disease alerts"
@@ -137,7 +158,7 @@ object HealthNotice {
     private fun show(context: Context, id: Int, title: String, lines: List<String>, urgent: Boolean) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Farm health and help", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "The morning farm update: disease outbreaks near the farm, free camps and schemes, and vaccines due"
+            description = "The morning farm update: feed running out, disease outbreaks near the farm, free camps and schemes, and vaccines due"
         })
         val open = PendingIntent.getActivity(context, id, Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)

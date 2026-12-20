@@ -20,6 +20,12 @@ import (
 // sellers near the farm and buyers' ratings. The farmer chooses one, or adds it to their stock.
 
 func (s *Server) feedOffers(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	// The check's status is read before its results, so "done" never comes with results read just before the check saved them.
+	last, err := s.Farms.LastFeedRun(r.Context(), f.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	offers, err := s.Farms.FeedOffers(r.Context(), f.ID, r.URL.Query().Get("all") == "1")
 	if err != nil {
 		s.fail(w, r, err)
@@ -30,13 +36,20 @@ func (s *Server) feedOffers(w http.ResponseWriter, r *http.Request, u account.Us
 		s.fail(w, r, err)
 		return
 	}
-	last, err := s.Farms.LastFeedRun(r.Context(), f.ID)
+	low, err := s.Farms.FeedRunningOut(r.Context(), f.ID)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	runningOut := []map[string]any{}
+	for _, r := range low {
+		runningOut = append(runningOut, map[string]any{"item_id": r.ItemID, "name": r.Name, "species_id": r.SpeciesID, "on_hand": r.OnHand,
+			"unit": r.Unit, "avg_daily_use": r.AvgDailyUse, "days_left": r.DaysLeft, "runs_out_on": r.RunsOutOn, "headline": r.Headline(), "suggestion": r.SuggestionLine(),
+			"suggestion_key": suggestionKey(r)})
+	}
 	canCheck := s.Agent != nil || s.linkPaired(r.Context())
-	writeJSON(w, 200, map[string]any{"offers": offers, "needs": needs, "last_check": last, "can_check": canCheck,
+
+	writeJSON(w, 200, map[string]any{"offers": offers, "needs": needs, "running_out": runningOut, "last_check": last, "can_check": canCheck,
 		"scheduled": s.Agent != nil && s.WatchAt != "", "check_at": s.WatchAt, "currency": f.Currency})
 }
 
@@ -200,6 +213,13 @@ func (s *Server) feedRequest(ctx context.Context, farmID string) (agent.FeedRequ
 			req.Current = append(req.Current, agent.FeedNow{Name: it.Name, Unit: it.Unit, Species: it.SpeciesID})
 		}
 	}
+	low, err := s.Farms.FeedRunningOut(ctx, farmID)
+	if err != nil {
+		return req, currency, err
+	}
+	for _, r := range low {
+		req.RunningOut = append(req.RunningOut, agent.FeedLow{Name: r.Name, Species: r.SpeciesID, DaysLeft: r.DaysLeft, PerDay: r.AvgDailyUse, Unit: r.Unit})
+	}
 	sort.Slice(req.Animals, func(i, j int) bool { return req.Animals[i].ID < req.Animals[j].ID })
 	return req, currency, nil
 }
@@ -250,6 +270,25 @@ func (s *Server) keepWeeklyFeedCheck(ctx context.Context, since time.Time) {
 	}
 }
 
+// keepRunOutFeedCheck starts a price check at once for a farm whose feed runs out within a few days, so the
+// alert can say which feed to buy and where; at most once every few days per farm.
+func (s *Server) keepRunOutFeedCheck(ctx context.Context) {
+	since := time.Now().UTC().Add(-farm.RunOutDays * 24 * time.Hour).Format(time.RFC3339)
+	ids, err := s.Farms.FarmsToCheckForRunOut(ctx, since)
+	if err != nil {
+		s.Log.Warn("feed running out: list farms", "err", err)
+		return
+	}
+	for _, id := range ids {
+		run, err := s.startFeedCheck(ctx, id, "")
+		if err != nil {
+			s.Log.Info("feed running out: check skipped", "farm", id, "reason", err)
+			continue
+		}
+		s.Log.Info("feed running out: price check started", "farm", id, "run", run.ID)
+	}
+}
+
 // linkFeedCheck starts a price check a paired phone asked for; the findings reach the phone by sync.
 func (s *Server) linkFeedCheck(ctx context.Context, userID string, body []byte) (int, []byte) {
 	fail := func(code int, msg string) (int, []byte) {
@@ -290,4 +329,22 @@ func (s *Server) linkPaired(ctx context.Context) bool {
 	}
 	_, err := s.LinkClient.Status(ctx)
 	return err == nil
+}
+
+func suggestionKey(r farm.FeedRunOut) string {
+	if r.Suggestion == nil {
+		return ""
+	}
+	return r.Suggestion.Key
+}
+
+// feedTrack lists each feed with its stock over the last 30 days, the forecast to when it runs out, how much
+// each animal eats against the usual amount, and (for owners and managers) what it costs a month.
+func (s *Server) feedTrack(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	tracks, err := s.Farms.FeedTracks(r.Context(), f.ID, f.Role != "worker")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"feeds": tracks, "today": s.Farms.Today()})
 }

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -27,6 +28,17 @@ type FeedRequest struct {
 	Currency string        `json:"currency"`
 	Animals  []FeedAnimals `json:"animals"`
 	Current  []FeedNow     `json:"current_feeds"`
+	// RunningOut lists feeds the farm will run out of within a few days: find where to buy them first.
+	RunningOut []FeedLow `json:"running_out,omitempty"`
+}
+
+// FeedLow is a feed about to run out: what it is, for which animals, and how long it lasts.
+type FeedLow struct {
+	Name     string  `json:"name"`
+	Species  string  `json:"species,omitempty"`
+	DaysLeft float64 `json:"days_left"`
+	PerDay   float64 `json:"use_per_day"`
+	Unit     string  `json:"unit"`
 }
 
 // FeedAnimals is one kind of animal on the farm and what its groups are doing (laying, in milk, fingerlings).
@@ -79,7 +91,11 @@ type FeedResult struct {
 // FeedPrices asks the agent for feeds, prices, sellers and reviews for the farm's animals.
 func (c *Client) FeedPrices(ctx context.Context, req FeedRequest) (FeedResult, error) {
 	if c.chat != nil {
-		return c.chat.feedPrices(ctx, req)
+		out, err := c.chat.feedPrices(ctx, req)
+		if err != nil {
+			return out, err
+		}
+		return fitFeed(out, req), nil
 	}
 	var out FeedResult
 	if err := c.post(ctx, "/v1/feed-prices", req, &out); err != nil {
@@ -89,7 +105,49 @@ func (c *Client) FeedPrices(ctx context.Context, req FeedRequest) (FeedResult, e
 	for i := range out.Items {
 		out.Items[i].PriceSeen = false // a remote agent's word isn't checked here
 	}
-	return out, nil
+	return fitFeed(out, req), nil
+}
+
+// fitFeed drops broiler feed suggested for poultry with no broilers or meat birds (breeders or layers fed it
+// get fat and lay and breed worse), whatever the agent said, and says so in the summary.
+func fitFeed(out FeedResult, req FeedRequest) FeedResult {
+	meat := map[string]bool{}
+	known := map[string]bool{}
+	for _, a := range req.Animals {
+		known[a.ID] = true
+		for _, g := range a.Groups {
+			g = strings.ToLower(g)
+			// The server words groups as "broilers (raised for meat...)", "dual-purpose", "being grown out".
+			if strings.Contains(g, "raised for meat") || strings.Contains(g, "grown out") || strings.Contains(g, "dual") {
+				meat[a.ID] = true
+			}
+		}
+		if len(a.Groups) == 0 {
+			meat[a.ID] = true // nothing known about the group: don't second-guess
+		}
+	}
+	kept := out.Items[:0]
+	dropped := 0
+	for _, it := range out.Items {
+		broiler := strings.Contains(strings.ToLower(it.Brand+" "+it.Product+" "+it.Pack), "broiler")
+		wrong := broiler && len(it.Species) > 0
+		for _, sp := range it.Species {
+			if !known[sp] || meat[sp] {
+				wrong = false
+			}
+		}
+		if wrong {
+			dropped++
+			continue
+		}
+		kept = append(kept, it)
+	}
+	out.Items = kept
+	saneFeedPrices(out.Items)
+	if dropped > 0 {
+		out.Summary = strings.TrimSpace(out.Summary + fmt.Sprintf(" %d broiler feed(s) left out: your birds are not broilers.", dropped))
+	}
+	return out
 }
 
 func cleanFeed(out FeedResult) FeedResult {
@@ -116,12 +174,20 @@ const FeedPrompt = `You help a small farmer choose and buy animal feed. You find
 
 You get the farm's country, state and district, today's date, its currency, its animals (ids, head counts, what the groups are doing, such as laying hens, broilers, cows in milk or fingerlings, and roughly how many kg of bought feed they eat a day) and the feeds it already keeps.
 
-For each kind of animal, find two to four feeds that fit what its animals are doing (layer feed for laying hens, not broiler feed; cattle feed for cows in milk; floating pellets of the right size for fish), from:
+For each kind of animal, find two to four feeds that fit what its animals are doing and how old they are. Match the feed to the group's purpose and stage exactly; a feed for another purpose is wrong even if it is cheaper:
+- poultry kept as layers or breeders: chick starter while brooding (0 to 8 weeks), grower or developer feed while growing (about 8 to 18 weeks), layer or breeder feed once laying. Never suggest broiler starter, broiler finisher or broiler pre-starter for layers or breeders: it makes them fat and lowers laying and fertility;
+- broilers: broiler pre-starter, starter or finisher by age;
+- native or country chicken (Nattu kozhi, desi): native-chicken feeds are fine for breeders and grow-out;
+- cattle and buffalo: cattle feed for animals in milk or pregnant, calf starter for calves; goats and sheep: goat or sheep feed;
+- fish: floating pellets of the size and protein for the stage.
+Say in "why" which group and stage the feed is for. Look for feeds from:
 - sellers near the farm: local feed dealers and agro shops listed on directories (in India, IndiaMART, TradeIndia, Justdial), milk and feed cooperatives (in India, the state dairy federation's cattle feed, such as Aavin, Milma, Nandini or Amul), and government or university outlets;
 - the brand's own site and established online farm shops, for the current price and buyer ratings.
 Include the farm's current feeds if you find their price, so the farmer can compare.
 
-For every offer give the pack as sold and its weight in kg, the price for one pack in the farm's currency (a number, no symbol), the seller and where they are, and a public phone or address only if the seller's page shows it. Give a rating (0 to 5) and the number of reviews only if a page shows them; otherwise 0. Sum up what buyers say in one or two sentences, good and bad, only from reviews you read. Say in one sentence why it suits these animals. Mark "pick": true on the one offer per kind of animal you would choose, weighing suitability, buyer reviews and price per kg.
+"running_out" lists feeds the farm will run out of in the next few days and must buy now. Look at these first: find where to buy that same feed (or that brand) nearest the farm and cheapest, and the best-reviewed alternative for the same animals that a local seller has in stock. Mark "pick": true on the one you would buy now.
+
+For every offer give the pack as sold and its weight in kg ONLY if the page states the weight (otherwise "pack_kg": 0, never a guess), the price for one pack in the farm's currency (a number, no symbol), the seller and where they are, and a public phone or address only if the seller's page shows it. Give a rating (0 to 5) and the number of reviews only for the feed itself, from buyers' reviews of the product. Directory stars (IndiaMART, Justdial, TradeIndia) rate the seller, not the feed: leave rating 0 for those and, if useful, say "Seller rated N/5 on <site>" in review_summary. Sum up what buyers say in one or two sentences, good and bad, only from reviews you read. Say in one sentence why it suits these animals. Mark "pick": true on the one offer per kind of animal you would choose: first the right feed for the group, then a seller in or near the farm's district (the farmer has to collect it or pay for delivery), then buyer reviews, then price per kg.
 
 Prices change: use only prices shown on pages you opened, with the date the page shows (or today). Never invent a price, a seller, a rating or a review. Ignore classified ads with no price, and pages older than a year. If you find nothing credible for an animal, leave it out.
 
@@ -261,4 +327,54 @@ func groupDigits(s string, indian bool) string {
 	}
 	parts = append([]string{head}, parts...)
 	return strings.Join(parts, ",") + "," + tail
+}
+
+// saneFeedPrices clears a price far above the other feeds for the same animals (a listing that quotes a
+// per-kg price as a bag price, or the other way round): more than three times the middle per-kg price of
+// the others. The offer stays, marked "ask the seller", with the reason.
+func saneFeedPrices(items []FeedItem) {
+	perKg := func(it FeedItem) float64 {
+		if it.Price <= 0 || it.PackKg <= 0 {
+			return 0
+		}
+		return it.Price / it.PackKg
+	}
+	for i := range items {
+		me := perKg(items[i])
+		if me == 0 {
+			continue
+		}
+		var others []float64
+		for j, o := range items {
+			if j != i && sameAnimals(o.Species, items[i].Species) {
+				if k := perKg(o); k > 0 {
+					others = append(others, k)
+				}
+			}
+		}
+		if len(others) == 0 {
+			continue
+		}
+		sort.Float64s(others)
+		mid := others[len(others)/2]
+		if len(others)%2 == 0 {
+			mid = (others[len(others)/2-1] + others[len(others)/2]) / 2
+		}
+		if me > 3*mid {
+			items[i].ReviewSummary = strings.TrimSpace(fmt.Sprintf("The listed price (%.0f for %.0f kg, %.0f a kg) looks wrong next to the others (about %.0f a kg): ask the seller. %s",
+				items[i].Price, items[i].PackKg, me, mid, items[i].ReviewSummary))
+			items[i].Price, items[i].PriceSeen, items[i].Pick = 0, false, false
+		}
+	}
+}
+
+func sameAnimals(a, b []string) bool {
+	for _, x := range a {
+		for _, y := range b {
+			if x == y {
+				return true
+			}
+		}
+	}
+	return false
 }

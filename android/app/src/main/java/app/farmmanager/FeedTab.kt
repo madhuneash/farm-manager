@@ -1,0 +1,322 @@
+package app.farmmanager
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.json.JSONObject
+
+/*
+ * The Feed tab: each feed's stock, how fast it goes (from what was logged as used, or from the animals'
+ * typical amounts when nothing was), when it runs out, what each animal eats against the usual amount,
+ * the monthly cost, and a chart of the last 30 days with the forecast. Buying and using are one tap away.
+ */
+
+private val AlertRed = Color(0xFFC62828)
+
+@Composable
+fun FeedTabScreen(m: AppModel) {
+    val feeds = m.feedTracks
+    var adding by remember { mutableStateOf(false) }
+    var move by remember { mutableStateOf<Pair<JSONObject, String>?>(null) }
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            Panel("🌾 " + t("Feed")) {
+                val low = feeds.count { it.optBoolean("low") }
+                val monthly = feeds.sumOf { it.optLong("monthly_cost_minor") }
+                Text(
+                    when {
+                        feeds.isEmpty() -> t("Add the feeds you buy, then log what you use each day. The app shows how long each lasts and warns before it runs out.")
+                        low > 0 -> "⚠️ " + t("%d of %d feeds are running low.").format(low, feeds.size)
+                        else -> "✅ " + t("All %d feeds have enough for now.").format(feeds.size)
+                    }, fontSize = 14.sp,
+                )
+                if (monthly > 0) Text(t("Feed costs about %s a month.").format(money(monthly, feeds.first { it.optLong("monthly_cost_minor") > 0 }.s("currency"))),
+                    fontSize = 13.sp, color = Color.Gray)
+                Spacer(Modifier.height(8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (canSetUp(m)) FilledTonalButton({ adding = true }) { Text("＋ " + t("Add a feed")) }
+                    OutlinedButton({ m.open(Page.Feed) }) { Text("🏷️ " + t("Feed prices")) }
+                }
+            }
+        }
+        items(feeds, key = { it.s("id") }) { f ->
+            FeedCard(m, f, onMove = { dir -> move = f to dir }, onOpen = { m.open(Page.FeedItem(f.s("id"))) })
+        }
+        item { Spacer(Modifier.height(90.dp)) }
+    }
+    if (adding) StockDialog(m, "feed") { adding = false }
+    move?.let { (f, dir) -> FeedMoveDialog(m, f, dir) { move = null } }
+}
+
+@Composable
+private fun FeedCard(m: AppModel, f: JSONObject, onMove: (String) -> Unit, onOpen: () -> Unit) {
+    Panel {
+        Column(Modifier.clickable(onClick = onOpen)) {
+            FeedSummary(f)
+            Spacer(Modifier.height(6.dp))
+            FeedChart(f, height = 110)
+            Text(basisLine(f), fontSize = 12.sp, color = Color.Gray)
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ onMove("out") }) { Text("➖ " + t("Used")) }
+            Button({ onMove("in") }) { Text("➕ " + t("Bought")) }
+        }
+    }
+}
+
+/** Name, what it is for, what's left (marked "about" when estimated), days left and the monthly cost. */
+@Composable
+private fun FeedSummary(f: JSONObject) {
+    val unit = f.s("unit")
+    val est = !f.isNull("estimated_on_hand") && f.has("estimated_on_hand")
+    val left = if (est) f.optDouble("estimated_on_hand") else f.optDouble("on_hand")
+    val sp = f.s("species_id")
+    val days = if (f.isNull("days_left") || !f.has("days_left")) null else f.optDouble("days_left")
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("🌾 " + f.s("name"), fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Look.ink, modifier = Modifier.weight(1f))
+        when {
+            left <= 0 -> Badge(t("Run out"), AlertRed)
+            f.optBoolean("low") -> Badge(t("Low"), AlertRed)
+        }
+    }
+    Text(listOfNotNull(if (sp.isNotEmpty()) "${speciesIcon(sp)} ${t(speciesName(sp))}" else t("all animals"),
+        f.optInt("head").takeIf { it > 0 }?.let { t("%d animals").format(it) }).joinToString(" · "), fontSize = 13.sp, color = Color.Gray)
+    Spacer(Modifier.height(4.dp))
+    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column {
+            Text((if (est) t("about") + " " else "") + "${fmtQty(left)} $unit", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Look.ink)
+            Text(if (est) t("probably left today") else t("in store"), fontSize = 11.sp, color = Color.Gray)
+        }
+        if (days != null) Column {
+            Text(t("%d days").format(days.toInt()), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if (f.optBoolean("low")) AlertRed else Look.ink)
+            Text(f.s("runs_out_on").takeIf { it.isNotEmpty() }?.let { t("runs out about %s").format(shortDay(it)) } ?: t("left"), fontSize = 11.sp, color = Color.Gray)
+        }
+        if (f.optLong("monthly_cost_minor") > 0) Column {
+            Text(money(f.optLong("monthly_cost_minor"), f.s("currency")), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Look.ink)
+            Text(t("a month"), fontSize = 11.sp, color = Color.Gray)
+        }
+    }
+}
+
+@Composable
+private fun Badge(text: String, color: Color) {
+    Text(text, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = 6.dp).background(color, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
+}
+
+/** How the daily use was worked out, in one line. */
+private fun basisLine(f: JSONObject): String {
+    val unit = f.s("unit")
+    val rate = fmtQty(f.optDouble("avg_daily_use"))
+    val sp = f.s("species_id")
+    val lines = mutableListOf<String>()
+    when (f.s("use_basis")) {
+        "logs" -> lines += t("Using about %s a day, from what was logged as used.").format("$rate $unit")
+        "estimate" -> lines += t("No use logged: about %s a day is the usual amount for %d %s.").format("$rate $unit", f.optInt("head"), t(speciesName(sp)).lowercase())
+        else -> lines += t("No use logged yet. Log what you use each day to see how long it lasts.")
+    }
+    if (f.has("estimated_on_hand") && !f.isNull("estimated_on_hand"))
+        lines += t("Use not logged since %s: about %s taken off as probably used.").format(shortDay(f.s("not_logged_since")),
+            "${fmtQty(f.optDouble("on_hand") - f.optDouble("estimated_on_hand"))} $unit")
+    return lines.joinToString(" ")
+}
+
+/**
+ * The stock level over the last 30 days and the forecast: logged days solid, days with use not logged
+ * dashed, the forecast dotted, deliveries as dots, and a line at today. One series, one axis.
+ */
+@Composable
+private fun FeedChart(f: JSONObject, height: Int) {
+    val days = f.optJSONArray("days").list { getJSONObject(it) }
+    if (days.size < 2) return
+    val levels = days.map { it.optDouble("level") }
+    val kinds = days.map { it.s("kind") }
+    val bought = days.map { it.optDouble("in") > 0 }
+    val todayIdx = kinds.indexOf("forecast").let { if (it == -1) days.size - 1 else it - 1 }
+    val max = (levels.maxOrNull() ?: 1.0).coerceAtLeast(1.0) * 1.1
+    val color = if (f.optBoolean("low")) AlertRed else Look.primary
+    val grid = Color(0x22000000)
+    val desc = t("Stock of %s: %s now").format(f.s("name"), "${fmtQty(levels[todayIdx])} ${f.s("unit")}")
+    Column {
+        Canvas(Modifier.fillMaxWidth().height(height.dp).semantics { contentDescription = desc }) {
+            val w = size.width
+            val h = size.height
+            val x = { i: Int -> i * w / (days.size - 1) }
+            val y = { v: Double -> (h - 4.dp.toPx()) * (1 - (v / max).toFloat()) + 2.dp.toPx() }
+            for (g in listOf(0.0, 0.5, 1.0)) drawLine(grid, Offset(0f, y(max / 1.1 * g)), Offset(w, y(max / 1.1 * g)), 1.dp.toPx())
+            drawLine(Color(0x55000000), Offset(x(todayIdx), 0f), Offset(x(todayIdx), h), 1.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 6f)))
+            var start = 0
+            for (i in 1..days.size) {
+                if (i == days.size || kinds[i] != kinds[start]) {
+                    val from = maxOf(0, start - 1)
+                    val p = Path()
+                    for (k in from until i) if (k == from) p.moveTo(x(k), y(levels[k])) else p.lineTo(x(k), y(levels[k]))
+                    val effect = when (kinds[start]) {
+                        "estimated" -> PathEffect.dashPathEffect(floatArrayOf(14f, 10f))
+                        "forecast" -> PathEffect.dashPathEffect(floatArrayOf(4f, 9f))
+                        else -> null
+                    }
+                    drawPath(p, color.copy(alpha = if (kinds[start] == "forecast") 0.7f else 1f),
+                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, pathEffect = effect))
+                    start = i
+                }
+            }
+            bought.forEachIndexed { i, b ->
+                if (b) {
+                    drawCircle(Color.White, 5.dp.toPx(), Offset(x(i), y(levels[i])))
+                    drawCircle(color, 3.5f.dp.toPx(), Offset(x(i), y(levels[i])))
+                }
+            }
+        }
+        Row {
+            Text(shortDay(days.first().s("date")), fontSize = 10.sp, color = Color.Gray, modifier = Modifier.weight(1f))
+            Text(t("today"), fontSize = 10.sp, color = Color.Gray)
+            Spacer(Modifier.weight(1f))
+            if (kinds.last() == "forecast") Text(shortDay(days.last().s("date")), fontSize = 10.sp, color = Color.Gray)
+        }
+        Text("── " + t("logged") + "   ╌╌ " + t("estimated") + "   ┈┈ " + t("forecast") + "   ● " + t("bought"), fontSize = 10.sp, color = Color.Gray)
+    }
+}
+
+/** One feed's page: the bigger chart, the numbers behind it, and its recent deliveries and use. */
+@Composable
+fun FeedItemDetail(m: AppModel, id: String) {
+    val f = m.feedTracks.firstOrNull { it.s("id") == id }
+    var move by remember { mutableStateOf<String?>(null) }
+    LazyColumn(Modifier.fillMaxSize()) {
+        item { BackRow(m, "Feed") }
+        if (f == null) {
+            item { Panel { Text(t("Loading…")) } }
+            return@LazyColumn
+        }
+        item {
+            Panel {
+                FeedSummary(f)
+                Spacer(Modifier.height(8.dp))
+                FeedChart(f, height = 180)
+                Spacer(Modifier.height(6.dp))
+                Text(basisLine(f), fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    OutlinedButton({ move = "out" }) { Text("➖ " + t("Used")) }
+                    Button({ move = "in" }) { Text("➕ " + t("Bought")) }
+                }
+            }
+        }
+        item {
+            Panel("📊 " + t("The numbers")) {
+                val unit = f.s("unit")
+                val rows = mutableListOf<Pair<String, String>>()
+                rows += t("Bought in the last 30 days") to "${fmtQty(f.optDouble("bought_last_30_days"))} $unit"
+                rows += t("Logged as used in the last 30 days") to "${fmtQty(f.optDouble("used_last_30_days"))} $unit"
+                if (f.optDouble("monthly_use") > 0) rows += t("Use a month at this rate") to "${fmtQty(f.optDouble("monthly_use"))} $unit"
+                if (f.optDouble("per_head_per_day") > 0) rows += t("Each animal a day") to "${f.optDouble("per_head_per_day")} $unit"
+                if (f.optDouble("typical_per_head_per_day") > 0) rows += t("Usual amount a day") to "${f.optDouble("typical_per_head_per_day")} $unit"
+                if (f.optLong("price_per_unit_minor") > 0) rows += t("Last price paid") to money(f.optLong("price_per_unit_minor"), f.s("currency")) + "/$unit"
+                rows.forEach { (k, v) ->
+                    Row(Modifier.padding(vertical = 2.dp)) { Text(k, fontSize = 13.sp, color = Color.Gray, modifier = Modifier.weight(1f)); Text(v, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                }
+                val per = f.optDouble("per_head_per_day")
+                val usual = f.optDouble("typical_per_head_per_day")
+                if (f.s("use_basis") == "logs" && per > 0 && usual > 0) {
+                    val r = per / usual
+                    val note = when {
+                        r > 1.25 -> t("More than usual: check for waste, spills or rats.")
+                        r < 0.75 -> t("Less than usual: check the animals are eating well.")
+                        else -> t("About the usual amount.")
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(note, fontSize = 13.sp)
+                }
+            }
+        }
+        item {
+            Panel("🧾 " + t("Recent entries")) {
+                val moves = f.optJSONArray("recent_moves").list { getJSONObject(it) }
+                if (moves.isEmpty()) Text(t("Nothing logged yet."), fontSize = 13.sp, color = Color.Gray)
+                moves.forEach { mv ->
+                    val inn = mv.s("direction") == "in"
+                    Row(Modifier.padding(vertical = 3.dp)) {
+                        Text(shortDay(mv.s("date")), fontSize = 13.sp, color = Color.Gray, modifier = Modifier.width(70.dp))
+                        Text((if (inn) "➕ " + t("Bought") else "➖ " + t("Used")) + " ${fmtQty(mv.optDouble("qty"))} ${f.s("unit")}",
+                            fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        if (mv.s("note").isNotEmpty()) Text(mv.s("note"), fontSize = 12.sp, color = Color.Gray)
+                    }
+                }
+            }
+        }
+        item { Spacer(Modifier.height(90.dp)) }
+    }
+    if (f != null) move?.let { FeedMoveDialog(m, f, it) { move = null } }
+}
+
+/** Log feed used, or a delivery with what was paid (owners and managers; saved as a running cost). */
+@Composable
+fun FeedMoveDialog(m: AppModel, f: JSONObject, dir: String, close: () -> Unit) {
+    var qty by remember { mutableStateOf("") }
+    var price by remember { mutableStateOf("") }
+    val cur = m.farm?.currency ?: "INR"
+    val q = qty.replace(',', '.').toDoubleOrNull()
+    val minor = if (price.isBlank()) 0L else toMinor(price, cur)
+    val unit = f.s("unit")
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text((if (dir == "in") "➕ " + t("Bought") else "➖ " + t("Used")) + ": " + f.s("name")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(qty, { qty = it.take(10) }, label = { Text(t("How much") + " ($unit)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                if (dir == "in" && canSetUp(m)) OutlinedTextField(price, { price = it.take(12) }, label = { Text(t("Price paid, optional") + " ($cur)") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
+                    supportingText = { Text(t("Saved as a running cost.")) }, isError = minor == null)
+                Text(t("Dated today."), fontSize = 12.sp, color = Color.Gray)
+            }
+        },
+        confirmButton = {
+            Button({ m.feedMove(f.s("id"), dir, q!!, minor ?: 0, "${fmtQty(q)} $unit ${f.s("name")}"); close() },
+                enabled = q != null && q > 0 && minor != null) { Text(t("Save")) }
+        },
+        dismissButton = { TextButton(close) { Text(t("Cancel")) } },
+    )
+}

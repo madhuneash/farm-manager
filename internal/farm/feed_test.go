@@ -2,6 +2,7 @@ package farm
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -77,6 +78,13 @@ func TestFeedOffersStore(t *testing.T) {
 	if again == nil || again.PriceMinor != 150000 || again.PrevPriceMinor != 145000 {
 		t.Errorf("new price brings it back with the old one: %+v", offers)
 	}
+	// The new check replaces the last one: what it didn't find again is gone unless chosen, and chosen ones are no longer the pick.
+	all, _ := s.FeedOffers(ctx, f, true)
+	for _, o := range all {
+		if o.Key != a.Key && (o.ChosenAt == nil || o.Pick) {
+			t.Errorf("left over from the last check: %+v", o)
+		}
+	}
 	// A failure is kept on the run.
 	run3, _ := s.StartFeedRun(ctx, f, u)
 	s.FinishFeedRun(ctx, f, run3.ID, "INR", "", nil, "agent down")
@@ -109,5 +117,23 @@ func TestFarmsDueForFeedCheck(t *testing.T) {
 	}
 	if ids, _ := s.FarmsDueForFeedCheck(ctx, s.Now().Add(time.Hour)); len(ids) != 1 {
 		t.Errorf("checked before the cut-off: %v", ids)
+	}
+}
+
+func TestFeedKeyKeepsPackSizes(t *testing.T) {
+	a := feedKey(FeedFinding{Brand: "B", Product: "Layer Mash", PackKg: 50, Seller: "S"})
+	b := feedKey(FeedFinding{Brand: "B", Product: "Layer Mash", PackKg: 5, Seller: "S"})
+	c := feedKey(FeedFinding{Brand: "B", Product: "Layer Mash", PackKg: 2.5, Seller: "S"})
+	if a == b || a == c || !strings.Contains(a, "|50kg|") || !strings.Contains(c, "|2.5kg|") {
+		t.Errorf("keys %q %q %q", a, b, c)
+	}
+}
+
+func TestGroupText(t *testing.T) {
+	if got := groupText(19, "breeder", "growing", "2026-04-01", "2026-06-01"); got != "19 breeders (kept to breed from, not broilers or layers), growing, 8 weeks old" {
+		t.Errorf("%q", got)
+	}
+	if got := groupText(5, "", "", "", "2026-06-01"); got != "" {
+		t.Errorf("nothing known: %q", got)
 	}
 }

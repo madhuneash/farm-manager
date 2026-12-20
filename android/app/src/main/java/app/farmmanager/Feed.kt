@@ -75,6 +75,17 @@ fun FeedScreen(m: AppModel) {
                     Button({ m.checkFeed() }, enabled = !running && !m.busy) { Text(if (running) "⏳ " + t("Checking…") else "🔄 " + t("Check prices now")) }
                 }
             }
+            val low = d?.optJSONArray("running_out").list { getJSONObject(it) }
+            if (low.isNotEmpty()) Panel("🛒 " + t("Buy soon")) {
+                low.forEach { r ->
+                    Text(r.s("headline"), fontWeight = FontWeight.Bold, color = Color(0xFFC62828))
+                    Text(t("%s left, using about %s a day").format(fmtQty(r.optDouble("on_hand")) + " " + r.s("unit"), fmtQty(r.optDouble("avg_daily_use")) + " " + r.s("unit")),
+                        fontSize = 12.sp, color = Color.Gray)
+                    Text(if (r.s("suggestion").isNotEmpty()) "👉 " + r.s("suggestion")
+                        else if (running) t("Looking for where to buy it…") else t("No suggestion yet: press Check prices now."), fontSize = 13.sp)
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
             if (d != null && offers.isEmpty() && last?.s("status") == "done") Empty(t("Nothing credible found in the last check."))
         }
         groups.forEach { (sp, list) ->

@@ -89,12 +89,14 @@ func (s *Server) vaccinate(w http.ResponseWriter, r *http.Request, u account.Use
 
 func (s *Server) diseaseAlerts(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
 	ctx := r.Context()
-	alerts, err := s.Farms.DiseaseAlerts(ctx, f.ID, r.URL.Query().Get("all") == "1")
+	// The check's status is read before its results, so "done" never comes with results read just before the check saved them.
+	last, err := s.Farms.LastWatch(ctx, f.ID)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	last, err := s.Farms.LastWatch(ctx, f.ID)
+
+	alerts, err := s.Farms.DiseaseAlerts(ctx, f.ID, r.URL.Query().Get("all") == "1")
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -123,12 +125,14 @@ func (s *Server) dismissAlert(w http.ResponseWriter, r *http.Request, u account.
 }
 
 func (s *Server) benefits(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
-	items, err := s.Farms.Benefits(r.Context(), f.ID, r.URL.Query().Get("all") == "1")
+	// The check's status is read before its results, so "done" never comes with results read just before the check saved them.
+	last, err := s.Farms.LastWatch(r.Context(), f.ID)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	last, err := s.Farms.LastWatch(r.Context(), f.ID)
+
+	items, err := s.Farms.Benefits(r.Context(), f.ID, r.URL.Query().Get("all") == "1")
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -318,6 +322,7 @@ func (s *Server) KeepNightlyCheck(ctx context.Context) {
 				s.Log.Info("nightly check started", "farm", id, "run", run.ID)
 			}
 			s.keepWeeklyFeedCheck(ctx, since)
+			s.keepRunOutFeedCheck(ctx)
 		}
 		select {
 		case <-ctx.Done():

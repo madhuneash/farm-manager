@@ -166,9 +166,11 @@ fun MainScreen(m: AppModel) {
                     is Page.Plot -> PlotDetail(m)
                     is Page.Hive -> HiveDetail(m)
                     is Page.Store -> StoreDetail(m)
+                    is Page.FeedItem -> FeedItemDetail(m, (m.page as Page.FeedItem).id)
                     null -> when (m.tab) {
                         Tab.Today -> TodayScreen(m)
                         Tab.Animals -> AnimalsScreen(m)
+                        Tab.Feed -> FeedTabScreen(m)
                         Tab.Plants -> PlantsScreen(m)
                         Tab.Crops -> CropsScreen(m)
                     }
@@ -186,6 +188,7 @@ fun quickContext(m: AppModel): QuickContext? = when (val p = m.page) {
         Tab.Crops -> if (m.cropsView == "plots") QuickContext(crops = true) else QuickContext(storeGroup = m.cropsView)
         Tab.Animals -> if (m.species == "bees") QuickContext(bees = true) else if (m.past) null else QuickContext(species = m.species)
         Tab.Today -> QuickContext()
+        Tab.Feed -> QuickContext(feed = true)
     }
     is Page.Animal -> m.detail?.optJSONObject("animal")?.takeIf { it.s("id") == p.id && it.s("status") !in gone }?.let {
         QuickContext(it.s("species_id"), "animal", p.id, listOf(it.s("tag"), it.s("nickname")).filter { s -> s.isNotEmpty() }.joinToString(" · "), female = it.s("sex") == "female")
@@ -298,6 +301,7 @@ internal fun Empty(text: String) = Panel { Text(text, color = Color.Gray) }
 
 /** Where a task leads when tapped, if it is about one record. */
 fun taskPage(r: JSONObject): Page? {
+    if (r.s("kind") == "feed_running_out") return Page.Feed
     val id = r.s("subject_id")
     if (id.isEmpty()) return null
     return when (r.s("subject_type")) {
@@ -456,6 +460,7 @@ private fun TaskRow(m: AppModel, r: JSONObject) {
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(r.s("title"), maxLines = if (open || target != null) 6 else 2, overflow = TextOverflow.Ellipsis)
+                if (r.s("detail").isNotEmpty()) Text("👉 " + r.s("detail"), fontSize = 13.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 Text(whenDue(r.optInt("days_left")), fontSize = 12.sp, color = Color.Gray)
             }
             Text(if (target != null) "›" else if (open) "▴" else "▾", fontSize = 20.sp, color = Color.Gray)

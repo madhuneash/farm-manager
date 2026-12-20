@@ -117,9 +117,26 @@ type StockItem struct {
 	LowDaysThreshold int      `json:"low_days_threshold"`
 	ExpiryDate       *string  `json:"expiry_date"`
 	OnHand           float64  `json:"on_hand"`
-	AvgDailyUse      float64  `json:"avg_daily_use"` // last 30 days
+	AvgDailyUse      float64  `json:"avg_daily_use"` // last 30 days of logged use, or the animals' typical use when nothing is logged
 	DaysLeft         *float64 `json:"days_left"`
 	Low              bool     `json:"low"`
+	// How the daily use was worked out: "logs" (from what was logged as used) or "estimate" (from the number
+	// of animals and what they typically eat, because no use was logged in the last 30 days).
+	UseBasis string `json:"use_basis,omitempty"`
+	// EstimatedOnHand is what is probably left today when use hasn't been logged for a while: the logged
+	// amount less the daily use for each day since NotLoggedSince. Days left count from it.
+	EstimatedOnHand *float64 `json:"estimated_on_hand,omitempty"`
+	NotLoggedSince  string   `json:"not_logged_since,omitempty"`
+	TypicalDailyUse float64  `json:"typical_daily_use,omitempty"` // for the animals it is for, from typical amounts per head
+	Head            int      `json:"head,omitempty"`              // animals of its kind on the farm
+}
+
+// Left is what is (probably) in hand today: the estimate when there is one, else the logged amount.
+func (it StockItem) Left() float64 {
+	if it.EstimatedOnHand != nil {
+		return *it.EstimatedOnHand
+	}
+	return it.OnHand
 }
 
 // StockMove is stock coming in (purchase) or going out (use).
@@ -243,7 +260,9 @@ func (s *Store) ListStock(ctx context.Context, farmID string) ([]StockItem, erro
 	rows, err := s.DB.QueryContext(ctx, `SELECT i.id, i.name, i.kind, i.unit, i.species_id, i.low_days_threshold, i.expiry_date,
 		COALESCE((SELECT SUM(CASE direction WHEN 'in' THEN qty ELSE -qty END) FROM stock_moves m WHERE m.item_id=i.id),0),
 		COALESCE((SELECT SUM(qty) FROM stock_moves m WHERE m.item_id=i.id AND m.direction='out' AND m.date>=?),0),
-		COALESCE((SELECT MIN(date) FROM stock_moves m WHERE m.item_id=i.id AND m.direction='out' AND m.date>=?), '')
+		COALESCE((SELECT MIN(date) FROM stock_moves m WHERE m.item_id=i.id AND m.direction='out' AND m.date>=?), ''),
+		COALESCE((SELECT MAX(date) FROM stock_moves m WHERE m.item_id=i.id AND m.direction='out'), ''),
+		COALESCE((SELECT MAX(date) FROM stock_moves m WHERE m.item_id=i.id), substr(i.created_at,1,10))
 		FROM stock_items i WHERE i.farm_id=? ORDER BY i.kind, i.name`, since, since, farmID)
 	if err != nil {
 		return nil, err
@@ -251,11 +270,12 @@ func (s *Store) ListStock(ctx context.Context, farmID string) ([]StockItem, erro
 	defer rows.Close()
 	out := []StockItem{}
 	today := s.today()
+	lastOut, lastMove := []string{}, []string{}
 	for rows.Next() {
 		var it StockItem
 		var used float64
-		var firstUse string
-		if err := rows.Scan(&it.ID, &it.Name, &it.Kind, &it.Unit, &it.SpeciesID, &it.LowDaysThreshold, &it.ExpiryDate, &it.OnHand, &used, &firstUse); err != nil {
+		var firstUse, lo, lm string
+		if err := rows.Scan(&it.ID, &it.Name, &it.Kind, &it.Unit, &it.SpeciesID, &it.LowDaysThreshold, &it.ExpiryDate, &it.OnHand, &used, &firstUse, &lo, &lm); err != nil {
 			return nil, err
 		}
 		if used > 0 {
@@ -265,18 +285,96 @@ func (s *Store) ListStock(ctx context.Context, farmID string) ([]StockItem, erro
 			}
 			it.AvgDailyUse = round1(used / float64(days))
 			if it.AvgDailyUse > 0 {
-				d := round1(it.OnHand / it.AvgDailyUse)
-				it.DaysLeft = &d
-				it.Low = d <= float64(it.LowDaysThreshold)
+				it.UseBasis = "logs"
 			}
 		}
-		if it.OnHand <= 0 {
+		it.OnHand = round1(it.OnHand)
+		out = append(out, it)
+		lastOut, lastMove = append(lastOut, lo), append(lastMove, lm)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	if err := s.estimateUse(ctx, farmID, today, out, lastOut, lastMove); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		it := &out[i]
+		if it.AvgDailyUse > 0 {
+			d := round1(it.Left() / it.AvgDailyUse)
+			it.DaysLeft = &d
+			it.Low = d <= float64(it.LowDaysThreshold)
+		}
+		if it.Left() <= 0 {
 			it.Low = true
 		}
-		out = append(out, it)
 	}
-	return out, rows.Err()
+	return out, nil
 }
+
+// estimateUse fills in what logs leave out, for feed in kg for a kind of animal with a typical daily amount:
+// with no use logged in 30 days, the daily use is the animals' typical amount (shared between the feeds for
+// that kind); and either way, the days since use was last logged are taken off what is in hand, so a farmer
+// who forgets to log still sees roughly what is left. Today isn't counted until it is over.
+func (s *Store) estimateUse(ctx context.Context, farmID, today string, items []StockItem, lastOut, lastMove []string) error {
+	need := false
+	for _, it := range items {
+		if it.Kind == "feed" {
+			need = true
+		}
+	}
+	if !need {
+		return nil
+	}
+	counts, err := s.HeadCounts(ctx, farmID)
+	if err != nil {
+		return err
+	}
+	share := map[string]int{}
+	for _, it := range items {
+		if kgFeed(it) {
+			share[it.SpeciesID]++
+		}
+	}
+	for i := range items {
+		it := &items[i]
+		if !kgFeed(*it) {
+			continue
+		}
+		c := counts[it.SpeciesID]
+		if c == nil || c.Total <= 0 {
+			continue
+		}
+		it.Head = c.Total
+		if per, ok := dailyFeedKg[it.SpeciesID]; ok {
+			it.TypicalDailyUse = round2(per * float64(c.Total) / float64(share[it.SpeciesID]))
+		}
+		since, gap := "", 0
+		switch {
+		case it.UseBasis == "logs" && lastOut[i] != "":
+			since, gap = lastOut[i], daysBetween(lastOut[i], today)-1 // logged up to and including that day
+		case it.UseBasis == "" && it.TypicalDailyUse > 0 && it.OnHand > 0:
+			it.AvgDailyUse, it.UseBasis = it.TypicalDailyUse, "estimate"
+			since, gap = lastMove[i], daysBetween(lastMove[i], today) // the delivery day may already have been eaten from
+			if gap > 0 {
+				gap-- // but not counted twice: from the day after
+			}
+		}
+		if gap >= 1 && it.AvgDailyUse > 0 && it.OnHand > 0 {
+			left := round1(math.Max(0, it.OnHand-it.AvgDailyUse*float64(gap)))
+			it.EstimatedOnHand, it.NotLoggedSince = &left, since
+		}
+	}
+	return nil
+}
+
+func kgFeed(it StockItem) bool {
+	u := strings.ToLower(it.Unit)
+	return it.Kind == "feed" && it.SpeciesID != "" && (u == "kg" || u == "kgs")
+}
+
+func round2(v float64) float64 { return math.Round(v*100) / 100 }
 
 // ---------- Water quality ----------
 
@@ -408,11 +506,12 @@ func (s *Store) ListWaterLogs(ctx context.Context, farmID, locationID string, li
 
 // Reminder is a task or alert for the dashboard.
 type Reminder struct {
-	Kind        string `json:"kind"`  // note (written by someone), birth_due, overdue, preg_check, heat, hatch_due, vaccine_due, low_stock, water, egg_drop, withdrawal, weaning
+	Kind        string `json:"kind"`  // note (written by someone), birth_due, overdue, preg_check, heat, hatch_due, vaccine_due, low_stock, feed_running_out, water, egg_drop, withdrawal, weaning
 	Level       string `json:"level"` // info | warn | alert
 	Date        string `json:"date"`
 	DaysLeft    int    `json:"days_left"`
 	Title       string `json:"title"`
+	Detail      string `json:"detail,omitempty"` // a second line, e.g. the feed to buy and where
 	SubjectType string `json:"subject_type,omitempty"`
 	SubjectID   string `json:"subject_id,omitempty"`
 	SubjectTag  string `json:"subject_tag,omitempty"`
@@ -623,8 +722,17 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 	if err != nil {
 		return nil, err
 	}
+	runOut, err := s.FeedRunningOut(ctx, farmID)
+	if err != nil {
+		return nil, err
+	}
+	soon := map[string]bool{}
+	for _, r := range runOut {
+		soon[r.ItemID] = true
+		add(Reminder{Kind: "feed_running_out", Level: "alert", Date: today, Title: r.Headline(), Detail: r.SuggestionLine()})
+	}
 	for _, it := range stock {
-		if it.Low {
+		if it.Low && !soon[it.ID] {
 			title := fmt.Sprintf("%s is out of stock", it.Name)
 			if it.DaysLeft != nil && it.OnHand > 0 {
 				title = fmt.Sprintf("%s lasts about %.0f more days", it.Name, *it.DaysLeft)

@@ -255,3 +255,32 @@ func TestHasPrice(t *testing.T) {
 		}
 	}
 }
+
+func TestFitFeedDropsBroilerFeedForBreeders(t *testing.T) {
+	req := FeedRequest{Animals: []FeedAnimals{{ID: "chicken", Groups: []string{"19 breeders (kept to breed from, not broilers or layers), growing, 9 weeks old"}}}}
+	out := fitFeed(FeedResult{Summary: "Found three.", Items: []FeedItem{
+		{Species: []string{"chicken"}, Brand: "Suguna", Product: "Broiler Finisher Delite"},
+		{Species: []string{"chicken"}, Brand: "Krishi", Product: "Nattukozhi Grower"},
+		{Species: []string{"chicken"}, Product: "Broiler Pre Starter"},
+	}}, req)
+	if len(out.Items) != 1 || out.Items[0].Brand != "Krishi" || !strings.Contains(out.Summary, "2 broiler feed(s) left out") {
+		t.Errorf("breeders: %+v", out)
+	}
+	req.Animals[0].Groups = append(req.Animals[0].Groups, "200 broilers (raised for meat, sold young), growing")
+	out = fitFeed(FeedResult{Items: []FeedItem{{Species: []string{"chicken"}, Product: "Broiler Finisher"}}}, req)
+	if len(out.Items) != 1 {
+		t.Errorf("a farm with broilers keeps broiler feed: %+v", out)
+	}
+}
+
+func TestSaneFeedPrices(t *testing.T) {
+	out := fitFeed(FeedResult{Items: []FeedItem{
+		{Species: []string{"chicken"}, Brand: "Krishi", PackKg: 50, Price: 2350, Pick: true},
+		{Species: []string{"chicken"}, Brand: "Shresta", PackKg: 50, Price: 2150},
+		{Species: []string{"chicken"}, Brand: "RGS", PackKg: 50, Price: 17500, PriceSeen: true, Pick: true},
+	}}, FeedRequest{Animals: []FeedAnimals{{ID: "chicken"}}})
+	r := out.Items[2]
+	if r.Price != 0 || r.PriceSeen || r.Pick || !strings.Contains(r.ReviewSummary, "looks wrong") || out.Items[0].Price != 2350 {
+		t.Errorf("%+v", out.Items)
+	}
+}

@@ -60,6 +60,13 @@ func TestFeedPriceCheck(t *testing.T) {
 	if code, b := c.do("POST", base+"/batches", map[string]any{"species_id": "chicken", "live_count": 120, "purpose": "layers", "stage": "laying"}, true); code != 201 {
 		t.Fatalf("flock: %d %v", code, b)
 	}
+	// A feed that runs out tomorrow at the logged rate: the agent is told to look for it first.
+	_, mash := c.do("POST", base+"/stock", map[string]any{"name": "Old layer mash", "kind": "feed", "unit": "kg", "species_id": "chicken"}, true)
+	day := func(n int) string { return time.Now().AddDate(0, 0, n).Format("2006-01-02") }
+	c.do("POST", base+"/stock/"+mash["id"].(string)+"/moves", map[string]any{"direction": "in", "qty": 100, "date": day(-10)}, true)
+	for i := -6; i <= 0; i++ {
+		c.do("POST", base+"/stock/"+mash["id"].(string)+"/moves", map[string]any{"direction": "out", "qty": 13, "date": day(i)}, true)
+	}
 	code, run := c.do("POST", base+"/feed/check", map[string]any{}, true)
 	if code != 202 {
 		t.Fatalf("check: %d %v", code, run)
@@ -81,7 +88,10 @@ func TestFeedPriceCheck(t *testing.T) {
 			t.Errorf("request to the agent contains %q: %s", bad, body)
 		}
 	}
-	if got["district"] != "Thanjavur" || got["currency"] != "INR" || !strings.Contains(body, `"head":120`) || !strings.Contains(body, "120 layers, laying") {
+	if !strings.Contains(body, `"running_out":[{"days_left":0.7,"name":"Old layer mash","species":"chicken","unit":"kg","use_per_day":13}]`) {
+		t.Errorf("running out missing from the request: %s", body)
+	}
+	if got["district"] != "Thanjavur" || got["currency"] != "INR" || !strings.Contains(body, `"head":120`) || !strings.Contains(body, "120 layers (kept for eggs), laying") {
 		t.Errorf("request: %s", body)
 	}
 	offers := feed["offers"].([]any)
@@ -92,9 +102,13 @@ func TestFeedPriceCheck(t *testing.T) {
 	if first["brand"] != "TestBrand" || first["per_kg_minor"].(float64) != 3500 || first["price_seen"] != false {
 		t.Errorf("pick first, price from a remote agent not marked as seen: %v", first)
 	}
+	ro := feed["running_out"].([]any)
+	if len(ro) != 1 || ro[0].(map[string]any)["suggestion"] != "Suggested: TestBrand Layer Mash, ₹35/kg (price not confirmed) · at TEST agro shop, Thanjavur · ⭐ 4.4" {
+		t.Errorf("running out with the pick suggested: %v", ro)
+	}
 	needs := feed["needs"].([]any)
-	if len(needs) != 1 || needs[0].(map[string]any)["kg_per_day"].(float64) != 13.2 {
-		t.Errorf("120 hens at a typical 110 g a day: %v", needs)
+	if len(needs) != 1 || needs[0].(map[string]any)["kg_per_day"].(float64) != 13 || needs[0].(map[string]any)["logged"] != true {
+		t.Errorf("the logged 13 kg a day, not the typical amount: %v", needs)
 	}
 	// Add it to stock: it becomes a feed item and is marked chosen.
 	key := first["key"].(string)
