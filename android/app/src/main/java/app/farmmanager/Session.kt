@@ -15,6 +15,11 @@ class Session(context: Context) {
         get() = prefs.getString("look", "") ?: ""
         set(v) = prefs.edit().putString("look", v).apply()
 
+    /** "system", "light" or "dark". */
+    var theme: String
+        get() = prefs.getString("theme", "system") ?: "system"
+        set(v) = prefs.edit().putString("theme", v).apply()
+
     /** The language chosen in Settings, or "" to follow the phone. */
     var lang: String
         get() = prefs.getString("lang", "") ?: ""

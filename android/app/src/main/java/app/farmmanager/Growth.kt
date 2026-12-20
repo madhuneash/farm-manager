@@ -47,8 +47,8 @@ fun GrowthPanel(m: AppModel, id: String) {
             stages.forEach { s ->
                 val now = s.s("id") == stage.s("id")
                 Text(t(s.s("name")), fontSize = 11.sp, fontWeight = if (now) FontWeight.Bold else FontWeight.Normal,
-                    color = if (now) Color.White else Color.DarkGray,
-                    modifier = Modifier.weight(1f).background(if (now) Color(0xFF2E7D32) else Color(0x1A2E7D32), RoundedCornerShape(8.dp)).padding(vertical = 4.dp, horizontal = 2.dp))
+                    color = if (now) Color.White else Muted,
+                    modifier = Modifier.weight(1f).background(if (now) Good else Good.copy(alpha = 0.12f), RoundedCornerShape(8.dp)).padding(vertical = 4.dp, horizontal = 2.dp))
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -60,7 +60,7 @@ fun GrowthPanel(m: AppModel, id: String) {
             else -> t("%s years old").format("%.1f".format(age / 365.0))
         }
         Text(t(stage.s("name")) + " · " + ageText, fontWeight = FontWeight.Bold)
-        if (g.optBoolean("from_start")) Text(t("No hatch date: counted from the start date. Add it under Edit for exact advice."), fontSize = 12.sp, color = Color.Gray)
+        if (g.optBoolean("from_start")) Text(t("No hatch date: counted from the start date. Add it under Edit for exact advice."), fontSize = 12.sp, color = Muted)
         Text("🍽️ " + stage.s("feed") + (if (stage.optDouble("kg_per_day") > 0) " · " + t("about %s each a day").format(perDay(stage.optDouble("kg_per_day"))) else ""), fontSize = 14.sp)
         val sk = g.optDouble("stage_kg")
         if (sk > 0) Text(t("Feed for this stage: about %s").format(total(sk)) +
@@ -72,7 +72,7 @@ fun GrowthPanel(m: AppModel, id: String) {
             Spacer(Modifier.height(4.dp))
             Text("🔁 " + (if (days <= 0) t("Due now") else t("In %1\$d days (%2\$s)").format(days, shortDay(g.s("next_on")))) + ": " + t(next.s("name")) + ". " +
                 t("Switch to: %s").format(next.s("feed")) + ". " + t("Mix it in over 5–7 days."),
-                fontSize = 13.sp, color = if (days <= 7) Color(0xFFB26A00) else Color.Unspecified)
+                fontSize = 13.sp, color = if (days <= 7) Warn else Color.Unspecified)
         }
         if (stage.s("weight").isNotEmpty()) Text("⚖️ " + t("Typical weight: %s").format(stage.s("weight")), fontSize = 13.sp)
         stage.optJSONArray("care").list { getString(it) }.forEach { Text("• $it", fontSize = 13.sp) }
@@ -98,7 +98,7 @@ fun SwitchesPanel(m: AppModel) {
                     Text(g.s("label"), fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Text(t(g.getJSONObject("stage").s("name")) + " › " + t(next.s("name")) + ": " + next.s("feed"), fontSize = 12.sp)
                 }
-                Text(if (days <= 0) t("now") else t("in %d d").format(days), fontSize = 13.sp, color = if (days <= 7) Color(0xFFB26A00) else Color.Gray)
+                Text(if (days <= 0) t("now") else t("in %d d").format(days), fontSize = 13.sp, color = if (days <= 7) Warn else Muted)
             }
         }
     }
@@ -112,19 +112,19 @@ fun DiyFeedsPanel(m: AppModel) {
     if (feeds.isEmpty()) return
     val ctx = LocalContext.current
     Panel("🌿 " + t("Grow your own feed")) {
-        Text(if (d.optBoolean("all")) t("Ideas for any animals you might keep.") else t("For the animals on your farm."), fontSize = 13.sp, color = Color.Gray)
+        Text(if (d.optBoolean("all")) t("Ideas for any animals you might keep.") else t("For the animals on your farm."), fontSize = 13.sp, color = Muted)
     }
     feeds.forEach { f ->
         var open by remember(f.s("id")) { mutableStateOf(false) }
         Panel {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(f.s("icon") + " " + f.s("name"), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text(if (f.s("space") == "backyard") t("Backyard") else t("Needs land"), fontSize = 12.sp, color = Color.Gray)
+                Text(if (f.s("space") == "backyard") t("Backyard") else t("Needs land"), fontSize = 12.sp, color = Muted)
             }
             Text(f.s("what"), fontSize = 13.sp)
-            Text(t("First harvest in about %d days").format(f.optInt("start_days")) + " · " + f.s("yield"), fontSize = 12.sp, color = Color.Gray)
+            Text(t("First harvest in about %d days").format(f.optInt("start_days")) + " · " + f.s("yield"), fontSize = 12.sp, color = Muted)
             f.optDouble("saves_kg_month").takeIf { !it.isNaN() && it > 0 }?.let {
-                Text(t("Could replace about %s of bought feed a month.").format(kgText(it)), fontSize = 13.sp, color = Color(0xFF2E7D32))
+                Text(t("Could replace about %s of bought feed a month.").format(kgText(it)), fontSize = 13.sp, color = Good)
             }
             f.optJSONArray("for_farm").list { getJSONObject(it) }.forEach { u ->
                 Text(u.s("icon") + " " + t(u.s("name")) + ": " + u.s("how"), fontSize = 13.sp)

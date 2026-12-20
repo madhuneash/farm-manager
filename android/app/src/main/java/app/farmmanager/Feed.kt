@@ -61,7 +61,7 @@ fun FeedScreen(m: AppModel) {
             Header("🏷️", t("Feed prices"), listOf(t("Feeds that suit your animals, what sellers near you ask, and what buyers say.")), null)
             Panel {
                 Text(t("Suggestions, not advice. Every link is checked to name the feed; a price that isn't on the page says so. Confirm with the seller before you buy."),
-                    fontSize = 12.sp, color = Color.Gray)
+                    fontSize = 12.sp, color = Muted)
                 Spacer(Modifier.height(6.dp))
                 val status = when {
                     d == null -> t("Loading…")
@@ -71,7 +71,7 @@ fun FeedScreen(m: AppModel) {
                     else -> t("Last checked %s.").format(shortDay(last.s("started_at").take(10))) + " " + last.s("summary")
                 }
                 Text(status, fontSize = 13.sp)
-                if (d?.optBoolean("scheduled") == true) Text(t("Checked every week at %s.").format(d.s("check_at")), fontSize = 12.sp, color = Color.Gray)
+                if (d?.optBoolean("scheduled") == true) Text(t("Checked every week at %s.").format(d.s("check_at")), fontSize = 12.sp, color = Muted)
                 if (canSetUp(m) && d?.optBoolean("can_check") == true) {
                     Spacer(Modifier.height(6.dp))
                     Button({ m.checkFeed() }, enabled = !running && !m.busy) { Text(if (running) "⏳ " + t("Checking…") else "🔄 " + t("Check prices now")) }
@@ -80,9 +80,9 @@ fun FeedScreen(m: AppModel) {
             val low = d?.optJSONArray("running_out").list { getJSONObject(it) }
             if (low.isNotEmpty()) Panel("🛒 " + t("Buy soon")) {
                 low.forEach { r ->
-                    Text(r.s("headline"), fontWeight = FontWeight.Bold, color = Color(0xFFC62828))
+                    Text(r.s("headline"), fontWeight = FontWeight.Bold, color = Bad)
                     Text(t("%s left, using about %s a day").format(fmtQty(r.optDouble("on_hand")) + " " + r.s("unit"), fmtQty(r.optDouble("avg_daily_use")) + " " + r.s("unit")),
-                        fontSize = 12.sp, color = Color.Gray)
+                        fontSize = 12.sp, color = Muted)
                     Text(if (r.s("suggestion").isNotEmpty()) "👉 " + r.s("suggestion")
                         else if (running) t("Looking for where to buy it…") else t("No suggestion yet: press Check prices now."), fontSize = 13.sp)
                     Spacer(Modifier.height(8.dp))
@@ -99,14 +99,14 @@ fun FeedScreen(m: AppModel) {
                 if (n != null && n.optDouble("kg_per_day") > 0) Text(
                     t("%d head · about %s kg of bought feed a day").format(n.optInt("head"), fmtQty(n.optDouble("kg_per_day"))) +
                         if (n.optBoolean("logged")) "" else " (" + t("typical amount") + ")",
-                    fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(horizontal = 16.dp))
+                    fontSize = 12.sp, color = Muted, modifier = Modifier.padding(horizontal = 16.dp))
             }
             items(list, key = { "$sp-" + it.s("key") }) { o -> OfferCard(m, o, cur, needs[sp]) { hide = o } }
         }
         item { Spacer(Modifier.height(80.dp)) }
     }
     hide?.let { o ->
-        AlertDialog({ hide = null }, title = { Text(t("Hide this suggestion?")) },
+        FormSheet({ hide = null }, title = { Text(t("Hide this suggestion?")) },
             text = { Text(t("It comes back if a later check finds a different price.")) },
             confirmButton = { TextButton({ m.feedAction("dismiss", o.s("key"), null); hide = null }) { Text(t("Hide")) } },
             dismissButton = { TextButton({ hide = null }) { Text(t("Cancel")) } })
@@ -129,12 +129,12 @@ private fun OfferCard(m: AppModel, o: JSONObject, cur: String, need: JSONObject?
                 else if (o.optBoolean("pick")) Text("👍 " + t("Best pick"), fontSize = 12.sp, color = Look.primary)
             }
             val sub = listOf(o.s("pack"), o.s("kind").takeIf { it != "other" }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
-            if (sub.isNotEmpty()) Text(sub, fontSize = 12.sp, color = Color.Gray)
+            if (sub.isNotEmpty()) Text(sub, fontSize = 12.sp, color = Muted)
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(if (price > 0) money(price, cur) else t("Price not given"), fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 val prev = o.optLong("prev_price_minor")
                 if (prev > 0 && prev != price) Text("  " + (if (price < prev) "▼ " else "▲ ") + t("was %s").format(money(prev, cur)),
-                    fontSize = 12.sp, color = if (price < prev) Color(0xFF2E7D32) else Color(0xFFC62828))
+                    fontSize = 12.sp, color = if (price < prev) Good else Bad)
             }
             val perLine = buildList {
                 if (perKg > 0) add(money(perKg, cur) + "/kg")
@@ -142,14 +142,14 @@ private fun OfferCard(m: AppModel, o: JSONObject, cur: String, need: JSONObject?
                 if (perKg > 0 && kg > 0 && o.optJSONArray("species")?.length() == 1) add(t("about %s a month").format(money(Math.round(perKg * kg * 30), cur)))
             }
             if (perLine.isNotEmpty()) Text(perLine.joinToString(" · "), fontSize = 13.sp)
-            if (price > 0 && !o.optBoolean("price_seen")) Text(t("Price not confirmed on the page: ask the seller."), fontSize = 12.sp, color = Color(0xFFC62828))
+            if (price > 0 && !o.optBoolean("price_seen")) Text(t("Price not confirmed on the page: ask the seller."), fontSize = 12.sp, color = Bad)
             Spacer(Modifier.height(4.dp))
             val km = o.optDouble("distance_km").let { if (it.isNaN() || it <= 0) "" else t("about %d km away").format(Math.round(it)) }
             val seller = listOf(sellerLabel[o.s("seller_type")]?.let { t(it) }.orEmpty(), o.s("seller"), o.s("place"), km).filter { it.isNotEmpty() }.joinToString(" · ")
             if (seller.isNotEmpty()) Text(seller, fontSize = 13.sp)
             Text(if (o.optDouble("rating") > 0) "⭐ %.1f".format(o.optDouble("rating")) + (if (o.optInt("reviews") > 0) " (" + t("%d reviews").format(o.optInt("reviews")) + ")" else "")
                 else t("No ratings shown"), fontSize = 13.sp)
-            if (o.s("review_summary").isNotEmpty()) Text("“" + o.s("review_summary") + "”", fontSize = 12.sp, color = Color.Gray)
+            if (o.s("review_summary").isNotEmpty()) Text("“" + o.s("review_summary") + "”", fontSize = 12.sp, color = Muted)
             if (o.s("why").isNotEmpty()) Text("✅ " + o.s("why"), fontSize = 13.sp)
             if (o.s("ingredients").isNotEmpty() || o.s("nutrition").isNotEmpty()) {
                 var open by remember(o.s("key")) { mutableStateOf(false) }
@@ -158,7 +158,7 @@ private fun OfferCard(m: AppModel, o: JSONObject, cur: String, need: JSONObject?
                     if (o.s("ingredients").isNotEmpty()) Text(t("Ingredients:") + " " + o.s("ingredients"), fontSize = 12.sp)
                     if (o.s("nutrition").isNotEmpty()) Text(t("Analysis:") + " " + o.s("nutrition"), fontSize = 12.sp)
                 }
-            } else Text(t("Ingredients not listed on the seller's page"), fontSize = 12.sp, color = Color.Gray)
+            } else Text(t("Ingredients not listed on the seller's page"), fontSize = 12.sp, color = Muted)
             val sources = o.optJSONArray("sources").list { getJSONObject(it) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (o.s("contact").isNotEmpty()) TextButton({
@@ -173,7 +173,7 @@ private fun OfferCard(m: AppModel, o: JSONObject, cur: String, need: JSONObject?
                     }
                 }
             }
-            if (o.s("price_on").isNotEmpty()) Text(t("Price seen %s").format(shortDay(o.s("price_on"))), fontSize = 11.sp, color = Color.Gray)
+            if (o.s("price_on").isNotEmpty()) Text(t("Price seen %s").format(shortDay(o.s("price_on"))), fontSize = 11.sp, color = Muted)
             if (canSetUp(m)) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (chosen) FilledTonalButton({ m.feedAction("choose", o.s("key"), false) }) { Text(t("Unchoose")) }
                 else Button({ m.feedAction("choose", o.s("key"), true) }) { Text("⭐ " + t("Choose")) }
@@ -190,7 +190,7 @@ private fun ShopsPanel(m: AppModel) {
     val ctx = LocalContext.current
     val r = m.feedShops
     Panel("📍 " + t("Feed shops near you")) {
-        Text(t("Shops on Google Maps around your farm, with their ratings, phone numbers and what customers say."), fontSize = 12.sp, color = Color.Gray)
+        Text(t("Shops on Google Maps around your farm, with their ratings, phone numbers and what customers say."), fontSize = 12.sp, color = Muted)
         if (r == null) {
             Spacer(Modifier.height(6.dp))
             OutlinedButton({ m.findShops() }, enabled = !m.busy) { Text("📍 " + t("Show feed shops near me")) }
@@ -199,7 +199,7 @@ private fun ShopsPanel(m: AppModel) {
         val shops = r.optJSONArray("shops").list { getJSONObject(it) }
         when {
             !r.optBoolean("available") -> Text(t("Shop lists come from Google Maps and need a Google Maps key on your laptop."), fontSize = 13.sp)
-            shops.isEmpty() -> Text(t("Google Maps lists no feed shops near the farm."), fontSize = 13.sp, color = Color.Gray)
+            shops.isEmpty() -> Text(t("Google Maps lists no feed shops near the farm."), fontSize = 13.sp, color = Muted)
         }
         shops.forEach { sh ->
             Spacer(Modifier.height(8.dp))
@@ -209,9 +209,9 @@ private fun ShopsPanel(m: AppModel) {
                 if (rating > 0) "⭐ %.1f (%d)".format(rating, sh.optInt("reviews")) else t("No ratings yet"),
                 sh.optDouble("distance_km").takeIf { it > 0 }?.let { t("about %s km away").format(fmtQty(it)) },
             ).joinToString(" · "), fontSize = 13.sp)
-            if (sh.s("address").isNotEmpty()) Text(sh.s("address"), fontSize = 12.sp, color = Color.Gray)
+            if (sh.s("address").isNotEmpty()) Text(sh.s("address"), fontSize = 12.sp, color = Muted)
             sh.optJSONArray("said").list { getJSONObject(it) }.take(2).forEach { x ->
-                Text("“" + x.s("text") + "” " + x.s("when"), fontSize = 12.sp, color = Color.DarkGray)
+                Text("“" + x.s("text") + "” " + x.s("when"), fontSize = 12.sp, color = Muted)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (sh.s("phone").isNotEmpty()) TextButton({
@@ -222,6 +222,6 @@ private fun ShopsPanel(m: AppModel) {
                 }) { Text("🗺️ " + t("Open in Google Maps")) }
             }
         }
-        if (shops.isNotEmpty()) Text(t("Shops, ratings and reviews from Google Maps. Ratings are for the shop, not a feed."), fontSize = 11.sp, color = Color.Gray)
+        if (shops.isNotEmpty()) Text(t("Shops, ratings and reviews from Google Maps. Ratings are for the shop, not a feed."), fontSize = 11.sp, color = Muted)
     }
 }

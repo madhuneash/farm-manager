@@ -1,5 +1,6 @@
 package app.farmmanager
 
+import androidx.compose.material3.FilledTonalIconButton
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -97,8 +98,8 @@ internal val gone = setOf("sold", "died", "dead", "slaughtered", "given_away", "
 fun OfflineBadge(m: AppModel) {
     val l = m.link ?: return
     if (l.lastError.isEmpty() || m.syncing) return
-    Text("📴 " + t("Laptop not reachable · entries are saved on this phone"), fontSize = 12.sp, color = Color(0xFF6B4A00),
-        modifier = Modifier.fillMaxWidth().padding(bottom = 3.dp).background(Color(0xE6FFE9B3), RoundedCornerShape(8.dp))
+    Text("📴 " + t("Laptop not reachable · entries are saved on this phone"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onTertiaryContainer,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 3.dp).background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(12.dp))
             .clickable { m.open(Page.Settings) }.padding(horizontal = 10.dp, vertical = 4.dp))
 }
 
@@ -163,7 +164,7 @@ fun QuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
             c.species != null -> t("Add for %s").format("${speciesIcon(c.species)} ${t(speciesName(c.species))}")
             else -> t("Add an entry")
         }
-        AlertDialog(
+        FormSheet(
             onDismissRequest = close,
             title = { Text(title) },
             text = {
@@ -184,7 +185,7 @@ fun QuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
     if (k == Quick.Reminder) return NoteForm(m, c.noteSubject(), null, close)
     val q = m.quick
     if (q == null) {
-        AlertDialog(onDismissRequest = close, title = { Text("${k.icon} ${t(k.label)}") }, text = { Text(t("Loading…")) }, confirmButton = {})
+        FormSheet(onDismissRequest = close, title = { Text("${k.icon} ${t(k.label)}") }, text = { Text(t("Loading…")) }, confirmButton = {})
         return
     }
     // Pickers show this species only, with this animal or batch already chosen.
@@ -228,7 +229,7 @@ fun QuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
             var chosen by remember { mutableStateOf(feed.singleOrNull()) }
             val f = chosen
             if (f != null) FeedMoveDialog(m, f, "in", close)
-            else AlertDialog(
+            else FormSheet(
                 onDismissRequest = close,
                 title = { Text("🛒 " + t("Feed bought")) },
                 text = {
@@ -253,7 +254,7 @@ private fun batchLabel(b: JSONObject) = listOf(b.s("tag"), b.s("name")).filter {
 @Composable
 private fun Picker(items: List<Pair<String, String>>, selected: String?, pick: (String) -> Unit) {
     var needle by remember { mutableStateOf("") }
-    if (items.size > 8) OutlinedTextField(needle, { needle = it }, label = { Text(t("Search")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    if (items.size > 8) InputField(needle, { needle = it }, label = { Text(t("Search")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     val shown = items.filter { needle.isBlank() || it.second.contains(needle.trim(), ignoreCase = true) }.take(40)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         shown.forEach { (id, label) -> FilterChip(selected = id == selected, onClick = { pick(id) }, label = { Text(label) }) }
@@ -266,17 +267,17 @@ private fun PickAndQty(m: AppModel, title: String, items: List<Pair<String, Stri
     var sel by remember { mutableStateOf(pre?.takeIf { id -> items.any { it.first == id } } ?: items.singleOrNull()?.first) }
     var text by remember { mutableStateOf("") }
     val qty = text.replace(',', '.').toDoubleOrNull()
-    AlertDialog(
+    FormSheet(
         onDismissRequest = close,
         title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (items.isEmpty()) {
-                    Text(none, color = Color.Gray)
+                    Text(none, color = Muted)
                     add?.let { (label, go) -> Button(go) { Text("＋ $label") } }
                 } else {
                     Picker(items, sel) { sel = it }
-                    OutlinedTextField(text, { text = it }, label = { Text(qtyLabel) }, singleLine = true,
+                    InputField(text, { text = it }, label = { Text(qtyLabel) }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 }
             }
@@ -298,9 +299,9 @@ private fun AnimalOrBatch(animals: List<JSONObject>, batches: List<JSONObject>, 
     }
     if (group) {
         Picker(batches.map { it.getString("id") to "${batchLabel(it)} (${it.optInt("live_count")})" }, sel, pick)
-        OutlinedTextField(count, { setCount(it.filter(Char::isDigit).take(6)) }, label = { Text(t("How many")) }, singleLine = true,
+        InputField(count, { setCount(it.filter(Char::isDigit).take(6)) }, label = { Text(t("How many")) }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-    } else if (animals.isEmpty()) Text(t("No animals here yet."), color = Color.Gray)
+    } else if (animals.isEmpty()) Text(t("No animals here yet."), color = Muted)
     else Picker(animals.map { it.getString("id") to animalLabel(it) }, sel, pick)
 }
 
@@ -311,14 +312,14 @@ private fun DeathForm(m: AppModel, animals: List<JSONObject>, batches: List<JSON
     var count by remember { mutableStateOf("1") }
     var cause by remember { mutableStateOf("") }
     val n = count.toIntOrNull()
-    AlertDialog(
+    FormSheet(
         onDismissRequest = close,
         title = { Text("🕊️ " + t("Record a death")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AnimalOrBatch(animals, batches, group, sel, count, { group = it; sel = onlyOne(if (it) batches else animals) }, { sel = it }, { count = it })
-                OutlinedTextField(cause, { cause = it.take(200) }, label = { Text(t("Cause, if known (optional)")) }, modifier = Modifier.fillMaxWidth())
-                Text(t("Several deaths close together are watched for signs of disease spreading."), fontSize = 12.sp, color = Color.Gray)
+                InputField(cause, { cause = it.take(200) }, label = { Text(t("Cause, if known (optional)")) }, modifier = Modifier.fillMaxWidth())
+                Text(t("Several deaths close together are watched for signs of disease spreading."), fontSize = 12.sp, color = Muted)
             }
         },
         confirmButton = {
@@ -347,21 +348,21 @@ private fun SaleForm(m: AppModel, animals: List<JSONObject>, batches: List<JSONO
     val n = count.toIntOrNull()
     val contactOk = (phone.isBlank() || phoneOk(phone)) && (email.isBlank() || emailOk(email)) && (buyer.isNotBlank() || (phone.isBlank() && email.isBlank()))
     val isFish = group && batches.firstOrNull { it.getString("id") == sel }?.s("species_id")?.let { it !in poultry && it !in mammals } == true
-    AlertDialog(
+    FormSheet(
         onDismissRequest = close,
         title = { Text("💰 " + t("A sale")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AnimalOrBatch(animals, batches, group, sel, count, { group = it; sel = onlyOne(if (it) batches else animals) }, { sel = it }, { count = it })
-                OutlinedTextField(price, { price = it.take(12) }, label = { Text(t("Price received") + " ($currency)") }, singleLine = true,
+                InputField(price, { price = it.take(12) }, label = { Text(t("Price received") + " ($currency)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(buyer, { buyer = it.take(120) }, label = { Text(t("Buyer (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(phone, { phone = it.take(24) }, label = { Text(t("Buyer phone (optional)")) }, singleLine = true, isError = phone.isNotBlank() && !phoneOk(phone),
+                InputField(buyer, { buyer = it.take(120) }, label = { Text(t("Buyer (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                InputField(phone, { phone = it.take(24) }, label = { Text(t("Buyer phone (optional)")) }, singleLine = true, isError = phone.isNotBlank() && !phoneOk(phone),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(email, { email = it.take(120).trim() }, label = { Text(t("Buyer email (optional)")) }, singleLine = true, isError = email.isNotBlank() && !emailOk(email),
+                InputField(email, { email = it.take(120).trim() }, label = { Text(t("Buyer email (optional)")) }, singleLine = true, isError = email.isNotBlank() && !emailOk(email),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
                 if (buyer.isBlank() && (phone.isNotBlank() || email.isNotBlank())) Text(t("Add the buyer's name too."), fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
-                if (!group) Text(t("The animal moves to Past animals, with its breeding and vaccination history kept for the buyer."), fontSize = 12.sp, color = Color.Gray)
+                if (!group) Text(t("The animal moves to Past animals, with its breeding and vaccination history kept for the buyer."), fontSize = 12.sp, color = Muted)
             }
         },
         confirmButton = {
@@ -394,22 +395,22 @@ private fun BirthForm(m: AppModel, mothers: List<JSONObject>, pre: String?, clos
     var dead by remember { mutableStateOf("0") }
     val nAlive = alive.toIntOrNull()
     val nDead = dead.toIntOrNull()
-    AlertDialog(
+    FormSheet(
         onDismissRequest = close,
         title = { Text("🍼 " + t("A birth")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (mothers.isEmpty()) Text(t("No females here yet. Add the mother first with ➕ New animal."), color = Color.Gray)
+                if (mothers.isEmpty()) Text(t("No females here yet. Add the mother first with ➕ New animal."), color = Muted)
                 else {
-                    Text(t("Mother"), fontSize = 13.sp, color = Color.Gray)
+                    Text(t("Mother"), fontSize = 13.sp, color = Muted)
                     Picker(mothers.map { it.getString("id") to animalLabel(it) }, sel) { sel = it }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(alive, { alive = it.filter(Char::isDigit).take(2) }, label = { Text(t("Born alive")) }, singleLine = true,
+                        InputField(alive, { alive = it.filter(Char::isDigit).take(2) }, label = { Text(t("Born alive")) }, singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                        OutlinedTextField(dead, { dead = it.filter(Char::isDigit).take(2) }, label = { Text(t("Born dead")) }, singleLine = true,
+                        InputField(dead, { dead = it.filter(Char::isDigit).take(2) }, label = { Text(t("Born dead")) }, singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
                     }
-                    Text(t("Each one born alive gets its own ID, with this mother and the father from her last mating."), fontSize = 12.sp, color = Color.Gray)
+                    Text(t("Each one born alive gets its own ID, with this mother and the father from her last mating."), fontSize = 12.sp, color = Muted)
                 }
             }
         },
@@ -432,21 +433,21 @@ private fun MatingForm(m: AppModel, animals: List<JSONObject>, pre: String?, clo
     var note by remember { mutableStateOf("") }
     val dam = females.firstOrNull { it.getString("id") == sel }
     val males = animals.filter { it.s("sex") == "male" && dam != null && it.s("species_id") == dam.s("species_id") }
-    AlertDialog(
+    FormSheet(
         onDismissRequest = close,
         title = { Text("💞 " + t("Mating / AI")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (females.isEmpty()) Text(t("No females ready for mating here."), color = Color.Gray)
+                if (females.isEmpty()) Text(t("No females ready for mating here."), color = Muted)
                 else {
-                    Text(t("Female"), fontSize = 13.sp, color = Color.Gray)
+                    Text(t("Female"), fontSize = 13.sp, color = Muted)
                     Picker(females.map { it.getString("id") to animalLabel(it) }, sel) { sel = it; sire = null }
                     if (males.isNotEmpty()) {
-                        Text(t("Male on this farm (optional)"), fontSize = 13.sp, color = Color.Gray)
+                        Text(t("Male on this farm (optional)"), fontSize = 13.sp, color = Muted)
                         Picker(males.map { it.getString("id") to animalLabel(it) }, sire) { sire = if (sire == it) null else it }
                     }
-                    OutlinedTextField(note, { note = it.take(120) }, label = { Text(t("Or: AI straw, or a male from elsewhere (optional)")) }, modifier = Modifier.fillMaxWidth())
-                    Text(t("The app works out the pregnancy check and due date from this."), fontSize = 12.sp, color = Color.Gray)
+                    InputField(note, { note = it.take(120) }, label = { Text(t("Or: AI straw, or a male from elsewhere (optional)")) }, modifier = Modifier.fillMaxWidth())
+                    Text(t("The app works out the pregnancy check and due date from this."), fontSize = 12.sp, color = Muted)
                 }
             }
         },
@@ -483,7 +484,7 @@ private fun NewAnimalForm(m: AppModel, q: QuickData, preset: String?, close: () 
     val manager = m.farm?.role != "worker"
     val mothers = q.animals.filter { it.s("species_id") == sp && it.s("sex") == "female" && it.s("status") !in gone }
     val dobOk = dob.isBlank() || dateRe.matches(dob.trim())
-    AlertDialog(
+    FormSheet(
         onDismissRequest = close,
         title = { Text("➕ " + t("New animal")) },
         text = {
@@ -494,22 +495,24 @@ private fun NewAnimalForm(m: AppModel, q: QuickData, preset: String?, close: () 
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("female", "male", "unknown").forEach { v -> FilterChip(selected = sex == v, onClick = { sex = v }, label = { Text(t(v)) }) }
                 }
-                OutlinedTextField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(breed, { breed = it.take(60) }, label = { Text(t("Breed (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(dob, { dob = it.take(10) }, label = { Text(t("Born (YYYY-MM-DD), if known")) }, singleLine = true, isError = !dobOk, modifier = Modifier.fillMaxWidth())
-                Text(t("The date of birth sets its vaccination schedule."), fontSize = 12.sp, color = Color.Gray)
+                InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                // Type-ahead from the breeds already on the farm for this kind of animal.
+                val breeds = remember(sp, m.animals) { m.animals.list { getJSONObject(it) }.filter { it.s("species_id") == sp }.map { it.s("breed") } }
+                AutoField(breed, { breed = it.take(60) }, breeds, Modifier.fillMaxWidth(), label = { Text(t("Breed (optional)")) })
+                InputField(dob, { dob = it.take(10) }, label = { Text(t("Born (YYYY-MM-DD), if known")) }, singleLine = true, isError = !dobOk, modifier = Modifier.fillMaxWidth())
+                Text(t("The date of birth sets its vaccination schedule."), fontSize = 12.sp, color = Muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("purchased" to "Bought", "born" to "Born here", "gift" to "Gift").forEach { (v, l) ->
                         FilterChip(selected = source == v, onClick = { source = v }, label = { Text(t(l)) })
                     }
                 }
                 if (source == "born" && mothers.isNotEmpty()) {
-                    Text(t("Mother (optional)"), fontSize = 13.sp, color = Color.Gray)
+                    Text(t("Mother (optional)"), fontSize = 13.sp, color = Muted)
                     Picker(mothers.map { it.getString("id") to animalLabel(it) }, mother) { mother = if (mother == it) null else it }
                 }
-                if (source == "purchased" && manager) OutlinedTextField(price, { price = it.take(12) }, label = { Text(t("Price paid (optional)") + " ($currency)") }, singleLine = true,
+                if (source == "purchased" && manager) InputField(price, { price = it.take(12) }, label = { Text(t("Price paid (optional)") + " ($currency)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
-                Text(t("It gets the next ID for its kind, such as COW-26-0004."), fontSize = 12.sp, color = Color.Gray)
+                Text(t("It gets the next ID for its kind, such as COW-26-0004."), fontSize = 12.sp, color = Muted)
             }
         },
         confirmButton = {
@@ -543,7 +546,7 @@ private fun NewBatchForm(m: AppModel, q: QuickData, preset: String?, close: () -
     val currency = m.farm?.currency ?: "INR"
     val minor = toMinor(cost, currency)
     val n = count.toIntOrNull()
-    AlertDialog(
+    FormSheet(
         onDismissRequest = close,
         title = { Text("🐣 " + t("New flock or batch")) },
         text = {
@@ -553,15 +556,15 @@ private fun NewBatchForm(m: AppModel, q: QuickData, preset: String?, close: () -
                     purposes.forEach { v -> FilterChip(selected = purpose == v, onClick = { purpose = v }, label = { Text(t(v)) }) }
                 }
                 if (stages.isNotEmpty()) {
-                    Text(t("Stage now"), fontSize = 13.sp, color = Color.Gray)
+                    Text(t("Stage now"), fontSize = 13.sp, color = Muted)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         stages.forEach { v -> FilterChip(selected = stage == v, onClick = { stage = v }, label = { Text(t(v.replace('_', ' '))) }) }
                     }
                 }
-                OutlinedTextField(count, { count = it.filter(Char::isDigit).take(7) }, label = { Text(t("How many")) }, singleLine = true,
+                InputField(count, { count = it.filter(Char::isDigit).take(7) }, label = { Text(t("How many")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                if (m.farm?.role != "worker") OutlinedTextField(cost, { cost = it.take(12) }, label = { Text(t("Price paid (optional)") + " ($currency)") }, singleLine = true,
+                InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (m.farm?.role != "worker") InputField(cost, { cost = it.take(12) }, label = { Text(t("Price paid (optional)") + " ($currency)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
             }
         },
@@ -593,7 +596,7 @@ private fun ExpenseForm(m: AppModel, close: () -> Unit) {
     var note by remember { mutableStateOf("") }
     val currency = m.farm?.currency ?: "INR"
     val minor = toMinor(amount, currency)
-    AlertDialog(
+    FormSheet(
         onDismissRequest = close,
         title = { Text("💸 " + t("An expense")) },
         text = {
@@ -601,9 +604,9 @@ private fun ExpenseForm(m: AppModel, close: () -> Unit) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     expenseCategories.forEach { c -> FilterChip(selected = cat == c, onClick = { cat = c }, label = { Text(t(c.replace('_', ' ').replaceFirstChar { it.uppercase() })) }) }
                 }
-                OutlinedTextField(amount, { amount = it.take(12) }, label = { Text(t("Amount") + " ($currency)") }, singleLine = true,
+                InputField(amount, { amount = it.take(12) }, label = { Text(t("Amount") + " ($currency)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(note, { note = it.take(200) }, label = { Text(t("What for (optional)")) }, modifier = Modifier.fillMaxWidth())
+                InputField(note, { note = it.take(200) }, label = { Text(t("What for (optional)")) }, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = { Button({ m.addExpense(cat, minor!!, note); close() }, enabled = minor != null && minor > 0) { Text(t("Save")) } },
@@ -642,7 +645,8 @@ fun ScanButton(m: AppModel, label: String = "📷", tonal: Boolean = true, compa
     val ctx = LocalContext.current
     val go = { scanTag(ctx, { m.openByTag(it) }, { m.error = it }) }
     val pad = if (compact) PaddingValues(horizontal = 12.dp) else ButtonDefaults.ContentPadding
-    if (tonal) FilledTonalButton(go, contentPadding = pad) { Text(label) } else OutlinedButton(go, contentPadding = pad) { Text(label) }
+    if (compact) FilledTonalIconButton(go, modifier = Modifier.size(52.dp)) { Text(label, fontSize = 20.sp) }
+    else if (tonal) FilledTonalButton(go, contentPadding = pad) { Text(label) } else OutlinedButton(go, contentPadding = pad) { Text(label) }
 }
 
 /** A printable label: the QR code with the tag written under it. */
@@ -669,7 +673,7 @@ fun QrPanel(m: AppModel, tag: String, name: String) {
             qr?.let { Image(it.asImageBitmap(), t("QR label"), modifier = Modifier.size(110.dp)) } ?: Box(Modifier.size(110.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(t("Print it and fix it to the pen, cage or ear tag. Scan it with 📷 on the Animals tab to open this page."), fontSize = 13.sp, color = Color.Gray)
+                Text(t("Print it and fix it to the pen, cage or ear tag. Scan it with 📷 on the Animals tab to open this page."), fontSize = 13.sp, color = Muted)
                 Spacer(Modifier.height(6.dp))
                 FilledTonalButton({
                     val code = qr ?: return@FilledTonalButton
@@ -716,7 +720,7 @@ fun Avatar(m: AppModel, icon: String, type: String? = null, subjectId: String? =
         if (id != null) PhotoImage(m, id, Modifier.fillMaxSize()) else Text(icon, fontSize = 44.sp)
     }
     if (menu) Dialog(onDismissRequest = { menu = false }) {
-        Column(Modifier.background(Color.White, RoundedCornerShape(16.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(28.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(t("Profile picture"), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Look.ink)
             if (id != null) FilledTonalButton({ menu = false; viewing = true }, modifier = Modifier.fillMaxWidth()) { Text("🔍 " + t("View picture")) }
             Button({ menu = false; picker.camera() }, enabled = !m.busy, modifier = Modifier.fillMaxWidth()) { Text("📷 " + t("Take a photo")) }
@@ -725,7 +729,7 @@ fun Avatar(m: AppModel, icon: String, type: String? = null, subjectId: String? =
         }
     }
     if (viewing && id != null) Dialog(onDismissRequest = { viewing = false }) {
-        Column(Modifier.background(Color.White, RoundedCornerShape(16.dp)).padding(8.dp)) {
+        Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(28.dp)).padding(8.dp)) {
             PhotoImage(m, id, Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 480.dp).clip(RoundedCornerShape(12.dp)))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton({ viewing = false; menu = true }) { Text(t("Change")) }
@@ -778,12 +782,12 @@ fun PhotosPanel(m: AppModel, type: String, id: String) {
     val problem = picker.problem
     val photos = m.detailPhotos
     Panel("📸 " + t("Photos") + " (${photos.size})") {
-        if (photos.isEmpty()) Text(t("No photos yet. A clear side view helps tell similar animals apart."), fontSize = 13.sp, color = Color.Gray)
+        if (photos.isEmpty()) Text(t("No photos yet. A clear side view helps tell similar animals apart."), fontSize = 13.sp, color = Muted)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             photos.forEach { p ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     PhotoImage(m, p.s("id"), Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)).clickable { big = p.s("id") })
-                    Text(shortDay(p.s("taken_on")), fontSize = 11.sp, color = Color.Gray)
+                    Text(shortDay(p.s("taken_on")), fontSize = 11.sp, color = Muted)
                 }
             }
         }
@@ -792,14 +796,14 @@ fun PhotosPanel(m: AppModel, type: String, id: String) {
             Button({ camera() }, enabled = !m.busy) { Text("📷 " + t("Take a photo")) }
             FilledTonalButton({ gallery() }, enabled = !m.busy) { Text("🖼️ " + t("Choose")) }
         }
-        problem?.let { Text(it, color = Color(0xFFB23B3B)) }
+        problem?.let { Text(it, color = Bad) }
     }
     big?.let { pid ->
         Dialog(onDismissRequest = { big = null }) {
-            Column(Modifier.background(Color.White, RoundedCornerShape(16.dp)).padding(8.dp)) {
+            Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(28.dp)).padding(8.dp)) {
                 PhotoImage(m, pid, Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 480.dp).clip(RoundedCornerShape(12.dp)))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    if (m.farm?.role != "worker") TextButton({ m.deletePhoto(pid); big = null }) { Text(t("Remove"), color = Color(0xFFB23B3B)) }
+                    if (m.farm?.role != "worker") TextButton({ m.deletePhoto(pid); big = null }) { Text(t("Remove"), color = Bad) }
                     TextButton({ big = null }) { Text(t("Close")) }
                 }
             }
@@ -846,31 +850,34 @@ fun ProductionChart(title: String, unit: String, series: List<Pair<LocalDate, Do
             Stat(t("Average a day"), "${fmtQty(recorded.average())} $unit")
             Stat(t("Best day"), "${fmtQty(recorded.max())} $unit")
         }
-        if (change != null && change <= -15) Text("⬇️ " + t("Down %d%% on the week before").format(-change), color = Color(0xFF8A4B00), fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
-        else if (change != null && change >= 15) Text("⬆️ " + t("Up %d%% on the week before").format(change), color = Color(0xFF2E6B1E), fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
+        if (change != null && change <= -15) Text("⬇️ " + t("Down %d%% on the week before").format(-change), color = Warn, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
+        else if (change != null && change >= 15) Text("⬆️ " + t("Up %d%% on the week before").format(change), color = Good, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
         val sel = picked
         Text(if (sel != null) "${shortDay(series[sel].first.toString())}: ${series[sel].second?.let { "${fmtQty(it)} $unit" } ?: t("nothing recorded")}" else t("Tap a bar to see the day."),
-            fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(top = 6.dp))
-        Text(fmtQty(max), fontSize = 11.sp, color = Color.Gray)
+            fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
+        Text(fmtQty(max), fontSize = 11.sp, color = Muted)
+        val inkColor = Look.ink
+        val barColor = Leaf
+        val baseColor = MaterialTheme.colorScheme.outlineVariant
         Canvas(Modifier.fillMaxWidth().height(110.dp).pointerInput(series) {
             detectTapGestures { pos -> picked = (pos.x / (size.width / series.size)).toInt().coerceIn(0, series.size - 1) }
         }) {
             val slot = size.width / series.size
             val gap = 2.dp.toPx()
             val r = 4.dp.toPx().coerceAtMost((slot - gap) / 2)
-            drawLine(Color(0x33000000), Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+            drawLine(baseColor, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
             series.forEachIndexed { i, (_, v) ->
                 if (v == null || v <= 0) return@forEachIndexed
                 val h = (v / max * size.height).toFloat().coerceAtLeast(2f)
-                val color = if (i == sel) Look.ink else Leaf
+                val color = if (i == sel) inkColor else barColor
                 val x = i * slot + gap / 2
                 drawRoundRect(color, Offset(x, size.height - h), Size(slot - gap, h), CornerRadius(r, r))
                 if (h > r) drawRect(color, Offset(x, size.height - r), Size(slot - gap, r)) // square at the baseline
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(shortDay(series.first().first.toString()), fontSize = 11.sp, color = Color.Gray)
-            Text(t("Today"), fontSize = 11.sp, color = Color.Gray)
+            Text(shortDay(series.first().first.toString()), fontSize = 11.sp, color = Muted)
+            Text(t("Today"), fontSize = 11.sp, color = Muted)
         }
     }
 }
@@ -904,7 +911,7 @@ private fun NewFishForm(m: AppModel, q: QuickData, preset: String?, close: () ->
     val currency = m.farm?.currency ?: "INR"
     val minor = toMinor(cost, currency)
     val n = count.toIntOrNull()
-    AlertDialog(
+    FormSheet(
         onDismissRequest = close,
         title = { Text("🐟 " + t("New fish batch")) },
         text = {
@@ -915,23 +922,23 @@ private fun NewFishForm(m: AppModel, q: QuickData, preset: String?, close: () ->
                 }
                 Picker(kinds.map { it.s("id") to t(it.s("name")) }, sp) { sp = it }
                 if (stages.isNotEmpty()) {
-                    Text(t("Stage now"), fontSize = 13.sp, color = Color.Gray)
+                    Text(t("Stage now"), fontSize = 13.sp, color = Muted)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         stages.forEach { v -> FilterChip(selected = stage == v, onClick = { stage = v }, label = { Text(t(v.replace('_', ' '))) }) }
                     }
                 }
-                OutlinedTextField(count, { count = it.filter(Char::isDigit).take(7) }, label = { Text(t("How many")) }, singleLine = true,
+                InputField(count, { count = it.filter(Char::isDigit).take(7) }, label = { Text(t("How many")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-                Text(t("Pond or tank"), fontSize = 13.sp, color = Color.Gray)
-                if (ponds.isEmpty()) Text(t("No pond or tank yet. You can add one now, or leave it and move the batch later."), fontSize = 12.sp, color = Color.Gray)
+                Text(t("Pond or tank"), fontSize = 13.sp, color = Muted)
+                if (ponds.isEmpty()) Text(t("No pond or tank yet. You can add one now, or leave it and move the batch later."), fontSize = 12.sp, color = Muted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ponds.forEach { p -> FilterChip(selected = pond == p.s("id"), onClick = { pond = if (pond == p.s("id")) null else p.s("id") },
                         label = { Text(p.s("code") + " · " + p.s("name")) }) }
                     if (canSetUp(m)) AssistChip({ addPond = true }, label = { Text("＋ " + t("Pond or tank")) })
                 }
                 if (addPond) PlaceDialog(m, "pond") { addPond = false }
-                OutlinedTextField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                if (m.farm?.role != "worker") OutlinedTextField(cost, { cost = it.take(12) }, label = { Text(t("Price paid (optional)") + " ($currency)") }, singleLine = true,
+                InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (m.farm?.role != "worker") InputField(cost, { cost = it.take(12) }, label = { Text(t("Price paid (optional)") + " ($currency)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
             }
         },

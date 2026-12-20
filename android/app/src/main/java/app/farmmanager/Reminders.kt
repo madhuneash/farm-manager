@@ -1,5 +1,7 @@
 package app.farmmanager
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -91,7 +93,7 @@ fun NotesPanel(m: AppModel, s: NoteSubject) {
             Text("🔔 " + t("Reminders") + if (open.isNotEmpty()) " (${open.size})" else "", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             TextButton({ adding = true }) { Text("＋ " + t("Add")) }
         }
-        if (open.isEmpty()) Text(t("No reminders. Add one, like \"Replace the queen tomorrow\"."), fontSize = 13.sp, color = Color.Gray)
+        if (open.isEmpty()) Text(t("No reminders. Add one, like \"Replace the queen tomorrow\"."), fontSize = 13.sp, color = Muted)
         open.forEach { n -> NoteRow(m, n, showSubject = false) { form = n } }
     }
     if (adding) NoteForm(m, s, null) { adding = false }
@@ -110,7 +112,7 @@ fun NoteRow(m: AppModel, n: JSONObject, showSubject: Boolean, edit: () -> Unit) 
             Column(Modifier.weight(1f)) {
                 Text(n.s("title"), fontWeight = FontWeight.Bold)
                 if (showSubject && n.s("subject_type") != "farm") Text(n.s("subject_label"), fontSize = 13.sp)
-                Text(noteWhen(n), fontSize = 12.sp, color = if (overdue) Color(0xFFC62828) else Color.Gray)
+                Text(noteWhen(n), fontSize = 12.sp, color = if (overdue) Bad else Muted)
                 if (n.s("note").isNotEmpty()) Text(n.s("note"), fontSize = 13.sp, maxLines = 3)
             }
         }
@@ -125,7 +127,7 @@ fun NoteRow(m: AppModel, n: JSONObject, showSubject: Boolean, edit: () -> Unit) 
 @Composable
 private fun SnoozeDialog(n: JSONObject, close: () -> Unit, pick: (String, String) -> Unit) {
     val today = LocalDate.now()
-    AlertDialog(
+    FormSheet(
         onDismissRequest = close,
         title = { Text("⏰ " + n.s("title")) },
         text = {
@@ -155,12 +157,12 @@ fun NoteForm(m: AppModel, s: NoteSubject, n: JSONObject?, close: () -> Unit) {
     val timeOk = time.isEmpty() || Regex("^([01]\\d|2[0-3]):[0-5]\\d$").matches(time)
     val everyOk = repeats != "days" || (every.toIntOrNull() ?: 0) in 1..366
     val ok = title.isNotBlank() && dayOk && timeOk && everyOk
-    AlertDialog(
+    FormSheet(
         onDismissRequest = close,
         title = { Text((if (n == null) "🔔 " + t("New reminder") else "✏️ " + t("Edit reminder")) + if (s.type != "farm") "\n" + s.label else "", fontSize = 18.sp) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(title, { title = it.take(120) }, label = { Text(t("Remind me to…")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                InputField(title, { title = it.take(120) }, label = { Text(t("Remind me to…")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (n == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     noteSuggestions(s).forEach { sug -> FilterChip(title == t(sug), { title = t(sug) }, label = { Text(t(sug), fontSize = 13.sp) }) }
                 }
@@ -172,8 +174,8 @@ fun NoteForm(m: AppModel, s: NoteSubject, n: JSONObject?, close: () -> Unit) {
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(day, { day = it.take(10) }, label = { Text(t("Day"), maxLines = 1) }, placeholder = { Text("YYYY-MM-DD") }, singleLine = true, isError = !dayOk, modifier = Modifier.weight(1.4f))
-                    OutlinedTextField(time, { time = it.take(5) }, label = { Text(t("Time"), maxLines = 1) }, placeholder = { Text("07:00") }, singleLine = true, isError = !timeOk,
+                    InputField(day, { day = it.take(10) }, label = { Text(t("Day"), maxLines = 1) }, placeholder = { Text("YYYY-MM-DD") }, singleLine = true, isError = !dayOk, modifier = Modifier.weight(1.4f))
+                    InputField(time, { time = it.take(5) }, label = { Text(t("Time"), maxLines = 1) }, placeholder = { Text("07:00") }, singleLine = true, isError = !timeOk,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -183,10 +185,10 @@ fun NoteForm(m: AppModel, s: NoteSubject, n: JSONObject?, close: () -> Unit) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     repeatChoices.forEach { (k, l) -> FilterChip(repeats == k, { repeats = k }, label = { Text(t(l), fontSize = 13.sp) }) }
                 }
-                if (repeats == "days") OutlinedTextField(every, { every = it.filter(Char::isDigit).take(3) }, label = { Text(t("Every how many days")) }, singleLine = true, isError = !everyOk,
+                if (repeats == "days") InputField(every, { every = it.filter(Char::isDigit).take(3) }, label = { Text(t("Every how many days")) }, singleLine = true, isError = !everyOk,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(note, { note = it.take(1000) }, label = { Text(t("Note (optional)")) }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                if (n != null) TextButton({ confirmCancel = true }) { Text("🗑️ " + t("Cancel this reminder"), color = Color(0xFFC62828)) }
+                InputField(note, { note = it.take(1000) }, label = { Text(t("Note (optional)")) }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                if (n != null) TextButton({ confirmCancel = true }) { Text("🗑️ " + t("Cancel this reminder"), color = Bad) }
             }
         },
         confirmButton = {
@@ -200,7 +202,7 @@ fun NoteForm(m: AppModel, s: NoteSubject, n: JSONObject?, close: () -> Unit) {
         },
         dismissButton = { TextButton(close) { Text(t("Close")) } },
     )
-    if (confirmCancel && n != null) AlertDialog(
+    if (confirmCancel && n != null) FormSheet(
         onDismissRequest = { confirmCancel = false },
         title = { Text(t("Cancel this reminder?")) },
         text = { Text(t("It stays in the history, marked cancelled.")) },
@@ -215,7 +217,18 @@ fun RemindersScreen(m: AppModel) {
     var history by rememberSaveable { mutableStateOf(false) }
     var form by remember { mutableStateOf<JSONObject?>(null) }
     var adding by remember { mutableStateOf(false) }
-    val list = m.detailNotes.filter { if (history) it.s("status") != "open" else it.s("status") == "open" }
+    val list = m.detailNotes.filter { if (history) it.s("status") != "open" else it.s("status") == "open" }.filter { it.s("id") !in Ui.hidden }
+    val ctx = LocalContext.current
+    val ids = list.map { it.s("id") }
+    fun note(id: String) = list.firstOrNull { it.s("id") == id }
+    val done = { ns: List<JSONObject> -> Ui.undoable(ns.map { it.s("id") }, "✅ " + if (ns.size == 1) t("Done: %s").format(ns[0].s("title")) else t("%d reminders done").format(ns.size)) { ns.forEach { m.noteDone(it) } } }
+    val cancel = { ns: List<JSONObject> -> Ui.undoable(ns.map { it.s("id") }, "🗑️ " + if (ns.size == 1) t("Cancelled: %s").format(ns[0].s("title")) else t("%d reminders cancelled").format(ns.size)) { ns.forEach { m.cancelNote(it) } } }
+    val bulk = if (history) listOf(BulkAction("↗", t("Share")) { sel -> shareText(ctx, t("Reminders"), sel.mapNotNull { note(it)?.let { n -> n.s("title") + " · " + noteWhen(n) } }) })
+    else listOf(
+        BulkAction("✔", t("Done")) { sel -> done(sel.mapNotNull { note(it) }) },
+        BulkAction("🗑️", t("Cancel")) { sel -> cancel(sel.mapNotNull { note(it) }) },
+        BulkAction("↗", t("Share")) { sel -> shareText(ctx, t("Reminders"), sel.mapNotNull { note(it)?.let { n -> n.s("title") + " · " + noteWhen(n) } }) },
+    )
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             BackRow(m, "Back")
@@ -227,18 +240,25 @@ fun RemindersScreen(m: AppModel) {
                 Button({ adding = true }) { Text("＋ " + t("Add")) }
             }
             Spacer(Modifier.height(6.dp))
-            if (list.isEmpty()) Empty(if (history) t("Nothing finished yet.") else t("No reminders. Add one here or on any animal, hive, plot or plant."))
+            if (list.isEmpty()) { if (history) Empty(t("Nothing finished yet."), "🗓️") else Empty(t("No reminders. Add one here or on any animal, hive, plot or plant."), "🔔", "＋ " + t("Add a reminder")) { adding = true } }
         }
         items(list, key = { it.s("id") }) { n ->
-            Panel {
-                if (history) {
-                    Text((if (n.s("status") == "done") "✅ " else "✖️ ") + n.s("title"), fontWeight = FontWeight.Bold)
-                    Text(listOf(n.s("subject_label"), t("due") + " " + shortDay(n.s("due_on")), if (n.s("status") == "done") t("done") + " " + shortDay(n.s("done_at").take(10)) else t("cancelled"))
-                        .filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 12.sp, color = Color.Gray)
-                    if (n.s("note").isNotEmpty()) Text(n.s("note"), fontSize = 13.sp)
-                } else NoteRow(m, n, showSubject = true) { form = n }
-                val target = taskPage(n)
-                if (target != null) TextButton({ m.open(target) }) { Text(t("Open %s").format(n.s("subject_label")) + " ›", fontSize = 13.sp) }
+            val open = n.s("status") == "open"
+            SwipeRow(n.s("id"),
+                if (open && !Ui.selecting) SwipeAction("✔", t("Done"), Good) { done(listOf(n)) } else null,
+                if (open && !Ui.selecting) SwipeAction("🗑️", t("Cancel"), Bad) { cancel(listOf(n)) } else null) {
+                ListCard("notes", n.s("id"), ids, bulk, { if (open) form = n else taskPage(n)?.let { m.open(it) } }) {
+                    Column(Modifier.weight(1f)) {
+                        if (history) {
+                            Text((if (n.s("status") == "done") "✅ " else "✖️ ") + n.s("title"), style = MaterialTheme.typography.titleMedium)
+                            Text(listOf(n.s("subject_label"), t("due") + " " + shortDay(n.s("due_on")), if (n.s("status") == "done") t("done") + " " + shortDay(n.s("done_at").take(10)) else t("cancelled"))
+                                .filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 12.sp, color = Muted)
+                            if (n.s("note").isNotEmpty()) Text(n.s("note"), fontSize = 13.sp)
+                        } else NoteRow(m, n, showSubject = true) { form = n }
+                        val target = taskPage(n)
+                        if (target != null) TextButton({ m.open(target) }) { Text(t("Open %s").format(n.s("subject_label")) + " ›", fontSize = 13.sp) }
+                    }
+                }
             }
         }
     }

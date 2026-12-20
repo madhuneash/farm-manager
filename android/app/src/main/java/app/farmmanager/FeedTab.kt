@@ -1,5 +1,7 @@
 package app.farmmanager
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -51,7 +53,7 @@ import org.json.JSONObject
  * the monthly cost, and a chart of the last 30 days with the forecast. Buying and using are one tap away.
  */
 
-private val AlertRed = Color(0xFFC62828)
+private val AlertRed: Color @Composable @ReadOnlyComposable get() = Bad
 
 @Composable
 fun FeedTabScreen(m: AppModel) {
@@ -71,7 +73,7 @@ fun FeedTabScreen(m: AppModel) {
                     }, fontSize = 14.sp,
                 )
                 if (monthly > 0) Text(t("Feed costs about %s a month.").format(money(monthly, feeds.first { it.optLong("monthly_cost_minor") > 0 }.s("currency"))),
-                    fontSize = 13.sp, color = Color.Gray)
+                    fontSize = 13.sp, color = Muted)
                 Spacer(Modifier.height(8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (canSetUp(m)) FilledTonalButton({ adding = true }) { Text("＋ " + t("Add a feed")) }
@@ -97,7 +99,7 @@ private fun FeedCard(m: AppModel, f: JSONObject, onMove: (String) -> Unit, onOpe
             FeedSummary(f)
             Spacer(Modifier.height(6.dp))
             FeedChart(f, height = 110)
-            Text(basisLine(f), fontSize = 12.sp, color = Color.Gray)
+            Text(basisLine(f), fontSize = 12.sp, color = Muted)
         }
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -123,20 +125,20 @@ private fun FeedSummary(f: JSONObject) {
         }
     }
     Text(listOfNotNull(if (sp.isNotEmpty()) "${speciesIcon(sp)} ${t(speciesName(sp))}" else t("all animals"),
-        f.optInt("head").takeIf { it > 0 }?.let { t("%d animals").format(it) }).joinToString(" · "), fontSize = 13.sp, color = Color.Gray)
+        f.optInt("head").takeIf { it > 0 }?.let { t("%d animals").format(it) }).joinToString(" · "), fontSize = 13.sp, color = Muted)
     Spacer(Modifier.height(4.dp))
     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Column {
             Text((if (est) t("about") + " " else "") + "${fmtQty(left)} $unit", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Look.ink)
-            Text(if (est) t("probably left today") else t("in store"), fontSize = 11.sp, color = Color.Gray)
+            Text(if (est) t("probably left today") else t("in store"), fontSize = 11.sp, color = Muted)
         }
         if (days != null) Column {
             Text(t("%d days").format(days.toInt()), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if (f.optBoolean("low")) AlertRed else Look.ink)
-            Text(f.s("runs_out_on").takeIf { it.isNotEmpty() }?.let { t("runs out about %s").format(shortDay(it)) } ?: t("left"), fontSize = 11.sp, color = Color.Gray)
+            Text(f.s("runs_out_on").takeIf { it.isNotEmpty() }?.let { t("runs out about %s").format(shortDay(it)) } ?: t("left"), fontSize = 11.sp, color = Muted)
         }
         if (f.optLong("monthly_cost_minor") > 0) Column {
             Text(money(f.optLong("monthly_cost_minor"), f.s("currency")), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Look.ink)
-            Text(t("a month"), fontSize = 11.sp, color = Color.Gray)
+            Text(t("a month"), fontSize = 11.sp, color = Muted)
         }
     }
 }
@@ -178,7 +180,9 @@ private fun FeedChart(f: JSONObject, height: Int) {
     val todayIdx = kinds.indexOf("forecast").let { if (it == -1) days.size - 1 else it - 1 }
     val max = (levels.maxOrNull() ?: 1.0).coerceAtLeast(1.0) * 1.1
     val color = if (f.optBoolean("low")) AlertRed else Look.primary
-    val grid = Color(0x22000000)
+    val grid = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+    val todayLine = MaterialTheme.colorScheme.outline
+    val ring = MaterialTheme.colorScheme.surface
     val desc = t("Stock of %s: %s now").format(f.s("name"), "${fmtQty(levels[todayIdx])} ${f.s("unit")}")
     Column {
         Canvas(Modifier.fillMaxWidth().height(height.dp).semantics { contentDescription = desc }) {
@@ -187,7 +191,7 @@ private fun FeedChart(f: JSONObject, height: Int) {
             val x = { i: Int -> i * w / (days.size - 1) }
             val y = { v: Double -> (h - 4.dp.toPx()) * (1 - (v / max).toFloat()) + 2.dp.toPx() }
             for (g in listOf(0.0, 0.5, 1.0)) drawLine(grid, Offset(0f, y(max / 1.1 * g)), Offset(w, y(max / 1.1 * g)), 1.dp.toPx())
-            drawLine(Color(0x55000000), Offset(x(todayIdx), 0f), Offset(x(todayIdx), h), 1.dp.toPx(),
+            drawLine(todayLine, Offset(x(todayIdx), 0f), Offset(x(todayIdx), h), 1.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 6f)))
             var start = 0
             for (i in 1..days.size) {
@@ -207,18 +211,18 @@ private fun FeedChart(f: JSONObject, height: Int) {
             }
             bought.forEachIndexed { i, b ->
                 if (b) {
-                    drawCircle(Color.White, 5.dp.toPx(), Offset(x(i), y(levels[i])))
+                    drawCircle(ring, 5.dp.toPx(), Offset(x(i), y(levels[i])))
                     drawCircle(color, 3.5f.dp.toPx(), Offset(x(i), y(levels[i])))
                 }
             }
         }
         Row {
-            Text(shortDay(days.first().s("date")), fontSize = 10.sp, color = Color.Gray, modifier = Modifier.weight(1f))
-            Text(t("today"), fontSize = 10.sp, color = Color.Gray)
+            Text(shortDay(days.first().s("date")), fontSize = 10.sp, color = Muted, modifier = Modifier.weight(1f))
+            Text(t("today"), fontSize = 10.sp, color = Muted)
             Spacer(Modifier.weight(1f))
-            if (kinds.last() == "forecast") Text(shortDay(days.last().s("date")), fontSize = 10.sp, color = Color.Gray)
+            if (kinds.last() == "forecast") Text(shortDay(days.last().s("date")), fontSize = 10.sp, color = Muted)
         }
-        Text("── " + t("logged") + "   ╌╌ " + t("estimated") + "   ┈┈ " + t("forecast") + "   ● " + t("bought"), fontSize = 10.sp, color = Color.Gray)
+        Text("── " + t("logged") + "   ╌╌ " + t("estimated") + "   ┈┈ " + t("forecast") + "   ● " + t("bought"), fontSize = 10.sp, color = Muted)
     }
 }
 
@@ -257,7 +261,7 @@ fun FeedItemDetail(m: AppModel, id: String) {
                 if (f.optDouble("typical_per_head_per_day") > 0) rows += t("Usual amount a day") to "${f.optDouble("typical_per_head_per_day")} $unit"
                 if (f.optLong("price_per_unit_minor") > 0) rows += t("Last price paid") to money(f.optLong("price_per_unit_minor"), f.s("currency")) + "/$unit"
                 rows.forEach { (k, v) ->
-                    Row(Modifier.padding(vertical = 2.dp)) { Text(k, fontSize = 13.sp, color = Color.Gray, modifier = Modifier.weight(1f)); Text(v, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                    Row(Modifier.padding(vertical = 2.dp)) { Text(k, fontSize = 13.sp, color = Muted, modifier = Modifier.weight(1f)); Text(v, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                 }
                 val per = f.optDouble("per_head_per_day")
                 val usual = f.optDouble("typical_per_head_per_day")
@@ -276,14 +280,14 @@ fun FeedItemDetail(m: AppModel, id: String) {
         item {
             Panel("🧾 " + t("Recent entries")) {
                 val moves = f.optJSONArray("recent_moves").list { getJSONObject(it) }
-                if (moves.isEmpty()) Text(t("Nothing logged yet."), fontSize = 13.sp, color = Color.Gray)
+                if (moves.isEmpty()) Text(t("Nothing logged yet."), fontSize = 13.sp, color = Muted)
                 moves.forEach { mv ->
                     val inn = mv.s("direction") == "in"
                     Row(Modifier.padding(vertical = 3.dp)) {
-                        Text(shortDay(mv.s("date")), fontSize = 13.sp, color = Color.Gray, modifier = Modifier.width(70.dp))
+                        Text(shortDay(mv.s("date")), fontSize = 13.sp, color = Muted, modifier = Modifier.width(70.dp))
                         Text((if (inn) "➕ " + t("Bought") else "➖ " + t("Used")) + " ${fmtQty(mv.optDouble("qty"))} ${f.s("unit")}",
                             fontSize = 13.sp, modifier = Modifier.weight(1f))
-                        if (mv.s("note").isNotEmpty()) Text(mv.s("note"), fontSize = 12.sp, color = Color.Gray)
+                        if (mv.s("note").isNotEmpty()) Text(mv.s("note"), fontSize = 12.sp, color = Muted)
                     }
                 }
             }
@@ -302,17 +306,17 @@ fun FeedMoveDialog(m: AppModel, f: JSONObject, dir: String, close: () -> Unit) {
     val q = qty.replace(',', '.').toDoubleOrNull()
     val minor = if (price.isBlank()) 0L else toMinor(price, cur)
     val unit = f.s("unit")
-    AlertDialog(
+    FormSheet(
         onDismissRequest = close,
         title = { Text((if (dir == "in") "➕ " + t("Bought") else "➖ " + t("Used")) + ": " + f.s("name")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(qty, { qty = it.take(10) }, label = { Text(t("How much") + " ($unit)") }, singleLine = true,
+                InputField(qty, { qty = it.take(10) }, label = { Text(t("How much") + " ($unit)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
-                if (dir == "in" && canSetUp(m)) OutlinedTextField(price, { price = it.take(12) }, label = { Text(t("Price paid, optional") + " ($cur)") },
+                if (dir == "in" && canSetUp(m)) InputField(price, { price = it.take(12) }, label = { Text(t("Price paid, optional") + " ($cur)") },
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
                     supportingText = { Text(t("Saved as a running cost.")) }, isError = minor == null)
-                Text(t("Dated today."), fontSize = 12.sp, color = Color.Gray)
+                Text(t("Dated today."), fontSize = 12.sp, color = Muted)
             }
         },
         confirmButton = {

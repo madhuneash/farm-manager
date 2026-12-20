@@ -51,7 +51,7 @@ private fun daysText(left: Double, d: Int?) = if (left <= 0.0 || d == null) t("N
 /** The Crops tab's Compost or Fodder view. */
 internal fun LazyListScope.storesList(m: AppModel, group: String) {
     val s = m.stores?.optJSONObject("stores")
-    if (s == null) { item { Empty(t("Loading…")) }; return }
+    if (s == null) { item { Loading() }; return }
     val b = s.optJSONObject("fodder") ?: JSONObject()
     val list = s.optJSONArray("stores").list { getJSONObject(it) }.filter { it.s("group") == group }
     fun opt(k: String): Int? = if (b.isNull(k)) null else b.optInt(k)
@@ -61,7 +61,7 @@ internal fun LazyListScope.storesList(m: AppModel, group: String) {
             Field(t("Dry fodder"), daysText(b.optDouble("dry_left_kg"), opt("dry_days")) + " · " + kgs(b.optDouble("dry_left_kg")))
             Field(t("Needed a day"), t("%s green, %s dry").format(kgs(b.optDouble("green_need_kg")), kgs(b.optDouble("dry_need_kg"))))
             if (b.optDouble("green_coming_kg") > 0) Field(t("Silage fermenting"), kgs(b.optDouble("green_coming_kg")))
-            Text(b.s("note"), fontSize = 12.sp, color = Color.Gray)
+            Text(b.s("note"), fontSize = 12.sp, color = Muted)
         } else Panel("🪱 " + t("Compost")) {
             Field(t("Compost to use"), kgs(b.optDouble("compost_left_kg")))
             if (b.optInt("compost_ready") > 0) Field(t("Ready to harvest"), "${b.optInt("compost_ready")}")
@@ -76,7 +76,7 @@ internal fun LazyListScope.storesList(m: AppModel, group: String) {
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(listOf(x.s("code"), x.s("name")).filter { it.isNotEmpty() }.joinToString(" · "), fontWeight = FontWeight.Bold)
-                    Text(listOf(t(x.s("kind_name")), x.s("crop")).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 13.sp, color = Color.Gray)
+                    Text(listOf(t(x.s("kind_name")), x.s("crop")).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 13.sp, color = Muted)
                     val st = t(stageLabel[x.s("stage")] ?: x.s("stage"))
                     val more = if (x.s("stage") == "making" && x.s("ready_on").isNotEmpty()) t("ready %s").format(shortDay(x.s("ready_on"))) else kgs(x.optDouble("left_kg")) + " " + t("left")
                     Text("$st · $more", fontSize = 13.sp)
@@ -84,9 +84,9 @@ internal fun LazyListScope.storesList(m: AppModel, group: String) {
                     val todo = listOfNotNull(
                         x.s("next_water").takeIf { it.isNotEmpty() && it <= today }?.let { "💧 " + t("check moisture") },
                         x.s("next_turn").takeIf { it.isNotEmpty() && it <= today }?.let { "🔄 " + t("turn it") })
-                    if (todo.isNotEmpty()) Text(todo.joinToString(" · "), fontSize = 12.sp, color = Color(0xFF9A5B00))
+                    if (todo.isNotEmpty()) Text(todo.joinToString(" · "), fontSize = 12.sp, color = Warn)
                 }
-                Text("›", fontSize = 22.sp, color = Color.Gray)
+                Text("›", fontSize = 22.sp, color = Muted)
             }
         }
     }
@@ -95,8 +95,8 @@ internal fun LazyListScope.storesList(m: AppModel, group: String) {
 /** One compost bed or fodder store with its record. */
 @Composable
 fun StoreDetail(m: AppModel) {
-    val d = m.detail ?: return Empty(t("Loading…"))
-    val x = d.optJSONObject("store") ?: return Empty(t("Loading…"))
+    val d = m.detail ?: return Loading()
+    val x = d.optJSONObject("store") ?: return Loading()
     val logs = d.optJSONArray("logs").list { getJSONObject(it) }
     var log by remember { mutableStateOf<String?>(null) }
     val compost = x.s("group") == "compost"
@@ -144,15 +144,15 @@ fun StoreDetail(m: AppModel) {
             val data = l.optJSONObject("data") ?: JSONObject()
             val void = !l.isNull("voided_at")
             Panel {
-                Text("${t(storeLogs.toMap()[l.s("type")] ?: l.s("type"))} · ${shortDay(l.s("date"))}", fontWeight = FontWeight.Bold, color = if (void) Color.Gray else Color.Unspecified)
+                Text("${t(storeLogs.toMap()[l.s("type")] ?: l.s("type"))} · ${shortDay(l.s("date"))}", fontWeight = FontWeight.Bold, color = if (void) Muted else Color.Unspecified)
                 val bits = listOfNotNull(
                     l.optDouble("qty_kg").takeIf { it > 0 }?.let { kgs(it) },
                     data.s("for").ifEmpty { null }?.let { t("for %s").format(it) },
                     data.optLong("price_minor").takeIf { it > 0 }?.let { t("sold for %s").format(money(it, currency)) },
                     data.optLong("cost_minor").takeIf { it > 0 }?.let { t("cost %s").format(money(it, currency)) })
                 if (bits.isNotEmpty()) Text(bits.joinToString(" · "), fontSize = 13.sp)
-                if (l.s("notes").isNotEmpty()) Text(l.s("notes"), fontSize = 13.sp, color = Color.Gray)
-                if (void) Text(t("void: %s").format(l.s("void_reason")), fontSize = 12.sp, color = Color.Gray)
+                if (l.s("notes").isNotEmpty()) Text(l.s("notes"), fontSize = 13.sp, color = Muted)
+                if (void) Text(t("void: %s").format(l.s("void_reason")), fontSize = 12.sp, color = Muted)
             }
         }
     }
@@ -176,7 +176,7 @@ internal fun StoreLogDialog(m: AppModel, store: JSONObject?, start: String, grou
     val needsQty = type in setOf("add", "harvest", "use", "sell", "spoil")
     val qtyOk = !needsQty || (qty.replace(',', '.').toDoubleOrNull() ?: 0.0) > 0
     val priceOk = price.isBlank() || toMinor(price, currency) != null
-    AlertDialog(
+    FormSheet(
         onDismissRequest = close,
         title = { Text((store?.s("icon") ?: if (compost) "🪱" else "🌾") + " " + (store?.s("code")?.let { t("Log for %s").format(it) } ?: t("Log"))) },
         text = {
@@ -184,16 +184,16 @@ internal fun StoreLogDialog(m: AppModel, store: JSONObject?, start: String, grou
                 if (store == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     all.forEach { x -> FilterChip(selected = id == x.s("id"), onClick = { id = x.s("id") }, label = { Text(listOf(x.s("code"), x.s("name")).filter { it.isNotEmpty() }.joinToString(" · ")) }) }
                 }
-                if (store == null && all.isEmpty()) Text(t("Add one first."), color = Color.Gray)
+                if (store == null && all.isEmpty()) Text(t("Add one first."), color = Muted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     types.forEach { (k, l) -> FilterChip(selected = type == k, onClick = { type = k }, label = { Text(t(l)) }) }
                 }
-                if (needsQty) OutlinedTextField(qty, { qty = it.take(10) }, label = { Text(t("How many kg")) }, singleLine = true, isError = qty.isNotBlank() && !qtyOk,
+                if (needsQty) InputField(qty, { qty = it.take(10) }, label = { Text(t("How many kg")) }, singleLine = true, isError = qty.isNotBlank() && !qtyOk,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
-                if (type == "use") OutlinedTextField(forWhat, { forWhat = it.take(60) }, label = { Text(t(if (compost) "Used on (plot or crop)" else "Fed to")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                if (manager && (type == "sell" || type == "add")) OutlinedTextField(price, { price = it.take(12) }, label = { Text(t(if (type == "sell") "Sold for (optional)" else "Cost (optional)") + " ($currency)") },
+                if (type == "use") InputField(forWhat, { forWhat = it.take(60) }, label = { Text(t(if (compost) "Used on (plot or crop)" else "Fed to")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (manager && (type == "sell" || type == "add")) InputField(price, { price = it.take(12) }, label = { Text(t(if (type == "sell") "Sold for (optional)" else "Cost (optional)") + " ($currency)") },
                     singleLine = true, isError = !priceOk, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(notes, { notes = it.take(300) }, label = { Text(t("Notes")) }, modifier = Modifier.fillMaxWidth())
+                InputField(notes, { notes = it.take(300) }, label = { Text(t("Notes")) }, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = {
@@ -222,7 +222,7 @@ internal fun NewStoreForm(m: AppModel, group: String, close: () -> Unit) {
     val compost = group == "compost"
     val numOk = listOf(amount, worms).all { it.isBlank() || (it.replace(',', '.').toDoubleOrNull() ?: -1.0) >= 0 }
     val dateOk = started.isBlank() || storeDate.matches(started.trim())
-    AlertDialog(
+    FormSheet(
         onDismissRequest = close,
         title = { Text(if (compost) "🪱 " + t("Add a compost bed") else "🌾 " + t("Add a fodder store")) },
         text = {
@@ -230,14 +230,14 @@ internal fun NewStoreForm(m: AppModel, group: String, close: () -> Unit) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     kinds.forEach { k -> FilterChip(selected = kind == k.s("id"), onClick = { kind = k.s("id") }, label = { Text("${k.s("icon")} ${t(k.s("name"))}") }) }
                 }
-                kinds.firstOrNull { it.s("id") == kind }?.let { Text(t(it.s("note")), fontSize = 12.sp, color = Color.Gray) }
-                OutlinedTextField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(crop, { crop = it.take(80) }, label = { Text(t(if (compost) "Made from" else "Fodder crop")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(started, { started = it.take(10) }, label = { Text(t(if (compost) "Started on (YYYY-MM-DD), empty for today" else "Made or brought in (YYYY-MM-DD), empty for today")) },
+                kinds.firstOrNull { it.s("id") == kind }?.let { Text(t(it.s("note")), fontSize = 12.sp, color = Muted) }
+                InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                InputField(crop, { crop = it.take(80) }, label = { Text(t(if (compost) "Made from" else "Fodder crop")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                InputField(started, { started = it.take(10) }, label = { Text(t(if (compost) "Started on (YYYY-MM-DD), empty for today" else "Made or brought in (YYYY-MM-DD), empty for today")) },
                     singleLine = true, isError = !dateOk, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(amount, { amount = it.take(10) }, label = { Text(t(if (compost) "Material put in (kg)" else "Amount (kg)")) }, singleLine = true,
+                InputField(amount, { amount = it.take(10) }, label = { Text(t(if (compost) "Material put in (kg)" else "Amount (kg)")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
-                if (kind == "vermicompost") OutlinedTextField(worms, { worms = it.take(8) }, label = { Text(t("Worms added (kg)")) }, singleLine = true,
+                if (kind == "vermicompost") InputField(worms, { worms = it.take(8) }, label = { Text(t("Worms added (kg)")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
             }
         },
@@ -261,7 +261,7 @@ internal fun StoreQuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
     val store = c.subjectId?.let { id -> m.detail?.optJSONObject("store")?.takeIf { it.s("id") == id } }
     var pick by remember { mutableStateOf(if (store != null) (if (group == "compost") "water" else "use") else null) }
     when (val p = pick) {
-        null -> AlertDialog(
+        null -> FormSheet(
             onDismissRequest = close,
             title = { Text(if (group == "compost") "🪱 " + t("Compost") else "🌾 " + t("Fodder")) },
             text = {

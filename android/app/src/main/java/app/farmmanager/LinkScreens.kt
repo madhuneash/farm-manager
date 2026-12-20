@@ -1,5 +1,6 @@
 package app.farmmanager
 
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
@@ -52,9 +53,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
-private val Dark: Color get() = Look.ink
-private val Soft = Color(0xFF3A5A2A)
-private val Card = Color(0xF2FFFFFF)
+private val Dark: Color @Composable @ReadOnlyComposable get() = Look.ink
+private val Soft: Color @Composable @ReadOnlyComposable get() = Muted
+private val Card: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.95f)
 
 /** While the engine starts, or if it could not. */
 @Composable
@@ -99,7 +100,7 @@ fun SetupScreen(m: AppModel) {
             Card(colors = CardDefaults.cardColors(containerColor = Card)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("📱 Start on this phone only", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Text("Make your account and farm here. You can pair with a laptop later; the farms then merge.", color = Color.Gray, fontSize = 13.sp)
+                    Text("Make your account and farm here. You can pair with a laptop later; the farms then merge.", color = Muted, fontSize = 13.sp)
                     OutlinedButton({ m.openFullApp() }, modifier = Modifier.fillMaxWidth()) { Text("Set up a new farm") }
                 }
             }
@@ -115,8 +116,8 @@ fun PairForm(m: AppModel) {
     val p = m.probe
     if (p == null) {
         Text(t("On the laptop, open Farm Manager, then ☰ More, then 📱 Phones, then Pair a phone. Type the Tailscale address it shows (100.…): with Tailscale on in this phone, it syncs at home and away."),
-            fontSize = 13.sp, color = Color.Gray)
-        OutlinedTextField(address, { address = it; m.error = null }, label = { Text("Laptop address") }, singleLine = true,
+            fontSize = 13.sp, color = Muted)
+        InputField(address, { address = it; m.error = null }, label = { Text("Laptop address") }, singleLine = true,
             placeholder = { Text("e.g. 100.101.102.103") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
         m.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
@@ -125,9 +126,9 @@ fun PairForm(m: AppModel) {
         }
     } else {
         Text("Found ${p.url.removePrefix("https://")}", fontWeight = FontWeight.Bold)
-        Text("Check these characters match the laptop's screen. If they don't, stop: something else answered.", fontSize = 13.sp, color = Color.Gray)
+        Text("Check these characters match the laptop's screen. If they don't, stop: something else answered.", fontSize = 13.sp, color = Muted)
         Text(Api.fingerprintLines(p.fingerprint), fontFamily = FontFamily.Monospace, fontSize = 13.sp, color = Dark)
-        OutlinedTextField(code, { code = it.filter { c -> c.isDigit() }.take(8); m.error = null }, label = { Text("8-digit code from the laptop") },
+        InputField(code, { code = it.filter { c -> c.isDigit() }.take(8); m.error = null }, label = { Text("8-digit code from the laptop") },
             singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), modifier = Modifier.fillMaxWidth())
         m.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -158,7 +159,7 @@ fun SyncSection(m: AppModel) {
                     Text(t("Paired with %s").format(l.url.removePrefix("https://")))
                     Text(t("Last sync: %s").format(ago(l.lastSyncAt)), color = Soft)
                     if (l.lastError.isNotEmpty()) Text(t("Last try: %s").format(l.lastError), color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
-                    Text(t("The phone syncs when you open the app and about every 15 minutes while the laptop is reachable."), fontSize = 13.sp, color = Color.Gray)
+                    Text(t("The phone syncs when you open the app and about every 15 minutes while the laptop is reachable."), fontSize = 13.sp, color = Muted)
                     Button({ m.syncNow() }, enabled = !m.syncing, modifier = Modifier.fillMaxWidth()) {
                         Text(if (m.syncing) t("Syncing…") else "⇅ " + t("Sync now"))
                     }
@@ -166,8 +167,8 @@ fun SyncSection(m: AppModel) {
                     if (!moving) {
                         TextButton({ moving = true; m.error = null }) { Text("🔀 " + t("Change laptop address")) }
                     } else {
-                        Text(t("The same laptop at another address, such as its Tailscale one (☰ More › 📱 Phones on the laptop). No new code is needed."), fontSize = 13.sp, color = Color.Gray)
-                        OutlinedTextField(newAddress, { newAddress = it; m.error = null }, label = { Text(t("Laptop address")) }, singleLine = true,
+                        Text(t("The same laptop at another address, such as its Tailscale one (☰ More › 📱 Phones on the laptop). No new code is needed."), fontSize = 13.sp, color = Muted)
+                        InputField(newAddress, { newAddress = it; m.error = null }, label = { Text(t("Laptop address")) }, singleLine = true,
                             placeholder = { Text("e.g. 100.101.102.103") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
                         m.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }

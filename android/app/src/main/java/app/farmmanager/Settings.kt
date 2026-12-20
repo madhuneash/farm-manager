@@ -1,5 +1,9 @@
 package app.farmmanager
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import android.content.Intent
@@ -87,7 +91,7 @@ private fun FarmSection(m: AppModel) {
         val placed = land != null && !land.isNull("latitude")
         Field(t("District"), district.ifEmpty { t("Not set") })
         Field(t("Exact location"), if (placed) "%.3f, %.3f".format(land!!.optDouble("latitude"), land.optDouble("longitude")) else t("Not set"))
-        Text(t("Used for the weather, the watering plan, and disease alerts and government schemes near you."), fontSize = 13.sp, color = Color.Gray)
+        Text(t("Used for the weather, the watering plan, and disease alerts and government schemes near you."), fontSize = 13.sp, color = Muted)
         Spacer(Modifier.height(6.dp))
         OutlinedButton({ m.openFullApp("#/farm/settings") }, modifier = Modifier.fillMaxWidth()) { Text(if (placed) t("Change location") else t("Set the farm's location")) }
     }
@@ -112,12 +116,12 @@ private fun FarmSection(m: AppModel) {
         }
     }
     Panel("🗂️ " + t("Past animals")) {
-        Text(t("Animals and flocks that were sold, died, given away or removed, with their full history: breeding, vaccinations, treatments and money."), fontSize = 13.sp, color = Color.Gray)
+        Text(t("Animals and flocks that were sold, died, given away or removed, with their full history: breeding, vaccinations, treatments and money."), fontSize = 13.sp, color = Muted)
         Spacer(Modifier.height(6.dp))
         OutlinedButton({ m.openPast() }, modifier = Modifier.fillMaxWidth()) { Text(t("Open past animals")) }
     }
     Panel(t("🧰 All features")) {
-        Text(t("Add animals, record breeding, health, money, feed and stock, fish and water tests, crops and your team: the full Farm Manager, running on this phone."), fontSize = 13.sp, color = Color.Gray)
+        Text(t("Add animals, record breeding, health, money, feed and stock, fish and water tests, crops and your team: the full Farm Manager, running on this phone."), fontSize = 13.sp, color = Muted)
         Spacer(Modifier.height(6.dp))
         Button({ m.openFullApp() }, modifier = Modifier.fillMaxWidth()) { Text(t("Open all features")) }
     }
@@ -139,7 +143,7 @@ private fun AiSection(m: AppModel) {
         })
         m.aiUsage?.let { (n, cap) -> Field(t("Claude requests this month"), if (cap > 0) "$n / $cap" else "$n") }
         Spacer(Modifier.height(4.dp))
-        Text(t("Disease alerts, free camps and schemes, crop advice, plant photos and finding animals' heads in photos need an AI. Use your laptop's local agent through sync, or your own Claude API key so the phone does it alone."), fontSize = 13.sp, color = Color.Gray)
+        Text(t("Disease alerts, free camps and schemes, crop advice, plant photos and finding animals' heads in photos need an AI. Use your laptop's local agent through sync, or your own Claude API key so the phone does it alone."), fontSize = 13.sp, color = Muted)
     }
     Panel("🔑 " + t("Claude API key")) {
         if (hasKey) {
@@ -151,25 +155,25 @@ private fun AiSection(m: AppModel) {
             }
             m.aiTest?.let { Text(it, fontSize = 13.sp, color = Look.primary, modifier = Modifier.padding(top = 6.dp)) }
         } else {
-            OutlinedTextField(key, { key = it }, label = { Text(t("Key from console.anthropic.com")) }, singleLine = true,
+            InputField(key, { key = it }, label = { Text(t("Key from console.anthropic.com")) }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-            if (key.isNotBlank() && !AiKey.looksValid(key)) Text(t("Claude keys start with sk-ant-"), fontSize = 12.sp, color = Color(0xFFB3261E))
+            if (key.isNotBlank() && !AiKey.looksValid(key)) Text(t("Claude keys start with sk-ant-"), fontSize = 12.sp, color = Bad)
             Spacer(Modifier.height(6.dp))
             Button({ m.setClaudeKey(key); key = ""; hasKey = true }, enabled = AiKey.looksValid(key) && !m.busy, modifier = Modifier.fillMaxWidth()) { Text(t("Save key")) }
         }
         Spacer(Modifier.height(6.dp))
-        Text(t("The key is encrypted on this phone, never synced or backed up, and only sent to Anthropic. Requests are billed to your Anthropic account: a night's check is two or three requests."), fontSize = 12.sp, color = Color.Gray)
+        Text(t("The key is encrypted on this phone, never synced or backed up, and only sent to Anthropic. Requests are billed to your Anthropic account: a night's check is two or three requests."), fontSize = 12.sp, color = Muted)
     }
     if (hasKey) Panel("🌙 " + t("Overnight check")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(t("Check every night"), fontWeight = FontWeight.Bold)
-                Text(t("While the phone is online, after 2 am. Turn off if your paired laptop already does it, or to check only when you press Check now."), fontSize = 12.sp, color = Color.Gray)
+                Text(t("While the phone is online, after 2 am. Turn off if your paired laptop already does it, or to check only when you press Check now."), fontSize = 12.sp, color = Muted)
             }
             Switch(nightly, { nightly = it; m.setAiOptions(it, limit.toIntOrNull() ?: 0) })
         }
         Spacer(Modifier.height(6.dp))
-        OutlinedTextField(limit, { limit = it.filter(Char::isDigit).take(4) }, label = { Text(t("Most requests a month (0 = no limit)")) }, singleLine = true,
+        InputField(limit, { limit = it.filter(Char::isDigit).take(4) }, label = { Text(t("Most requests a month (0 = no limit)")) }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
         OutlinedButton({ m.setAiOptions(nightly, limit.toIntOrNull() ?: 0) }, enabled = !m.busy && limit.toIntOrNull() != AiKey.limit(ctx)) { Text(t("Save limit")) }
     }
@@ -181,9 +185,19 @@ private fun LookSection(m: AppModel) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(t("Professional look"), fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Text(t("Plain colours and no moving background. Turn off for the animated farm look."), fontSize = 13.sp, color = Color.Gray)
+                Text(t("Plain colours and no moving background. Turn off for the animated farm look."), fontSize = 13.sp, color = Muted)
             }
             Switch(checked = Look.pro, onCheckedChange = { m.setLook(it) })
+        }
+        if (Look.pro && android.os.Build.VERSION.SDK_INT >= 31) Text(t("Its colours come from your phone's wallpaper."), fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
+        Spacer(Modifier.height(16.dp))
+        Text(t("Light or dark"), style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.height(8.dp))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            val modes = listOf("system" to "📱 " + t("Phone"), "light" to "☀️ " + t("Light"), "dark" to "🌙 " + t("Dark"))
+            modes.forEachIndexed { i, (k, label) ->
+                SegmentedButton(selected = Look.mode == k, onClick = { m.setTheme(k) }, shape = SegmentedButtonDefaults.itemShape(i, modes.size)) { Text(label, maxLines = 1) }
+            }
         }
     }
 }
@@ -195,7 +209,7 @@ private fun LanguageSection(m: AppModel) {
             FilterChip(selected = L.lang == code, onClick = { m.setLanguage(code) }, label = { Text(name, fontSize = 16.sp) }, modifier = Modifier.fillMaxWidth())
         }
         Spacer(Modifier.height(6.dp))
-        Text(t("Buttons, headings and labels change. Names, notes, care advice and alerts stay as they were written."), fontSize = 13.sp, color = Color.Gray)
+        Text(t("Buttons, headings and labels change. Names, notes, care advice and alerts stay as they were written."), fontSize = 13.sp, color = Muted)
     }
 }
 
@@ -207,7 +221,7 @@ private fun NotificationSection() {
         Spacer(Modifier.height(4.dp))
         Text(t("💧 The morning watering plan for your crop plots, and when rain means skipping."), fontSize = 14.sp)
         Spacer(Modifier.height(4.dp))
-        Text(t("Nothing is shown between 10 pm and 6 am."), fontSize = 13.sp, color = Color.Gray)
+        Text(t("Nothing is shown between 10 pm and 6 am."), fontSize = 13.sp, color = Muted)
         Spacer(Modifier.height(8.dp))
         OutlinedButton({
             ctx.startActivity(Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(AndroidSettings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -221,6 +235,6 @@ private fun AboutSection() {
     val version = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty()
     Panel(t("Farm Manager")) {
         Field(t("Version"), version)
-        Text(t("Your farm's records are kept on this phone and on your laptop, and nowhere else. Open source: github.com/madhuneash/farm-manager"), fontSize = 13.sp, color = Color.Gray)
+        Text(t("Your farm's records are kept on this phone and on your laptop, and nowhere else. Open source: github.com/madhuneash/farm-manager"), fontSize = 13.sp, color = Muted)
     }
 }

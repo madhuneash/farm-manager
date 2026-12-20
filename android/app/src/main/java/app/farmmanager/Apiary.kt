@@ -75,7 +75,7 @@ internal fun LazyListScope.beesList(m: AppModel) {
         Text("🐝 " + t("Apiary") + " · " + countOf(a?.optInt("kept") ?: 0, "colony"), fontWeight = FontWeight.Bold, color = Look.ink,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
     }
-    if (a == null) { item { Empty(t("Loading…")) }; return }
+    if (a == null) { item { Loading() }; return }
     if (hives.isEmpty()) { item { Empty(t("No hives yet. Tap + to add each box with its colony.")) }; return }
     item {
         val year = LocalDate.now().year.toString()
@@ -103,13 +103,13 @@ internal fun LazyListScope.beesList(m: AppModel) {
                 Column(Modifier.weight(1f)) {
                     Text(listOf(h.s("code"), h.s("name")).filter { it.isNotEmpty() }.joinToString(" · "), fontWeight = FontWeight.Bold)
                     Text(listOfNotNull(t(hiveStatus[h.s("status")] ?: h.s("status")), h.s("site").ifEmpty { null },
-                        h.s("queen_born_on").ifEmpty { null }?.let { t("queen %s").format(ageSince(it)) }).joinToString(" · "), fontSize = 13.sp, color = Color.Gray)
+                        h.s("queen_born_on").ifEmpty { null }?.let { t("queen %s").format(ageSince(it)) }).joinToString(" · "), fontSize = 13.sp, color = Muted)
                     val warn = listOfNotNull(if (h.optBoolean("swarm_risk")) "⚠️ " + t("swarm risk") else null,
                         h.s("harvest_lock_till").ifEmpty { null }?.let { "🔒 " + t("no honey until %s").format(shortDay(it)) },
                         h.s("next_inspection").ifEmpty { null }?.takeIf { h.optBoolean("kept") }?.let { "🔍 " + shortDay(it) })
-                    if (warn.isNotEmpty()) Text(warn.joinToString(" · "), fontSize = 12.sp, color = Color(0xFF9A5B00))
+                    if (warn.isNotEmpty()) Text(warn.joinToString(" · "), fontSize = 12.sp, color = Warn)
                 }
-                Text("›", fontSize = 22.sp, color = Color.Gray)
+                Text("›", fontSize = 22.sp, color = Muted)
             }
         }
     }
@@ -118,8 +118,8 @@ internal fun LazyListScope.beesList(m: AppModel) {
 /** One hive: its colony and queen, harvests, warnings and record. */
 @Composable
 fun HiveDetail(m: AppModel) {
-    val d = m.detail ?: return Empty(t("Loading…"))
-    val h = d.optJSONObject("hive") ?: return Empty(t("Loading…"))
+    val d = m.detail ?: return Loading()
+    val h = d.optJSONObject("hive") ?: return Loading()
     val logs = d.optJSONArray("logs").list { getJSONObject(it) }
     var log by remember { mutableStateOf<String?>(null) }
     var section by rememberSaveable(h.s("id")) { mutableStateOf("Colony") }
@@ -148,10 +148,10 @@ fun HiveDetail(m: AppModel) {
                 Panel(t("Honey by year")) {
                     val by = h.optJSONObject("honey_kg_by_year")
                     val years = by?.keys()?.asSequence()?.toList()?.sortedDescending().orEmpty()
-                    if (years.isEmpty()) Text(t("No honey taken yet."), color = Color.Gray)
+                    if (years.isEmpty()) Text(t("No honey taken yet."), color = Muted)
                     years.forEach { y -> Field(y, kg(by!!.optDouble(y))) }
                     Spacer(Modifier.width(4.dp))
-                    Text(t("%s honey and %s wax in all.").format(kg(h.optDouble("honey_kg_total")), kg(h.optDouble("wax_kg_total"))), fontSize = 13.sp, color = Color.Gray)
+                    Text(t("%s honey and %s wax in all.").format(kg(h.optDouble("honey_kg_total")), kg(h.optDouble("wax_kg_total"))), fontSize = 13.sp, color = Muted)
                 }
             }
             "Record" -> {
@@ -205,11 +205,11 @@ private fun HiveLogRow(l: JSONObject, currency: String) {
     val void = !l.isNull("voided_at")
     Panel {
         Text("${logIcon[l.s("type")] ?: "📝"} ${t(hiveLogTypes.toMap()[l.s("type")]?.substringAfter(' ') ?: l.s("type").replaceFirstChar { it.uppercase() })} · ${shortDay(l.s("date"))}",
-            fontWeight = FontWeight.Bold, color = if (void) Color.Gray else Color.Unspecified)
+            fontWeight = FontWeight.Bold, color = if (void) Muted else Color.Unspecified)
         val text = bits.filter { it.isNotBlank() }.joinToString(" · ")
         if (text.isNotEmpty()) Text(text, fontSize = 13.sp)
-        if (l.s("notes").isNotEmpty()) Text(l.s("notes"), fontSize = 13.sp, color = Color.Gray)
-        if (void) Text(t("void: %s").format(l.s("void_reason")), fontSize = 12.sp, color = Color.Gray)
+        if (l.s("notes").isNotEmpty()) Text(l.s("notes"), fontSize = 13.sp, color = Muted)
+        if (void) Text(t("void: %s").format(l.s("void_reason")), fontSize = 12.sp, color = Muted)
     }
 }
 
@@ -225,14 +225,14 @@ internal fun HiveLogDialog(m: AppModel, hive: JSONObject?, start: String, close:
     val manager = m.farm?.role != "worker"
     val currency = m.farm?.currency ?: "INR"
     @Composable
-    fun num(k: String, label: String) = OutlinedTextField(get(k), { put(k, it.take(10)) }, label = { Text(t(label)) }, singleLine = true,
+    fun num(k: String, label: String) = InputField(get(k), { put(k, it.take(10)) }, label = { Text(t(label)) }, singleLine = true,
         isError = get(k).isNotBlank() && get(k).replace(',', '.').toDoubleOrNull()?.takeIf { it >= 0 } == null,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
     @Composable
-    fun text(k: String, label: String) = OutlinedTextField(get(k), { put(k, it.take(80)) }, label = { Text(t(label)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    fun text(k: String, label: String) = InputField(get(k), { put(k, it.take(80)) }, label = { Text(t(label)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     @Composable
     fun chips(k: String, label: String, opts: List<Pair<String, String>>) {
-        Text(t(label), fontSize = 13.sp, color = Color.Gray)
+        Text(t(label), fontSize = 13.sp, color = Muted)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             opts.forEach { (id, l) -> FilterChip(selected = get(k) == id, onClick = { put(k, if (get(k) == id) "" else id) }, label = { Text(t(l)) }) }
         }
@@ -248,13 +248,13 @@ internal fun HiveLogDialog(m: AppModel, hive: JSONObject?, start: String, close:
         "queen" -> get("born_on").isBlank() || isoDate.matches(get("born_on"))
         else -> true
     }
-    AlertDialog(
+    FormSheet(
         onDismissRequest = close,
         title = { Text("🐝 " + (hive?.s("code")?.let { t("Log for %s").format(it) } ?: t("Log a hive"))) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (hive == null) {
-                    Text(t("Hive"), fontSize = 13.sp, color = Color.Gray)
+                    Text(t("Hive"), fontSize = 13.sp, color = Muted)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         hives.forEach { h -> FilterChip(selected = hiveId == h.s("id"), onClick = { hiveId = h.s("id") }, label = { Text(listOf(h.s("code"), h.s("name")).filter { it.isNotEmpty() }.joinToString(" · ")) }) }
                     }
@@ -275,7 +275,7 @@ internal fun HiveLogDialog(m: AppModel, hive: JSONObject?, start: String, close:
                     }
                     "harvest" -> {
                         num("honey_kg", "Honey (kg)"); num("wax_kg", "Wax (kg)"); num("pollen_kg", "Pollen (kg)"); num("propolis_g", "Propolis (g)")
-                        if (manager) OutlinedTextField(get("price"), { put("price", it.take(12)) }, label = { Text(t("Sold for (optional)") + " ($currency)") }, singleLine = true,
+                        if (manager) InputField(get("price"), { put("price", it.take(12)) }, label = { Text(t("Sold for (optional)") + " ($currency)") }, singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                     }
                     "feed" -> {
@@ -284,16 +284,16 @@ internal fun HiveLogDialog(m: AppModel, hive: JSONObject?, start: String, close:
                     }
                     "treatment" -> { text("product", "Treatment (e.g. formic acid)"); num("withdrawal_days", "Days before honey can be taken") }
                     "queen" -> {
-                        OutlinedTextField(get("born_on"), { put("born_on", it.take(10)) }, label = { Text(t("Born or introduced (YYYY-MM-DD), empty for today")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        InputField(get("born_on"), { put("born_on", it.take(10)) }, label = { Text(t("Born or introduced (YYYY-MM-DD), empty for today")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         chips("source", "Queen", listOf("reared" to "Reared here", "bought" to "Bought", "natural" to "The bees raised her"))
                         text("mark", "Mark (paint colour)")
                     }
                     "move" -> text("site", "New site")
                     "loss" -> chips("status", "What happened", listOf("dead" to "⚫ Died", "absconded" to "💨 Absconded", "merged" to "🔗 Joined to another hive", "sold" to "🏷️ Sold"))
                 }
-                if (manager && type in setOf("feed", "treatment", "queen")) OutlinedTextField(get("cost"), { put("cost", it.take(12)) }, label = { Text(t("Cost (optional)") + " ($currency)") }, singleLine = true,
+                if (manager && type in setOf("feed", "treatment", "queen")) InputField(get("cost"), { put("cost", it.take(12)) }, label = { Text(t("Cost (optional)") + " ($currency)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(get("notes"), { put("notes", it.take(300)) }, label = { Text(t("Notes")) }, modifier = Modifier.fillMaxWidth())
+                InputField(get("notes"), { put("notes", it.take(300)) }, label = { Text(t("Notes")) }, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = {
@@ -331,7 +331,7 @@ internal fun NewHiveForm(m: AppModel, close: () -> Unit) {
     var queen by remember { mutableStateOf("") }
     var source by remember { mutableStateOf("") }
     val datesOk = listOf(colony, queen).all { it.isBlank() || isoDate.matches(it.trim()) }
-    AlertDialog(
+    FormSheet(
         onDismissRequest = close,
         title = { Text("🐝 " + t("Add a hive")) },
         text = {
@@ -340,22 +340,22 @@ internal fun NewHiveForm(m: AppModel, close: () -> Unit) {
                     bees.forEach { b -> FilterChip(selected = bee == b.s("id"), onClick = { bee = b.s("id") }, label = { Text("${b.s("icon")} ${t(b.s("name"))}") }) }
                 }
                 if (boxes != null) {
-                    Text(t("Box"), fontSize = 13.sp, color = Color.Gray)
+                    Text(t("Box"), fontSize = 13.sp, color = Muted)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         boxes.keys().asSequence().toList().forEach { k -> FilterChip(selected = box == k, onClick = { box = if (box == k) "" else k }, label = { Text(t(boxes.s(k))) }) }
                     }
                 }
-                OutlinedTextField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(site, { site = it.take(80) }, label = { Text(t("Where it stands")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Text(t("Colony came from"), fontSize = 13.sp, color = Color.Gray)
+                InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                InputField(site, { site = it.take(80) }, label = { Text(t("Where it stands")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text(t("Colony came from"), fontSize = 13.sp, color = Muted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("swarm" to "Caught swarm", "nucleus" to "Nucleus colony", "bought" to "Bought colony", "wild" to "From the wild").forEach { (v, l) ->
                         FilterChip(selected = source == v, onClick = { source = if (source == v) "" else v }, label = { Text(t(l)) })
                     }
                 }
-                OutlinedTextField(colony, { colony = it.take(10) }, label = { Text(t("Colony hived on (YYYY-MM-DD)")) }, singleLine = true, isError = colony.isNotBlank() && !isoDate.matches(colony.trim()), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(queen, { queen = it.take(10) }, label = { Text(t("Queen born or introduced (YYYY-MM-DD)")) }, singleLine = true, isError = queen.isNotBlank() && !isoDate.matches(queen.trim()), modifier = Modifier.fillMaxWidth())
-                Text(t("These dates give the colony's and the queen's age. It gets the next number, such as HIV-03."), fontSize = 12.sp, color = Color.Gray)
+                InputField(colony, { colony = it.take(10) }, label = { Text(t("Colony hived on (YYYY-MM-DD)")) }, singleLine = true, isError = colony.isNotBlank() && !isoDate.matches(colony.trim()), modifier = Modifier.fillMaxWidth())
+                InputField(queen, { queen = it.take(10) }, label = { Text(t("Queen born or introduced (YYYY-MM-DD)")) }, singleLine = true, isError = queen.isNotBlank() && !isoDate.matches(queen.trim()), modifier = Modifier.fillMaxWidth())
+                Text(t("These dates give the colony's and the queen's age. It gets the next number, such as HIV-03."), fontSize = 12.sp, color = Muted)
             }
         },
         confirmButton = {
@@ -378,7 +378,7 @@ internal fun BeeQuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
     val hive = c.subjectId?.let { id -> m.apiary?.optJSONObject("apiary")?.optJSONArray("hives").list { getJSONObject(it) }.firstOrNull { it.s("id") == id } }
         ?: (m.detail?.optJSONObject("hive")?.takeIf { it.s("id") == c.subjectId })
     when (val p = pick) {
-        null -> AlertDialog(
+        null -> FormSheet(
             onDismissRequest = close,
             title = { Text("🐝 " + t("Apiary")) },
             text = {

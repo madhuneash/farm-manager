@@ -10,9 +10,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.ui.graphics.Color
 
 class MainActivity : ComponentActivity() {
     private val model: AppModel by viewModels()
@@ -21,15 +18,19 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Look.pro = Session(this).look == "pro" // before the first frame, so the theme starts in the chosen look
+        Look.mode = Session(this).theme
         enableEdgeToEdge()
         SyncWorker.schedule(this)
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1) // for the morning irrigation notice
         }
         setContent {
-            val pro = Look.pro
-            SideEffect { WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = pro }
-            MaterialTheme(colorScheme = lightColorScheme(primary = Look.primary, secondaryContainer = Look.soft)) {
+            FarmTheme {
+                // Edge to edge: content draws behind see-through system bars, with icons dark on light and light on dark.
+                val dark = isAppDark()
+                SideEffect {
+                    WindowCompat.getInsetsController(window, window.decorView).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark }
+                }
                 when {
                     model.showFullApp -> FullAppScreen(model)
                     model.phase == Phase.Main -> MainScreen(model)
