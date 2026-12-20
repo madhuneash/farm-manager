@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 )
 
@@ -51,29 +52,41 @@ func (c *Client) Find(ctx context.Context, text, country string) ([]Spot, error)
 		return nil, fmt.Errorf("Google Maps answered %d", resp.StatusCode)
 	}
 	var out struct {
-		Places []struct {
-			DisplayName struct {
-				Text string `json:"text"`
-			} `json:"displayName"`
-			Address  string `json:"formattedAddress"`
-			Location struct {
-				Lat float64 `json:"latitude"`
-				Lon float64 `json:"longitude"`
-			} `json:"location"`
-			Parts []struct {
-				Long  string   `json:"longText"`
-				Short string   `json:"shortText"`
-				Types []string `json:"types"`
-			} `json:"addressComponents"`
-		} `json:"places"`
+		Places []gPlace `json:"places"`
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return nil, errors.New("Google Maps sent an answer the app couldn't read")
 	}
 	spots := []Spot{}
 	for _, p := range out.Places {
+		if sp, ok := p.spot(); ok {
+			spots = append(spots, sp)
+		}
+	}
+	return spots, nil
+}
+
+// gPlace is a place as Google sends it, with only the fields the app asks for.
+type gPlace struct {
+	DisplayName struct {
+		Text string `json:"text"`
+	} `json:"displayName"`
+	Address  string `json:"formattedAddress"`
+	Location struct {
+		Lat float64 `json:"latitude"`
+		Lon float64 `json:"longitude"`
+	} `json:"location"`
+	Parts []struct {
+		Long  string   `json:"longText"`
+		Short string   `json:"shortText"`
+		Types []string `json:"types"`
+	} `json:"addressComponents"`
+}
+
+func (p gPlace) spot() (Spot, bool) {
+	{
 		if p.Location.Lat == 0 && p.Location.Lon == 0 {
-			continue
+			return Spot{}, false
 		}
 		part := map[string]string{}
 		for _, a := range p.Parts {
@@ -90,11 +103,13 @@ func (c *Client) Find(ctx context.Context, text, country string) ([]Spot, error)
 		if part["country"] == "IN" && part["administrative_area_level_3"] != "" || district == "" {
 			district = part["administrative_area_level_3"]
 		}
-		spots = append(spots, Spot{Name: p.DisplayName.Text, Address: p.Address, State: part["administrative_area_level_1"],
-			District: plainDistrict(district), Country: part["country"], Latitude: p.Location.Lat, Longitude: p.Location.Lon})
+		return Spot{Name: p.DisplayName.Text, Address: plusCode.ReplaceAllString(p.Address, ""), State: part["administrative_area_level_1"],
+			District: plainDistrict(district), Country: part["country"], Latitude: p.Location.Lat, Longitude: p.Location.Lon}, true
 	}
-	return spots, nil
 }
+
+// plusCode is the short grid code Google puts before some addresses ("9H9W+28J, Thiruvaiyaru…"): no help to a farmer.
+var plusCode = regexp.MustCompile(`^[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3},?\s*`)
 
 func plainDistrict(s string) string {
 	s = strings.TrimSpace(s)

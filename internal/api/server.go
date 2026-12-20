@@ -80,6 +80,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/farms", s.auth(s.listFarms))
 	mux.Handle("POST /api/farms", s.auth(s.createFarm))
 	mux.Handle("GET /api/geocode", s.auth(s.geocode))
+	mux.Handle("GET /api/geocode/suggest", s.auth(s.geocodeSuggest))
+	mux.Handle("GET /api/geocode/place", s.auth(s.geocodePlace))
 
 	// Inside a farm. The minimum role is checked per route.
 	f := func(pattern string, role string, h farmHandler) { mux.Handle(pattern, s.auth(s.inFarm(role, h))) }

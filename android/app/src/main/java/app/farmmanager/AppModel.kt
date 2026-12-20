@@ -113,6 +113,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         start()
     }
 
+    /** "system", "light" or "dark": kept on the phone. */
+    fun setTheme(mode: String) {
+        session.theme = mode
+        Look.mode = mode
+    }
+
     fun setLook(pro: Boolean) {
         session.look = if (pro) "pro" else ""
         Look.pro = pro
@@ -323,11 +329,44 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun loadLand() = work { a -> landInfo = a.getObject("/api/farms/${farm!!.id}/land") }
+    var placeSuggestions by mutableStateOf<JSONArray?>(null) // offers while typing the farm's place
+    private var suggestAsked = 0
+    var placeSearching by mutableStateOf(false)
+    var placeError by mutableStateOf<String?>(null)
+    /** Forgets an unfinished search, so a late answer does not reopen the list. */
+    fun clearPlaceSearch() { suggestAsked++; placeSuggestions = null; placeHits = null; placeError = null; placeSearching = false }
+    /** Quietly asks for places matching what has been typed (or the villages under a PIN code); no spinner. */
+    fun suggestPlaces(q: String, session: String, near: String) {
+        val a = api ?: return
+        val n = ++suggestAsked
+        val country = if (farm?.currency == "INR") "IN" else ""
+        val enc = { s: String -> java.net.URLEncoder.encode(s, "UTF-8") }
+        placeSearching = true
+        viewModelScope.launch {
+            val r = runCatching { a.getArray("/api/geocode/suggest?q=" + enc(q.trim()) + "&country=" + country + "&session=" + enc(session) + (if (near.isNotEmpty()) "&near=" + enc(near) else "")) }.getOrNull()
+            if (n == suggestAsked) { placeHits = null; placeSuggestions = r; placeError = null; placeSearching = false }
+        }
+    }
+    /** The position of a picked suggestion. */
+    fun pickPlace(sg: JSONObject, session: String, done: (JSONObject) -> Unit) = work { a ->
+        val enc = { s: String -> java.net.URLEncoder.encode(s, "UTF-8") }
+        val qs = if (sg.optString("kind") == "google") "id=" + enc(sg.optString("id")) + "&session=" + enc(session)
+            else listOf("name" to sg.optString("main"), "taluk" to sg.optString("taluk"), "district" to sg.optString("district"), "state" to sg.optString("state"), "pin" to sg.optString("pin")).joinToString("&") { (k, v) -> k + "=" + enc(v) }
+        val spot = a.getObject("/api/geocode/place?" + qs)
+        placeSuggestions = null
+        done(spot)
+    }
     var placeHits by mutableStateOf<JSONArray?>(null) // answers to a place search, for the farm's location
-    fun findPlace(q: String) = work { a ->
-        placeHits = null
-        val country = if (farm!!.currency == "INR") "IN" else ""
-        placeHits = a.getArray("/api/geocode?q=" + java.net.URLEncoder.encode(q.trim(), "UTF-8") + "&country=" + country)
+    /** Looks up a typed place, pasted Maps link or point; quiet, like the suggestions. */
+    fun findPlace(q: String) {
+        val a = api ?: return
+        val n = ++suggestAsked
+        val country = if (farm?.currency == "INR") "IN" else ""
+        placeSearching = true
+        viewModelScope.launch {
+            val r = runCatching { a.getArray("/api/geocode?q=" + java.net.URLEncoder.encode(q.trim(), "UTF-8") + "&country=" + country) }
+            if (n == suggestAsked) { placeSuggestions = null; placeHits = r.getOrNull(); placeError = r.exceptionOrNull()?.message; placeSearching = false }
+        }
     }
 
     // ---------------------------------------------------------------- farm
