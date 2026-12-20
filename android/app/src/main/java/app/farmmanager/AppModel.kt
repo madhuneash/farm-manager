@@ -427,6 +427,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- feed prices
 
     /** Starts a price check: on a phone without its own agent the laptop runs it, and the findings arrive by sync. */
+    /** Feed shops near the farm from Google Maps; the laptop holds the key and answers. Not kept: Google's terms. */
+    var feedShops by mutableStateOf<JSONObject?>(null)
+
+    fun findShops() = work { a ->
+        val f = farm ?: return@work
+        feedShops = a.getObject("/api/farms/${f.id}/feed/shops")
+    }
+
     fun checkFeed() = work { a ->
         val f = farm ?: return@work
         a.post("/api/farms/${f.id}/feed/check", JSONObject())

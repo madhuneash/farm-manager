@@ -1,6 +1,7 @@
 # Runs Farm Manager on this computer: the web app at http://127.0.0.1:8080 and the phone link on
 # port 8445 (home network and Tailscale addresses only). Settings come from data\settings.env, one
-# NAME=value per line (see docs/PHONE-APP.md); data\ is never published.
+# NAME=value per line (see docs/PHONE-APP.md); data\ is never published. Keys go in .env in this folder
+# (see .env.example), which git ignores; the server reads it itself.
 #   .\scripts\run.ps1
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent

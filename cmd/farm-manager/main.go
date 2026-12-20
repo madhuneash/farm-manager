@@ -26,12 +26,16 @@ import (
 	"github.com/madhuneash/farm-manager/internal/db"
 	"github.com/madhuneash/farm-manager/internal/farm"
 	"github.com/madhuneash/farm-manager/internal/farmsync"
+	"github.com/madhuneash/farm-manager/internal/places"
 	"github.com/madhuneash/farm-manager/internal/plantnet"
 	"github.com/madhuneash/farm-manager/internal/weather"
 	"github.com/madhuneash/farm-manager/web"
 )
 
 func main() {
+	// Keys and settings may live in .env (git ignores it); real environment variables win over it.
+	envFile := envOr("FARM_ENV_FILE", ".env")
+	loaded, envErr := loadDotEnv(envFile)
 	addr := flag.String("addr", envOr("FARM_ADDR", ":8080"), "address to listen on")
 	dbPath := flag.String("db", envOr("FARM_DB", "farm.db"), "SQLite database file")
 	secure := flag.Bool("secure-cookies", os.Getenv("FARM_SECURE_COOKIES") == "1", "mark cookies Secure (use behind HTTPS)")
@@ -51,6 +55,11 @@ func main() {
 	flag.Parse()
 
 	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
+	if envErr != nil {
+		log.Error("read the .env file", "file", envFile, "err", envErr)
+	} else if loaded > 0 {
+		log.Info("settings read from .env", "file", envFile, "count", loaded)
+	}
 	if useDNSServers(os.Getenv("FARM_DNS")) {
 		log.Info("no /etc/resolv.conf: using the DNS servers the app passed", "servers", dnsServers(os.Getenv("FARM_DNS")))
 	}
@@ -117,6 +126,12 @@ func main() {
 		plantNet = plantnet.New(key, os.Getenv("FARM_PLANTNET_URL"))
 		log.Info("Pl@ntNet plant identification enabled")
 	}
+	var mapsShops *places.Client
+	if key := readSecret("FARM_GOOGLE_MAPS_KEY"); key != "" {
+		// A Google Maps key: feed shops near the farm with their ratings, for the page and the price check.
+		mapsShops = places.New(key, os.Getenv("FARM_GOOGLE_MAPS_URL"))
+		log.Info("Google Maps feed shops enabled")
+	}
 	syncStore, err := farmsync.Open(context.Background(), conn)
 	if err != nil {
 		log.Error("sync", "err", err)
@@ -127,6 +142,7 @@ func main() {
 		Farms:         farms,
 		Agent:         advisorAgent,
 		PlantNet:      plantNet,
+		Places:        mapsShops,
 		WatchAt:       nightlyAt(*watchAt),
 		Static:        static,
 		SecureCookies: *secure,

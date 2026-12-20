@@ -20,6 +20,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -88,6 +89,7 @@ fun FeedScreen(m: AppModel) {
                 }
             }
             if (d != null && offers.isEmpty() && last?.s("status") == "done") Empty(t("Nothing credible found in the last check."))
+            ShopsPanel(m)
         }
         groups.forEach { (sp, list) ->
             item(key = "h-$sp") {
@@ -179,5 +181,47 @@ private fun OfferCard(m: AppModel, o: JSONObject, cur: String, need: JSONObject?
                 TextButton(onHide) { Text("✕ " + t("Hide")) }
             }
         }
+    }
+}
+
+/** Feed shops near the farm on Google Maps, looked up when asked: each look past Google's free allowance costs. */
+@Composable
+private fun ShopsPanel(m: AppModel) {
+    val ctx = LocalContext.current
+    val r = m.feedShops
+    Panel("📍 " + t("Feed shops near you")) {
+        Text(t("Shops on Google Maps around your farm, with their ratings, phone numbers and what customers say."), fontSize = 12.sp, color = Color.Gray)
+        if (r == null) {
+            Spacer(Modifier.height(6.dp))
+            OutlinedButton({ m.findShops() }, enabled = !m.busy) { Text("📍 " + t("Show feed shops near me")) }
+            return@Panel
+        }
+        val shops = r.optJSONArray("shops").list { getJSONObject(it) }
+        when {
+            !r.optBoolean("available") -> Text(t("Shop lists come from Google Maps and need a Google Maps key on your laptop."), fontSize = 13.sp)
+            shops.isEmpty() -> Text(t("Google Maps lists no feed shops near the farm."), fontSize = 13.sp, color = Color.Gray)
+        }
+        shops.forEach { sh ->
+            Spacer(Modifier.height(8.dp))
+            Text(sh.s("name") + if (sh.optBoolean("closed")) " · " + t("Closed") else "", fontWeight = FontWeight.Bold)
+            val rating = sh.optDouble("rating")
+            Text(listOfNotNull(
+                if (rating > 0) "⭐ %.1f (%d)".format(rating, sh.optInt("reviews")) else t("No ratings yet"),
+                sh.optDouble("distance_km").takeIf { it > 0 }?.let { t("about %s km away").format(fmtQty(it)) },
+            ).joinToString(" · "), fontSize = 13.sp)
+            if (sh.s("address").isNotEmpty()) Text(sh.s("address"), fontSize = 12.sp, color = Color.Gray)
+            sh.optJSONArray("said").list { getJSONObject(it) }.take(2).forEach { x ->
+                Text("“" + x.s("text") + "” " + x.s("when"), fontSize = 12.sp, color = Color.DarkGray)
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (sh.s("phone").isNotEmpty()) TextButton({
+                    runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + sh.s("phone").filter { it.isDigit() || it == '+' }))) }
+                }) { Text("📞 " + sh.s("phone")) }
+                if (sh.s("maps_url").isNotEmpty()) TextButton({
+                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(sh.s("maps_url")))) }
+                }) { Text("🗺️ " + t("Open in Google Maps")) }
+            }
+        }
+        if (shops.isNotEmpty()) Text(t("Shops, ratings and reviews from Google Maps. Ratings are for the shop, not a feed."), fontSize = 11.sp, color = Color.Gray)
     }
 }

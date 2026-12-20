@@ -50,6 +50,47 @@ export async function feedSuggestions(el) {
       r.suggestion ? h("div", { class: "small" }, "👉 ", r.suggestion) : h("div", { class: "small faint" }, running ? "Looking for where to buy it…" : "No suggestion yet: press Check prices now.")))) : null;
   el.append(h("div", { class: "card", style: { marginTop: "16px" } }, head, low, about, status,
     sections.length ? sections : (last && last.status === "done" ? h("p", { class: "faint" }, "Nothing credible found in the last check.") : null)));
+  el.append(shopsCard());
+}
+
+// shopsCard lists feed shops near the farm from Google Maps, loaded when asked (each look is a paid search past
+// Google's free allowance, and Google's terms don't allow keeping a copy).
+function shopsCard() {
+  const body = h("div");
+  const btn = h("button", { class: "btn small", onclick: () => load() }, "📍 Show feed shops near me");
+  async function load() {
+    btn.disabled = true;
+    body.replaceChildren(h("p", { class: "small faint" }, "Looking on Google Maps…"));
+    try {
+      const r = await api.get(farmPath("/feed/shops"));
+      btn.remove();
+      if (!r.available) {
+        body.replaceChildren(h("p", { class: "small" }, "Shop lists come from Google Maps and need a Google Maps key on your laptop: see docs/GOOGLE-MAPS.md."));
+        return;
+      }
+      if (!r.shops.length) {
+        body.replaceChildren(h("p", { class: "small faint" }, `Google Maps lists no feed shops within about ${r.radius_km} km.`));
+        return;
+      }
+      body.replaceChildren(
+        h("div", { class: "grid cols-2" }, r.shops.map((sh) => h("div", { class: "card" },
+          h("div", { class: "row between" }, h("b", null, sh.name), sh.closed ? h("span", { class: "pill sick" }, "Closed") : null),
+          h("div", { class: "small" }, [sh.rating ? `⭐ ${sh.rating.toFixed(1)} (${sh.reviews} reviews)` : "No ratings yet",
+            sh.distance_km ? `about ${sh.distance_km} km away` : null, sh.for.length ? "for " + sh.for.map((id) => species(id)?.name || id).join(", ").toLowerCase() : null].filter(Boolean).join(" · ")),
+          sh.address ? h("div", { class: "small faint" }, sh.address) : null,
+          sh.phone ? h("div", { class: "small" }, "📞 ", h("a", { href: "tel:" + sh.phone.replace(/[^\d+]/g, "") }, sh.phone)) : null,
+          (sh.said || []).length ? h("details", { class: "small" }, h("summary", null, "💬 What customers say"),
+            sh.said.map((x) => h("p", { class: "muted" }, "⭐".repeat(x.rating || 0), " “", x.text, "” ", h("span", { class: "faint" }, x.when)))) : null,
+          sh.maps_url ? h("a", { class: "small", href: sh.maps_url, target: "_blank", rel: "noopener noreferrer" }, "Open in Google Maps") : null))),
+        h("p", { class: "faint small" }, r.attribution, ". Ratings are for the shop, not a feed. The weekly price check asks your agent what these shops stock."));
+    } catch (e) {
+      btn.disabled = false;
+      body.replaceChildren(h("p", { class: "small neg" }, e.message));
+    }
+  }
+  return h("div", { class: "card", style: { marginTop: "16px" } },
+    h("div", { class: "row between" }, h("h2", { style: { margin: 0 } }, "📍 Feed shops near you"), btn),
+    h("p", { class: "muted small" }, "Shops on Google Maps around your farm, with their ratings, phone numbers and what customers say."), body);
 }
 
 function offerCard(o, cur, n) {

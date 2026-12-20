@@ -7,3 +7,8 @@ data/
 /farm-manager.exe
 dist/
 agent/agent.exe
+
+# Keys and local settings: never commit
+.env
+.env.*
+!.env.example

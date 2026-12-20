@@ -42,6 +42,9 @@ You need [Go 1.26+](https://go.dev/dl/).
 go run ./cmd/farm-manager            # http://localhost:8080
 ```
 
+Keys (Google Maps, Pl@ntNet, your local model, Claude) go in a `.env` file in this folder: copy `.env.example` to
+`.env` and fill in what you use. `.env` is in `.gitignore`, so keys are never committed.
+
 | Flag | Env var | Default | |
 |---|---|---|---|
 | `-addr` | `FARM_ADDR` | `:8080` | Listen address |

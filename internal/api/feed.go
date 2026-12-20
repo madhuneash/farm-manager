@@ -239,6 +239,24 @@ func (s *Server) runFeedCheck(farmID, runID, currency string, req agent.FeedRequ
 		_ = s.Farms.FinishFeedRun(context.Background(), farmID, runID, currency, "", nil, "the agent was busy for too long; try again")
 		return
 	}
+	if s.Places != nil {
+		// Shops on Google Maps near the farm: Hermes looks up what each stocks. A failed search only means none are given.
+		if shops, err := s.farmShops(ctx, farmID); err != nil {
+			s.Log.Warn("feed check: Google Maps shops", "farm", farmID, "err", err)
+		} else {
+			for _, sh := range shops {
+				if sh.Closed || len(req.Shops) >= 15 {
+					continue
+				}
+				said := []string{}
+				for _, r := range sh.Said {
+					said = append(said, r.Text)
+				}
+				req.Shops = append(req.Shops, agent.FeedShop{Name: sh.Name, Address: sh.Address, Phone: sh.Phone, Rating: sh.Rating,
+					Reviews: sh.Reviews, DistanceKm: sh.DistanceKm, For: sh.For, Said: said})
+			}
+		}
+	}
 	res, err := s.Agent.FeedPrices(ctx, req)
 	if err != nil {
 		s.Log.Warn("feed price check failed", "farm", farmID, "err", err)

@@ -32,6 +32,20 @@ type FeedRequest struct {
 	Current  []FeedNow     `json:"current_feeds"`
 	// RunningOut lists feeds the farm will run out of within a few days: find where to buy them first.
 	RunningOut []FeedLow `json:"running_out,omitempty"`
+	// Shops are feed and farm shops near the farm from Google Maps, with ratings and phone numbers (empty without a key).
+	Shops []FeedShop `json:"nearby_shops,omitempty"`
+}
+
+// FeedShop is a shop near the farm as Google Maps lists it.
+type FeedShop struct {
+	Name       string   `json:"name"`
+	Address    string   `json:"address"`
+	Phone      string   `json:"phone,omitempty"`
+	Rating     float64  `json:"rating,omitempty"`
+	Reviews    int      `json:"reviews,omitempty"`
+	DistanceKm float64  `json:"distance_km"`
+	For        []string `json:"for"`
+	Said       []string `json:"customers_said,omitempty"`
 }
 
 // FeedLow is a feed about to run out: what it is, for which animals, and how long it lasts.
@@ -195,6 +209,8 @@ Say in "why" which group and stage the feed is for. Find the SHOPS that sell the
 - only when no shop within about 50 km has a suitable feed: the brand itself or an established online farm shop (seller_type "brand" or "online").
 Use the brand's own site or the bag label for ingredients and analysis even when the seller is a shop. Give "distance_km": your estimate of the road distance from the farm to the seller (0 if you can't tell; 0 for online shops).
 Include the farm's current feeds if you find their price, so the farmer can compare.
+
+"nearby_shops", when given, are real feed and farm shops near the farm from Google Maps, with their phone, star rating, number of reviews, distance and what customers wrote. Start with these: search for each shop by name and town to find which feeds and brands it stocks and its prices, and prefer them as sellers (seller_type "local_dealer"), with the phone and distance as given. The star rating is for the shop, not the feed: say "Shop rated N/5 on Google Maps (M reviews)" in review_summary and leave rating 0 unless buyers reviewed the feed itself.
 
 "running_out" lists feeds the farm will run out of in the next few days and must buy now. Look at these first: find where to buy that same feed (or that brand) nearest the farm and cheapest, and the best-reviewed alternative for the same animals that a local seller has in stock. Mark "pick": true on the one you would buy now.
 

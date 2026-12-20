@@ -19,6 +19,7 @@ import (
 	"github.com/madhuneash/farm-manager/internal/agent"
 	"github.com/madhuneash/farm-manager/internal/farm"
 	"github.com/madhuneash/farm-manager/internal/farmsync"
+	"github.com/madhuneash/farm-manager/internal/places"
 	"github.com/madhuneash/farm-manager/internal/plantnet"
 )
 
@@ -36,6 +37,8 @@ type Server struct {
 	Agent *agent.Client
 	// PlantNet names plants from photos when the farmer has a Pl@ntNet key (nil otherwise).
 	PlantNet *plantnet.Client
+	// Places finds feed shops near the farm on Google Maps when the farmer has a key (nil otherwise).
+	Places *places.Client
 	// WatchAt is when the nightly check runs ("02:00", the computer's time); "" = only on request.
 	WatchAt string
 	// Hub answers paired phones (the laptop); HubPort is where it listens.
@@ -52,6 +55,7 @@ type Server struct {
 
 	limiter     *rateLimiter
 	adviceSlots chan struct{}
+	shops       shopCache
 }
 
 // Handler returns the full HTTP handler.
@@ -116,6 +120,7 @@ func (s *Server) Handler() http.Handler {
 	f("GET /api/farms/{farm}/feed/track", "worker", s.feedTrack)
 	f("GET /api/farms/{farm}/growth", "worker", s.growth)
 	f("GET /api/farms/{farm}/feed/diy", "worker", s.diyFeeds)
+	f("GET /api/farms/{farm}/feed/shops", "worker", s.feedShops)
 	f("GET /api/farms/{farm}/water", "worker", s.listWater)
 	f("POST /api/farms/{farm}/water", "worker", s.addWater)
 	f("GET /api/farms/{farm}/reminders", "worker", s.reminders)
