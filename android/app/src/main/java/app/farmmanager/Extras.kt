@@ -105,7 +105,7 @@ fun OfflineBadge(m: AppModel) {
 enum class Quick(val icon: String, val label: String) {
     NewAnimal("➕", "New animal"), NewBatch("🐣", "New flock or batch"), NewFish("🐟", "New fish batch"), Birth("🍼", "A birth"), Mating("💞", "Mating / AI"),
     Eggs("🥚", "Eggs collected"), Milk("🥛", "Milk"), Death("🕊️", "A death"), Sale("💰", "A sale"),
-    Feed("🌾", "Feed used"), FeedBought("🛒", "Feed bought"), Expense("💸", "An expense"), Identify("📷", "Identify and add a plant"), Reminder("🔔", "A reminder"),
+    Feed("🌾", "Feed used"), FeedBought("🛒", "Feed bought"), Expense("💸", "An expense"), NewHive("🐝", "New bee box"), Breeder("🐓", "New breeding bird"), Vaccines("💉", "Vaccines"), Work("📝", "Log work"), Identify("📷", "Identify and add a plant"), Reminder("🔔", "A reminder"),
 }
 
 /** What a reminder added from this + is on: the page's animal, hive, plot or plant, or the farm. */
@@ -128,7 +128,8 @@ fun quickOptions(c: QuickContext): List<Quick> = baseOptions(c) + Quick.Reminder
 private fun baseOptions(c: QuickContext): List<Quick> {
     val sp = c.species
     return when {
-        c.subjectType == "houseplant" || c.subjectType == "plot" -> listOf(Quick.Expense)
+        c.subjectType == "plot" -> listOf(Quick.Work, Quick.Expense)
+        c.subjectType == "houseplant" -> listOf(Quick.Expense)
         c.plants -> listOf(Quick.Identify, Quick.Expense)
         c.feed -> listOf(Quick.Feed, Quick.FeedBought)
         c.crops -> listOf(Quick.Expense)
@@ -137,10 +138,10 @@ private fun baseOptions(c: QuickContext): List<Quick> {
             Quick.Death, Quick.Sale,
         )
         c.subjectType == "batch" -> listOfNotNull(Quick.Eggs.takeIf { sp in poultry }, Quick.Death, Quick.Sale, Quick.Feed)
-        sp == null -> listOf(Quick.NewAnimal, Quick.NewBatch, Quick.NewFish, Quick.Birth, Quick.Death, Quick.Eggs, Quick.Milk, Quick.Sale, Quick.Feed, Quick.FeedBought, Quick.Expense)
-        sp in poultry -> listOf(Quick.Eggs, Quick.Death, Quick.Sale, Quick.NewBatch, Quick.Feed)
+        sp == null -> listOf(Quick.NewAnimal, Quick.NewBatch, Quick.NewHive, Quick.NewFish, Quick.Birth, Quick.Death, Quick.Eggs, Quick.Milk, Quick.Sale, Quick.Feed, Quick.FeedBought, Quick.Vaccines, Quick.Expense)
+        sp in poultry -> listOf(Quick.Eggs, Quick.Death, Quick.Sale, Quick.NewBatch, Quick.Breeder, Quick.Feed, Quick.Vaccines)
         sp in litters -> listOf(Quick.NewAnimal, Quick.Birth, Quick.Mating, Quick.Death, Quick.Sale, Quick.NewBatch, Quick.Feed)
-        sp in mammals -> listOfNotNull(Quick.Milk.takeIf { sp in dairy }, Quick.NewAnimal, Quick.Birth, Quick.Mating, Quick.Death, Quick.Sale, Quick.Feed)
+        sp in mammals -> listOfNotNull(Quick.Milk.takeIf { sp in dairy }, Quick.NewAnimal, Quick.Birth, Quick.Mating, Quick.Death, Quick.Sale, Quick.Feed, Quick.Vaccines)
         else -> listOf(Quick.NewFish, Quick.Death, Quick.Sale, Quick.Feed) // fish
     }
 }
@@ -178,6 +179,9 @@ fun QuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
     }
     if (addFeed) return StockDialog(m, "feed") { addFeed = false }
     if (k == Quick.Identify) { LaunchedEffect(Unit) { close(); m.open(Page.Identify) }; return }
+    if (k == Quick.Vaccines) { LaunchedEffect(Unit) { close(); m.open(Page.Vaccines) }; return }
+    if (k == Quick.NewHive) return NewHiveForm(m, close)
+    if (k == Quick.Work) return PlotWorkForm(m, close)
     if (k == Quick.Expense) return ExpenseForm(m, close)
     if (k == Quick.Reminder) return NoteForm(m, c.noteSubject(), null, close)
     val q = m.quick
@@ -193,32 +197,33 @@ fun QuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
     when (k) {
         Quick.Eggs -> {
             val flocks = batches.filter { it.s("species_id") in poultry }
-            PickAndQty(m, "🥚 " + t("Eggs collected today"), flocks.map { it.getString("id") to batchLabel(it) },
-                t("No laying flock yet."), t("Number of eggs"), close, pre, t("Add a flock") to { kind = Quick.NewBatch }) { id, qty, _ ->
-                m.logProduction("batch", id, "eggs", qty, flocks.first { it.getString("id") == id }.s("tag"))
+            PickAndQty(m, "🥚 " + t("Eggs collected"), flocks.map { it.getString("id") to batchLabel(it) },
+                t("No laying flock yet."), t("Number of eggs"), close, pre, t("Add a flock") to { kind = Quick.NewBatch }) { id, qty, day ->
+                m.logProduction("batch", id, "eggs", qty, flocks.first { it.getString("id") == id }.s("tag"), day)
             }
         }
         Quick.Milk -> {
             val cows = animals.filter { it.s("species_id") in dairy && it.s("sex") == "female" }
                 .sortedBy { if (it.s("status") == "lactating") 0 else 1 }
-            PickAndQty(m, "🥛 " + t("Milk today"), cows.map { it.getString("id") to animalLabel(it) },
-                t("No milking animals yet."), t("Litres"), close, pre, t("Add an animal") to { kind = Quick.NewAnimal }) { id, qty, _ ->
-                m.logProduction("animal", id, "milk", qty, cows.first { it.getString("id") == id }.s("tag"))
+            PickAndQty(m, "🥛 " + t("Milk"), cows.map { it.getString("id") to animalLabel(it) },
+                t("No milking animals yet."), t("Litres"), close, pre, t("Add an animal") to { kind = Quick.NewAnimal }) { id, qty, day ->
+                m.logProduction("animal", id, "milk", qty, cows.first { it.getString("id") == id }.s("tag"), day)
             }
         }
         Quick.Death -> DeathForm(m, animals, batches, c, close)
         Quick.Sale -> SaleForm(m, animals, batches, c, close)
         Quick.Birth -> BirthForm(m, animals.filter { it.s("sex") == "female" && it.s("species_id") in mammals }, pre, close)
         Quick.Mating -> MatingForm(m, animals, pre, close)
-        Quick.NewAnimal -> NewAnimalForm(m, q, sp, close)
+        Quick.NewAnimal -> NewAnimalForm(m, q, sp, close = close)
+        Quick.Breeder -> NewAnimalForm(m, q, sp, birds = true, close = close)
         Quick.NewBatch -> NewBatchForm(m, q, sp, close)
         Quick.NewFish -> NewFishForm(m, q, sp, close)
         Quick.Feed -> {
             val feed = q.stock.filter { it.s("kind") == "feed" }.ifEmpty { q.stock }
-            PickAndQty(m, "🌾 " + t("Feed used today"), feed.map { it.getString("id") to "${it.s("name")} (${fmtQty(it.optDouble("on_hand"))} ${it.s("unit")})" },
-                t("No feed in stock yet."), t("How much"), close, null, if (canSetUp(m)) t("Add a feed") to { addFeed = true } else null) { id, qty, _ ->
+            PickAndQty(m, "🌾 " + t("Feed used"), feed.map { it.getString("id") to "${it.s("name")} (${fmtQty(it.optDouble("on_hand"))} ${it.s("unit")})" },
+                t("No feed in stock yet."), t("How much"), close, null, if (canSetUp(m)) t("Add a feed") to { addFeed = true } else null) { id, qty, day ->
                 val item = feed.first { it.getString("id") == id }
-                m.useStock(id, qty, "${fmtQty(qty)} ${item.s("unit")} ${item.s("name")}")
+                m.useStock(id, qty, "${fmtQty(qty)} ${item.s("unit")} ${item.s("name")}", day)
             }
         }
         Quick.FeedBought -> {
@@ -240,16 +245,16 @@ fun QuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
                 dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
             )
         }
-        Quick.Expense, Quick.Identify -> {}
+        else -> {}
     }
 }
 
-private fun animalLabel(a: JSONObject) = listOf(a.s("tag"), a.s("nickname")).filter { it.isNotEmpty() }.joinToString(" · ")
-private fun batchLabel(b: JSONObject) = listOf(b.s("tag"), b.s("name")).filter { it.isNotEmpty() }.joinToString(" · ")
+internal fun animalLabel(a: JSONObject) = listOf(a.s("tag"), a.s("nickname")).filter { it.isNotEmpty() }.joinToString(" · ")
+internal fun batchLabel(b: JSONObject) = listOf(b.s("tag"), b.s("name")).filter { it.isNotEmpty() }.joinToString(" · ")
 
 /** Choices as buttons; past 8, a search box narrows them. */
 @Composable
-private fun Picker(items: List<Pair<String, String>>, selected: String?, pick: (String) -> Unit) {
+internal fun Picker(items: List<Pair<String, String>>, selected: String?, pick: (String) -> Unit) {
     var needle by remember { mutableStateOf("") }
     if (items.size > 8) InputField(needle, { needle = it }, label = { Text(t("Search")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     val shown = items.filter { needle.isBlank() || it.second.contains(needle.trim(), ignoreCase = true) }.take(40)
@@ -263,6 +268,7 @@ private fun PickAndQty(m: AppModel, title: String, items: List<Pair<String, Stri
                        close: () -> Unit, pre: String? = null, add: Pair<String, () -> Unit>? = null, save: (String, Double, String) -> Unit) {
     var sel by remember { mutableStateOf(pre?.takeIf { id -> items.any { it.first == id } } ?: items.singleOrNull()?.first) }
     var text by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(LocalDate.now().toString()) }
     val qty = text.replace(',', '.').toDoubleOrNull()
     FormSheet(
         onDismissRequest = close,
@@ -274,12 +280,13 @@ private fun PickAndQty(m: AppModel, title: String, items: List<Pair<String, Stri
                     add?.let { (label, go) -> PopButton(go) { ButtonText("＋ $label") } }
                 } else {
                     Picker(items, sel) { sel = it }
+                    DateField(t("Day"), date, { date = it })
                     InputField(text, { text = it }, label = { Text(qtyLabel) }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 }
             }
         },
-        confirmButton = { PopButton({ save(sel!!, qty!!, ""); close() }, enabled = sel != null && qty != null && qty > 0 && qty < 100_000) { ButtonText(t("Save")) } },
+        confirmButton = { PopButton({ save(sel!!, qty!!, date); close() }, enabled = sel != null && qty != null && qty > 0 && qty < 100_000) { ButtonText(t("Save")) } },
         dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
     )
 }
@@ -308,6 +315,7 @@ private fun DeathForm(m: AppModel, animals: List<JSONObject>, batches: List<JSON
     var sel by remember { mutableStateOf(c.subjectId ?: onlyOne(if (group) batches else animals)) }
     var count by remember { mutableStateOf("1") }
     var cause by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(LocalDate.now().toString()) }
     val n = count.toIntOrNull()
     FormSheet(
         onDismissRequest = close,
@@ -315,6 +323,7 @@ private fun DeathForm(m: AppModel, animals: List<JSONObject>, batches: List<JSON
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AnimalOrBatch(animals, batches, group, sel, count, { group = it; sel = onlyOne(if (it) batches else animals) }, { sel = it }, { count = it })
+                DateField(t("Day"), date, { date = it })
                 InputField(cause, { cause = it.take(200) }, label = { Text(t("Cause, if known (optional)")) }, modifier = Modifier.fillMaxWidth())
                 Text(t("Several deaths close together are watched for signs of disease spreading."), fontSize = 12.sp, color = Muted)
             }
@@ -322,8 +331,8 @@ private fun DeathForm(m: AppModel, animals: List<JSONObject>, batches: List<JSON
         confirmButton = {
             PopButton({
                 val id = sel!!
-                if (group) m.recordDeath("batch", id, n, cause, batches.first { it.getString("id") == id }.s("tag"))
-                else m.recordDeath("animal", id, null, cause, animals.first { it.getString("id") == id }.s("tag"))
+                if (group) m.recordDeath("batch", id, n, cause, batches.first { it.getString("id") == id }.s("tag"), date)
+                else m.recordDeath("animal", id, null, cause, animals.first { it.getString("id") == id }.s("tag"), date)
                 close()
             }, enabled = sel != null && (!group || (n != null && n > 0))) { ButtonText(t("Save")) }
         },
@@ -337,6 +346,7 @@ private fun SaleForm(m: AppModel, animals: List<JSONObject>, batches: List<JSONO
     var sel by remember { mutableStateOf(c.subjectId ?: onlyOne(if (group) batches else animals)) }
     var count by remember { mutableStateOf("1") }
     var price by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(LocalDate.now().toString()) }
     var buyer by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
@@ -351,6 +361,7 @@ private fun SaleForm(m: AppModel, animals: List<JSONObject>, batches: List<JSONO
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AnimalOrBatch(animals, batches, group, sel, count, { group = it; sel = onlyOne(if (it) batches else animals) }, { sel = it }, { count = it })
+                DateField(t("Day"), date, { date = it })
                 InputField(price, { price = it.take(12) }, label = { Text(t("Price received") + " ($currency)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 InputField(buyer, { buyer = it.take(120) }, label = { Text(t("Buyer (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -373,10 +384,10 @@ private fun SaleForm(m: AppModel, animals: List<JSONObject>, batches: List<JSONO
                 if (group) {
                     data.put("count", n)
                     val b = batches.first { it.getString("id") == id }
-                    m.recordEvent(if (isFish) "harvest" else "sale", "batch", id, data, "💰 " + t("Sale recorded for %s").format(b.s("tag")))
+                    m.recordEvent(if (isFish) "harvest" else "sale", "batch", id, data, "💰 " + t("Sale recorded for %s").format(b.s("tag")), date)
                 } else {
                     val a = animals.first { it.getString("id") == id }
-                    m.recordEvent("sale", "animal", id, data, "💰 " + t("Sale recorded for %s").format(a.s("tag")))
+                    m.recordEvent("sale", "animal", id, data, "💰 " + t("Sale recorded for %s").format(a.s("tag")), date)
                 }
                 close()
             }, enabled = sel != null && contactOk && (!group || (n != null && n > 0)) && (price.isBlank() || (minor != null && minor >= 0))) { ButtonText(t("Save")) }
@@ -390,6 +401,7 @@ private fun BirthForm(m: AppModel, mothers: List<JSONObject>, pre: String?, clos
     var sel by remember { mutableStateOf(pre?.takeIf { id -> mothers.any { it.getString("id") == id } } ?: mothers.singleOrNull()?.getString("id")) }
     var alive by remember { mutableStateOf("1") }
     var dead by remember { mutableStateOf("0") }
+    var date by remember { mutableStateOf(LocalDate.now().toString()) }
     val nAlive = alive.toIntOrNull()
     val nDead = dead.toIntOrNull()
     FormSheet(
@@ -407,6 +419,7 @@ private fun BirthForm(m: AppModel, mothers: List<JSONObject>, pre: String?, clos
                         InputField(dead, { dead = it.filter(Char::isDigit).take(2) }, label = { Text(t("Born dead")) }, singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
                     }
+                    DateField(t("Day"), date, { date = it })
                     Text(t("Each one born alive gets its own ID, with this mother and the father from her last mating."), fontSize = 12.sp, color = Muted)
                 }
             }
@@ -414,7 +427,7 @@ private fun BirthForm(m: AppModel, mothers: List<JSONObject>, pre: String?, clos
         confirmButton = {
             PopButton({
                 val a = mothers.first { it.getString("id") == sel }
-                m.recordEvent("birth", "animal", sel!!, JSONObject().put("alive", nAlive).put("dead", nDead), "🍼 " + t("Birth recorded for %s").format(a.s("tag")))
+                m.recordEvent("birth", "animal", sel!!, JSONObject().put("alive", nAlive).put("dead", nDead), "🍼 " + t("Birth recorded for %s").format(a.s("tag")), date)
                 close()
             }, enabled = sel != null && nAlive != null && nDead != null && nAlive + nDead > 0) { ButtonText(t("Save")) }
         },
@@ -427,6 +440,9 @@ private fun MatingForm(m: AppModel, animals: List<JSONObject>, pre: String?, clo
     val females = animals.filter { it.s("sex") == "female" && it.s("species_id") in mammals && it.s("status") != "pregnant" }
     var sel by remember { mutableStateOf(pre?.takeIf { id -> females.any { it.getString("id") == id } } ?: females.singleOrNull()?.getString("id")) }
     var sire by remember { mutableStateOf<String?>(null) }
+    var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    var related by remember { mutableStateOf("") }
+    LaunchedEffect(sel, sire) { related = if (sel != null && sire != null) m.relation(sel!!, sire!!) else "" }
     var note by remember { mutableStateOf("") }
     val dam = females.firstOrNull { it.getString("id") == sel }
     val males = animals.filter { it.s("sex") == "male" && dam != null && it.s("species_id") == dam.s("species_id") }
@@ -443,6 +459,8 @@ private fun MatingForm(m: AppModel, animals: List<JSONObject>, pre: String?, clo
                         Text(t("Male on this farm (optional)"), fontSize = 13.sp, color = Muted)
                         Picker(males.map { it.getString("id") to animalLabel(it) }, sire) { sire = if (sire == it) null else it }
                     }
+                    if (related.isNotEmpty()) Text("⚠️ " + t("These two are related: %s. Choose another male if you can.").format(t(related)), fontSize = 13.sp, color = Warn)
+                    DateField(t("Day"), date, { date = it })
                     InputField(note, { note = it.take(120) }, label = { Text(t("Or: AI straw, or a male from elsewhere (optional)")) }, modifier = Modifier.fillMaxWidth())
                     Text(t("The app works out the pregnancy check and due date from this."), fontSize = 12.sp, color = Muted)
                 }
@@ -453,7 +471,7 @@ private fun MatingForm(m: AppModel, animals: List<JSONObject>, pre: String?, clo
                 val data = JSONObject()
                 sire?.let { data.put("sire_id", it) }
                 if (note.isNotBlank()) data.put("sire_note", note.trim())
-                m.recordEvent("service", "animal", sel!!, data, "💞 " + t("Mating recorded for %s").format(dam!!.s("tag")))
+                m.recordEvent("service", "animal", sel!!, data, "💞 " + t("Mating recorded for %s").format(dam!!.s("tag")), date)
                 close()
             }, enabled = sel != null) { ButtonText(t("Save")) }
         },
@@ -461,12 +479,10 @@ private fun MatingForm(m: AppModel, animals: List<JSONObject>, pre: String?, clo
     )
 }
 
-private val dateRe = Regex("""\d{4}-\d{2}-\d{2}""")
-
 @Composable
-private fun NewAnimalForm(m: AppModel, q: QuickData, preset: String?, close: () -> Unit) {
-    // Individually tracked species: the farm's own first, then the rest of the catalog.
-    val kinds = q.species.filter { it.s("mode") == "individual" && it.s("category") == "livestock" }
+private fun NewAnimalForm(m: AppModel, q: QuickData, preset: String?, birds: Boolean = false, close: () -> Unit) {
+    // Animals and breeding birds with an ID of their own: the farm's own kinds first, then the rest of the catalog.
+    val kinds = q.species.filter { it.s("category") == "poultry" || (!birds && it.s("mode") == "individual" && it.s("category") == "livestock") }
         .sortedBy { if (it.optBoolean("enabled")) 0 else 1 }.map { it.s("id") }.ifEmpty { mammals.toList() }
     var sp by remember { mutableStateOf(preset?.takeIf { it in kinds } ?: kinds.firstOrNull()) }
     var sex by remember { mutableStateOf("female") }
@@ -475,28 +491,32 @@ private fun NewAnimalForm(m: AppModel, q: QuickData, preset: String?, close: () 
     var dob by remember { mutableStateOf("") }
     var source by remember { mutableStateOf("purchased") }
     var mother by remember { mutableStateOf<String?>(null) }
+    var father by remember { mutableStateOf<String?>(null) }
+    var date by remember { mutableStateOf(LocalDate.now().toString()) }
     var price by remember { mutableStateOf("") }
     val currency = m.farm?.currency ?: "INR"
     val minor = toMinor(price, currency)
     val manager = m.farm?.role != "worker"
     val mothers = q.animals.filter { it.s("species_id") == sp && it.s("sex") == "female" && it.s("status") !in gone }
-    val dobOk = dob.isBlank() || dateRe.matches(dob.trim())
+    val fathers = q.animals.filter { it.s("species_id") == sp && it.s("sex") == "male" && it.s("status") !in gone }
+    val bird = sp in poultry
     FormSheet(
         onDismissRequest = close,
-        title = { Text("➕ " + t("New animal")) },
+        title = { Text(if (birds) "🐓 " + t("New breeding bird") else "➕ " + t("New animal")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    kinds.forEach { k -> PickChip(selected = sp == k, onClick = { sp = k; mother = null }, label = { ChipText("${speciesIcon(k)} ${t(speciesName(k))}") }) }
+                    kinds.forEach { k -> PickChip(selected = sp == k, onClick = { sp = k; mother = null; father = null }, label = { ChipText("${speciesIcon(k)} ${t(speciesName(k))}") }) }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("female", "male", "unknown").forEach { v -> PickChip(selected = sex == v, onClick = { sex = v }, label = { ChipText(t(v)) }) }
+                    listOf("female", "male", "unknown").forEach { v -> PickChip(selected = sex == v, onClick = { sex = v }, label = { ChipText(sexWord(sp ?: "", v)) }) }
                 }
+                if (bird) Text(t("For breeders you follow one by one. Keep the rest as a flock."), fontSize = 12.sp, color = Muted)
                 InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 // Type-ahead from the breeds already on the farm for this kind of animal.
                 val breeds = remember(sp, m.animals) { m.animals.list { getJSONObject(it) }.filter { it.s("species_id") == sp }.map { it.s("breed") } }
                 AutoField(breed, { breed = it.take(60) }, breeds, Modifier.fillMaxWidth(), label = { Text(t("Breed (optional)")) })
-                InputField(dob, { dob = it.take(10) }, label = { Text(t("Born (YYYY-MM-DD), if known")) }, singleLine = true, isError = !dobOk, modifier = Modifier.fillMaxWidth())
+                DateField(t(if (bird) "Hatched on, if known" else "Born on, if known"), dob, { dob = it }, optional = true)
                 Text(t("The date of birth sets its vaccination schedule."), fontSize = 12.sp, color = Muted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("purchased" to "Bought", "born" to "Born here", "gift" to "Gift").forEach { (v, l) ->
@@ -507,6 +527,11 @@ private fun NewAnimalForm(m: AppModel, q: QuickData, preset: String?, close: () 
                     Text(t("Mother (optional)"), fontSize = 13.sp, color = Muted)
                     Picker(mothers.map { it.getString("id") to animalLabel(it) }, mother) { mother = if (mother == it) null else it }
                 }
+                if (source == "born" && fathers.isNotEmpty()) {
+                    Text(t("Father (optional)"), fontSize = 13.sp, color = Muted)
+                    Picker(fathers.map { it.getString("id") to animalLabel(it) }, father) { father = if (father == it) null else it }
+                }
+                if (source != "born") DateField(t("Came to the farm on"), date, { date = it })
                 if (source == "purchased" && manager) InputField(price, { price = it.take(12) }, label = { Text(t("Price paid (optional)") + " ($currency)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 Text(t("It gets the next ID for its kind, such as COW-26-0004."), fontSize = 12.sp, color = Muted)
@@ -516,11 +541,11 @@ private fun NewAnimalForm(m: AppModel, q: QuickData, preset: String?, close: () 
             PopButton({
                 val b = JSONObject().put("species_id", sp).put("sex", sex).put("nickname", name.trim()).put("breed", breed.trim()).put("source", source)
                 if (dob.isNotBlank()) b.put("dob", dob.trim())
-                mother?.let { b.put("dam_id", it) }
+                if (source == "born") { mother?.let { b.put("dam_id", it) }; father?.let { b.put("sire_id", it) } } else b.put("date", date)
                 if (source == "purchased" && minor != null && minor > 0) b.put("purchase_price_minor", minor).put("purchase_kind", "setup")
                 m.addAnimal(b)
                 close()
-            }, enabled = sp != null && dobOk && (price.isBlank() || minor != null)) { ButtonText(t("Add")) }
+            }, enabled = sp != null && (price.isBlank() || minor != null)) { ButtonText(t("Add")) }
         },
         dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
     )
@@ -540,6 +565,10 @@ private fun NewBatchForm(m: AppModel, q: QuickData, preset: String?, close: () -
     var name by remember { mutableStateOf("") }
     var count by remember { mutableStateOf("") }
     var cost by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    var born by remember { mutableStateOf("") }
+    var family by remember { mutableStateOf(false) }
+    var parents by remember(sp) { mutableStateOf(Parents()) }
     val currency = m.farm?.currency ?: "INR"
     val minor = toMinor(cost, currency)
     val n = count.toIntOrNull()
@@ -560,14 +589,20 @@ private fun NewBatchForm(m: AppModel, q: QuickData, preset: String?, close: () -
                 }
                 InputField(count, { count = it.filter(Char::isDigit).take(7) }, label = { Text(t("How many")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                DateField(t(if (stage == "incubating") "Eggs set on" else "Started on"), date, { date = it })
+                if (stage != "incubating") DateField(t("Hatched or born on, if known"), born, { born = it }, optional = true)
                 InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (!family) GhostButton({ family = true }) { ButtonText("👪 " + t("Add its parents (optional)"), "👪 " + t("Parents")) }
+                else sp?.let { ParentsFields(m, q, it, null, parents) { p -> parents = p } }
                 if (m.farm?.role != "worker") InputField(cost, { cost = it.take(12) }, label = { Text(t("Price paid (optional)") + " ($currency)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = {
             PopButton({
-                val b = JSONObject().put("species_id", sp).put("live_count", n).put("name", name.trim()).put("purpose", purpose).put("stage", stage)
+                val b = JSONObject().put("species_id", sp).put("live_count", n).put("name", name.trim()).put("purpose", purpose).put("stage", stage).put("start_date", date)
+                if (born.isNotEmpty() && stage != "incubating") b.put("born_on", born)
+                if (parents.any) parents.put(b)
                 if (minor != null && minor > 0) b.put("cost_minor", minor).put("cost_kind", "setup")
                 m.addBatch(b)
                 close()
@@ -591,6 +626,7 @@ private fun ExpenseForm(m: AppModel, close: () -> Unit) {
     var cat by remember { mutableStateOf("feed") }
     var amount by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(LocalDate.now().toString()) }
     val currency = m.farm?.currency ?: "INR"
     val minor = toMinor(amount, currency)
     FormSheet(
@@ -603,10 +639,11 @@ private fun ExpenseForm(m: AppModel, close: () -> Unit) {
                 }
                 InputField(amount, { amount = it.take(12) }, label = { Text(t("Amount") + " ($currency)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                DateField(t("Day"), date, { date = it })
                 InputField(note, { note = it.take(200) }, label = { Text(t("What for (optional)")) }, modifier = Modifier.fillMaxWidth())
             }
         },
-        confirmButton = { PopButton({ m.addExpense(cat, minor!!, note); close() }, enabled = minor != null && minor > 0) { ButtonText(t("Save")) } },
+        confirmButton = { PopButton({ m.addExpense(cat, minor!!, note, date); close() }, enabled = minor != null && minor > 0) { ButtonText(t("Save")) } },
         dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
     )
 }
@@ -905,6 +942,7 @@ private fun NewFishForm(m: AppModel, q: QuickData, preset: String?, close: () ->
     var name by remember { mutableStateOf("") }
     var count by remember { mutableStateOf("") }
     var cost by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(LocalDate.now().toString()) }
     val currency = m.farm?.currency ?: "INR"
     val minor = toMinor(cost, currency)
     val n = count.toIntOrNull()
@@ -926,6 +964,7 @@ private fun NewFishForm(m: AppModel, q: QuickData, preset: String?, close: () ->
                 }
                 InputField(count, { count = it.filter(Char::isDigit).take(7) }, label = { Text(t("How many")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                DateField(t("Stocked on"), date, { date = it })
                 Text(t("Pond or tank"), fontSize = 13.sp, color = Muted)
                 if (ponds.isEmpty()) Text(t("No pond or tank yet. You can add one now, or leave it and move the batch later."), fontSize = 12.sp, color = Muted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -941,7 +980,7 @@ private fun NewFishForm(m: AppModel, q: QuickData, preset: String?, close: () ->
         },
         confirmButton = {
             PopButton({
-                val b = JSONObject().put("species_id", sp).put("live_count", n).put("name", name.trim()).put("stage", stage)
+                val b = JSONObject().put("species_id", sp).put("live_count", n).put("name", name.trim()).put("stage", stage).put("start_date", date)
                 cfg?.optJSONArray("purposes").list { getString(it) }.firstOrNull()?.let { b.put("purpose", it) }
                 pond?.let { b.put("location_id", it) }
                 if (minor != null && minor > 0) b.put("cost_minor", minor).put("cost_kind", "setup")

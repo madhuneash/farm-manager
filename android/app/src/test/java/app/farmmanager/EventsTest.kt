@@ -25,8 +25,8 @@ class EventsTest {
 
     @Test
     fun harvestWindowHasDates() {
-        val h = JSONObject("""{"from":"2027-01-20","to":"2027-02-15","days_left":33,"label":"Harvest"}""")
-        assertEquals("Harvest 2027-01-20 to 2027-02-15 (in 33 days)", harvestLine(h))
+        val h = JSONObject("""{"from":"2031-01-20","to":"2031-02-15","days_left":33,"label":"Harvest"}""")
+        assertEquals("Harvest 20 Jan 2031 to 15 Feb 2031 (in 33 days)", harvestLine(h))
         assertEquals(null, harvestLine(JSONObject("""{"label":"Harvest"}""")))
     }
 

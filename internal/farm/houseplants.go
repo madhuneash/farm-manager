@@ -829,7 +829,7 @@ func (s *Store) GetPlantID(ctx context.Context, farmID, id string) (PlantIDReque
 
 // ListPlantIDs returns recent identifications.
 func (s *Store) ListPlantIDs(ctx context.Context, farmID string) ([]PlantIDRequest, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT `+pidCols+` FROM plant_ids WHERE farm_id=? ORDER BY created_at DESC LIMIT 12`, farmID)
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+pidCols+` FROM plant_ids WHERE farm_id=? AND kind<>'crop' ORDER BY created_at DESC LIMIT 12`, farmID)
 	if err != nil {
 		return nil, err
 	}

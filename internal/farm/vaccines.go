@@ -20,8 +20,9 @@ import (
 type FarmVaccine struct {
 	catalog.Vaccine
 	Enabled bool   `json:"enabled"`
-	Origin  string `json:"origin"` // builtin | custom | agent
-	Status  string `json:"status"` // active | suggested (from the agent, waiting for a manager)
+	Edited  bool   `json:"edited,omitempty"` // a built-in one the farm changed
+	Origin  string `json:"origin"`           // builtin | custom | agent
+	Status  string `json:"status"`           // active | suggested (from the agent, waiting for a manager)
 }
 
 // VaccineDose is the next dose of one vaccine for one animal or batch.
@@ -115,6 +116,11 @@ func (s *Store) FarmVaccines(ctx context.Context, farmID string) (catalog.Schedu
 		fv := FarmVaccine{Vaccine: v, Enabled: !v.RiskBased, Origin: "builtin", Status: "active"}
 		if r, ok := own[v.ID]; ok {
 			fv.Enabled = r.enabled
+			var own catalog.Vaccine
+			if json.Unmarshal([]byte(r.data), &own) == nil && own.Name != "" {
+				own.ID = v.ID
+				fv.Vaccine, fv.Edited = own, true
+			}
 		}
 		out = append(out, fv)
 	}
@@ -163,13 +169,12 @@ func (s *Store) SetFarmVaccine(ctx context.Context, farmID, userID, vaccineID st
 	return s.Audit(ctx, s.DB, farmID, userID, "vaccine.set", "vaccine", vaccineID, fmt.Sprint(enabled))
 }
 
-// AddFarmVaccine adds a vaccine of the farm's own (origin custom) or one suggested by the agent (origin
-// agent, which waits for a manager to turn it on).
-func (s *Store) AddFarmVaccine(ctx context.Context, farmID, userID, origin string, v catalog.Vaccine) (FarmVaccine, error) {
+// cleanVaccine checks a vaccine typed in by the farm.
+func cleanVaccine(v catalog.Vaccine) (catalog.Vaccine, error) {
 	v.Name, v.Disease = clipRunes(strings.TrimSpace(v.Name), 120), clipRunes(strings.TrimSpace(v.Disease), 160)
 	v.Controls, v.Note = clipRunes(strings.TrimSpace(v.Controls), 400), clipRunes(strings.TrimSpace(v.Note), 600)
 	if v.Name == "" || v.Disease == "" {
-		return FarmVaccine{}, Invalid("give the vaccine's name and the disease it prevents")
+		return v, Invalid("give the vaccine's name and the disease it prevents")
 	}
 	var known []string
 	for _, sp := range v.Species {
@@ -178,18 +183,18 @@ func (s *Store) AddFarmVaccine(ctx context.Context, farmID, userID, origin strin
 		}
 	}
 	if len(known) == 0 {
-		return FarmVaccine{}, Invalid("choose which animals get it")
+		return v, Invalid("choose which animals get it")
 	}
 	v.Species = known
 	if v.Sex != "" && v.Sex != "female" && v.Sex != "male" {
-		return FarmVaccine{}, Invalid("sex must be female, male or empty")
+		return v, Invalid("sex must be female, male or empty")
 	}
 	if v.FirstAge < 1 || v.FirstAge > 3650 || v.Booster < 0 || v.Booster > 730 || v.Repeat < 0 || v.Repeat > 3650 || v.UntilAge < 0 || (v.UntilAge > 0 && v.UntilAge < v.FirstAge) {
-		return FarmVaccine{}, Invalid("check the ages and intervals (in days)")
+		return v, Invalid("check the ages and intervals (in days)")
 	}
 	for _, m := range v.Months {
 		if m < 1 || m > 12 {
-			return FarmVaccine{}, Invalid("months must be 1 to 12")
+			return v, Invalid("months must be 1 to 12")
 		}
 	}
 	var src []string
@@ -201,7 +206,55 @@ func (s *Store) AddFarmVaccine(ctx context.Context, farmID, userID, origin strin
 			break
 		}
 	}
-	v.Sources, v.Custom, v.Verified = src, true, false
+	v.Sources = src
+	return v, nil
+}
+
+// UpdateFarmVaccine changes a vaccine's name, ages and intervals. A built-in one keeps its source and can be
+// put back as it was with RemoveFarmVaccine.
+func (s *Store) UpdateFarmVaccine(ctx context.Context, farmID, userID, vaccineID string, v catalog.Vaccine) error {
+	_, list, err := s.FarmVaccines(ctx, farmID)
+	if err != nil {
+		return err
+	}
+	for _, cur := range list {
+		if cur.ID != vaccineID {
+			continue
+		}
+		if len(v.Sources) == 0 {
+			v.Sources = cur.Sources
+		}
+		if v, err = cleanVaccine(v); err != nil {
+			return err
+		}
+		v.ID, v.Verified, v.Custom, v.RiskBased, v.RegionNote = "", false, cur.Origin != "builtin", cur.RiskBased, ""
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return err
+		}
+		if cur.Origin == "builtin" {
+			_, err = s.DB.ExecContext(ctx, `INSERT INTO farm_vaccines(id,farm_id,vaccine_id,enabled,origin,status,data,updated_by,updated_at) VALUES (?,?,?,?,'builtin','active',?,?,?)
+				ON CONFLICT(farm_id,vaccine_id) DO UPDATE SET data=excluded.data, updated_by=excluded.updated_by, updated_at=excluded.updated_at`,
+				NewID(), farmID, vaccineID, cur.Enabled, string(raw), userID, s.stamp())
+		} else {
+			_, err = s.DB.ExecContext(ctx, `UPDATE farm_vaccines SET data=?, updated_by=?, updated_at=? WHERE farm_id=? AND vaccine_id=?`, string(raw), userID, s.stamp(), farmID, vaccineID)
+		}
+		if err != nil {
+			return err
+		}
+		return s.Audit(ctx, s.DB, farmID, userID, "vaccine.edit", "vaccine", vaccineID, v.Name)
+	}
+	return ErrNotFound
+}
+
+// AddFarmVaccine adds a vaccine of the farm's own (origin custom) or one suggested by the agent (origin
+// agent, which waits for a manager to turn it on).
+func (s *Store) AddFarmVaccine(ctx context.Context, farmID, userID, origin string, v catalog.Vaccine) (FarmVaccine, error) {
+	v, err := cleanVaccine(v)
+	if err != nil {
+		return FarmVaccine{}, err
+	}
+	v.Custom, v.Verified = true, false
 	status, enabled := "active", true
 	if origin == "agent" {
 		status, enabled = "suggested", false
@@ -222,8 +275,16 @@ func (s *Store) AddFarmVaccine(ctx context.Context, farmID, userID, origin strin
 	return FarmVaccine{Vaccine: v, Enabled: enabled, Origin: origin, Status: status}, nil
 }
 
-// RemoveFarmVaccine deletes one of the farm's own or suggested vaccines. Built-in ones are turned off instead.
+// RemoveFarmVaccine deletes one of the farm's own or suggested vaccines. A built-in one the farm changed goes
+// back to the official schedule.
 func (s *Store) RemoveFarmVaccine(ctx context.Context, farmID, userID, vaccineID string) error {
+	back, err := s.DB.ExecContext(ctx, `UPDATE farm_vaccines SET data='{}', updated_by=?, updated_at=? WHERE farm_id=? AND vaccine_id=? AND origin='builtin' AND data<>'{}'`, userID, s.stamp(), farmID, vaccineID)
+	if err != nil {
+		return err
+	}
+	if n, _ := back.RowsAffected(); n > 0 {
+		return s.Audit(ctx, s.DB, farmID, userID, "vaccine.reset", "vaccine", vaccineID, "")
+	}
 	res, err := s.DB.ExecContext(ctx, `DELETE FROM farm_vaccines WHERE farm_id=? AND vaccine_id=? AND origin<>'builtin'`, farmID, vaccineID)
 	if err != nil {
 		return err

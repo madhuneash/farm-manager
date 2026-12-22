@@ -1,5 +1,7 @@
 package app.farmmanager
 
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.draw.clipToBounds
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -109,6 +111,7 @@ import androidx.compose.ui.unit.sp
  * A form or question in a modal bottom sheet with a drag handle, in the thumb's reach. Takes the same arguments
  * as AlertDialog, so any dialog becomes a sheet by its name alone.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun FormSheet(
     onDismissRequest: () -> Unit,
@@ -123,17 +126,18 @@ fun FormSheet(
         onDismissRequest = onDismissRequest, sheetState = state, modifier = modifier, containerColor = Palette.Deep, contentColor = Palette.Text,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), dragHandle = { BottomSheetDefaults.DragHandle(color = Palette.Muted) },
     ) {
+        val room = Ui.searching && WindowInsets.isImeVisible
         Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
-            title?.let {
+            if (!room) title?.let {
                 ProvideTextStyle(MaterialTheme.typography.headlineSmall) { it() }
                 Spacer(Modifier.height(16.dp))
             }
             text?.let {
                 ProvideTextStyle(MaterialTheme.typography.bodyLarge) { Box(Modifier.weight(1f, fill = false)) { it() } }
             }
-            Spacer(Modifier.height(16.dp))
+            if (!room) Spacer(Modifier.height(16.dp))
             // Side by side where they fit, one under the other where they don't.
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), itemVerticalAlignment = Alignment.CenterVertically) {
+            if (!room) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), itemVerticalAlignment = Alignment.CenterVertically) {
                 dismissButton?.invoke()
                 confirmButton()
             }

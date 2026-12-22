@@ -133,7 +133,12 @@ func (s *Server) getPlot(w http.ResponseWriter, r *http.Request, u account.User,
 		s.fail(w, r, err)
 		return
 	}
-	out := map[string]any{"plot": p, "plan": plan, "logs": logs, "advice": adv, "agent_enabled": s.Agent != nil}
+	more, err := s.Farms.PlotCropPlans(ctx, f.ID, p, r.URL.Query().Get("method"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := map[string]any{"plot": p, "crops": more, "mix": farm.PlotMix(p), "plan": plan, "logs": logs, "advice": adv, "agent_enabled": s.Agent != nil}
 	if f.Role != "worker" {
 		entries, err := s.Farms.ListMoney(ctx, f.ID, farm.MoneyFilter{LinkType: "plot", LinkID: id})
 		if err != nil {

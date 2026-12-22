@@ -83,7 +83,10 @@ func TestVaccinePlanFromBirth(t *testing.T) {
 	if d := doseOf(t, subjectOf(t, plan, calf.ID), "fmd"); d.Dose != "booster" || d.Due != "2026-07-01" || len(d.Given) != 1 {
 		t.Errorf("FMD booster: %+v", d)
 	}
+	now := s.Now
+	s.Now = func() time.Time { return time.Date(2026, 7, 1, 9, 0, 0, 0, time.UTC) }
 	s.RecordVaccination(ctx, f, u, "INR", "fmd", "2026-07-01", "", "", []string{"animal|" + calf.ID})
+	s.Now = now
 	plan, _ = s.VaccinePlan(ctx, f)
 	if d := doseOf(t, subjectOf(t, plan, calf.ID), "fmd"); d.Dose != "repeat" || d.Due != "2026-12-28" {
 		t.Errorf("FMD every 6 months: %+v", d)

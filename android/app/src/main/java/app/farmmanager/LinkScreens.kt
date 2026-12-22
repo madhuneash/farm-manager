@@ -1,5 +1,7 @@
 package app.farmmanager
 
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
@@ -230,10 +232,10 @@ fun FullAppScreen(m: AppModel) {
     }
 }
 
-/** The app logo: the farmer, cow and dog badge on dark green. */
+/** The app logo: a green sprout at sunrise over ploughed rows, on white. */
 @Composable
 internal fun AppLogo(size: Int = 96) {
-    Box(Modifier.size(size.dp).background(Color(0xFF163820), RoundedCornerShape((size * 0.22f).dp)), contentAlignment = Alignment.Center) {
-        Image(painterResource(R.mipmap.ic_launcher_fg), contentDescription = null, modifier = Modifier.size((size * 1.35f).dp))
+    Box(Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.22f).dp)).background(Color.White), contentAlignment = Alignment.Center) {
+        Image(painterResource(R.mipmap.ic_launcher_fg), contentDescription = null, modifier = Modifier.requiredSize((size * 1.5f).dp))
     }
 }

@@ -57,6 +57,9 @@ func (s *Store) RecordEvent(ctx context.Context, farmID, userID, currency string
 	if _, err := ParseDate(e.Date); err != nil {
 		return res, err
 	}
+	if e.Date > addDays(s.today(), 1) { // a day's grace for a phone in another time zone
+		return res, Invalid("the date can't be in the future")
+	}
 	if e.Data == nil {
 		e.Data = map[string]any{}
 	}
@@ -567,7 +570,8 @@ func (a *applier) batch() error {
 		loc := a.str("location_id")
 		nb, err := a.s.createBatchTx(a.ctx, a.tx, a.farmID, a.userID, Batch{
 			SpeciesID: b.SpeciesID, Name: "Split from " + b.Tag, Purpose: b.Purpose, Stage: b.Stage,
-			LocationID: nilIfEmpty(&loc), LiveCount: n, StartDate: a.e.Date, DamID: b.DamID,
+			LocationID: nilIfEmpty(&loc), LiveCount: n, StartDate: a.e.Date, BornOn: bornOf(b, a.e.Date), DamID: b.DamID,
+			SireID: b.SireID, SireNote: b.SireNote, DamIDs: b.DamIDs, ParentBatchID: b.ParentBatchID, SplitFrom: &b.ID,
 		})
 		if err != nil {
 			return err
@@ -581,9 +585,16 @@ func (a *applier) batch() error {
 		}
 		sex := a.str("sex")
 		dob := b.StartDate
+		if b.BornOn != nil && *b.BornOn != "" {
+			dob = *b.BornOn
+		}
+		dam := b.DamID
+		if dam == nil && len(b.DamIDs) == 1 {
+			dam = &b.DamIDs[0] // one hen: she is the mother; with several nobody knows which
+		}
 		child, err := a.s.createAnimalTx(a.ctx, a.tx, a.farmID, a.userID, NewAnimal{
 			Animal: Animal{SpeciesID: b.SpeciesID, Sex: sex, Nickname: a.str("nickname"), DOB: &dob, Source: "promoted",
-				LocationID: b.LocationID, DamID: b.DamID, OriginBatchID: &b.ID},
+				LocationID: b.LocationID, DamID: dam, SireID: b.SireID, SireNote: b.SireNote, OriginBatchID: &b.ID},
 			Date: a.e.Date,
 		})
 		if err != nil {

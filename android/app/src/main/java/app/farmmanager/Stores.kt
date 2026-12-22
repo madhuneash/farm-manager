@@ -133,12 +133,13 @@ fun StoreDetail(m: AppModel) {
                 if (!compost) Field(t("Used a day"), kgs(x.optDouble("use_per_day_kg")))
             }
             Text(t("Record"), fontWeight = FontWeight.Bold, color = Look.ink, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            if (logs.isNotEmpty()) Column(Modifier.padding(horizontal = 16.dp)) { HoldHint(m) }
         }
         if (logs.isEmpty()) item { Empty(t("Nothing logged yet.")) }
         items(logs) { l ->
             val data = l.optJSONObject("data") ?: JSONObject()
             val void = !l.isNull("voided_at")
-            Panel {
+            LogRow(m, "store", l, t(storeLogs.toMap()[l.s("type")] ?: l.s("type"))) {
                 Text("${t(storeLogs.toMap()[l.s("type")] ?: l.s("type"))} · ${shortDay(l.s("date"))}", fontWeight = FontWeight.Bold, color = if (void) Muted else Color.Unspecified)
                 val bits = listOfNotNull(
                     l.optDouble("qty_kg").takeIf { it > 0 }?.let { kgs(it) },
@@ -166,6 +167,7 @@ internal fun StoreLogDialog(m: AppModel, store: JSONObject?, start: String, grou
     var forWhat by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
     val manager = m.farm?.role != "worker"
     val currency = m.farm?.currency ?: "INR"
     val needsQty = type in setOf("add", "harvest", "use", "sell", "spoil")
@@ -188,6 +190,7 @@ internal fun StoreLogDialog(m: AppModel, store: JSONObject?, start: String, grou
                 if (type == "use") InputField(forWhat, { forWhat = it.take(60) }, label = { Text(t(if (compost) "Used on (plot or crop)" else "Fed to")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (manager && (type == "sell" || type == "add")) InputField(price, { price = it.take(12) }, label = { Text(t(if (type == "sell") "Sold for (optional)" else "Cost (optional)") + " ($currency)") },
                     singleLine = true, isError = !priceOk, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                DateField(t("Day"), date, { date = it })
                 InputField(notes, { notes = it.take(300) }, label = { Text(t("Notes")) }, modifier = Modifier.fillMaxWidth())
             }
         },
@@ -196,7 +199,7 @@ internal fun StoreLogDialog(m: AppModel, store: JSONObject?, start: String, grou
                 val data = JSONObject()
                 if (forWhat.isNotBlank()) data.put("for", forWhat.trim())
                 toMinor(price, currency)?.takeIf { it > 0 && price.isNotBlank() }?.let { data.put(if (type == "sell") "price_minor" else "cost_minor", it) }
-                m.logStore(id!!, type, if (needsQty) qty.replace(',', '.').toDouble() else 0.0, data, notes.trim())
+                m.logStore(id!!, type, if (needsQty) qty.replace(',', '.').toDouble() else 0.0, data, notes.trim(), date)
                 close()
             }, enabled = id != null && qtyOk && priceOk) { ButtonText(t("Save")) }
         },
@@ -228,8 +231,7 @@ internal fun NewStoreForm(m: AppModel, group: String, close: () -> Unit) {
                 kinds.firstOrNull { it.s("id") == kind }?.let { Text(t(it.s("note")), fontSize = 12.sp, color = Muted) }
                 InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 InputField(crop, { crop = it.take(80) }, label = { Text(t(if (compost) "Made from" else "Fodder crop")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                InputField(started, { started = it.take(10) }, label = { Text(t(if (compost) "Started on (YYYY-MM-DD), empty for today" else "Made or brought in (YYYY-MM-DD), empty for today")) },
-                    singleLine = true, isError = !dateOk, modifier = Modifier.fillMaxWidth())
+                DateField(t(if (compost) "Started on" else "Made or brought in"), started.ifEmpty { java.time.LocalDate.now().toString() }, { started = it })
                 InputField(amount, { amount = it.take(10) }, label = { Text(t(if (compost) "Material put in (kg)" else "Amount (kg)")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 if (kind == "vermicompost") InputField(worms, { worms = it.take(8) }, label = { Text(t("Worms added (kg)")) }, singleLine = true,

@@ -151,7 +151,8 @@ fun HiveDetail(m: AppModel) {
             }
             "Record" -> {
                 if (logs.isEmpty()) item { Empty(t("Nothing logged yet. Tap 🔍 Inspect after each look inside.")) }
-                items(logs) { l -> HiveLogRow(l, currency) }
+                else item { Column(Modifier.padding(horizontal = 16.dp)) { HoldHint(m) } }
+                items(logs) { l -> HiveLogRow(m, l, currency) }
             }
             else -> item {
                 Panel(t("Colony")) {
@@ -174,7 +175,7 @@ fun HiveDetail(m: AppModel) {
 }
 
 @Composable
-private fun HiveLogRow(l: JSONObject, currency: String) {
+private fun HiveLogRow(m: AppModel, l: JSONObject, currency: String) {
     val d = l.optJSONObject("data") ?: JSONObject()
     val bits = mutableListOf<String>()
     when (l.s("type")) {
@@ -198,7 +199,8 @@ private fun HiveLogRow(l: JSONObject, currency: String) {
     if (d.optLong("price_minor") > 0) bits += t("sold for %s").format(money(d.optLong("price_minor"), currency))
     if (d.optLong("cost_minor") > 0) bits += t("cost %s").format(money(d.optLong("cost_minor"), currency))
     val void = !l.isNull("voided_at")
-    Panel {
+    val name = "${logIcon[l.s("type")] ?: "📝"} ${t(hiveLogTypes.toMap()[l.s("type")]?.substringAfter(' ') ?: l.s("type").replaceFirstChar { it.uppercase() })}"
+    LogRow(m, "hive", l, name) {
         Text("${logIcon[l.s("type")] ?: "📝"} ${t(hiveLogTypes.toMap()[l.s("type")]?.substringAfter(' ') ?: l.s("type").replaceFirstChar { it.uppercase() })} · ${shortDay(l.s("date"))}",
             fontWeight = FontWeight.Bold, color = if (void) Muted else Color.Unspecified)
         val text = bits.filter { it.isNotBlank() }.joinToString(" · ")
@@ -214,6 +216,7 @@ internal fun HiveLogDialog(m: AppModel, hive: JSONObject?, start: String, close:
     val hives = m.apiary?.optJSONObject("apiary")?.optJSONArray("hives").list { getJSONObject(it) }.filter { it.optBoolean("kept") }
     var hiveId by remember { mutableStateOf(hive?.s("id") ?: hives.singleOrNull()?.s("id")) }
     var type by remember { mutableStateOf(start) }
+    var date by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
     val v = remember { mutableStateOf(mapOf<String, String>()) }
     fun put(k: String, s: String) { v.value = v.value + (k to s) }
     fun get(k: String) = v.value[k].orEmpty()
@@ -288,6 +291,7 @@ internal fun HiveLogDialog(m: AppModel, hive: JSONObject?, start: String, close:
                 }
                 if (manager && type in setOf("feed", "treatment", "queen")) InputField(get("cost"), { put("cost", it.take(12)) }, label = { Text(t("Cost (optional)") + " ($currency)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                DateField(t("Day"), date, { date = it })
                 InputField(get("notes"), { put("notes", it.take(300)) }, label = { Text(t("Notes")) }, modifier = Modifier.fillMaxWidth())
             }
         },
@@ -304,7 +308,7 @@ internal fun HiveLogDialog(m: AppModel, hive: JSONObject?, start: String, close:
                         else -> data.put(k, s.replace(',', '.').toDouble())
                     }
                 }
-                m.logHive(hiveId!!, type, data, get("notes").trim())
+                m.logHive(hiveId!!, type, data, get("notes").trim(), date)
                 close()
             }, enabled = hiveId != null && numbersOk && moneyOk && needs) { ButtonText(t("Save")) }
         },
@@ -348,8 +352,8 @@ internal fun NewHiveForm(m: AppModel, close: () -> Unit) {
                         PickChip(selected = source == v, onClick = { source = if (source == v) "" else v }, label = { ChipText(t(l)) })
                     }
                 }
-                InputField(colony, { colony = it.take(10) }, label = { Text(t("Colony hived on (YYYY-MM-DD)")) }, singleLine = true, isError = colony.isNotBlank() && !isoDate.matches(colony.trim()), modifier = Modifier.fillMaxWidth())
-                InputField(queen, { queen = it.take(10) }, label = { Text(t("Queen born or introduced (YYYY-MM-DD)")) }, singleLine = true, isError = queen.isNotBlank() && !isoDate.matches(queen.trim()), modifier = Modifier.fillMaxWidth())
+                DateField(t("Colony hived on"), colony, { colony = it }, optional = true)
+                DateField(t("Queen born or introduced"), queen, { queen = it }, optional = true)
                 Text(t("These dates give the colony's and the queen's age. It gets the next number, such as HIV-03."), fontSize = 12.sp, color = Muted)
             }
         },

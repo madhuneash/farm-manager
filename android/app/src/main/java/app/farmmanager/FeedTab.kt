@@ -6,6 +6,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -153,8 +156,12 @@ private fun basisLine(f: JSONObject): String {
     val lines = mutableListOf<String>()
     when (f.s("use_basis")) {
         "logs" -> lines += t("Using about %s a day, from what was logged as used.").format("$rate $unit")
-        "estimate" -> lines += t("No use logged: about %s a day is the usual amount for %d %s.").format("$rate $unit", f.optInt("head"), t(speciesName(sp)).lowercase())
-        else -> lines += t("No use logged yet. Log what you use each day to see how long it lasts.")
+        "estimate" -> lines += t("No use logged: about %s a day is the usual amount for %d %s.").format("$rate $unit", f.optInt("head"), if (sp.isEmpty()) t("animals") else t(speciesName(sp)).lowercase())
+        else -> lines += when {
+            unit != "kg" && f.optDouble("kg_per_unit", 0.0) <= 0 -> t("Set how many kg are in one %s, and the app can work out how long it lasts.").format(t(unit))
+            f.optDouble("on_hand") <= 0 -> t("None in store. Log what you buy to start the count.")
+            else -> t("No animals are set to eat it yet, so its use can't be worked out. Choose them with Edit.")
+        }
     }
     if (f.has("estimated_on_hand") && !f.isNull("estimated_on_hand"))
         lines += t("Use not logged since %s: about %s taken off as probably used.").format(shortDay(f.s("not_logged_since")),
@@ -227,8 +234,9 @@ private fun FeedChart(f: JSONObject, height: Int) {
 fun FeedItemDetail(m: AppModel, id: String) {
     val f = m.feedTracks.firstOrNull { it.s("id") == id }
     var move by remember { mutableStateOf<String?>(null) }
+    var edit by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize()) {
-                if (f == null) {
+        if (f == null) {
             item { Panel { Text(t("Loading…")) } }
             return@LazyColumn
         }
@@ -242,6 +250,7 @@ fun FeedItemDetail(m: AppModel, id: String) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
                     GhostButton({ move = "out" }) { ButtonText("➖ " + t("Used")) }
                     PopButton({ move = "in" }) { ButtonText("➕ " + t("Bought")) }
+                    if (canSetUp(m)) GhostButton({ edit = true }) { ButtonText("✏️ " + t("Edit")) }
                 }
             }
         }
@@ -252,8 +261,8 @@ fun FeedItemDetail(m: AppModel, id: String) {
                 rows += t("Bought in the last 30 days") to "${fmtQty(f.optDouble("bought_last_30_days"))} $unit"
                 rows += t("Logged as used in the last 30 days") to "${fmtQty(f.optDouble("used_last_30_days"))} $unit"
                 if (f.optDouble("monthly_use") > 0) rows += t("Use a month at this rate") to "${fmtQty(f.optDouble("monthly_use"))} $unit"
-                if (f.optDouble("per_head_per_day") > 0) rows += t("Each animal a day") to "${f.optDouble("per_head_per_day")} $unit"
-                if (f.optDouble("typical_per_head_per_day") > 0) rows += t("Usual amount a day") to "${f.optDouble("typical_per_head_per_day")} $unit"
+                if (f.optDouble("per_head_per_day") > 0) rows += t("Each animal a day") to "${f.optDouble("per_head_per_day")} kg"
+                if (f.optDouble("typical_per_head_per_day") > 0) rows += t("Usual amount a day") to "${f.optDouble("typical_per_head_per_day")} kg"
                 if (f.optLong("price_per_unit_minor") > 0) rows += t("Last price paid") to money(f.optLong("price_per_unit_minor"), f.s("currency")) + "/$unit"
                 rows.forEach { (k, v) ->
                     Row(Modifier.padding(vertical = 2.dp)) { Text(k, fontSize = 13.sp, color = Muted, modifier = Modifier.weight(1f)); Text(v, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
@@ -276,20 +285,67 @@ fun FeedItemDetail(m: AppModel, id: String) {
             Panel("🧾 " + t("Recent entries")) {
                 val moves = f.optJSONArray("recent_moves").list { getJSONObject(it) }
                 if (moves.isEmpty()) Text(t("Nothing logged yet."), fontSize = 13.sp, color = Muted)
-                moves.forEach { mv ->
-                    val inn = mv.s("direction") == "in"
-                    Row(Modifier.padding(vertical = 3.dp)) {
-                        Text(shortDay(mv.s("date")), fontSize = 13.sp, color = Muted, modifier = Modifier.width(70.dp))
-                        Text((if (inn) "➕ " + t("Bought") else "➖ " + t("Used")) + " ${fmtQty(mv.optDouble("qty"))} ${f.s("unit")}",
-                            fontSize = 13.sp, modifier = Modifier.weight(1f))
-                        if (mv.s("note").isNotEmpty()) Text(mv.s("note"), fontSize = 12.sp, color = Muted)
-                    }
-                }
+                else HoldHint(m)
+                moves.forEach { mv -> MoveRow(m, f, mv) }
             }
         }
         item { Spacer(Modifier.height(90.dp)) }
     }
     if (f != null) move?.let { FeedMoveDialog(m, f, it) { move = null } }
+    if (f != null && edit) StockDialog(m, item = f) { edit = false }
+}
+
+/** One delivery or use; a long press opens it to be changed or deleted. */
+@Composable
+private fun MoveRow(m: AppModel, f: JSONObject, mv: JSONObject) {
+    val inn = mv.s("direction") == "in"
+    val cur = m.farm?.currency ?: "INR"
+    val what = (if (inn) "➕ " + t("Bought") else "➖ " + t("Used")) + " ${fmtQty(mv.optDouble("qty"))} ${t(f.s("unit"))}"
+    Row(Modifier.fillMaxWidth().correctable(m) { Ui.sheet = { close -> MoveSheet(m, f, mv, what, close) } }.padding(vertical = 8.dp)) {
+        Text(shortDay(mv.s("date")), fontSize = 13.sp, color = Muted, modifier = Modifier.width(textColumn(64.dp)))
+        Column(Modifier.weight(1f)) {
+            Text(what, fontSize = 14.sp)
+            if (mv.s("note").isNotEmpty()) Text(mv.s("note"), fontSize = 12.sp, color = Muted)
+        }
+        if (mv.optLong("cost_minor") > 0) Text(money(mv.optLong("cost_minor"), cur), fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun MoveSheet(m: AppModel, f: JSONObject, mv: JSONObject, what: String, close: () -> Unit) {
+    val inn = mv.s("direction") == "in"
+    val cur = m.farm?.currency ?: "INR"
+    var asking by remember { mutableStateOf(false) }
+    if (asking) return AskDelete(what + " · " + dayText(mv.s("date")), close) { m.editMove(mv.s("id"), null); close() }
+    var qty by remember { mutableStateOf(plainNumber(mv.optDouble("qty"))) }
+    var price by remember { mutableStateOf(mv.optLong("cost_minor").takeIf { it > 0 }?.let { minorText(it, cur) } ?: "") }
+    var date by remember { mutableStateOf(mv.s("date")) }
+    var note by remember { mutableStateOf(mv.s("note")) }
+    val q = qty.replace(',', '.').toDoubleOrNull()
+    val minor = if (price.isBlank()) 0L else toMinor(price, cur)
+    FormSheet(
+        onDismissRequest = close,
+        title = { Text("✏️ " + (if (inn) t("Bought") else t("Used")) + ": " + f.s("name")) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DateField(t("Day"), date, { date = it })
+                InputField(qty, { qty = it.take(10) }, label = { Text(t("How much") + " (${t(f.s("unit"))})") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                if (inn) InputField(price, { price = it.take(12) }, label = { Text(t("Price paid, optional") + " ($cur)") }, singleLine = true, isError = minor == null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                InputField(note, { note = it.take(200) }, label = { Text(t("Notes")) }, modifier = Modifier.fillMaxWidth())
+                TextButton({ asking = true }) { ButtonText("🗑️ " + t("Delete this entry"), color = Bad) }
+            }
+        },
+        confirmButton = {
+            PopButton({
+                val b = JSONObject().put("date", date).put("qty", q).put("note", note.trim())
+                if (inn) b.put("cost_minor", minor)
+                m.editMove(mv.s("id"), b); close()
+            }, enabled = q != null && q > 0 && minor != null) { ButtonText(t("Save")) }
+        },
+        dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
+    )
 }
 
 /** Log feed used, or a delivery with what was paid (owners and managers; saved as a running cost). */
@@ -297,6 +353,7 @@ fun FeedItemDetail(m: AppModel, id: String) {
 fun FeedMoveDialog(m: AppModel, f: JSONObject, dir: String, close: () -> Unit) {
     var qty by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
     val cur = m.farm?.currency ?: "INR"
     val q = qty.replace(',', '.').toDoubleOrNull()
     val minor = if (price.isBlank()) 0L else toMinor(price, cur)
@@ -305,17 +362,17 @@ fun FeedMoveDialog(m: AppModel, f: JSONObject, dir: String, close: () -> Unit) {
         onDismissRequest = close,
         title = { Text((if (dir == "in") "➕ " + t("Bought") else "➖ " + t("Used")) + ": " + f.s("name")) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 InputField(qty, { qty = it.take(10) }, label = { Text(t("How much") + " ($unit)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 if (dir == "in" && canSetUp(m)) InputField(price, { price = it.take(12) }, label = { Text(t("Price paid, optional") + " ($cur)") },
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
                     supportingText = { Text(t("Saved as a running cost.")) }, isError = minor == null)
-                Text(t("Dated today."), fontSize = 12.sp, color = Muted)
+                DateField(t("Day"), date, { date = it })
             }
         },
         confirmButton = {
-            PopButton({ m.feedMove(f.s("id"), dir, q!!, minor ?: 0, "${fmtQty(q)} $unit ${f.s("name")}"); close() },
+            PopButton({ m.feedMove(f.s("id"), dir, q!!, minor ?: 0, "${fmtQty(q)} $unit ${f.s("name")}", date); close() },
                 enabled = q != null && q > 0 && minor != null) { ButtonText(t("Save")) }
         },
         dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },

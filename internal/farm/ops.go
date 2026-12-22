@@ -114,6 +114,7 @@ type StockItem struct {
 	Kind             string   `json:"kind"`
 	Unit             string   `json:"unit"`
 	SpeciesID        string   `json:"species_id"`
+	KgPerUnit        float64  `json:"kg_per_unit,omitempty"` // what one bag weighs, when the unit isn't kg
 	LowDaysThreshold int      `json:"low_days_threshold"`
 	ExpiryDate       *string  `json:"expiry_date"`
 	OnHand           float64  `json:"on_hand"`
@@ -172,6 +173,9 @@ func (s *Store) AddStockItem(ctx context.Context, farmID, userID string, it Stoc
 	if it.LowDaysThreshold <= 0 {
 		it.LowDaysThreshold = 7
 	}
+	if it.KgPerUnit < 0 || it.KgPerUnit > 10000 {
+		return it, Invalid("the weight of one %s must be between 0 and 10,000 kg", it.Unit)
+	}
 	it.ExpiryDate = nilIfEmpty(it.ExpiryDate)
 	if it.ExpiryDate != nil {
 		if _, err := ParseDate(*it.ExpiryDate); err != nil {
@@ -179,8 +183,8 @@ func (s *Store) AddStockItem(ctx context.Context, farmID, userID string, it Stoc
 		}
 	}
 	it.ID = NewID()
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO stock_items(id,farm_id,name,kind,unit,species_id,low_days_threshold,expiry_date,created_at) VALUES (?,?,?,?,?,?,?,?,?)`,
-		it.ID, farmID, it.Name, it.Kind, it.Unit, it.SpeciesID, it.LowDaysThreshold, it.ExpiryDate, s.stamp())
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO stock_items(id,farm_id,name,kind,unit,species_id,low_days_threshold,expiry_date,created_at,kg_per_unit) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+		it.ID, farmID, it.Name, it.Kind, it.Unit, it.SpeciesID, it.LowDaysThreshold, it.ExpiryDate, s.stamp(), it.KgPerUnit)
 	if err != nil {
 		return it, err
 	}
@@ -257,7 +261,7 @@ func (s *Store) MoveStock(ctx context.Context, farmID, userID, currency string, 
 // ListStock returns stock items with on-hand quantity and days of stock left.
 func (s *Store) ListStock(ctx context.Context, farmID string) ([]StockItem, error) {
 	since := addDays(s.today(), -30)
-	rows, err := s.DB.QueryContext(ctx, `SELECT i.id, i.name, i.kind, i.unit, i.species_id, i.low_days_threshold, i.expiry_date,
+	rows, err := s.DB.QueryContext(ctx, `SELECT i.id, i.name, i.kind, i.unit, i.species_id, i.kg_per_unit, i.low_days_threshold, i.expiry_date,
 		COALESCE((SELECT SUM(CASE direction WHEN 'in' THEN qty ELSE -qty END) FROM stock_moves m WHERE m.item_id=i.id),0),
 		COALESCE((SELECT SUM(qty) FROM stock_moves m WHERE m.item_id=i.id AND m.direction='out' AND m.date>=?),0),
 		COALESCE((SELECT MIN(date) FROM stock_moves m WHERE m.item_id=i.id AND m.direction='out' AND m.date>=?), ''),
@@ -275,7 +279,7 @@ func (s *Store) ListStock(ctx context.Context, farmID string) ([]StockItem, erro
 		var it StockItem
 		var used float64
 		var firstUse, lo, lm string
-		if err := rows.Scan(&it.ID, &it.Name, &it.Kind, &it.Unit, &it.SpeciesID, &it.LowDaysThreshold, &it.ExpiryDate, &it.OnHand, &used, &firstUse, &lo, &lm); err != nil {
+		if err := rows.Scan(&it.ID, &it.Name, &it.Kind, &it.Unit, &it.SpeciesID, &it.KgPerUnit, &it.LowDaysThreshold, &it.ExpiryDate, &it.OnHand, &used, &firstUse, &lo, &lm); err != nil {
 			return nil, err
 		}
 		if used > 0 {
@@ -284,6 +288,9 @@ func (s *Store) ListStock(ctx context.Context, farmID string) ([]StockItem, erro
 				days = 7 // avoid wild estimates from one day of data
 			}
 			it.AvgDailyUse = round1(used / float64(days))
+			if kgPer(it) > 1 {
+				it.AvgDailyUse = round2(used / float64(days)) // a tenth of a 50 kg bag is a lot of feed
+			}
 			if it.AvgDailyUse > 0 {
 				it.UseBasis = "logs"
 			}
@@ -346,13 +353,25 @@ func (s *Store) estimateUse(ctx context.Context, farmID, today string, items []S
 		if !kgFeed(*it) {
 			continue
 		}
-		c := counts[it.SpeciesID]
-		if c == nil || c.Total <= 0 {
+		var kg float64
+		if it.SpeciesID != "" {
+			if c := counts[it.SpeciesID]; c != nil {
+				it.Head, kg = c.Total, typical[it.SpeciesID]
+			}
+		} else {
+			// A feed for no one kind in particular: every kind of animal that has no feed of its own eats it.
+			for sp, c := range counts {
+				if share[sp] == 0 && typical[sp] > 0 {
+					it.Head += c.Total
+					kg += typical[sp]
+				}
+			}
+		}
+		if it.Head <= 0 {
 			continue
 		}
-		it.Head = c.Total
-		if per := typical[it.SpeciesID]; per > 0 {
-			it.TypicalDailyUse = round2(per / float64(share[it.SpeciesID]))
+		if kg > 0 {
+			it.TypicalDailyUse = round2(kg / float64(share[it.SpeciesID]) / kgPer(*it))
 		}
 		since, gap := "", 0
 		switch {
@@ -374,8 +393,16 @@ func (s *Store) estimateUse(ctx context.Context, farmID, today string, items []S
 }
 
 func kgFeed(it StockItem) bool {
-	u := strings.ToLower(it.Unit)
-	return it.Kind == "feed" && it.SpeciesID != "" && (u == "kg" || u == "kgs")
+	return it.Kind == "feed" && kgPer(it) > 0
+}
+
+// kgPer is what one unit of the item weighs in kg, or 0 when that isn't known.
+func kgPer(it StockItem) float64 {
+	switch strings.ToLower(it.Unit) {
+	case "kg", "kgs":
+		return 1
+	}
+	return it.KgPerUnit
 }
 
 func round2(v float64) float64 { return math.Round(v*100) / 100 }
@@ -805,7 +832,14 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 	if err != nil {
 		return nil, err
 	}
+	var crops []Plot // each crop of each plot
 	for _, p := range plots {
+		crops = append(crops, p)
+		for _, c := range p.Crops {
+			crops = append(crops, p.asPlot(c))
+		}
+	}
+	for _, p := range crops {
 		if p.Status != "growing" || p.CropID == "" {
 			continue
 		}

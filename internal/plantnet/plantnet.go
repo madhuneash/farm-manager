@@ -150,3 +150,39 @@ func (c *Client) Identify(ctx context.Context, img []byte, mediaType, lang strin
 	}
 	return out, nil
 }
+
+// Species is one entry of Pl@ntNet's species list.
+type Species struct {
+	Scientific string
+	Common     []string
+}
+
+// ByName lists species whose scientific name starts with the given text. Pl@ntNet's list can't be searched by
+// common name and says nothing about how a plant is grown.
+func (c *Client) ByName(ctx context.Context, prefix string) ([]Species, error) {
+	q := url.Values{"api-key": {c.key}, "lang": {"en"}, "prefix": {prefix}, "pageSize": {"5"}, "page": {"1"}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/v2/species?"+q.Encode(), nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, errors.New("couldn't reach Pl@ntNet; check the internet connection") // the raw error carries the key
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("Pl@ntNet answered %d", resp.StatusCode)
+	}
+	var list []struct {
+		Name   string   `json:"scientificNameWithoutAuthor"`
+		Common []string `json:"commonNames"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&list); err != nil {
+		return nil, errors.New("Pl@ntNet's answer couldn't be read")
+	}
+	var out []Species
+	for _, s := range list {
+		out = append(out, Species{s.Name, s.Common})
+	}
+	return out, nil
+}

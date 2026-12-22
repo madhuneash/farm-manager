@@ -216,7 +216,8 @@ func genericCrop(name string) catalog.Crop {
 // Build makes the plan.
 func Build(in Input) Plan {
 	c := in.Crop
-	if in.Custom {
+	known := in.Custom && in.Crop.Duration() > 0 // looked up: its growth period is known, its fertilizer isn't
+	if in.Custom && !known {
 		c = genericCrop(in.CropName)
 	}
 	if in.Method == "" {
@@ -271,7 +272,7 @@ func stageAt(c catalog.Crop, planted bool, day, cycle int) Stage {
 		return Stage{Index: -1, Name: "Not planted yet", Tip: "Prepare the land: clear weeds, plough, and mix in compost two to three weeks before planting."}
 	}
 	if c.CycleDays > 0 && cycle > 0 {
-		return Stage{Index: 2, Name: fmt.Sprintf("Regrowth after cut %d", cycle), Kc: c.Kc[1], DaysLeft: c.CycleDays - day,
+		return Stage{Index: 2, Name: regrowth(c, cycle), Kc: c.Kc[1], DaysLeft: c.CycleDays - day,
 			ProgressPct: round(float64(day)/float64(c.CycleDays)*100, 0), Tip: c.StageTips[3]}
 	}
 	dur := c.Duration()
@@ -299,16 +300,29 @@ func stageAt(c catalog.Crop, planted bool, day, cycle int) Stage {
 	return Stage{Index: 4, Name: "Harvest time"}
 }
 
+func regrowth(c catalog.Crop, cycle int) string {
+	if c.Category == "fodder" {
+		return fmt.Sprintf("Regrowth after cut %d", cycle)
+	}
+	return "Bearing"
+}
+
 func harvestWindow(c catalog.Crop, in Input, p Plan, dayInCycle int) *Harvest {
 	if !p.Planted {
 		return nil
 	}
 	if c.CycleDays > 0 {
 		next := c.Duration()
-		label := "First cut"
+		label := "First harvest"
+		if c.Category == "fodder" {
+			label = "First cut"
+		}
 		if p.Cycle > 0 {
 			next = c.CycleDays - dayInCycle
-			label = fmt.Sprintf("Cut %d", p.Cycle+1)
+			label = "Next harvest"
+			if c.Category == "fodder" {
+				label = fmt.Sprintf("Cut %d", p.Cycle+1)
+			}
 			d := addDays(in.Today, next)
 			return &Harvest{From: d, To: addDays(d, 7), DaysLeft: next, Label: label}
 		}
@@ -564,7 +578,9 @@ func care(c catalog.Crop, in Input, p Plan) []Tip {
 	if p.Stage.Tip != "" {
 		tips = append(tips, Tip{Level: "info", Text: p.Stage.Tip})
 	}
-	if in.Custom {
+	if in.Custom && in.Crop.Duration() > 0 {
+		tips = append(tips, Tip{Level: "info", Text: "Its growth period was looked up by name: treat the dates and watering as a guide, and check them locally."})
+	} else if in.Custom {
 		tips = append(tips, Tip{Level: "info", Text: "This crop isn't in the built-in guide yet: watering uses general values. Ask the local agent for care advice for your area."})
 	}
 	if w := in.Weather; w != nil && len(w.Forecast) > 0 {

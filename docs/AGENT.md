@@ -185,6 +185,32 @@ If the best match is in the built-in guide, the app shows that guide. Otherwise 
 
 The reference agent sends the photo to Claude as an image, asks for up to 3 likely species, and runs up to 4 web searches to check the care facts. Refusal fallbacks are on here too. An older agent without this endpoint answers 404, and the app says the agent needs updating.
 
+## How a crop is grown: `POST /v1/crop`
+
+The app knows 88 crops and trees. For any other plant, typing its name searches Wikipedia, Wikidata and GBIF, which need no
+key and give its scientific name and family but no growing details. **Look up how it grows** then asks the agent. A paired
+phone without its own Claude key asks the laptop (`crop-details` over the paired link).
+
+**What is sent:** the plant's name, its scientific name when known, the country and today's date.
+
+```json
+{ "name": "Vetiver", "scientific": "Chrysopogon zizanioides", "country": "IN", "today": "2026-12-18" }
+```
+
+Answer `200` with:
+
+```json
+{ "found": true,
+  "crop": { "name": "Vetiver", "scientific": "Chrysopogon zizanioides", "family": "Poaceae", "icon": "🌿", "category": "cash",
+    "kind": "perennial", "first_harvest_days": 540, "harvest_every_days": 0, "rotation_years": [], "spacing": "45 × 30 cm",
+    "temp_c": [20, 38], "water": "medium", "sun": "full", "height_m": 1.5, "legume": false, "holds_back_others": false,
+    "soil": "…", "about": "…", "tips": ["…"], "sources": ["https://…"] } }
+```
+
+`kind` is `annual`, `perennial` or `timber` (`rotation_years` is the youngest and oldest age to fell it). Leave out what isn't
+known: the server trims texts, clamps numbers and drops values it doesn't know, and marks the result as unchecked. The same
+details feed the check of whether crops in one field suit each other. `{"found": false}` means it isn't a plant people grow.
+
 ## Disease outbreak watch: `POST /v1/disease-watch`
 
 Every night at `FARM_NIGHTLY_CHECK` (default `02:00`, the server computer's time; `off` for only when a manager presses **Check now**), the server checks each farm that has a country and some animals or crops. A computer that was asleep at that time runs the check when it wakes. Each farm's check is two agent requests, one after the other: free camps and schemes (`POST /v1/benefits`, below), then outbreaks (this one, skipped when the farm keeps no animals). With the reference agent each request is billed to the account it signs in with; with your own model it costs nothing. The findings reach the phone at its next sync and are shown in one morning update from 6 am.

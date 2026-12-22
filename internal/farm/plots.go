@@ -103,6 +103,11 @@ type Plot struct {
 	CreatedAt  string  `json:"created_at"`
 	Icon       string  `json:"icon"`
 	Category   string  `json:"category"`
+
+	CropInfo *catalog.CropInfo `json:"crop_info,omitempty"` // details of a crop that isn't in the guide
+	Crops    []PlotCrop        `json:"crops"`               // more crops in the same field
+	ShareM2  float64           `json:"share_m2"`            // the ground its own crop has
+	extra    string            // set when this stands for one of its further crops
 }
 
 var (
@@ -111,14 +116,16 @@ var (
 	irrigations  = map[string]bool{"drip": true, "sprinkler": true, "flood": true, "manual": true, "rainfed": true}
 )
 
-const plotCols = `id, code, name, area_m2, crop_id, crop_name, variety, status, planted_on, method, irrigation, soil, notes, created_at, emitter_lph, emitters, sprinkler_mmh`
+const plotCols = `id, code, name, area_m2, crop_id, crop_name, variety, status, planted_on, method, irrigation, soil, notes, created_at, emitter_lph, emitters, sprinkler_mmh, crop_info`
 
 func scanPlot(sc interface{ Scan(...any) error }) (Plot, error) {
 	var p Plot
-	err := sc.Scan(&p.ID, &p.Code, &p.Name, &p.AreaM2, &p.CropID, &p.CropName, &p.Variety, &p.Status, &p.PlantedOn, &p.Method, &p.Irrigation, &p.Soil, &p.Notes, &p.CreatedAt, &p.EmitterLPH, &p.Emitters, &p.Sprinkler)
+	var info string
+	err := sc.Scan(&p.ID, &p.Code, &p.Name, &p.AreaM2, &p.CropID, &p.CropName, &p.Variety, &p.Status, &p.PlantedOn, &p.Method, &p.Irrigation, &p.Soil, &p.Notes, &p.CreatedAt, &p.EmitterLPH, &p.Emitters, &p.Sprinkler, &info)
 	if err != nil {
 		return p, err
 	}
+	p.CropInfo = readInfo(info)
 	p.fill()
 	return p, nil
 }
@@ -133,6 +140,14 @@ func (p *Plot) fill() {
 		}
 	case "custom":
 		p.Icon, p.Category = "🌱", "other"
+		if i := p.CropInfo; i != nil {
+			if i.Icon != "" {
+				p.Icon = i.Icon
+			}
+			if i.Category != "" {
+				p.Category = i.Category
+			}
+		}
 	default:
 		if c, ok := catalog.GetCrop(p.CropID); ok {
 			p.CropName, p.Icon, p.Category = c.Name, c.Icon, c.Category
@@ -161,7 +176,7 @@ func (s *Store) validatePlot(ctx context.Context, farmID, selfID string, p *Plot
 		if _, ok := catalog.GetCrop(p.CropID); !ok {
 			return Invalid("unknown crop %q", p.CropID)
 		}
-		p.CropName = ""
+		p.CropName, p.CropInfo = "", nil
 	}
 	if p.Status == "" {
 		p.Status = "planned"
@@ -227,9 +242,9 @@ func (s *Store) CreatePlot(ctx context.Context, farmID, userID string, p Plot) (
 		if p.Name == "" {
 			p.Name = p.Code
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO plots(farm_id, `+plotCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, farmID,
+		_, err = tx.ExecContext(ctx, `INSERT INTO plots(farm_id, `+plotCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, farmID,
 			p.ID, p.Code, p.Name, p.AreaM2, p.CropID, p.CropName, p.Variety, p.Status, p.PlantedOn, p.Method, p.Irrigation, p.Soil, strings.TrimSpace(p.Notes), s.stamp(),
-			p.EmitterLPH, p.Emitters, p.Sprinkler)
+			p.EmitterLPH, p.Emitters, p.Sprinkler, infoJSON(p.CropInfo))
 		if err != nil {
 			return err
 		}
@@ -247,6 +262,9 @@ func (s *Store) UpdatePlot(ctx context.Context, farmID, userID, id string, p Plo
 	if err != nil {
 		return p, err
 	}
+	if p.CropInfo == nil && p.CropID == cur.CropID && strings.TrimSpace(p.CropName) == cur.CropName {
+		p.CropInfo = cur.CropInfo // an app that doesn't know about details must not wipe them
+	}
 	if err := s.validatePlot(ctx, farmID, id, &p); err != nil {
 		return p, err
 	}
@@ -254,8 +272,8 @@ func (s *Store) UpdatePlot(ctx context.Context, farmID, userID, id string, p Plo
 		p.Name = cur.Code
 	}
 	_, err = s.DB.ExecContext(ctx, `UPDATE plots SET name=?, area_m2=?, crop_id=?, crop_name=?, variety=?, status=?, planted_on=?, method=?, irrigation=?, soil=?, notes=?,
-		emitter_lph=?, emitters=?, sprinkler_mmh=? WHERE id=? AND farm_id=?`, p.Name, p.AreaM2, p.CropID, p.CropName, p.Variety, p.Status, p.PlantedOn, p.Method,
-		p.Irrigation, p.Soil, strings.TrimSpace(p.Notes), p.EmitterLPH, p.Emitters, p.Sprinkler, id, farmID)
+		emitter_lph=?, emitters=?, sprinkler_mmh=?, crop_info=? WHERE id=? AND farm_id=?`, p.Name, p.AreaM2, p.CropID, p.CropName, p.Variety, p.Status, p.PlantedOn, p.Method,
+		p.Irrigation, p.Soil, strings.TrimSpace(p.Notes), p.EmitterLPH, p.Emitters, p.Sprinkler, infoJSON(p.CropInfo), id, farmID)
 	if err != nil {
 		return p, err
 	}
@@ -269,7 +287,10 @@ func (s *Store) GetPlot(ctx context.Context, farmID, id string) (Plot, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, ErrNotFound
 	}
-	return p, err
+	if err != nil {
+		return p, err
+	}
+	return p, s.attachCrops(ctx, farmID, []*Plot{&p})
 }
 
 // ListPlots lists the farm's plots by code.
@@ -287,7 +308,15 @@ func (s *Store) ListPlots(ctx context.Context, farmID string) ([]Plot, error) {
 		}
 		out = append(out, p)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	ptrs := make([]*Plot, len(out))
+	for i := range out {
+		ptrs[i] = &out[i]
+	}
+	return out, s.attachCrops(ctx, farmID, ptrs)
 }
 
 // ---------- Work logs ----------
@@ -365,6 +394,18 @@ func (s *Store) AddPlotLog(ctx context.Context, farmID, userID, currency string,
 	if l.Data == nil {
 		l.Data = map[string]any{}
 	}
+	extra := dataStr(l.Data, "plot_crop_id")
+	if extra != "" { // work on one of the further crops
+		found := false
+		for _, c := range plot.Crops {
+			if c.ID == extra {
+				plot.CropName, found = c.CropName, true
+			}
+		}
+		if !found {
+			return l, Invalid("that crop isn't in this plot")
+		}
+	}
 	for _, k := range []string{"qty_kg", "litres", "kg", "price_minor", "cost_minor"} {
 		if num(l.Data, k) < 0 {
 			return l, Invalid("%s can't be negative", k)
@@ -394,7 +435,11 @@ func (s *Store) AddPlotLog(ctx context.Context, farmID, userID, currency string,
 				return err
 			}
 			if v, _ := l.Data["end_season"].(bool); v {
-				if _, err := tx.ExecContext(ctx, `UPDATE plots SET status='harvested' WHERE id=?`, l.PlotID); err != nil {
+				q, id := `UPDATE plots SET status='harvested' WHERE id=?`, l.PlotID
+				if extra != "" {
+					q, id = `UPDATE plot_crops SET status='harvested' WHERE id=?`, extra
+				}
+				if _, err := tx.ExecContext(ctx, q, id); err != nil {
 					return err
 				}
 			}
@@ -506,8 +551,12 @@ func (s *Store) planFor(ctx context.Context, farmID string, p Plot, land Land, m
 	if method == "" || !plotMethods[method] {
 		method = p.Method
 	}
-	in := advisor.Input{AreaM2: p.AreaM2, Today: s.today(), Irrigation: p.Irrigation, Soil: p.Soil, Method: method,
-		Kit:  advisor.Kit{EmitterLPH: p.EmitterLPH, Emitters: p.Emitters, SprinklerMMH: p.Sprinkler},
+	part := 1.0 // its part of the field, for water logged for the whole of it
+	if p.AreaM2 > 0 && p.ShareM2 > 0 {
+		part = p.ShareM2 / p.AreaM2
+	}
+	in := advisor.Input{AreaM2: p.AreaM2 * part, Today: s.today(), Irrigation: p.Irrigation, Soil: p.Soil, Method: method,
+		Kit:  advisor.Kit{EmitterLPH: p.EmitterLPH, Emitters: int(math.Ceil(float64(p.Emitters) * part)), SprinklerMMH: p.Sprinkler},
 		Herd: map[string]int{}, HerdCat: map[string]string{}, DoneDoses: map[string]bool{}}
 	if in.Soil == "" {
 		in.Soil = land.Soil
@@ -518,6 +567,9 @@ func (s *Store) planFor(ctx context.Context, farmID string, p Plot, land Land, m
 		in.CropName = p.CropName
 		if p.CropID == "" {
 			in.CropName = "Fallow land"
+		} else if p.CropInfo != nil {
+			in.Crop, _ = p.CropInfo.Crop()
+			in.Crop.Name = p.CropName
 		}
 	default:
 		in.Crop, _ = catalog.GetCrop(p.CropID)
@@ -543,7 +595,7 @@ func (s *Store) planFor(ctx context.Context, farmID string, p Plot, land Land, m
 		if l.VoidedAt != nil {
 			continue
 		}
-		if l.Type == "fertilizer" {
+		if l.Type == "fertilizer" && dataStr(l.Data, "plot_crop_id") == p.extra {
 			if k := dataStr(l.Data, "dose"); k != "" {
 				in.DoneDoses[k] = true
 			}
@@ -554,7 +606,7 @@ func (s *Store) planFor(ctx context.Context, farmID string, p Plot, land Land, m
 			}
 			if l.Date >= addDays(in.Today, -30) {
 				litres, _ := l.Data["litres"].(float64)
-				in.Waterings = append(in.Waterings, advisor.Watering{Date: l.Date, Litres: litres})
+				in.Waterings = append(in.Waterings, advisor.Watering{Date: l.Date, Litres: litres * part})
 			}
 		}
 	}

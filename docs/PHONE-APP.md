@@ -29,12 +29,17 @@ Swipe sideways, or tap the bar at the bottom, to change tab. With the phone on i
 tapping the button asks first, and most changes can be undone for a few seconds. **Hold a row** to pick it, tap others to
 add them, and act on all of them from the bar at the top.
 
+**Hold an entry in a history** (an animal's, flock's, hive's, plant's or store's, a plot's work log, or a feed's entries) to
+change its day, numbers or notes, or to delete it. Head counts, stock and money follow. Owners and managers only.
+
+**Every form has a day**: Today, Yesterday, or any earlier day from a calendar, so a week can be entered in one sitting.
+
 The **+ Add** button offers what fits the page you are on:
 
-- **Today** (or Animals with **All**): **new animal**, **new flock or batch**, **a birth**, **a death**, then eggs, milk, a sale, feed used and an expense.
-- **Animals with one species chosen**: entries for that species only. Chickens, ducks and quail: eggs, a death, a sale (some birds from a flock), a new flock, feed. Cows, buffalo, goats and sheep: milk, a new animal, a birth, mating / AI, a death, a sale. Pigs, horses and dogs: the same without milk. Rabbits: also new litters. Fish: a death, a harvest, a new batch, feed.
+- **Today** (or Animals with **All**): **new animal**, **new flock or batch**, **new bee box**, **a birth**, **a death**, then eggs, milk, a sale, feed used and an expense.
+- **Animals with one species chosen**: entries for that species only. Chickens, ducks and quail: eggs, a death, a sale (some birds from a flock), a new flock, a new breeding bird, feed, vaccines. Cows, buffalo, goats and sheep: milk, a new animal, a birth, mating / AI, a death, a sale. Pigs, horses and dogs: the same without milk. Rabbits: also new litters. Fish: a death, a harvest, a new batch, feed.
 - **An animal's or flock's page**: entries for that one, already chosen (milk, birth and mating only for females).
-- **Plants**: identify and add a plant, or an expense. **Crops**: an expense.
+- **Plants**: identify and add a plant, or an expense. **Crops**: an expense, and on a plot's page **log work** (harvest, watering, fertilizer, spraying…).
 - **Everywhere**: **🔔 a reminder**, on the animal, flock, hive, plot or plant whose page you are on, or on the farm.
 
 **Reminders** are notes with a day and an optional time, like "Replace the queen tomorrow at 7". Each animal,
@@ -47,6 +52,27 @@ comes at 8 am). Reminders added on the laptop reach the phone at the next sync a
 
 **New animal** gives it the next ID for its kind (such as DOG-26-0002) and, from its date of birth, its vaccination
 schedule; its page opens so you can add a photo. A birth gives each young one its own ID with its mother and father.
+
+**Families.** The **Family** page of a flock or an animal shows its parents, the flocks bred from it and its possible mates.
+Give a flock a rooster, its hens, or the whole flock it was bred from. **Pick a breeder** takes one bird out of the flock with
+its own ID, and it keeps the flock's family. Mates are checked against the family tree: relatives (same flock, parents,
+siblings, grandparents, aunts and uncles, cousins) are marked in red, and choosing related parents gives a warning.
+
+**Vaccines.** Each animal and flock has a **Vaccines** page: what was given and when, and what is due. **Given** records a dose
+on the day it was given. **Vaccine list** (also under **+ Add**) holds the farm's vaccines by kind of animal: add your own, hold
+one to change its ages and repeats, or switch it off. Check dates with your vet.
+
+**Several crops in one field.** A plot's **Crops** page adds more crops, each with its own planting day, stage and harvest, and
+says whether each pair suits the other and why: shade, water, plant family, nitrogen, harvest times, and the intercrops that Tamil Nadu
+Agricultural University advises. It is a general guide, not a promise.
+
+**Any crop by name.** Type a name to search the app's list of 88 crops, fruit, spices, flowers and timber trees. For
+others, **Search the web** finds the plant's name and family (Wikipedia, Wikidata, GBIF and, with a key, Pl@ntNet), and **Look up how
+it grows** asks your AI helper for its growing time and needs. Without one, type the days to harvest yourself. (Pl@ntNet
+names plants; it has no growing times or companion-planting data.)
+
+**Feed.** The **Feed** tab shows what is left and for how many days. Use is taken from what you log; on days without a log it
+is worked out from the number of animals and what they usually eat. Choose which animals eat a feed, and the kg in a bag, with **✏️ Edit**.
 
 **Sales** take the buyer's name, phone and email (all optional; a phone or email needs a name). A sold animal's
 page shows them with **📞 Call** and **✉️ Email** buttons, which open the phone's dialler or mail app. Everyone you sold
@@ -65,9 +91,9 @@ own page; the arrow at the top or the phone's back button returns.
 | Tab | |
 |---|---|
 | 🏡 Today | Head counts per species (tap one to see that species' animals), quick actions (find an animal, scan a tag, identify a plant, watering), today's tasks (tap one to open the animal, flock, plant or plot it is about) and, for owners and managers, money for the last 12 months |
-| 🐄 Animals | Species down the left; tap one to list its animals, flocks and batches, or search by tag or name, or tap 📷 to scan a QR label. An animal's page has **Overview** (a chart of the last 30 days' milk, with a warning when the week falls 15 % or more; parents and offspring open their own pages, milk in one step, breeding record, and its **QR label** to print or share), **Money** (spent on it, its share of shared costs, earned, every entry), **Offspring**, **History**, **Health** and **Photos** (take or choose up to 6; the newest is shown at the top of the page). A flock's page has the same with an egg chart. **✏️ Edit** changes name, ear tag, breed, sex, birth date and notes |
+| 🐄 Animals | Species down the left; tap one to list its animals, flocks and batches, or search by tag or name, or tap 📷 to scan a QR label. An animal's page has **Overview** (a chart of the last 30 days' milk, with a warning when the week falls 15 % or more; parents and offspring open their own pages, milk in one step, breeding record, and its **QR label** to print or share), **Money** (spent on it, its share of shared costs, earned, every entry), **Offspring**, **History**, **Health** and **Photos** (take or choose up to 6; the newest is shown at the top of the page). A flock's page has the same with an egg chart, and both have **Family** and **Vaccines**. **✏️ Edit** changes name, ear tag, breed, sex, birth date and notes |
 | 🪴 Plants | **📷 Identify a plant from a photo**: take a photo or pick one; the laptop's local agent names it and gives care for your climate, then **Add to my plants** puts it on your list. Each plant's page has one-tap **Watered** and **Fed**, **Care**, **Schedule**, **History**, **Details** and **Photos**, and **✏️ Edit**. Propagation batches |
-| 🌾 Crops | Plots with day of crop, stage, harvest window and today's irrigation with one-tap **Watered**. A plot's page has **Overview**, **Watering** (the 7-day plan, skipped days and why), **Fertilizer**, **Work log** and **Money**, and **✏️ Edit** for managers |
+| 🌾 Crops | Plots with day of crop, stage, harvest window and today's irrigation with one-tap **Watered**. A plot's page has **Overview**, **Crops**, **Watering** (the 7-day plan, skipped days and why), **Fertilizer**, **Work log** and **Money**, and **✏️ Edit** for managers |
 | ⚙️ Settings | One page of cards: **Sync** (when it last synced, **Sync now**, pair or unpair), **Look**, **Language** (English, தமிழ் or हिन्दी), **Farm** (switch farm, **All features**: the full Farm Manager running on the phone), **Assistant**, **Notifications** and **About** |
 | 🔔 | Each morning from 5 am, a notice with the plots to water today, when and how much, and the ones to skip because rain is coming. The phone checks the forecast itself, so it works without the laptop (Android asks once for permission to show notifications) |
 | 🌅 | One farm update each morning from 6 am: disease alerts and free camps or schemes found by the laptop's nightly check, and vaccines due this week or overdue, with the disease each one prevents. New alerts or schemes found during the day (for example after **Check now**) are shown as soon as the phone sees them, but never between 10 pm and 6 am. The phone gets the night's findings at its first sync with the laptop |
@@ -81,7 +107,10 @@ sync between the phone and the laptop like everything else.
 
 **Languages:** buttons, headings and labels are translated; names, notes, care advice and alerts stay as they
 were written. The Tamil and Hindi are a first version: corrections from native speakers are welcome
-(`android/app/src/main/java/app/farmmanager/Words.kt`).
+(`Words.kt` and `WordsMore.kt` in `android/app/src/main/java/app/farmmanager/`).
+
+**Animal and crop stickers** are the app's own, drawn in `android/stickers/draw.py` and packed as a small font by `build.py`
+in the same folder. `logo.py` there draws the logo for the phone and the web app.
 
 Plant identification needs the laptop: the phone sends the photo (shrunk, with its location data removed)
 over the paired link, the laptop hands it to its local agent, and the answer comes back at the next sync.

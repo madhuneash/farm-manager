@@ -5,6 +5,7 @@ import org.json.JSONObject
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -21,7 +22,12 @@ class BulkAction(val icon: String, val label: String, val run: (List<String>) ->
  * Undo is offered. Kept apart from AppModel, which holds the farm's data and talks to the engine.
  */
 internal object Ui {
+    /** True while something is being searched for inside a form: with the keyboard open, the form gives the results its room. */
+    var searching by mutableStateOf(false)
+
     var quickAdd by mutableStateOf(false)
+    /** The form open over the page. Rows of a list open theirs here, so it stays when the row scrolls away. */
+    var sheet by mutableStateOf<(@Composable (close: () -> Unit) -> Unit)?>(null)
 
     // ---- long-press selection: the list that started it, the ids picked, and what can be done with them
     var selectScope by mutableStateOf("")

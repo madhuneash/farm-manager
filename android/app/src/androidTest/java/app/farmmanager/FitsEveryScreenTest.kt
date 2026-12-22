@@ -10,6 +10,11 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -21,6 +26,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
@@ -69,6 +75,13 @@ class FitsEveryScreenTest {
     @Test(timeout = 170_000) fun hindi() = fits(Shape("hindi", 360, 800, mode = "light", lang = "hi"))
     @Test(timeout = 170_000) fun farmScene() = fits(Shape("farm", 360, 800, look = "farm"))
 
+    // The forms, sheets and newer pages, on the shapes that are hardest to fit.
+    @Test(timeout = 170_000) fun formsNarrow() = fits(Shape("forms", 360, 800), forms = true)
+    @Test(timeout = 170_000) fun formsHugeText() = fits(Shape("forms-huge-text", 320, 640, 2f, mode = "light"), forms = true)
+    @Test(timeout = 170_000) fun formsSideways() = fits(Shape("forms-sideways", 800, 360), forms = true)
+    @Test(timeout = 170_000) fun formsTamil() = fits(Shape("forms-tamil", 360, 800, mode = "light", lang = "ta"), forms = true)
+    @Test(timeout = 170_000) fun formsHindi() = fits(Shape("forms-hindi", 320, 568, lang = "hi"), forms = true)
+
     private fun shell(command: String) =
         ParcelFileDescriptor.AutoCloseInputStream(tools.uiAutomation.executeShellCommand(command)).use { it.readBytes().decodeToString().trim() }
 
@@ -81,6 +94,7 @@ class FitsEveryScreenTest {
         compose.waitForIdle()
         for (node in compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true).fetchSemanticsNodes()) {
             val words = node.config[SemanticsProperties.Text].joinToString { it.text }
+            if (!node.layoutInfo.isPlaced) continue // a row made ready before it is shown has no size yet
             if (!node.buttonAbove() && !Regex("[+−-]?₹[\\d,.]+").matches(words)) continue
             val root = generateSequence(node) { it.parent }.last().size.width
             if (node.size.width < 8 && words.isNotBlank()) { problems += "$place: \"$words\" is squeezed out"; continue }
@@ -99,14 +113,14 @@ class FitsEveryScreenTest {
         }
     }
 
-    private fun fits(s: Shape) {
+    private fun fits(s: Shape, forms: Boolean = false) {
         assumeTrue("emulator only", Build.HARDWARE in listOf("ranchu", "goldfish"))
         val farm = JSONObject(tools.context.assets.open("farm.json").use { it.readBytes().decodeToString() })
         val engine = FakeEngine(farm.getJSONObject("replies"))
         try {
             shell("wm size ${s.wide * 2}x${s.high * 2}"); shell("wm density 320"); shell("settings put system font_scale ${s.text}")
             Thread.sleep(1200)
-            walk(s, engine, farm.getJSONObject("ids"))
+            walk(s, engine, farm.getJSONObject("ids"), forms)
         } finally {
             shell("wm size reset"); shell("wm density reset"); shell("settings put system font_scale 1.0")
             engine.close()
@@ -115,7 +129,7 @@ class FitsEveryScreenTest {
         assertTrue(problems.distinct().joinToString("\n", prefix = "\n"), problems.isEmpty())
     }
 
-    private fun walk(s: Shape, engine: FakeEngine, ids: JSONObject) {
+    private fun walk(s: Shape, engine: FakeEngine, ids: JSONObject, forms: Boolean) {
         lateinit var m: AppModel
         tools.runOnMainSync { m = AppModel(context.applicationContext as Application) }
         compose.waitUntil(20_000) { m.phase != Phase.Starting } // its real engine is not built for the emulator
@@ -133,7 +147,9 @@ class FitsEveryScreenTest {
         fun down(page: String, times: Int) { repeat(times) { i ->
             val here = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
             val nodes = here.fetchSemanticsNodes()
-            val at = nodes.indices.filter { here[it].isDisplayed() }.maxByOrNull { nodes[it].size.width } ?: return
+            val front = compose.onAllNodes(androidx.compose.ui.test.isRoot()).fetchSemanticsNodes().last().id // an open sheet, or else the page
+            fun inFront(n: SemanticsNode) = generateSequence(n) { it.parent }.last().id == front
+            val at = nodes.indices.filter { here[it].isDisplayed() && inFront(nodes[it]) }.maxByOrNull { nodes[it].size.width } ?: return
             val range = nodes[at].config[SemanticsProperties.VerticalScrollAxisRange]
             if (range.value() >= range.maxValue()) return
             here[at].performTouchInput { swipe(Offset(centerX, height * 0.8f), Offset(centerX, height * 0.15f), 250) }
@@ -141,7 +157,7 @@ class FitsEveryScreenTest {
         }
         /** The row with [text], after scrolling its list until all of it shows. */
         fun row(text: String): androidx.compose.ui.test.SemanticsNodeInteraction {
-            val found = compose.onAllNodesWithText(text, substring = true)
+            val found = compose.onAllNodes(hasText(text, substring = true) or hasContentDescription(text, substring = true))
             repeat(12) {
                 val n = found.fetchSemanticsNodes().firstOrNull()
                 if (n != null && n.boundsInRoot.height >= n.size.height && found.onFirst().isDisplayed()) return found.onFirst()
@@ -156,6 +172,73 @@ class FitsEveryScreenTest {
         try {
             scenario.onActivity { it.setContent { FarmTheme { MainScreen(m) } } }
             compose.waitUntil(15_000) { m.dashboard != null && !m.busy }
+            if (forms) {
+                fun tap(words: String) {
+                    val said = hasText(t(words), substring = true) or hasContentDescription(t(words), substring = true) // a short form keeps its full words there
+                    if (compose.onAllNodes(said).fetchSemanticsNodes().isEmpty()) row(t(words)) // further down
+                    val n = compose.onAllNodes(said)
+                    val i = n.fetchSemanticsNodes().indexOfLast { it.buttonAbove() || it.config.getOrNull(SemanticsActions.OnClick) != null }
+                    assertTrue("no button \"$words\"", i >= 0)
+                    runCatching { n[i].performScrollTo() }
+                    n[i].performClick(); compose.waitForIdle(); Thread.sleep(500)
+                }
+                fun shut() {
+                    val n = compose.onAllNodesWithText(t("Cancel")).fetchSemanticsNodes().size
+                    if (n > 0) compose.onAllNodesWithText(t("Cancel"))[n - 1].performClick() else compose.onAllNodesWithText(t("Close")).onFirst().performClick()
+                    compose.waitForIdle(); Thread.sleep(300)
+                }
+                fun top() { for (i in 1..8) {
+                    val lists = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and hasAnyAncestor(hasTestTag("page")))
+                    val n = lists.fetchSemanticsNodes().firstOrNull() ?: break
+                    if (n.config[SemanticsProperties.VerticalScrollAxisRange].value() <= 0f) break
+                    lists.onFirst().performTouchInput { swipe(Offset(centerX, height * 0.2f), Offset(centerX, height * 0.9f), 120) }; compose.waitForIdle()
+                } }
+                fun tab(words: String) {
+                    top()
+                    val tabs = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasAnyAncestor(hasTestTag("page")))
+                    val i = tabs.fetchSemanticsNodes().indexOfFirst { n -> generateSequence(listOf(n)) { l -> l.flatMap { it.children }.ifEmpty { null } }.flatten().any { x ->
+                        (x.config.getOrNull(SemanticsProperties.Text)?.any { t(words) in it.text } ?: false) || (x.config.getOrNull(SemanticsProperties.ContentDescription)?.any { t(words) in it } ?: false) } }
+                    assertTrue("no tab \"$words\"", i >= 0)
+                    runCatching { tabs[i].performScrollTo() }; tabs[i].performClick(); compose.waitForIdle()
+                }
+                fun add(words: String, name: String, scroll: Int = 2) {
+                    on { Ui.quickAdd = true }; compose.waitUntil(10_000) { m.quick != null }; compose.waitForIdle(); Thread.sleep(400)
+                    tap(words); at(name); down(name, scroll); shut(); tools.runOnMainSync { Ui.quickAdd = false }; compose.waitForIdle()
+                }
+                add("New bee box", "new hive"); add("New flock or batch", "new flock", 3); add("A death", "death")
+                on { m.openSpecies("chicken") }
+                add("New breeding bird", "new breeder")
+                on { m.open(Page.Batch(ids.s("batch"))) }
+                tab("Family"); at("family"); down("family", 4)
+                assertTrue("a relative is marked", compose.onAllNodesWithText("⛔", substring = true).fetchSemanticsNodes().isNotEmpty())
+                top(); tap("Set the parents"); at("parents"); down("parents", 2); shut()
+                tab("Vaccines"); at("chart"); down("chart", 2)
+                top(); tap("Record a vaccination"); at("give"); shut()
+                tab("History"); at("history")
+                row(t("Hold an entry to change or delete it.")); compose.onAllNodesWithText("Heat", substring = true).fetchSemanticsNodes()
+                val rows = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick) and hasAnyAncestor(hasTestTag("page")))
+                for (i in 1..6) { if (rows.onFirst().run { isDisplayed() && fetchSemanticsNode().boundsInRoot.height > 40f }) break; compose.onRoot().performTouchInput { swipe(Offset(centerX, height * 0.7f), Offset(centerX, height * 0.45f), 300) }; compose.waitForIdle() }
+                rows.onFirst().performTouchInput { longClick() }; compose.waitForIdle(); Thread.sleep(400); at("correct")
+                tap("Delete this entry"); at("delete entry"); shut(); shut()
+                on { m.back() }
+                on { m.open(Page.Vaccines) }; at("vaccines"); down("vaccines", 1)
+                top(); row(t("Add a vaccine")); tap("Add a vaccine"); at("add vaccine"); down("add vaccine", 2); shut()
+                on { m.back() }
+                on { m.open(Page.Plot(ids.s("plot"))) }; tab("Crops"); at("plot crops"); down("plot crops", 3)
+                top(); row(t("Hold a crop to change or remove it.")); row(t("Add another crop").takeIf { compose.onAllNodesWithText(it, substring = true).fetchSemanticsNodes().isNotEmpty() } ?: t("Add a crop"))
+                tap(if (compose.onAllNodesWithText(t("Add another crop"), substring = true).fetchSemanticsNodes().isNotEmpty()) "Add another crop" else "Add a crop")
+                compose.onAllNodesWithText(t("Type any crop, tree or plant")).onFirst().performTextInput("teak")
+                compose.waitUntil(5_000) { compose.onAllNodesWithText("Tectona", substring = true).fetchSemanticsNodes().isNotEmpty() }
+                at("crop search"); compose.onAllNodes(hasSetTextAction()).onFirst().performImeAction(); Thread.sleep(700); at("crop results"); compose.onAllNodesWithText("Tectona", substring = true).onFirst().performClick(); compose.waitForIdle(); Thread.sleep(600)
+                compose.waitUntil(5_000) { compose.onAllNodesWithText(t("Rice (paddy)"), substring = true).fetchSemanticsNodes().isNotEmpty() } // the advice
+                at("crop chosen"); down("crop chosen", 4); shut()
+                on { Ui.quickAdd = true }; tap("Log work"); at("log work"); down("log work", 1); shut(); tools.runOnMainSync { Ui.quickAdd = false }
+                on { m.back() }
+                on { m.openTab(Tab.Feed) }; on { m.open(Page.FeedItem(m.feedTracks.first().s("id"))) }; tap("Edit"); at("edit feed"); down("edit feed", 1); shut(); down("feed page", 2)
+                on { m.back() }; on { m.openSpecies("chicken") }
+                on { Ui.quickAdd = true }; tap("A death"); tap("Choose a day"); at("calendar")
+                return
+            }
             compose.waitForIdle(); Thread.sleep(1500); at("today"); down("today", 3)
             press(t("Notifications")); at("bell")
             on { }; tools.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK); compose.waitForIdle()
@@ -178,7 +261,7 @@ class FitsEveryScreenTest {
             val feed = m.feedTracks.first().s("id")
             for ((name, page) in listOf("animal" to Page.Animal(ids.s("animal")), "batch" to Page.Batch(ids.s("batch")), "plant" to Page.Plant(ids.s("plant")),
                 "plot" to Page.Plot(ids.s("plot")), "hive" to Page.Hive(ids.s("hive")), "store" to Page.Store(ids.s("store")), "feed item" to Page.FeedItem(feed),
-                "reminders" to Page.Reminders, "feed prices" to Page.Feed, "identify" to Page.Identify)) {
+                "reminders" to Page.Reminders, "feed prices" to Page.Feed, "identify" to Page.Identify, "vaccine list" to Page.Vaccines)) {
                 on { m.open(page) }; at(name)
                 val tabs = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasAnyAncestor(hasTestTag("page")))
                 for (i in 1 until tabs.fetchSemanticsNodes().size) {
@@ -206,13 +289,13 @@ class FitsEveryScreenTest {
         init { thread(isDaemon = true) { while (true) { val c = try { socket.accept() } catch (e: java.io.IOException) { break }; thread(isDaemon = true) { runCatching { answer(c) } } } } }
 
         private fun answer(c: java.net.Socket) = c.use {
-            val input = it.getInputStream().bufferedReader()
+            val input = it.getInputStream().bufferedReader(Charsets.ISO_8859_1) // one character a byte, as Content-Length counts
             val (method, path) = input.readLine().split(" ")
             var length = 0
             while (true) { val h = input.readLine(); if (h.isNullOrEmpty()) break; if (h.startsWith("content-length:", true)) length = h.substringAfter(":").trim().toInt() }
             repeat(length) { input.read() }
             val found = replies.opt(path) ?: replies.opt(path.substringBefore("?"))
-            val body = (if (method != "GET") "{}" else found?.toString() ?: """{"error":"not in the made-up farm"}""").toByteArray()
+            val body = (if (method != "GET" && !path.endsWith("/check")) "{}" else found?.toString() ?: """{"error":"not in the made-up farm"}""").toByteArray()
             it.getOutputStream().apply {
                 write("HTTP/1.1 ${if (method != "GET" || found != null) "200 OK" else "404 Not Found"}\r\nContent-Type: application/json\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
                 write(body); flush()

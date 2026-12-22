@@ -23,6 +23,20 @@ class WordsTest {
         }
     }
 
+    /** What the engine says about crops reaches the screens as it is: its names, tips and reasons need their words too. */
+    @Test fun cropAdviceIsTranslated() {
+        val facts = org.json.JSONObject(File("../../internal/catalog/cropfacts.json").readText())
+        val said = facts.getJSONArray("crops").list { getJSONObject(it) }.flatMap { listOf(it.s("name"), it.s("spacing").takeIf { s -> Regex("[a-z]{3}").containsMatchIn(s) }.orEmpty()) + it.optJSONArray("tips").list { i -> getString(i) } } +
+            facts.getJSONArray("pairs").list { getJSONObject(it) }.map { it.s("note") } +
+            org.json.JSONObject(File("../../internal/catalog/crops.json").readText()).getJSONArray("crops").list { getJSONObject(it) }.map { it.s("name") } +
+            Regex("""add\("[a-z]+", "([^"]*)"""").findAll(File("../../internal/catalog/cropfacts.go").readText()).map { it.groupValues[1] }
+        assertTrue("found the advice", said.size > 80)
+        for (lang in listOf("ta", "hi")) {
+            L.lang = lang
+            assertEquals("still in English in $lang", emptyList<String>(), said.filter { it.any(Char::isLetter) && t(it) == it }.distinct().sorted())
+        }
+    }
+
     @Test fun translationsKeepTheirBlanks() {
         val blank = Regex("""%(?:(\d+)\$)?([sd])""")
         /** The kinds of blank in the order the values are given. */

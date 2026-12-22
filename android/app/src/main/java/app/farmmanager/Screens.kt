@@ -242,6 +242,7 @@ fun MainScreen(m: AppModel) {
                                     is Page.Hive -> HiveDetail(m)
                                     is Page.Store -> StoreDetail(m)
                                     is Page.FeedItem -> FeedItemDetail(m, page.id)
+                                    is Page.Vaccines -> VaccinesScreen(m)
                                 }
                             }
                         }
@@ -251,6 +252,8 @@ fun MainScreen(m: AppModel) {
         }
     }
     if (bell) NoticeSheet(m) { bell = false }
+    LaunchedEffect(m.page) { Ui.sheet = null } // a form belongs to its page
+    Ui.sheet?.let { form -> form { Ui.sheet = null } }
     if (Ui.quickAdd) quickContext(m)?.let { c -> QuickAdd(m, c) { Ui.quickAdd = false } } ?: run { Ui.quickAdd = false }
 }
 
@@ -374,6 +377,7 @@ private fun PageTitle(m: AppModel) {
         is Page.Settings -> t("Settings")
         is Page.Reminders -> t("Reminders")
         is Page.Feed -> t("Feed prices")
+        is Page.Vaccines -> t("Vaccines")
         is Page.Identify -> t("Identify a plant")
         else -> null
     }
@@ -558,7 +562,7 @@ private fun CropTiles(m: AppModel) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             plots.take(MOST_TILES).forEach { p ->
                 val water = if (p.s("water_status") == "water_today") "💧 " else ""
-                Tile(p.s("icon").ifEmpty { "🌱" }, water + p.s("code"), p.s("crop_name").ifEmpty { p.s("name") }) { m.open(Page.Plot(p.getString("id"))) }
+                Tile(p.s("icon").ifEmpty { "🌱" }, water + p.s("code"), t(p.s("crop_name")).ifEmpty { p.s("name") }) { m.open(Page.Plot(p.getString("id"))) }
             }
             if (plots.size > MOST_TILES) Tile("🗺️", "${plots.size}", t("See all")) { m.openCrops("plots") }
             if (compost > 0) Tile("🪱", "$compost", t("Compost")) { m.openCrops("compost") }
@@ -697,7 +701,7 @@ fun AnimalsScreen(m: AppModel) {
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             RowName(a.s("tag"), a.s("nickname"), rail)
-                            Text(listOf(a.s("breed"), t(a.s("sex")), t(a.s("status").replace('_', ' ')), a.s("location_code")).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 13.sp, color = Muted)
+                            Text(listOf(a.s("breed"), sexWord(a.s("species_id"), a.s("sex")), t(a.s("status").replace('_', ' ')), a.s("location_code")).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 13.sp, color = Muted)
                         }
                         Chevron()
                     }
@@ -936,10 +940,10 @@ fun CropsScreen(m: AppModel) {
                     Text(p.s("icon").ifEmpty { "🌱" }, fontSize = 30.sp)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("${p.s("code")} · ${p.s("name").ifEmpty { p.s("crop_name") }}", fontWeight = FontWeight.Bold)
-                        Text("${p.s("crop_name")} · ${"%,.0f".format(p.optDouble("area_m2"))} m² · ${p.s("status")}", fontSize = 13.sp, color = Muted)
+                        Text("${p.s("code")} · ${p.s("name").ifEmpty { t(p.s("crop_name")) }}", fontWeight = FontWeight.Bold)
+                        Text("${cropNames(p)} · ${"%,.0f".format(p.optDouble("area_m2"))} m² · ${t(p.s("status"))}", fontSize = 13.sp, color = Muted)
                         val stage = p.optJSONObject("stage")?.s("name").orEmpty()
-                        if (p.optInt("day_of_crop") > 0) Text(t("Day %d").format(p.optInt("day_of_crop")) + if (stage.isNotEmpty()) " · $stage" else "", fontSize = 13.sp)
+                        if (p.optInt("day_of_crop") > 0) Text(t("Day %d").format(p.optInt("day_of_crop")) + if (stage.isNotEmpty()) " · ${t(stage)}" else "", fontSize = 13.sp)
                         p.optJSONObject("harvest")?.let { hv -> harvestLine(hv)?.let { Text("🧺 $it", fontSize = 13.sp) } }
                         waterLine(p)?.let { (text, strong) -> Text(text, fontSize = 13.sp, fontWeight = if (strong) FontWeight.Bold else FontWeight.Normal, color = if (strong) MaterialTheme.colorScheme.primary else Color.Unspecified) }
                         if (p.optInt("due_doses") > 0) Text("🧪 " + t("Fertilizer doses due: %d").format(p.optInt("due_doses")), fontSize = 13.sp)

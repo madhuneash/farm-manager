@@ -39,6 +39,7 @@ sealed class Page {
     data object Reminders : Page()
     data object Feed : Page()
     data class FeedItem(val id: String) : Page()
+    data object Vaccines : Page()
 }
 
 /** What the quick-add forms choose from. */
@@ -445,8 +446,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private suspend fun loadDetail(a: Api) {
         val f = farm ?: return
         when (val p = page) {
-            is Page.Animal -> { detail = a.animal(f.id, p.id); detailMoney = moneyFor(a, "animal", p.id); detailPhotos = photosFor(a, "animal", p.id); loadGrowth(a) }
-            is Page.Batch -> { detail = a.batch(f.id, p.id); detailMoney = moneyFor(a, "batch", p.id); detailPhotos = photosFor(a, "batch", p.id); loadGrowth(a) }
+            is Page.Animal -> { detail = a.animal(f.id, p.id); loadVaccines(a); detailMoney = moneyFor(a, "animal", p.id); detailPhotos = photosFor(a, "animal", p.id); loadGrowth(a) }
+            is Page.Batch -> { detail = a.batch(f.id, p.id); loadVaccines(a); detailMoney = moneyFor(a, "batch", p.id); detailPhotos = photosFor(a, "batch", p.id); loadGrowth(a) }
             is Page.Plant -> { detail = a.housePlant(f.id, p.id); detailPhotos = photosFor(a, "houseplant", p.id) }
             is Page.Plot -> detail = a.plot(f.id, p.id)
             is Page.Hive -> detail = a.getObject("/api/farms/${f.id}/hives/${p.id}")
@@ -454,6 +455,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             is Page.Reminders -> detailNotes = notesFor(a, "", "", "all")
             is Page.Feed -> detail = a.getObject("/api/farms/${f.id}/feed")
             is Page.FeedItem -> loadFeedTracks(a)
+            is Page.Vaccines -> { loadVaccines(a); if (quick == null) loadQuickNow(a) }
             else -> {}
         }
         noteSubject(page)?.let { (type, id) -> detailNotes = notesFor(a, type, id, "open") }
@@ -619,8 +621,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (page is Page.Plot) loadDetail(a)
     }
 
-    fun logProduction(subjectType: String, subjectId: String, product: String, qty: Double, label: String) = work { a ->
-        a.production(farm!!.id, subjectType, subjectId, product, qty, today())
+    fun logProduction(subjectType: String, subjectId: String, product: String, qty: Double, label: String, date: String = today()) = work { a ->
+        a.production(farm!!.id, subjectType, subjectId, product, qty, date)
         message = saved(if (product == "milk") "🥛 " + t("%s L recorded for %s").format(fmtQty(qty), label) else "🥚 " + t("%s eggs recorded for %s").format(fmtQty(qty), label))
         if (page != null) loadDetail(a)
     }
@@ -644,11 +646,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    fun recordDeath(type: String, id: String, count: Int?, cause: String, label: String) = work { a ->
+    fun recordDeath(type: String, id: String, count: Int?, cause: String, label: String, date: String = today()) = work { a ->
         val data = JSONObject()
         if (count != null) data.put("count", count)
         if (cause.isNotBlank()) data.put("cause", cause.trim())
-        a.post("/api/farms/${farm!!.id}/events", JSONObject().put("subject_type", type).put("subject_id", id).put("type", "death").put("date", today()).put("data", data))
+        a.post("/api/farms/${farm!!.id}/events", JSONObject().put("subject_type", type).put("subject_id", id).put("type", "death").put("date", date).put("data", data))
         message = saved("🕊️ " + t("Death recorded for %s").format(label))
         refreshNow(a)
     }
@@ -692,8 +694,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         open(Page.Hive(n.getString("id")))
     }
 
-    fun logHive(hiveId: String, type: String, data: JSONObject, notes: String) = work { a ->
-        a.post("/api/farms/${farm!!.id}/hives/$hiveId/logs", JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("type", type).put("date", today()).put("data", data).put("notes", notes))
+    fun logHive(hiveId: String, type: String, data: JSONObject, notes: String, date: String = today()) = work { a ->
+        a.post("/api/farms/${farm!!.id}/hives/$hiveId/logs", JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("type", type).put("date", date).put("data", data).put("notes", notes))
         message = saved("✅ " + t("Saved"))
         apiary = runCatching { a.getObject("/api/farms/${farm!!.id}/apiary") }.getOrDefault(apiary)
         if (page is Page.Hive) loadDetail(a)
@@ -706,8 +708,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         open(Page.Store(n.getString("id")))
     }
 
-    fun logStore(storeId: String, type: String, qty: Double, data: JSONObject, notes: String) = work { a ->
-        a.post("/api/farms/${farm!!.id}/stores/$storeId/logs", JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("type", type).put("date", today()).put("qty_kg", qty).put("data", data).put("notes", notes))
+    fun logStore(storeId: String, type: String, qty: Double, data: JSONObject, notes: String, date: String = today()) = work { a ->
+        a.post("/api/farms/${farm!!.id}/stores/$storeId/logs", JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("type", type).put("date", date).put("qty_kg", qty).put("data", data).put("notes", notes))
         message = saved("✅ " + t("Saved"))
         stores = runCatching { a.getObject("/api/farms/${farm!!.id}/stores") }.getOrDefault(stores)
         if (page is Page.Store) loadDetail(a)
@@ -788,9 +790,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         feedTracks = runCatching { a.getObject("/api/farms/${f.id}/feed/track").optJSONArray("feeds").list { getJSONObject(it) } }.getOrDefault(feedTracks)
     }
 
-    /** Feed used ("out") or bought ("in", with what was paid, saved as a running cost), dated today. */
-    fun feedMove(itemId: String, dir: String, qty: Double, costMinor: Long, label: String) = work { a ->
-        val b = JSONObject().put("direction", dir).put("qty", qty).put("date", today())
+    /** Feed used ("out") or bought ("in", with what was paid, saved as a running cost). */
+    fun feedMove(itemId: String, dir: String, qty: Double, costMinor: Long, label: String, date: String = today()) = work { a ->
+        val b = JSONObject().put("direction", dir).put("qty", qty).put("date", date)
         if (dir == "in" && costMinor > 0) b.put("cost_minor", costMinor)
         a.post("/api/farms/${farm!!.id}/stock/$itemId/moves", b)
         message = saved("🌾 " + (if (dir == "in") t("Bought: %s") else t("Used: %s")).format(label))
@@ -799,17 +801,119 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         refreshNow(a)
     }
 
-    fun useStock(itemId: String, qty: Double, label: String) = work { a ->
-        a.post("/api/farms/${farm!!.id}/stock/$itemId/moves", JSONObject().put("direction", "out").put("qty", qty).put("date", today()))
+    fun useStock(itemId: String, qty: Double, label: String, date: String = today()) = work { a ->
+        a.post("/api/farms/${farm!!.id}/stock/$itemId/moves", JSONObject().put("direction", "out").put("qty", qty).put("date", date))
         message = saved("🌾 " + t("Used: %s").format(label))
         refreshNow(a)
     }
 
-    fun addExpense(category: String, amountMinor: Long, note: String) = work { a ->
+    fun addExpense(category: String, amountMinor: Long, note: String, date: String = today()) = work { a ->
         a.post("/api/farms/${farm!!.id}/money", JSONObject().put("kind", "running").put("category", category).put("amount_minor", amountMinor)
-            .put("date", today()).put("description", note.trim()))
+            .put("date", date).put("description", note.trim()))
         message = saved("💸 " + t("Expense saved: %s").format(money(amountMinor, farm!!.currency)))
         refreshNow(a)
+    }
+
+    // ---------------------------------------------------------------- corrections
+
+    /** Changes a saved entry: [kind] is event, plot, hive, store or houseplant. */
+    fun editEntry(kind: String, id: String, body: JSONObject) = work { a ->
+        a.put("/api/farms/${farm!!.id}/${entryPath(kind)}/$id", body)
+        message = saved("✅ " + t("Entry changed"))
+        refreshNow(a)
+    }
+
+    fun deleteEntry(kind: String, id: String) = work { a ->
+        a.post("/api/farms/${farm!!.id}/${entryPath(kind)}/$id/void", JSONObject().put("reason", "deleted on the phone"))
+        message = saved("🗑️ " + t("Entry deleted"))
+        refreshNow(a)
+    }
+
+    private fun entryPath(kind: String) = if (kind == "event") "events" else "$kind-logs"
+
+    /** A feed's or other stock item's name, animals, bag weight and warning. */
+    fun editStock(id: String, item: JSONObject) = work { a ->
+        a.put("/api/farms/${farm!!.id}/stock/$id", item)
+        message = saved("✅ " + t("Saved"))
+        loadQuickNow(a); loadFeedTracks(a)
+    }
+
+    /** One delivery or use of stock, changed; or taken out when [body] is null. */
+    fun editMove(id: String, body: JSONObject?) = work { a ->
+        if (body == null) a.delete("/api/farms/${farm!!.id}/stock-moves/$id") else a.put("/api/farms/${farm!!.id}/stock-moves/$id", body)
+        message = saved(if (body == null) "🗑️ " + t("Entry deleted") else "✅ " + t("Entry changed"))
+        loadQuickNow(a); loadFeedTracks(a)
+    }
+
+    // ---------------------------------------------------------------- vaccines
+
+    var vaccines by mutableStateOf<JSONObject?>(null) // every vaccine and each animal's and flock's chart
+
+    private suspend fun loadVaccines(a: Api) { vaccines = runCatching { a.healthPlan(farm!!.id).getJSONObject("plan") }.getOrDefault(vaccines) }
+
+    fun giveVaccine(vaccineId: String, date: String, notes: String, subjects: List<String>) = work { a ->
+        val r = a.post("/api/farms/${farm!!.id}/health/vaccinate", JSONObject().put("vaccine_id", vaccineId).put("date", date).put("notes", notes.trim()).put("subjects", JSONArray(subjects)))
+        message = saved("💉 " + t("Vaccination recorded for %d").format(r.optInt("recorded", subjects.size)))
+        refreshNow(a)
+        loadVaccines(a)
+    }
+
+    /** Adds a vaccine, or changes the one with [id]. */
+    fun saveVaccine(id: String?, body: JSONObject) = work { a ->
+        if (id == null) a.post("/api/farms/${farm!!.id}/health/vaccines", body) else a.put("/api/farms/${farm!!.id}/health/vaccines/$id/details", body)
+        message = saved("✅ " + t("Saved"))
+        loadVaccines(a)
+    }
+
+    fun switchVaccine(id: String, on: Boolean) = work { a ->
+        a.put("/api/farms/${farm!!.id}/health/vaccines/$id", JSONObject().put("enabled", on))
+        loadVaccines(a)
+    }
+
+    /** Removes the farm's own vaccine, or puts a changed one back to the official schedule. */
+    fun resetVaccine(id: String) = work { a ->
+        a.delete("/api/farms/${farm!!.id}/health/vaccines/$id")
+        message = saved("✅ " + t("Saved"))
+        loadVaccines(a)
+    }
+
+    // ---------------------------------------------------------------- families
+
+    /** How two animals or flocks are related, in the engine's words; empty when they aren't. */
+    suspend fun relation(damId: String, sireId: String): String =
+        runCatching { api!!.getJson("/api/farms/${farm!!.id}/breeding/check?dam=$damId&sire=$sireId").optString("relation") }.getOrDefault("")
+
+    // ---------------------------------------------------------------- several crops in a plot, and crops by name
+
+    private suspend fun plotsChanged(a: Api, done: String) {
+        message = saved(done)
+        plots = runCatching { a.plots(farm!!.id) }.getOrDefault(plots)
+        if (page is Page.Plot) loadDetail(a)
+    }
+
+    /** Adds another crop to a plot, or changes the one with [id]. */
+    fun savePlotCrop(plotId: String, id: String?, body: JSONObject) = work { a ->
+        if (id == null) a.post("/api/farms/${farm!!.id}/plots/$plotId/crops", body) else a.put("/api/farms/${farm!!.id}/plot-crops/$id", body)
+        plotsChanged(a, if (id == null) "🌱 " + t("%s added").format(t(body.optString("crop_name"))) else "✅ " + t("Saved"))
+    }
+
+    fun removePlotCrop(id: String) = work { a ->
+        a.delete("/api/farms/${farm!!.id}/plot-crops/$id")
+        plotsChanged(a, "🗑️ " + t("Crop removed"))
+    }
+
+    fun logPlot(plotId: String, type: String, data: JSONObject, notes: String, date: String) = work { a ->
+        a.post("/api/farms/${farm!!.id}/plots/$plotId/logs", JSONObject().put("type", type).put("date", date).put("data", data).put("notes", notes.trim()))
+        plotsChanged(a, "✅ " + t("Saved"))
+    }
+
+    /** Asks the engine something for a form; its refusal or failure comes back as an "error" to show there. */
+    suspend fun ask(block: suspend (Api, String) -> JSONObject): JSONObject = try {
+        block(api!!, "/api/farms/${farm!!.id}")
+    } catch (e: ApiError) {
+        JSONObject().put("error", e.message)
+    } catch (e: java.io.IOException) {
+        JSONObject().put("error", t("No answer. Check the connection and try again."))
     }
 
     // ---------------------------------------------------------------- photos, QR labels and scanning

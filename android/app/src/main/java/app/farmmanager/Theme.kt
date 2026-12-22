@@ -23,6 +23,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -119,23 +121,31 @@ val FarmShapes = Shapes(
 
 // Tabular figures everywhere, so amounts and weights line up down a column.
 private const val TNUM = "tnum"
+
+/**
+ * The app's own animal and crop stickers, drawn like the tab icons (see android/stickers). They are a font holding
+ * only those pictures, so every label with a 🐄 or a 🌾 in it shows them in its own colour; letters still come from
+ * the phone's font. One entry a weight, or bold text would lose its weight.
+ */
+private val Stickers = FontFamily(listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { Font(R.font.stickers, it) })
+
 private val FarmType = Typography(
-    displayLarge = TextStyle(fontSize = 44.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp, fontFeatureSettings = TNUM),
-    displayMedium = TextStyle(fontSize = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp, fontFeatureSettings = TNUM),
-    displaySmall = TextStyle(fontSize = 34.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, fontFeatureSettings = TNUM),
-    headlineLarge = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, lineHeight = 36.sp, fontFeatureSettings = TNUM),
-    headlineMedium = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp, lineHeight = 32.sp, fontFeatureSettings = TNUM),
-    headlineSmall = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp, lineHeight = 28.sp, fontFeatureSettings = TNUM),
-    titleLarge = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold, lineHeight = 26.sp, fontFeatureSettings = TNUM),
-    titleMedium = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, lineHeight = 22.sp, fontFeatureSettings = TNUM),
-    titleSmall = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp, fontFeatureSettings = TNUM),
-    bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 24.sp, fontFeatureSettings = TNUM),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontFeatureSettings = TNUM),
-    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontFeatureSettings = TNUM),
-    labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp, fontFeatureSettings = TNUM),
-    labelMedium = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp, fontFeatureSettings = TNUM),
+    displayLarge = TextStyle(fontFamily = Stickers, fontSize = 44.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp, fontFeatureSettings = TNUM),
+    displayMedium = TextStyle(fontFamily = Stickers, fontSize = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp, fontFeatureSettings = TNUM),
+    displaySmall = TextStyle(fontFamily = Stickers, fontSize = 34.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, fontFeatureSettings = TNUM),
+    headlineLarge = TextStyle(fontFamily = Stickers, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, lineHeight = 36.sp, fontFeatureSettings = TNUM),
+    headlineMedium = TextStyle(fontFamily = Stickers, fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp, lineHeight = 32.sp, fontFeatureSettings = TNUM),
+    headlineSmall = TextStyle(fontFamily = Stickers, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp, lineHeight = 28.sp, fontFeatureSettings = TNUM),
+    titleLarge = TextStyle(fontFamily = Stickers, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, lineHeight = 26.sp, fontFeatureSettings = TNUM),
+    titleMedium = TextStyle(fontFamily = Stickers, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, lineHeight = 22.sp, fontFeatureSettings = TNUM),
+    titleSmall = TextStyle(fontFamily = Stickers, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp, fontFeatureSettings = TNUM),
+    bodyLarge = TextStyle(fontFamily = Stickers, fontSize = 15.sp, lineHeight = 24.sp, fontFeatureSettings = TNUM),
+    bodyMedium = TextStyle(fontFamily = Stickers, fontSize = 14.sp, lineHeight = 20.sp, fontFeatureSettings = TNUM),
+    bodySmall = TextStyle(fontFamily = Stickers, fontSize = 12.sp, lineHeight = 16.sp, fontFeatureSettings = TNUM),
+    labelLarge = TextStyle(fontFamily = Stickers, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp, fontFeatureSettings = TNUM),
+    labelMedium = TextStyle(fontFamily = Stickers, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp, fontFeatureSettings = TNUM),
     // Section labels: small capitals, widely spaced.
-    labelSmall = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp, letterSpacing = 1.2.sp),
+    labelSmall = TextStyle(fontFamily = Stickers, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp, letterSpacing = 1.2.sp),
 )
 
 /** Whether the app is dark now: the choice in Settings, under Look, or the phone's setting. */

@@ -293,6 +293,7 @@ type allocator struct {
 	farmWeights   map[string]int
 	locWeights    map[string]map[string]int
 	plotCrop      map[string]string // plot id -> "crop:<id>"
+	logCrop       map[string]string // work entry id -> the further crop of the plot it was for
 }
 
 // CropKey is the profit-report key for a crop: "crop:tomato", "crop:custom:Taro".
@@ -308,7 +309,7 @@ func CropKey(cropID, cropName string) string {
 
 func (s *Store) newAllocator(ctx context.Context, farmID string) (*allocator, error) {
 	al := &allocator{animalSpecies: map[string]string{}, batchSpecies: map[string]string{}, farmWeights: map[string]int{}, locWeights: map[string]map[string]int{},
-		plotCrop: map[string]string{}}
+		plotCrop: map[string]string{}, logCrop: map[string]string{}}
 	prows, err := s.DB.QueryContext(ctx, `SELECT id, crop_id, crop_name FROM plots WHERE farm_id=?`, farmID)
 	if err != nil {
 		return nil, err
@@ -322,6 +323,19 @@ func (s *Store) newAllocator(ctx context.Context, farmID string) (*allocator, er
 		al.plotCrop[id] = CropKey(crop, name)
 	}
 	prows.Close()
+	lrows, err := s.DB.QueryContext(ctx, `SELECT l.id, c.crop_id, c.crop_name FROM plot_logs l JOIN plot_crops c ON c.id=json_extract(l.data,'$.plot_crop_id') WHERE l.farm_id=?`, farmID)
+	if err != nil {
+		return nil, err
+	}
+	for lrows.Next() {
+		var id, crop, name string
+		if err := lrows.Scan(&id, &crop, &name); err != nil {
+			lrows.Close()
+			return nil, err
+		}
+		al.logCrop[id] = CropKey(crop, name)
+	}
+	lrows.Close()
 	addLoc := func(loc, sp string, n int) {
 		if loc == "" {
 			return
@@ -384,6 +398,9 @@ func (al *allocator) allocate(m MoneyEntry) map[string]int64 {
 	case "species":
 		return map[string]int64{m.LinkID: m.AmountMinor}
 	case "plot":
+		if m.SourceEventID != nil && al.logCrop[*m.SourceEventID] != "" {
+			return map[string]int64{al.logCrop[*m.SourceEventID]: m.AmountMinor}
+		}
 		if k := al.plotCrop[m.LinkID]; k != "" {
 			return map[string]int64{k: m.AmountMinor}
 		}
@@ -650,7 +667,8 @@ func (s *Store) production(ctx context.Context, farmID, from, to string) (map[st
 		return nil, err
 	}
 	// Crop harvests, in kg, for cost per kg of each crop.
-	crows, err := s.DB.QueryContext(ctx, `SELECT p.crop_id, p.crop_name, COALESCE(json_extract(l.data,'$.qty_kg'),0) FROM plot_logs l JOIN plots p ON p.id=l.plot_id
+	crows, err := s.DB.QueryContext(ctx, `SELECT COALESCE(c.crop_id,p.crop_id), COALESCE(c.crop_name,p.crop_name), COALESCE(json_extract(l.data,'$.qty_kg'),0) FROM plot_logs l JOIN plots p ON p.id=l.plot_id
+		LEFT JOIN plot_crops c ON c.id=json_extract(l.data,'$.plot_crop_id')
 		WHERE l.farm_id=? AND l.type='harvest' AND l.voided_at IS NULL AND l.date>=? AND l.date<=?`, farmID, from, to)
 	if err != nil {
 		return nil, err

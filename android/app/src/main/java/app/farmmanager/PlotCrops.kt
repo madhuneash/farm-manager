@@ -1,0 +1,386 @@
+package app.farmmanager
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.net.URLEncoder
+import java.time.LocalDate
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+// Crops: any plant found by its name, several crops in one field, and whether they suit each other.
+
+/** A crop as chosen in a form. [id] is a crop of the guide or "custom", which carries its details in [info]. */
+data class CropPick(val id: String, val name: String, val icon: String, val info: JSONObject?) {
+    fun put(b: JSONObject): JSONObject = b.put("crop_id", id).put("crop_name", name).put("crop_info", if (id == "custom") info ?: JSONObject.NULL else JSONObject.NULL)
+}
+
+private fun extras(p: JSONObject) = p.optJSONArray("crops").list { getJSONObject(it) }
+private fun growing(c: JSONObject) = c.s("status") == "growing" || c.s("status") == "planned"
+
+/** "Maize + Black gram": everything growing in a plot. */
+fun cropNames(p: JSONObject): String =
+    (listOf(p.s("crop_name")) + extras(p).filter(::growing).map { it.s("crop_name") }).filter { it.isNotEmpty() }.joinToString(" + ") { t(it) }
+
+/** Which of the plot's further crops a work entry was for; empty for the main crop or the whole field. */
+fun cropOfLog(p: JSONObject, l: JSONObject): String {
+    val id = l.optJSONObject("data")?.optString("plot_crop_id").orEmpty()
+    return if (id.isEmpty()) "" else extras(p).firstOrNull { it.s("id") == id }?.s("crop_name")?.let { t(it) } ?: ""
+}
+
+/** The time to the first harvest, in words. */
+fun harvestWait(i: JSONObject): String {
+    val years = i.optJSONArray("rotation_years")
+    val days = i.optInt("first_harvest_days")
+    return when {
+        years != null && years.length() == 2 -> t("ready to cut in %s years").format("${years.optInt(0)}–${years.optInt(1)}")
+        days >= 730 -> t("first harvest in about %d years").format(Math.round(days / 365.0).toInt())
+        days > 0 -> t("first harvest in %d days").format(days)
+        else -> t("growth period not known yet")
+    }
+}
+
+/**
+ * Finds a crop by any name: the guide answers as one types, the web when asked, and the AI helper fills in how it is
+ * grown. What nobody knows, the farmer types.
+ */
+@Composable
+fun CropPicker(m: AppModel, chosen: CropPick?, change: (CropPick?) -> Unit) {
+    val guide = m.cropCatalog.orEmpty()
+    var q by remember { mutableStateOf("") }
+    var hits by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var searched by remember { mutableStateOf("") } // the name the web was asked for
+    var busy by remember { mutableStateOf("") }
+    var problem by remember { mutableStateOf("") }
+    var canAsk by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { m.loadCrops() }
+    LaunchedEffect(q) {
+        problem = ""
+        if (q.trim().length < 2) { hits = emptyList(); return@LaunchedEffect }
+        if (q == searched) return@LaunchedEffect
+        delay(350)
+        val r = m.ask { a, f -> a.getJson("$f/crops/find?q=${URLEncoder.encode(q.trim(), "UTF-8")}") }
+        hits = r.optJSONArray("crops").list { getJSONObject(it) }
+        canAsk = r.optBoolean("can_ask")
+    }
+    fun pick(i: JSONObject) {
+        val inGuide = guide.any { it.s("id") == i.s("id") }
+        change(CropPick(if (inGuide) i.s("id") else "custom", i.s("name"), i.s("icon").ifEmpty { "🌱" }, if (inGuide) null else i))
+    }
+    fun web() = scope.launch {
+        busy = t("Searching the web…"); problem = ""
+        searched = q
+        val r = m.ask { a, f -> a.getJson("$f/crops/find?web=1&q=${URLEncoder.encode(q.trim(), "UTF-8")}") }
+        problem = r.optString("error").ifEmpty { r.optString("problem") }
+        if (!r.has("error")) { hits = r.optJSONArray("crops").list { getJSONObject(it) }; canAsk = r.optBoolean("can_ask") }
+        busy = ""
+    }
+    fun details(name: String, scientific: String) = scope.launch {
+        busy = t("Looking up how it grows. This can take a minute or two…"); problem = ""
+        val r = m.ask { a, f -> a.postAndWait("$f/crops/details", JSONObject().put("name", name).put("scientific", scientific)) }
+        problem = r.optString("error")
+        r.optJSONObject("crop")?.let { c -> pick(c) }
+        busy = ""
+    }
+
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    androidx.compose.runtime.DisposableEffect(chosen == null) { Ui.searching = chosen == null; onDispose { Ui.searching = false } }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (chosen != null) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PickChip(true, {}, label = { ChipText("${chosen.icon} ${t(chosen.name)}") })
+                PickChip(false, { change(null) }, label = { ChipText("✕ " + t("Another crop")) })
+            }
+            chosen.info?.let { CropFacts(it, { i -> change(chosen.copy(info = i)) }) }
+            if (chosen.info != null && chosen.info.s("origin") != "guide" && chosen.info.s("origin") != "ai" && busy.isEmpty())
+                GhostButton({ details(chosen.name, chosen.info.s("scientific")) }) { ButtonText("✨ " + t("Look up how it grows"), "✨ " + t("Look it up")) }
+        } else {
+            InputField(q, { q = it.take(60) }, label = { Text(t("Type any crop, tree or plant")) }, singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { keyboard?.hide() }), modifier = Modifier.fillMaxWidth())
+            if (q.isBlank()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                guide.take(18).forEach { c -> PickChip(false, { change(CropPick(c.s("id"), c.s("name"), c.s("icon"), null)) }, label = { ChipText("${c.s("icon")} ${t(c.s("name"))}") }) }
+            }
+            hits.forEach { h -> CropHit(h) { pick(h) } }
+            if (q.trim().length >= 2 && busy.isEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (searched != q) GhostButton({ web() }) { ButtonText("🌐 " + t("Search the web")) }
+                    if (canAsk) GhostButton({ details(q.trim(), "") }) { ButtonText("✨ " + t("Ask the AI helper")) }
+                    GhostButton({ change(CropPick("custom", q.trim(), "🌱", JSONObject().put("name", q.trim()).put("origin", "farmer"))) }) { ButtonText("✍️ " + t("Use this name")) }
+                }
+                if (hits.isEmpty()) Text(t(if (searched == q) "No plant found under that name. Try another spelling, or use the name and fill in the days yourself." else "Not in the app's own list. Search the web for it."), fontSize = 13.sp, color = Muted)
+            }
+        }
+        if (busy.isNotEmpty()) Text("⏳ $busy", fontSize = 14.sp)
+        if (problem.isNotEmpty()) Text("⚠️ " + problem.replaceFirstChar { it.uppercase() }, fontSize = 13.sp, color = Warn)
+    }
+}
+
+@Composable
+private fun CropHit(i: JSONObject, pick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().card(shape = androidx.compose.material3.MaterialTheme.shapes.medium).clickable(onClick = pick).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(i.s("icon").ifEmpty { "🌱" }, fontSize = 26.sp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(t(i.s("name")), fontWeight = FontWeight.Bold)
+            Text(listOf(i.s("scientific"), i.s("family")).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 13.sp, color = Muted)
+            Text(harvestWait(i), fontSize = 13.sp)
+        }
+    }
+}
+
+/** What is known about a looked-up crop, with the days to harvest open to correction. */
+@Composable
+private fun CropFacts(i: JSONObject, change: (JSONObject) -> Unit) {
+    val known = i.optInt("first_harvest_days")
+    var days by remember(i.s("name"), i.s("origin")) { mutableStateOf(if (known > 0) known.toString() else "") }
+    fun with(k: String, v: Any) = change(JSONObject(i.toString()).put(k, v))
+    if (i.s("scientific").isNotEmpty()) Text(listOf(i.s("scientific"), i.s("family")).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 13.sp, color = Muted)
+    if (i.s("about").isNotEmpty()) Text(i.s("about"), fontSize = 13.sp, maxLines = 5, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    Field(t("Harvest"), harvestWait(i))
+    i.optInt("harvest_every_days").takeIf { it > 0 }?.let { Field(t("Then every"), t("%d days").format(it)) }
+    Field(t("Spacing"), t(i.s("spacing")))
+    i.optJSONArray("temp_c")?.takeIf { it.length() == 2 }?.let { Field(t("Temperature"), "${it.optInt(0)}–${it.optInt(1)} °C") }
+    Field(t("Soil"), i.s("soil"))
+    InputField(days, { d -> days = d.filter(Char::isDigit).take(5); with("first_harvest_days", days.toIntOrNull() ?: 0) }, label = { Text(t("Days from planting to first harvest")) }, singleLine = true,
+        supportingText = { Text(days.toIntOrNull()?.takeIf { it >= 60 }?.let { ageWords(it) } ?: t("Sets the growth plan and the harvest date.")) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+    Text(t("Kind of crop"), fontSize = 13.sp, color = Muted)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("annual" to t("One season"), "perennial" to t("Bears for years"), "timber" to t("Timber")).forEach { (k, l) -> PickChip(i.s("kind") == k, { with("kind", k) }, label = { ChipText(l) }) }
+    }
+    Text(t("Water it needs"), fontSize = 13.sp, color = Muted)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("low" to t("Little"), "medium" to t("Medium"), "high" to t("Much"), "flooded" to t("Standing water")).forEach { (k, l) -> PickChip(i.s("water") == k, { with("water", k) }, label = { ChipText(l) }) }
+    }
+    i.optJSONArray("tips").list { getString(it) }.take(3).forEach { Text("💡 " + t(it), fontSize = 13.sp) }
+    Text(when (i.s("origin")) {
+        "ai" -> t("From the AI helper. Check it with your agriculture office before you plant.")
+        "web" -> t("The name and family come from Wikipedia and GBIF. Growing details still need looking up.")
+        "guide" -> t("From the app's own list. Dates differ by variety and place.")
+        else -> t("Fill in what you know. The more it knows, the better it can compare crops.")
+    }, fontSize = 12.sp, color = Muted)
+}
+
+// ---------------------------------------------------------------- do they suit each other
+
+@Composable
+fun MixCard(x: JSONObject) {
+    val (word, color) = when (x.s("level")) {
+        "good" -> "✅ " + t("Grow well together") to Good
+        "ok" -> "👍 " + t("Fine together") to Good
+        "caution" -> "⚠️ " + t("Take care together") to Warn
+        "avoid" -> "⛔ " + t("Better kept apart") to Bad
+        else -> "❔ " + t("Not enough known") to Muted
+    }
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text("${t(x.s("a"))} + ${t(x.s("b"))}", fontWeight = FontWeight.Bold)
+        Text(word, color = color, fontWeight = FontWeight.SemiBold)
+        x.optJSONArray("reasons").list { getJSONObject(it) }.forEach { r ->
+            val mark = when (r.s("kind")) { "good" -> "＋"; "avoid", "caution" -> "−"; else -> "•" }
+            Text("$mark ${mixText(r)}", fontSize = 13.sp)
+        }
+        if ((x.optJSONArray("sources")?.length() ?: 0) > 0) Text(t("Source: Tamil Nadu Agricultural University"), fontSize = 12.sp, color = Muted)
+    }
+}
+
+/** A reason in the chosen language, with the crops' names filled in. */
+fun mixText(r: JSONObject): String {
+    val args = r.optJSONArray("args").list { getString(it) }.map { t(it) }
+    return runCatching { t(r.s("key")).format(*args.toTypedArray()) }.getOrDefault(r.s("text"))
+}
+
+// ---------------------------------------------------------------- the plot's crops
+
+fun LazyListScope.cropsSection(m: AppModel, d: JSONObject, p: JSONObject) {
+    val more = d.optJSONArray("crops").list { getJSONObject(it) }
+    val mix = d.optJSONArray("mix").list { getJSONObject(it) }
+    item {
+        val change = { Ui.sheet = { close -> PlotCropForm(m, p, p, main = true, close = close) } }
+        Panel(t("Crops in this field")) {
+            if (p.s("crop_id").isEmpty()) Text(t("Nothing growing here now."), color = Muted)
+            else CropRow(m, p.s("icon"), p.s("crop_name"), p.s("variety"), p.s("status"), p.s("planted_on"), p.optDouble("share_m2"), d.optJSONObject("plan"), change)
+            if (canSetUp(m)) {
+                if (p.s("crop_id").isNotEmpty() || more.isNotEmpty()) Text(t("Hold a crop to change or remove it."), fontSize = 12.sp, color = Muted)
+                Spacer(Modifier.height(8.dp))
+                if (p.s("crop_id").isEmpty()) PopButton(change) { ButtonText("🌱 " + t("Plant a crop")) }
+                else PopButton({ Ui.sheet = { close -> PlotCropForm(m, p, null, close = close) } }) { ButtonText("＋ " + t("Add another crop"), "＋ " + t("Add a crop")) }
+            }
+        }
+    }
+    items(more.size) { i ->
+        val c = more[i].getJSONObject("crop")
+        Panel { CropRow(m, c.s("icon"), c.s("crop_name"), c.s("variety"), c.s("status"), c.s("planted_on"), c.optDouble("share_m2"), more[i].optJSONObject("plan")) { Ui.sheet = { close -> PlotCropForm(m, p, c, close = close) } } }
+    }
+    if (mix.isNotEmpty()) item {
+        Panel(t("Do they suit each other?")) {
+            mix.forEach { MixCard(it) }
+            Text(t("A general guide. Ask your agriculture office about your own soil and varieties."), fontSize = 12.sp, color = Muted)
+        }
+    }
+}
+
+@Composable
+private fun CropRow(m: AppModel, icon: String, name: String, variety: String, status: String, planted: String, area: Double, plan: JSONObject?, change: () -> Unit) {
+    Row(Modifier.fillMaxWidth().correctable(m) { change() }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(icon.ifEmpty { "🌱" }, fontSize = 30.sp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(listOf(t(name), variety).filter { it.isNotEmpty() }.joinToString(" · "), fontWeight = FontWeight.Bold)
+            Text(listOf(t(status), if (planted.isNotEmpty()) t("planted %s").format(dayText(planted)) else "", if (status != "harvested" && area > 0) "${"%,.0f".format(area)} m²" else "").filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 13.sp, color = Muted)
+            if (status == "growing") {
+                plan?.optJSONObject("stage")?.s("name")?.ifEmpty { null }?.let { Text(t(it), fontSize = 13.sp) }
+                plan?.optJSONObject("harvest")?.let { hv -> harvestLine(hv)?.let { Text("🧺 $it", fontSize = 13.sp) } }
+            }
+        }
+    }
+}
+
+/** Plants another crop in a field, or changes one: with [main], the field's own crop. */
+@Composable
+private fun PlotCropForm(m: AppModel, p: JSONObject, c: JSONObject?, main: Boolean = false, close: () -> Unit) {
+    val empty = c == null || c.s("crop_id").isEmpty()
+    var crop by remember { mutableStateOf(if (empty) null else CropPick(c!!.s("crop_id"), c.s("crop_name"), c.s("icon"), c.optJSONObject("crop_info"))) }
+    var date by remember { mutableStateOf(if (empty) LocalDate.now().toString() else c!!.s("planted_on")) }
+    var status by remember { mutableStateOf(if (empty) "growing" else c!!.s("status")) }
+    var variety by remember { mutableStateOf(if (empty) "" else c!!.s("variety")) }
+    var area by remember { mutableStateOf(c?.optDouble("area_m2", 0.0)?.takeIf { it > 0 && !main }?.let { plainNumber(it) } ?: "") }
+    var mix by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var remove by remember { mutableStateOf(false) }
+    val m2 = area.replace(',', '.').toDoubleOrNull()
+    LaunchedEffect(crop) { // before planting: does it suit what grows here already?
+        val k = crop
+        mix = if (k == null || c != null) emptyList() else m.ask { a, f -> a.post("$f/plots/${p.s("id")}/crops/check", k.put(JSONObject())) }.optJSONArray("mix").list { getJSONObject(it) }
+    }
+    if (remove && c != null) {
+        FormSheet(
+            onDismissRequest = { remove = false }, title = { Text(t("Remove %s from this field?").format(t(c.s("crop_name")))) },
+            text = { Text(t("For a crop added by mistake. If it was harvested, mark it as harvested instead, so its record stays."), fontSize = 14.sp) },
+            confirmButton = { PopButton({ m.removePlotCrop(c.s("id")); close() }, danger = true) { ButtonText(t("Yes, remove")) } },
+            dismissButton = { TextButton({ remove = false }) { ButtonText(t("Cancel")) } },
+        )
+        return
+    }
+    FormSheet(
+        onDismissRequest = close,
+        title = { Text("🌱 " + t(if (c == null) "Add another crop" else if (empty) "Plant a crop" else "Change this crop")) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CropPicker(m, crop) { crop = it }
+                mix.forEach { MixCard(it) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOfNotNull("growing" to t("Growing"), "planned" to t("Planned"), if (empty) null else "harvested" to t("Harvested")).forEach { (k, l) -> PickChip(status == k, { status = k }, label = { ChipText(l) }) }
+                }
+                DateField(t(if (status == "planned") "To be planted on" else "Sown or planted on"), date, { date = it }, optional = status == "planned", future = status == "planned")
+                InputField(variety, { variety = it.take(60) }, label = { Text(t("Variety (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (!main) InputField(area, { area = it.take(10) }, label = { Text(t("Ground it takes (m², optional)")) }, singleLine = true, isError = area.isNotEmpty() && m2 == null,
+                    supportingText = { Text(t("Empty: the field is shared evenly.")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                if (c != null && !main) TextButton({ remove = true }) { ButtonText("🗑️ " + t("Remove this crop"), color = Bad) }
+            }
+        },
+        confirmButton = {
+            PopButton({
+                val planted: Any = date.ifEmpty { null } ?: JSONObject.NULL
+                if (main) {
+                    val whole = JSONObject(p.toString())
+                    listOf("icon", "category", "crops", "share_m2").forEach { whole.remove(it) }
+                    m.savePlot(p.getString("id"), crop!!.put(whole).put("status", status).put("planted_on", planted).put("variety", variety.trim()))
+                } else m.savePlotCrop(p.getString("id"), c?.s("id"), crop!!.put(JSONObject()).put("status", status).put("planted_on", planted).put("variety", variety.trim())
+                    .put("area_m2", m2 ?: 0.0).put("notes", c?.s("notes") ?: ""))
+                close()
+            }, enabled = crop != null && (area.isEmpty() || m2 != null) && (status == "planned" || date.isNotEmpty())) { ButtonText(t("Save")) }
+        },
+        dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
+    )
+}
+
+private val workTypes = listOf("harvest" to "🧺 Harvest", "watering" to "💧 Watering", "fertilizer" to "🧪 Fertilizer", "spray" to "🫧 Spraying", "weeding" to "🌿 Weeding", "sowing" to "🌱 Sowing", "note" to "📝 Note")
+
+/** Work done in the plot whose page is open: a harvest, watering, fertilizer… on any past day, for any of its crops. */
+@Composable
+fun PlotWorkForm(m: AppModel, close: () -> Unit) {
+    val p = m.detail?.optJSONObject("plot") ?: return
+    val crops = extras(p).filter(::growing)
+    val currency = m.farm?.currency ?: "INR"
+    var type by remember { mutableStateOf("harvest") }
+    var crop by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    var qty by remember { mutableStateOf("") }
+    var product by remember { mutableStateOf("") }
+    var price by remember { mutableStateOf("") }
+    var end by remember { mutableStateOf(false) }
+    var notes by remember { mutableStateOf("") }
+    val amount = qty.replace(',', '.').toDoubleOrNull()
+    val minor = if (price.isBlank()) 0L else toMinor(price, currency)
+    val sells = type == "harvest"
+    val costs = type in setOf("fertilizer", "spray", "sowing")
+    FormSheet(
+        onDismissRequest = close,
+        title = { Text("📝 " + t("Log work")) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { workTypes.forEach { (k, l) -> PickChip(type == k, { type = k }, label = { ChipText(t(l)) }) } }
+                if (crops.isNotEmpty() && type != "watering") {
+                    Text(t("Which crop"), fontSize = 13.sp, color = Muted)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        (listOf("" to t(p.s("crop_name"))) + crops.map { it.s("id") to t(it.s("crop_name")) }).forEach { (k, l) -> PickChip(crop == k, { crop = k }, label = { ChipText(l) }) }
+                    }
+                }
+                DateField(t("Day"), date, { date = it })
+                if (type in setOf("harvest", "fertilizer", "watering")) InputField(qty, { qty = it.take(10) }, label = { Text(t(if (type == "watering") "Litres (optional)" else "How many kg")) }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                if (type == "fertilizer" || type == "spray") InputField(product, { product = it.take(80) }, label = { Text(t("What was used")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (canSetUp(m) && (sells || costs)) InputField(price, { price = it.take(12) }, label = { Text(t(if (sells) "Sold for (optional)" else "Cost (optional)") + " ($currency)") }, singleLine = true, isError = minor == null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                if (sells) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PickChip(!end, { end = false }, label = { ChipText(t("More to pick")) })
+                    PickChip(end, { end = true }, label = { ChipText(t("Last harvest")) })
+                }
+                InputField(notes, { notes = it.take(300) }, label = { Text(t("Notes")) }, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            PopButton({
+                val d = JSONObject()
+                if (crop.isNotEmpty() && type != "watering") d.put("plot_crop_id", crop)
+                if (amount != null && amount > 0) d.put(if (type == "watering") "litres" else "qty_kg", amount)
+                if (product.isNotBlank()) d.put("product", product.trim())
+                if (minor != null && minor > 0) d.put(if (sells) "price_minor" else "cost_minor", minor)
+                if (sells && end) d.put("end_season", true)
+                m.logPlot(p.getString("id"), type, d, notes, date)
+                close()
+            }, enabled = minor != null && (qty.isBlank() || amount != null) && (type != "harvest" || (amount != null && amount > 0)) && (type != "note" || notes.isNotBlank())) { ButtonText(t("Save")) }
+        },
+        dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
+    )
+}

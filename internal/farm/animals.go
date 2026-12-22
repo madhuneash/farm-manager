@@ -3,6 +3,7 @@ package farm
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -260,6 +261,9 @@ type AnimalPatch struct {
 	Notes    *string `json:"notes"`
 	DOB      *string `json:"dob"`
 	Sex      *string `json:"sex"`
+	DamID    *string `json:"dam_id"`  // "" clears it
+	SireID   *string `json:"sire_id"` // "" clears it
+	SireNote *string `json:"sire_note"`
 	Status   *string `json:"status"` // only active statuses; exits go through events
 }
 
@@ -299,6 +303,30 @@ func (s *Store) UpdateAnimal(ctx context.Context, farmID, userID, id string, p A
 			return a, Invalid("sex must be female, male or unknown")
 		}
 		add("sex", *p.Sex)
+	}
+	for _, x := range []struct {
+		col, sex, what string
+		id             *string
+	}{{"dam_id", "female", "mother", p.DamID}, {"sire_id", "male", "father", p.SireID}} {
+		if x.id == nil {
+			continue
+		}
+		if *x.id == "" {
+			add(x.col, nil)
+			continue
+		}
+		if err := s.checkParent(ctx, s.DB, farmID, a.SpeciesID, *x.id, x.sex, x.what); err != nil {
+			return a, err
+		}
+		if loop, err := s.descends(ctx, farmID, *x.id, a.ID); err != nil {
+			return a, err
+		} else if loop {
+			return a, Invalid("%s can't be its own ancestor", a.Tag)
+		}
+		add(x.col, *x.id)
+	}
+	if p.SireNote != nil {
+		add("sire_note", strings.TrimSpace(*p.SireNote))
 	}
 	if p.Status != nil {
 		if !isActiveStatus(a.Status) {
@@ -342,6 +370,16 @@ type Batch struct {
 	DamTag       string  `json:"dam_tag"`
 	Notes        string  `json:"notes"`
 	CreatedAt    string  `json:"created_at"`
+
+	// Its parents, for birds hatched on the farm: the male, the hens, or the breeding flock.
+	SireID         *string  `json:"sire_id"`
+	SireTag        string   `json:"sire_tag"`
+	SireNote       string   `json:"sire_note"` // a male from elsewhere
+	DamIDs         []string `json:"dam_ids"`
+	DamTags        string   `json:"dam_tags"`
+	ParentBatchID  *string  `json:"parent_batch_id"`
+	ParentBatchTag string   `json:"parent_batch_tag"`
+	SplitFrom      *string  `json:"split_from"`
 }
 
 // NewBatch is the input for starting a batch.
@@ -352,13 +390,21 @@ type NewBatch struct {
 }
 
 const batchCols = `b.id, b.tag, b.species_id, b.name, b.purpose, b.stage, b.location_id, COALESCE(l.code,''), b.live_count,
-	b.start_date, b.status, b.dam_id, COALESCE(d.tag,''), b.notes, b.created_at, b.born_on`
-const batchFrom = ` FROM batches b LEFT JOIN locations l ON l.id=b.location_id LEFT JOIN animals d ON d.id=b.dam_id `
+	b.start_date, b.status, b.dam_id, COALESCE(d.tag,''), b.notes, b.created_at, b.born_on,
+	b.sire_id, COALESCE(sr.tag,''), b.sire_note, b.dam_ids,
+	COALESCE((SELECT group_concat(x.tag, ', ') FROM json_each(b.dam_ids) j JOIN animals x ON x.id=j.value),''),
+	b.parent_batch_id, COALESCE(pb.tag,''), b.split_from`
+const batchFrom = ` FROM batches b LEFT JOIN locations l ON l.id=b.location_id LEFT JOIN animals d ON d.id=b.dam_id
+	LEFT JOIN animals sr ON sr.id=b.sire_id LEFT JOIN batches pb ON pb.id=b.parent_batch_id `
 
 func scanBatch(sc interface{ Scan(...any) error }) (Batch, error) {
 	var b Batch
+	var dams string
 	err := sc.Scan(&b.ID, &b.Tag, &b.SpeciesID, &b.Name, &b.Purpose, &b.Stage, &b.LocationID, &b.LocationCode, &b.LiveCount,
-		&b.StartDate, &b.Status, &b.DamID, &b.DamTag, &b.Notes, &b.CreatedAt, &b.BornOn)
+		&b.StartDate, &b.Status, &b.DamID, &b.DamTag, &b.Notes, &b.CreatedAt, &b.BornOn,
+		&b.SireID, &b.SireTag, &b.SireNote, &dams, &b.DamTags, &b.ParentBatchID, &b.ParentBatchTag, &b.SplitFrom)
+	b.DamIDs = []string{}
+	_ = json.Unmarshal([]byte(dams), &b.DamIDs)
 	return b, err
 }
 
@@ -421,15 +467,19 @@ func (s *Store) createBatchTx(ctx context.Context, tx *sql.Tx, farmID, userID st
 	if err := s.locationBelongs(ctx, tx, farmID, b.LocationID); err != nil {
 		return b, err
 	}
+	if err := s.checkBatchParents(ctx, tx, farmID, "", &b); err != nil {
+		return b, err
+	}
 	year := yearOf(b.StartDate)
 	_, tag, err := freeNumber(ctx, tx, farmID, sp.Code+"-B", year, "batches", "tag", func(n int) string { return BatchTag(sp.Code, year, n) })
 	if err != nil {
 		return b, err
 	}
 	b.ID, b.Tag, b.Status = NewID(), tag, "active"
-	_, err = tx.ExecContext(ctx, `INSERT INTO batches(id,farm_id,tag,species_id,name,purpose,stage,location_id,live_count,start_date,status,dam_id,notes,created_at,born_on)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		b.ID, farmID, b.Tag, b.SpeciesID, b.Name, b.Purpose, b.Stage, b.LocationID, b.LiveCount, b.StartDate, b.Status, nilIfEmpty(b.DamID), b.Notes, s.stamp(), b.BornOn)
+	_, err = tx.ExecContext(ctx, `INSERT INTO batches(id,farm_id,tag,species_id,name,purpose,stage,location_id,live_count,start_date,status,dam_id,notes,created_at,born_on,
+		sire_id,sire_note,dam_ids,parent_batch_id,split_from) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		b.ID, farmID, b.Tag, b.SpeciesID, b.Name, b.Purpose, b.Stage, b.LocationID, b.LiveCount, b.StartDate, b.Status, nilIfEmpty(b.DamID), b.Notes, s.stamp(), b.BornOn,
+		b.SireID, b.SireNote, jsonList(b.DamIDs), b.ParentBatchID, b.SplitFrom)
 	if err != nil {
 		return b, err
 	}
@@ -500,6 +550,11 @@ type BatchPatch struct {
 	Purpose *string `json:"purpose"`
 	Notes   *string `json:"notes"`
 	BornOn  *string `json:"born_on"` // "" clears it
+
+	SireID        *string   `json:"sire_id"`
+	SireNote      *string   `json:"sire_note"`
+	DamIDs        *[]string `json:"dam_ids"`
+	ParentBatchID *string   `json:"parent_batch_id"`
 }
 
 // UpdateBatch edits descriptive fields. Counts, stage and location change through events.
@@ -526,6 +581,25 @@ func (s *Store) UpdateBatch(ctx context.Context, farmID, userID, id string, p Ba
 		} else {
 			set, args = append(set, "born_on=?"), append(args, *p.BornOn)
 		}
+	}
+	if p.SireID != nil || p.SireNote != nil || p.DamIDs != nil || p.ParentBatchID != nil {
+		if p.SireID != nil {
+			cur.SireID = p.SireID
+		}
+		if p.SireNote != nil {
+			cur.SireNote = *p.SireNote
+		}
+		if p.DamIDs != nil {
+			cur.DamIDs = *p.DamIDs
+		}
+		if p.ParentBatchID != nil {
+			cur.ParentBatchID = p.ParentBatchID
+		}
+		if err := s.checkBatchParents(ctx, s.DB, farmID, id, &cur); err != nil {
+			return Batch{}, err
+		}
+		set = append(set, "sire_id=?", "sire_note=?", "dam_ids=?", "parent_batch_id=?")
+		args = append(args, cur.SireID, cur.SireNote, jsonList(cur.DamIDs), cur.ParentBatchID)
 	}
 	if len(set) > 0 {
 		args = append(args, farmID, id)

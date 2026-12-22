@@ -5,8 +5,8 @@ import (
 	"sort"
 )
 
-// Parents maps an animal id to its known dam and sire ids.
-type Parents map[string][2]string // [dam, sire]
+// Parents maps an animal's or flock's id to its known parents: dam and sire, several hens, or a breeding flock.
+type Parents map[string][]string
 
 // Relation describes how two animals are related, or "" if no close relation is known.
 // It looks two generations back, which catches the matings breeders most want to avoid.
@@ -31,10 +31,10 @@ func Relation(p Parents, a, b string) string {
 			shared++
 		}
 	}
-	switch shared {
-	case 2:
+	switch {
+	case shared >= 2:
 		return "full siblings"
-	case 1:
+	case shared == 1:
 		return "half siblings"
 	}
 	// Uncle/aunt: one animal's parent is the other's sibling.
@@ -95,42 +95,6 @@ func contains(list []string, v string) bool {
 		}
 	}
 	return false
-}
-
-func (s *Store) parents(ctx context.Context, q queryer, farmID string) (Parents, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id, COALESCE(dam_id,''), COALESCE(sire_id,'') FROM animals WHERE farm_id=?`, farmID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	p := Parents{}
-	for rows.Next() {
-		var id, d, s string
-		if err := rows.Scan(&id, &d, &s); err != nil {
-			return nil, err
-		}
-		p[id] = [2]string{d, s}
-	}
-	return p, rows.Err()
-}
-
-func (s *Store) relation(ctx context.Context, q queryer, farmID, a, b string) (string, error) {
-	p, err := s.parents(ctx, q, farmID)
-	if err != nil {
-		return "", err
-	}
-	return Relation(p, a, b), nil
-}
-
-// CheckPairing tells the user whether a planned mating is related.
-func (s *Store) CheckPairing(ctx context.Context, farmID, damID, sireID string) (string, error) {
-	if _, err := s.GetAnimal(ctx, farmID, damID); err != nil {
-		return "", err
-	}
-	if _, err := s.GetAnimal(ctx, farmID, sireID); err != nil {
-		return "", err
-	}
-	return s.relation(ctx, s.DB, farmID, damID, sireID)
 }
 
 // TreeNode is one animal in a family tree.

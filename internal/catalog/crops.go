@@ -119,6 +119,7 @@ func init() {
 		crops = append(crops, c)
 	}
 	sort.SliceStable(crops, func(i, j int) bool { return crops[i].Name < crops[j].Name })
+	loadCropFacts()
 	if err := json.Unmarshal(manureRaw, &manureBook); err != nil {
 		panic(fmt.Sprintf("catalog: bad manure.json: %v", err))
 	}

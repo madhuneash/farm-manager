@@ -30,3 +30,20 @@ func TestParsePlant(t *testing.T) {
 		t.Errorf("sources: %+v", got)
 	}
 }
+
+func TestParseCrop(t *testing.T) {
+	seen := map[string]string{"https://example.org/teak": "Teak"}
+	res, err := parseCrop(`Here it is: {"found": true, "crop": {"name": "Teak", "kind": "timber", "sources": ["https://example.org/teak", "https://made.up"]}}`, seen)
+	if err != nil || !res.Found || res.Crop["name"] != "Teak" {
+		t.Fatalf("got %+v, %v", res, err)
+	}
+	if links := res.Crop["sources"].([]string); len(links) != 1 || links[0] != "https://example.org/teak" {
+		t.Errorf("an invented link was kept: %v", links)
+	}
+	if res, err := parseCrop(`{"found": false}`, nil); err != nil || res.Found {
+		t.Errorf("not a crop: %+v, %v", res, err)
+	}
+	if _, err := parseCrop("no idea", nil); err == nil {
+		t.Error("an answer without JSON was accepted")
+	}
+}

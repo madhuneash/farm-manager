@@ -17,6 +17,7 @@ import (
 
 	"github.com/madhuneash/farm-manager/internal/account"
 	"github.com/madhuneash/farm-manager/internal/agent"
+	"github.com/madhuneash/farm-manager/internal/croplookup"
 	"github.com/madhuneash/farm-manager/internal/farm"
 	"github.com/madhuneash/farm-manager/internal/farmsync"
 	"github.com/madhuneash/farm-manager/internal/places"
@@ -37,6 +38,8 @@ type Server struct {
 	Agent *agent.Client
 	// PlantNet names plants from photos when the farmer has a Pl@ntNet key (nil otherwise).
 	PlantNet *plantnet.Client
+	// CropLookup finds crops by name on the web (nil: the public services).
+	CropLookup *croplookup.Client
 	// Places finds feed shops near the farm on Google Maps when the farmer has a key (nil otherwise).
 	Places *places.Client
 	// WatchAt is when the nightly check runs ("02:00", the computer's time); "" = only on request.
@@ -105,6 +108,14 @@ func (s *Server) Handler() http.Handler {
 	f("GET /api/farms/{farm}/events", "worker", s.listEvents)
 	f("POST /api/farms/{farm}/events", "worker", s.recordEvent)
 	f("POST /api/farms/{farm}/events/{id}/void", "manager", s.voidEvent)
+	f("PUT /api/farms/{farm}/events/{id}", "manager", s.editEvent)
+	f("PUT /api/farms/{farm}/plot-logs/{id}", "manager", s.editLog("plot"))
+	f("PUT /api/farms/{farm}/hive-logs/{id}", "manager", s.editLog("hive"))
+	f("PUT /api/farms/{farm}/store-logs/{id}", "manager", s.editLog("store"))
+	f("PUT /api/farms/{farm}/houseplant-logs/{id}", "manager", s.editLog("houseplant"))
+	f("PUT /api/farms/{farm}/stock/{id}", "manager", s.updateStockItem)
+	f("PUT /api/farms/{farm}/stock-moves/{id}", "manager", s.editStockMove)
+	f("DELETE /api/farms/{farm}/stock-moves/{id}", "manager", s.deleteStockMove)
 	f("GET /api/farms/{farm}/lookup", "worker", s.lookup)
 	f("GET /api/farms/{farm}/breeding", "worker", s.breeding)
 	f("GET /api/farms/{farm}/breeding/check", "worker", s.checkPairing)
@@ -135,6 +146,7 @@ func (s *Server) Handler() http.Handler {
 	f("GET /api/farms/{farm}/health/plan", "worker", s.vaccinePlan)
 	f("POST /api/farms/{farm}/health/vaccines", "manager", s.addVaccine)
 	f("PUT /api/farms/{farm}/health/vaccines/{id}", "manager", s.setVaccine)
+	f("PUT /api/farms/{farm}/health/vaccines/{id}/details", "manager", s.editVaccine)
 	f("DELETE /api/farms/{farm}/health/vaccines/{id}", "manager", s.removeVaccine)
 	f("POST /api/farms/{farm}/health/vaccinate", "worker", s.vaccinate)
 	f("GET /api/farms/{farm}/health/alerts", "worker", s.diseaseAlerts)
@@ -156,6 +168,12 @@ func (s *Server) Handler() http.Handler {
 	f("POST /api/farms/{farm}/plots", "manager", s.createPlot)
 	f("GET /api/farms/{farm}/plots/{id}", "worker", s.getPlot)
 	f("PUT /api/farms/{farm}/plots/{id}", "manager", s.updatePlot)
+	f("POST /api/farms/{farm}/plots/{id}/crops", "manager", s.addPlotCrop)
+	f("POST /api/farms/{farm}/plots/{id}/crops/check", "worker", s.checkPlotCrop)
+	f("PUT /api/farms/{farm}/plot-crops/{id}", "manager", s.updatePlotCrop)
+	f("DELETE /api/farms/{farm}/plot-crops/{id}", "manager", s.removePlotCrop)
+	f("GET /api/farms/{farm}/crops/find", "worker", s.findCrops)
+	f("POST /api/farms/{farm}/crops/details", "worker", s.cropDetails)
 	f("GET /api/farms/{farm}/plots/{id}/plan", "worker", s.plotPlan)
 	f("POST /api/farms/{farm}/plots/{id}/logs", "worker", s.addPlotLog)
 	f("POST /api/farms/{farm}/plot-logs/{id}/void", "manager", s.voidPlotLog)

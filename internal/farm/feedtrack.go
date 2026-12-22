@@ -57,13 +57,14 @@ func (s *Store) FeedTracks(ctx context.Context, farmID string, withMoney bool) (
 			return nil, err
 		}
 		in, outs := map[string]float64{}, map[string]float64{}
-		rows, err := s.DB.QueryContext(ctx, `SELECT id, date, direction, qty, link_type, link_id, note, created_at FROM stock_moves WHERE item_id=? AND farm_id=? ORDER BY date DESC, created_at DESC`, it.ID, farmID)
+		rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.date, m.direction, m.qty, m.link_type, m.link_id, m.note, m.created_at, COALESCE(e.amount_minor,0)
+			FROM stock_moves m LEFT JOIN money_entries e ON e.id=m.money_entry_id AND e.voided_at IS NULL WHERE m.item_id=? AND m.farm_id=? ORDER BY m.date DESC, m.created_at DESC`, it.ID, farmID)
 		if err != nil {
 			return nil, err
 		}
 		for rows.Next() {
 			var m StockMove
-			if err := rows.Scan(&m.ID, &m.Date, &m.Direction, &m.Qty, &m.LinkType, &m.LinkID, &m.Note, &m.CreatedAt); err != nil {
+			if err := rows.Scan(&m.ID, &m.Date, &m.Direction, &m.Qty, &m.LinkType, &m.LinkID, &m.Note, &m.CreatedAt, &m.CostMinor); err != nil {
 				rows.Close()
 				return nil, err
 			}
@@ -75,7 +76,7 @@ func (s *Store) FeedTracks(ctx context.Context, farmID string, withMoney bool) (
 					outs[m.Date] += m.Qty
 				}
 			}
-			if len(t.RecentMoves) < 15 {
+			if len(t.RecentMoves) < 60 {
 				t.RecentMoves = append(t.RecentMoves, m)
 			}
 		}
@@ -122,10 +123,10 @@ func (s *Store) FeedTracks(ctx context.Context, farmID string, withMoney bool) (
 				t.RunsOutOn = today
 			}
 			t.MonthlyUse = round1(it.AvgDailyUse * 30)
-			if it.Head > 0 {
-				t.PerHead = math.Round(it.AvgDailyUse/float64(it.Head)*1000) / 1000
+			if perUnit := max(kgPer(it), 0); it.Head > 0 && perUnit > 0 {
+				t.PerHead = math.Round(it.AvgDailyUse*perUnit/float64(it.Head)*1000) / 1000
 				if it.TypicalDailyUse > 0 { // by each animal's age when known
-					t.TypicalPerHead = math.Round(it.TypicalDailyUse/float64(it.Head)*1000) / 1000
+					t.TypicalPerHead = math.Round(it.TypicalDailyUse*perUnit/float64(it.Head)*1000) / 1000
 				}
 			}
 		}

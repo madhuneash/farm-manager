@@ -240,9 +240,8 @@ fun PlotDialog(m: AppModel, close: () -> Unit) {
     val free = (total - land.optDouble("used_area_m2", 0.0)).coerceAtLeast(0.0)
     var name by rememberSaveable { mutableStateOf("") }
     var area by rememberSaveable { mutableStateOf("") }
-    var crop by rememberSaveable { mutableStateOf("") }
-    var custom by rememberSaveable { mutableStateOf("") }
-    var search by rememberSaveable { mutableStateOf("") }
+    var pick by remember { mutableStateOf<CropPick?>(null) }
+    var bare by rememberSaveable { mutableStateOf(false) } // nothing planted yet
     var status by rememberSaveable { mutableStateOf("growing") }
     var sown by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var watering by rememberSaveable { mutableStateOf("drip") }
@@ -250,9 +249,6 @@ fun PlotDialog(m: AppModel, close: () -> Unit) {
     var landForm by remember { mutableStateOf(false) }
     val value = area.replace(',', '.').toDoubleOrNull()
     val tooBig = total > 0 && value != null && value * unitM2(unit) > free * 1.0001
-    val sownOk = status != "growing" || runCatching { LocalDate.parse(sown) }.isSuccess
-    val cropOk = crop.isNotEmpty() && (crop != "custom" || custom.isNotBlank())
-    val shown = crops.filter { search.isBlank() || it.s("name").contains(search.trim(), ignoreCase = true) }
     FormSheet(
         onDismissRequest = close,
         title = { Text("🌱 " + t("Add a plot")) },
@@ -263,21 +259,18 @@ fun PlotDialog(m: AppModel, close: () -> Unit) {
                     GhostButton({ landForm = true }) { ButtonText("🗺️ " + t("Set your land")) }
                 }
                 Text(t("Crop"), fontWeight = FontWeight.Bold)
-                InputField(search, { search = it.take(30) }, label = { Text(t("Find a crop")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    shown.take(if (search.isBlank()) 18 else 40).forEach { c -> PickChip(crop == c.s("id"), { crop = c.s("id") }, label = { ChipText("${c.s("icon")} ${t(c.s("name"))}") }) }
-                    PickChip(crop == "custom", { crop = "custom" }, label = { ChipText("🌱 " + t("Other crop")) })
-                    PickChip(crop == "fallow", { crop = "fallow"; status = "fallow" }, label = { ChipText("🟫 " + t("Nothing yet")) })
+                if (!bare) CropPicker(m, pick) { pick = it }
+                if (pick == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PickChip(bare, { bare = !bare; status = if (bare) "fallow" else "growing" }, label = { ChipText("🟫 " + t("Nothing yet")) })
                 }
-                if (search.isBlank() && crops.size > 18) Text(t("Type to find more crops (%d in all).").format(crops.size), fontSize = 12.sp, color = Muted)
-                if (crop == "custom") InputField(custom, { custom = it.take(40) }, label = { Text(t("Crop name")) }, placeholder = { Text(t("e.g. Taro, Drumstick, Marigold")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text(t("More crops can share the field: add them on the plot's page afterwards."), fontSize = 12.sp, color = Muted)
                 InputField(area, { area = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(12) }, label = { Text(t("Area (%s)").format(t(unitNames[unit] ?: unit))) },
                     singleLine = true, isError = area.isNotEmpty() && (value == null || value <= 0 || tooBig), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 if (total > 0) Text((if (tooBig) "⚠️ " else "") + t("%s of your land is free").format(areaText(free, unit)), fontSize = 12.sp, color = if (tooBig) Bad else Muted)
                 InputField(name, { name = it.take(60) }, label = { Text(t("Plot name (optional)")) }, placeholder = { Text(t("e.g. North field, Kitchen garden")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                if (crop != "fallow") {
+                if (!bare) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { plotStatuses.filter { it.first != "fallow" }.forEach { (k, l) -> PickChip(status == k, { status = k }, label = { ChipText(t(l)) }) } }
-                    if (status == "growing") InputField(sown, { sown = it.take(10) }, label = { Text(t("Sown or planted on")) }, placeholder = { Text("YYYY-MM-DD") }, singleLine = true, isError = !sownOk, modifier = Modifier.fillMaxWidth())
+                    if (status == "growing") DateField(t("Sown or planted on"), sown, { sown = it })
                 }
                 Text(t("Watering"), fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { waterings.forEach { (k, l) -> PickChip(watering == k, { watering = k }, label = { ChipText(t(l)) }) } }
@@ -289,41 +282,57 @@ fun PlotDialog(m: AppModel, close: () -> Unit) {
         confirmButton = {
             PopButton({
                 val body = JSONObject().put("name", name.trim()).put("area_m2", (value ?: 0.0) * unitM2(unit))
-                    .put("crop_id", if (crop == "fallow") "" else crop).put("crop_name", if (crop == "custom") custom.trim() else "")
-                    .put("status", if (crop == "fallow") "fallow" else status).put("planted_on", if (status == "growing" && crop != "fallow") sown else JSONObject.NULL)
+                    .put("crop_id", "").put("crop_name", "")
+                    .put("status", if (bare) "fallow" else status).put("planted_on", if (status == "growing" && !bare) sown else JSONObject.NULL)
                     .put("method", method).put("irrigation", watering).put("soil", "").put("notes", "")
+                if (!bare) pick?.put(body)
                 m.addPlot(body)
                 close()
-            }, enabled = cropOk && value != null && value > 0 && !tooBig && sownOk) { ButtonText(t("Add plot")) }
+            }, enabled = (bare || pick != null) && value != null && value > 0 && !tooBig) { ButtonText(t("Add plot")) }
         },
         dismissButton = { TextButton(close) { ButtonText(t("Close")) } },
     )
     if (landForm) LandDialog(m) { landForm = false }
 }
 
-/** A new stock item, such as a feed, with how much there is now. */
+/** A new stock item, such as a feed, with how much there is now; or changes to [item]. */
 @Composable
-fun StockDialog(m: AppModel, kind: String = "feed", close: () -> Unit) {
-    var name by rememberSaveable { mutableStateOf("") }
-    var type by rememberSaveable { mutableStateOf(kind) }
-    var unit by rememberSaveable { mutableStateOf("kg") }
+fun StockDialog(m: AppModel, kind: String = "feed", item: JSONObject? = null, close: () -> Unit) {
+    LaunchedEffect(Unit) { if (m.quick == null) m.loadQuick() }
+    var name by rememberSaveable { mutableStateOf(item?.s("name") ?: "") }
+    var type by rememberSaveable { mutableStateOf(item?.s("kind") ?: kind) }
+    var unit by rememberSaveable { mutableStateOf(item?.s("unit") ?: "kg") }
+    var each by rememberSaveable { mutableStateOf(item?.optDouble("kg_per_unit", 0.0)?.takeIf { it > 0 }?.let { plainNumber(it) } ?: "") }
+    var species by rememberSaveable { mutableStateOf(item?.s("species_id") ?: "") }
     var qty by rememberSaveable { mutableStateOf("") }
-    var warn by rememberSaveable { mutableStateOf("7") }
+    var warn by rememberSaveable { mutableStateOf((item?.optInt("low_days_threshold") ?: 7).toString()) }
     val amount = qty.replace(',', '.').toDoubleOrNull()
+    val weight = each.replace(',', '.').toDoubleOrNull()
+    val kinds = m.quick?.species.orEmpty().filter { it.optBoolean("enabled") || it.s("id") == species }
     FormSheet(
         onDismissRequest = close,
-        title = { Text("🌾 " + t("Add to stock")) },
+        title = { Text("🌾 " + t(if (item == null) "Add to stock" else "Change this item")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 InputField(name, { name = it.take(60) }, label = { Text(t("Name")) }, placeholder = { Text(t("e.g. Layer mash, Cattle feed, Fish pellets 2mm")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("feed" to "🌾 Feed", "medicine" to "💊 Medicine", "bedding" to "🛏️ Bedding", "other" to "📦 Other").forEach { (k, l) -> PickChip(type == k, { type = k }, label = { ChipText(t(l)) }) }
                 }
+                if (type == "feed") {
+                    Text(t("Which animals eat it"), fontWeight = FontWeight.Bold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PickChip(species.isEmpty(), { species = "" }, label = { ChipText(t("all animals")) })
+                        kinds.forEach { k -> PickChip(species == k.s("id"), { species = k.s("id") }, label = { ChipText("${speciesIcon(k.s("id"))} ${t(speciesName(k.s("id")))}") }) }
+                    }
+                    Text(t("The app counts these animals and takes their usual daily amount off the stock, even on days you log nothing."), fontSize = 12.sp, color = Muted)
+                }
                 Text(t("Unit"), fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("kg", "bag", "litre", "dose", "bale").forEach { u -> PickChip(unit == u, { unit = u }, label = { ChipText(t(u)) }) }
                 }
-                InputField(qty, { qty = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(10) }, label = { Text(t("How much you have now (%s, optional)").format(t(unit))) },
+                if (type == "feed" && unit != "kg") InputField(each, { each = it.take(8) }, label = { Text(t("Kg in one %s").format(t(unit))) }, singleLine = true, isError = each.isNotEmpty() && weight == null,
+                    supportingText = { Text(t("Needed to work out how long it lasts.")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                if (item == null) InputField(qty, { qty = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(10) }, label = { Text(t("How much you have now (%s, optional)").format(t(unit))) },
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 InputField(warn, { warn = it.filter(Char::isDigit).take(3) }, label = { Text(t("Warn when fewer than this many days are left")) },
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
@@ -331,10 +340,12 @@ fun StockDialog(m: AppModel, kind: String = "feed", close: () -> Unit) {
         },
         confirmButton = {
             PopButton({
-                m.addStock(JSONObject().put("name", name.trim()).put("kind", type).put("unit", unit).put("species_id", "")
-                    .put("low_days_threshold", warn.toIntOrNull()?.coerceAtLeast(1) ?: 7).put("expiry_date", JSONObject.NULL), amount ?: 0.0)
+                val b = JSONObject().put("name", name.trim()).put("kind", type).put("unit", unit).put("species_id", if (type == "feed") species else item?.s("species_id") ?: "")
+                    .put("kg_per_unit", if (unit == "kg") 0.0 else weight ?: 0.0)
+                    .put("low_days_threshold", warn.toIntOrNull()?.coerceAtLeast(1) ?: 7).put("expiry_date", item?.s("expiry_date")?.ifEmpty { null } ?: JSONObject.NULL)
+                if (item == null) m.addStock(b, amount ?: 0.0) else m.editStock(item.getString("id"), b)
                 close()
-            }, enabled = name.isNotBlank()) { ButtonText(t("Save")) }
+            }, enabled = name.isNotBlank() && (each.isEmpty() || weight != null)) { ButtonText(t("Save")) }
         },
         dismissButton = { TextButton(close) { ButtonText(t("Close")) } },
     )

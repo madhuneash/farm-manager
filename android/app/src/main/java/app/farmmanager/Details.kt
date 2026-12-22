@@ -81,7 +81,7 @@ internal fun Header(icon: String, title: String, lines: List<String>, onEdit: ((
 
 /** A tappable row that opens another record. */
 @Composable
-private fun LinkRow(label: String, value: String, open: () -> Unit) {
+internal fun LinkRow(label: String, value: String, open: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = open).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = Muted, modifier = Modifier.weight(0.45f))
         Text(value, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(0.55f))
@@ -127,22 +127,22 @@ private fun LazyListScope.moneySection(m: AppModel, totals: JSONObject?, entries
 }
 
 /** History: each event, tap to see all of it. */
-private fun LazyListScope.historySection(events: List<JSONObject>, empty: String) {
-    item { ListHead("History (${events.size})", if (events.isEmpty()) empty else null) }
-    items(events.take(100)) { e -> EventRow(e) }
+private fun LazyListScope.historySection(m: AppModel, events: List<JSONObject>, empty: String) {
+    item { ListHead(t("History") + " (${events.size})", if (events.isEmpty()) empty else null); if (events.isNotEmpty()) Column(Modifier.padding(horizontal = 16.dp)) { HoldHint(m) } }
+    items(events.take(200), key = { it.s("id") }) { e -> EventRow(m, e) }
 }
 
 @Composable
-private fun EventRow(e: JSONObject) {
+private fun EventRow(m: AppModel, e: JSONObject) {
     var open by remember { mutableStateOf(false) }
     val (title, detail) = describeEvent(e)
     Panel {
-        Column(Modifier.fillMaxWidth().clickable { open = !open }) {
+        Column(Modifier.fillMaxWidth().correctable(m, { open = !open }) { Ui.sheet = { close -> CorrectSheet(m, "event", e, title, close) } }) {
             Text("${shortDay(e.s("date"))} · $title", fontWeight = FontWeight.Bold)
             if (detail.isNotEmpty()) Text(detail, fontSize = 13.sp, color = Muted, maxLines = if (open) 20 else 2)
             if (open) {
                 val by = e.s("created_by_name")
-                if (by.isNotEmpty()) Text("Recorded by $by", fontSize = 12.sp, color = Muted)
+                if (by.isNotEmpty()) Text(t("Recorded by %s").format(by), fontSize = 12.sp, color = Muted)
             }
         }
     }
@@ -169,10 +169,12 @@ fun AnimalDetail(m: AppModel) {
             if (left) PastBanner(m, a.s("status"), events, a.s("tag"))
             if (wd.isNotEmpty() && !left) Panel(t("⚠️ Withdrawal periods")) { wd.forEach { Text("No ${it.s("product")} until ${shortDay(it.s("until"))} (${it.s("reason")})") } }
             if (!left) NotesPanel(m, NoteSubject("animal", a.s("id"), listOf(a.s("tag"), a.s("nickname")).filter { it.isNotEmpty() }.joinToString(" · "), a.s("species_id")))
-            val names = listOf("Overview", "Money", "Offspring (${kids.size})", "History (${events.size})", "Health", "Photos (${m.detailPhotos.size})")
+            val names = listOf("Overview", "Family", "Vaccines", "Money", "Offspring (${kids.size})", "History (${events.size})", "Health", "Photos (${m.detailPhotos.size})")
             Sections(names, names.first { it.startsWith(section) }) { section = it.substringBefore(" (") }
         }
         when (section) {
+            "Family" -> familySection(m, "animal", a, d.optJSONObject("family"))
+            "Vaccines" -> vaccineSection(m, "animal", a)
             "Money" -> moneySection(m, d.optJSONObject("money"), m.detailMoney)
             "Offspring" -> {
                 item { ListHead("Offspring (${kids.size})", if (kids.isEmpty()) t("No offspring recorded.") else null) }
@@ -190,8 +192,8 @@ fun AnimalDetail(m: AppModel) {
                     }
                 }
             }
-            "History" -> historySection(events, t("Nothing recorded yet."))
-            "Health" -> historySection(events.filter { it.s("type") in healthTypes }, t("No treatments or vaccinations recorded."))
+            "History" -> historySection(m, events, t("Nothing recorded yet."))
+            "Health" -> historySection(m, events.filter { it.s("type") in healthTypes }, t("No treatments or vaccinations recorded."))
             "Photos" -> item { PhotosPanel(m, "animal", a.getString("id")) }
             else -> item {
                 if (a.s("status") !in gone) GrowthPanel(m, a.s("id"))
@@ -199,13 +201,13 @@ fun AnimalDetail(m: AppModel) {
                 if (milkDays.any { it.second != null }) ProductionChart("🥛 " + t("Milk, last 30 days"), "L", milkDays)
                 Panel(t("Details")) {
                     Field(t("Breed"), a.s("breed"))
-                    Field(t("Sex"), a.s("sex"))
+                    Field(t("Sex"), sexWord(a.s("species_id"), a.s("sex")))
                     Field(t("Born"), a.s("dob") + if (a.optBoolean("dob_estimated")) " (estimated)" else "")
                     Field(t("Shed"), a.s("location_code"))
                     Field(t("Came from"), a.s("source").replace('_', ' '))
                     Field(t("Own ear tag"), a.s("own_tag"))
-                    if (a.s("dam_id").isNotEmpty()) LinkRow("Mother", a.s("dam_tag")) { m.open(Page.Animal(a.s("dam_id"))) } else Field(t("Mother"), a.s("dam_tag"))
-                    if (a.s("sire_id").isNotEmpty()) LinkRow("Father", a.s("sire_tag")) { m.open(Page.Animal(a.s("sire_id"))) } else Field(t("Father"), a.s("sire_note"))
+                    if (a.s("dam_id").isNotEmpty()) LinkRow(t("Mother"), a.s("dam_tag")) { m.open(Page.Animal(a.s("dam_id"))) } else Field(t("Mother"), a.s("dam_tag"))
+                    if (a.s("sire_id").isNotEmpty()) LinkRow(t("Father"), a.s("sire_tag")) { m.open(Page.Animal(a.s("sire_id"))) } else Field(t("Father"), a.s("sire_note"))
                     if (a.s("notes").isNotEmpty()) { Spacer(Modifier.height(6.dp)); Text(a.s("notes"), fontSize = 14.sp) }
                     if (a.s("sex") == "female" && a.s("species_id") in setOf("cow", "buffalo", "goat", "sheep") && a.s("status") !in gone) {
                         Spacer(Modifier.height(8.dp))
@@ -232,7 +234,7 @@ fun AnimalDetail(m: AppModel) {
         EditField("own_tag", "Own ear tag", a.s("own_tag")),
         EditField("breed", "Breed", a.s("breed")),
         EditField("sex", "Sex", a.s("sex"), choices = listOf("female", "male", "unknown")),
-        EditField("dob", "Born (YYYY-MM-DD)", a.s("dob")),
+        EditField("dob", "Born", a.s("dob"), date = true),
         EditField("notes", "Notes", a.s("notes"), lines = 3),
     ), { edit = false }) { changed -> m.saveAnimal(a.getString("id"), changed) }
 }
@@ -252,13 +254,15 @@ fun BatchDetail(m: AppModel) {
         item {
             Header(speciesIcon(b.s("species_id")), b.s("tag"), listOf(b.s("name"), t("%d alive").format(b.optInt("live_count")) + " · " + t(b.s("stage").replace('_', ' '))), { edit = true }, m, "batch" to b.s("id"))
             if (b.s("status") != "active") PastBanner(m, b.s("status"), events, b.s("tag")) else NotesPanel(m, NoteSubject("batch", b.s("id"), listOf(b.s("tag"), b.s("name")).filter { it.isNotEmpty() }.joinToString(" · "), b.s("species_id")))
-            val names = listOf("Overview", "Money", "History (${events.size})", "Health", "Photos (${m.detailPhotos.size})")
+            val names = listOf("Overview", "Family", "Vaccines", "Money", "History (${events.size})", "Health", "Photos (${m.detailPhotos.size})")
             Sections(names, names.first { it.startsWith(section) }) { section = it.substringBefore(" (") }
         }
         when (section) {
+            "Family" -> familySection(m, "batch", b, d.optJSONObject("family"))
+            "Vaccines" -> vaccineSection(m, "batch", b)
             "Money" -> moneySection(m, d.optJSONObject("money"), m.detailMoney)
-            "History" -> historySection(events, t("Nothing recorded yet."))
-            "Health" -> historySection(events.filter { it.s("type") in healthTypes }, t("No treatments or vaccinations recorded."))
+            "History" -> historySection(m, events, t("Nothing recorded yet."))
+            "Health" -> historySection(m, events.filter { it.s("type") in healthTypes }, t("No treatments or vaccinations recorded."))
             "Photos" -> item { PhotosPanel(m, "batch", b.getString("id")) }
             else -> item {
                 if (b.s("status") == "active") GrowthPanel(m, b.s("id"))
@@ -266,7 +270,7 @@ fun BatchDetail(m: AppModel) {
                 if (poultry && eggDays.any { it.second != null }) ProductionChart("🥚 " + t("Eggs, last 30 days"), t("eggs"), eggDays)
                 Panel(t("Details")) {
                     Field(t("Purpose"), b.s("purpose"))
-                    Field(t("Stage"), b.s("stage").replace('_', ' '))
+                    Field(t("Stage"), t(b.s("stage").replace('_', ' ')))
                     Field(t("Shed or pond"), b.s("location_code"))
                     Field(t("Started"), b.s("start_date"))
                     Field(t("Hatched or born"), b.s("born_on"))
@@ -287,7 +291,7 @@ fun BatchDetail(m: AppModel) {
     if (edit) EditDialog("Edit ${b.s("tag")}", listOf(
         EditField("name", "Name", b.s("name")),
         EditField("purpose", "Purpose", b.s("purpose")),
-        EditField("born_on", "Hatched or born (YYYY-MM-DD)", b.s("born_on")),
+        EditField("born_on", "Hatched or born", b.s("born_on"), date = true),
         EditField("notes", "Notes", b.s("notes"), lines = 3),
     ), { edit = false }) { changed -> m.saveBatch(b.getString("id"), changed) }
 }
@@ -344,9 +348,9 @@ fun PlantDetail(m: AppModel) {
                 }
             }
             "History" -> {
-                item { Panel("History (${logs.size})") { if (logs.isEmpty()) Text(t("Nothing logged yet."), color = Muted) } }
-                items(logs.take(100)) { l ->
-                    Panel {
+                item { Panel(t("History") + " (${logs.size})") { if (logs.isEmpty()) Text(t("Nothing logged yet."), color = Muted) else HoldHint(m) } }
+                items(logs.take(200), key = { it.s("id") }) { l ->
+                    LogRow(m, "houseplant", l, plantLogName(l.s("type"))) {
                         Text("${shortDay(l.s("date"))} · ${plantLogName(l.s("type"))}", fontWeight = FontWeight.Bold)
                         if (l.s("notes").isNotEmpty()) Text(l.s("notes"), fontSize = 13.sp, color = Muted)
                     }
@@ -421,18 +425,20 @@ fun PlotDetail(m: AppModel) {
     val logs = d.optJSONArray("logs").list { getJSONObject(it) }.filter { it.isNull("voided_at") }
     var section by rememberSaveable(p.s("id")) { mutableStateOf("Overview") }
     var edit by remember { mutableStateOf(false) }
+    var work by remember { mutableStateOf(false) }
     val manager = m.farm?.role != "worker"
     val currency = m.farm?.currency ?: "INR"
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            Header(p.s("icon").ifEmpty { "🌱" }, "${p.s("code")} · ${p.s("name").ifEmpty { p.s("crop_name") }}",
-                listOf(listOf(p.s("crop_name"), p.s("variety")).filter { it.isNotEmpty() }.joinToString(" · "), "${"%,.0f".format(p.optDouble("area_m2"))} m² · ${p.s("status")}"),
+            Header(p.s("icon").ifEmpty { "🌱" }, "${p.s("code")} · ${p.s("name").ifEmpty { t(p.s("crop_name")) }}",
+                listOf(cropNames(p), "${"%,.0f".format(p.optDouble("area_m2"))} m² · ${t(p.s("status"))}"),
                 if (manager) ({ edit = true }) else null)
-            NotesPanel(m, NoteSubject("plot", p.s("id"), "${p.s("code")} · ${p.s("name").ifEmpty { p.s("crop_name") }}"))
-            val names = listOf("Overview", "Watering", "Fertilizer", "Work log (${logs.size})", "Money")
+            NotesPanel(m, NoteSubject("plot", p.s("id"), "${p.s("code")} · ${p.s("name").ifEmpty { t(p.s("crop_name")) }}"))
+            val names = listOf("Overview", "Crops (${1 + p.optJSONArray("crops").list { it }.size})", "Watering", "Fertilizer", "Work log (${logs.size})", "Money")
             Sections(names, names.first { it.startsWith(section) }) { section = it.substringBefore(" (") }
         }
         when (section) {
+            "Crops" -> cropsSection(m, d, p)
             "Watering" -> {
                 val w = plan?.optJSONObject("water")
                 item {
@@ -473,7 +479,7 @@ fun PlotDetail(m: AppModel) {
                 items(doses) { ds ->
                     Panel {
                         val mark = when (ds.s("status")) { "done" -> "✅"; "missed" -> "⚠️"; "due" -> "🧪"; else -> "🗓️" }
-                        Text("$mark ${shortDay(ds.s("date"))} · ${ds.s("label")}", fontWeight = FontWeight.Bold)
+                        Text("$mark ${shortDay(ds.s("date"))} · ${doseName(ds.s("label"))}", fontWeight = FontWeight.Bold)
                         ds.optJSONArray("items").list { getJSONObject(it) }.forEach { itx ->
                             Text("• ${itx.s("name")}: ${fmtQty(itx.optDouble("kg"))} kg${if (itx.optBoolean("from_farm")) " (from your farm)" else ""}", fontSize = 13.sp)
                             if (itx.s("how").isNotEmpty()) Text(itx.s("how"), fontSize = 12.sp, color = Muted)
@@ -482,10 +488,15 @@ fun PlotDetail(m: AppModel) {
                 }
             }
             "Work log" -> {
-                item { Panel("Work log (${logs.size})") { if (logs.isEmpty()) Text(t("Nothing logged yet."), color = Muted) } }
-                items(logs.take(100)) { l ->
-                    Panel {
-                        Text("${shortDay(l.s("date"))} · ${plotLogLine(l, currency)}", fontWeight = FontWeight.Bold)
+                item { Panel(t("Work log") + " (${logs.size})") {
+                    if (logs.isEmpty()) Text(t("Nothing logged yet."), color = Muted) else HoldHint(m)
+                    Spacer(Modifier.height(6.dp))
+                    GhostButton({ work = true }) { ButtonText("📝 " + t("Log work")) }
+                } }
+                items(logs.take(200), key = { it.s("id") }) { l ->
+                    LogRow(m, "plot", l, plotLogLine(l, currency)) {
+                        val of = cropOfLog(p, l)
+                        Text("${shortDay(l.s("date"))} · ${plotLogLine(l, currency)}${if (of.isEmpty()) "" else " · $of"}", fontWeight = FontWeight.Bold)
                         if (l.s("notes").isNotEmpty()) Text(l.s("notes"), fontSize = 13.sp, color = Muted)
                         if (l.s("created_by_name").isNotEmpty()) Text("By ${l.s("created_by_name")}", fontSize = 12.sp, color = Muted)
                     }
@@ -534,10 +545,11 @@ fun PlotDetail(m: AppModel) {
         EditField("notes", "Notes", p.s("notes"), lines = 3),
     ), { edit = false }) { changed ->
         val whole = JSONObject(p.toString())
-        listOf("icon", "category").forEach { whole.remove(it) }
+        listOf("icon", "category", "crops", "share_m2").forEach { whole.remove(it) }
         changed.keys().forEach { k -> whole.put(k, if (k == "emitters") changed.optString(k).toIntOrNull() ?: 0 else changed.get(k)) }
         m.savePlot(p.getString("id"), whole)
     }
+    if (work) PlotWorkForm(m) { work = false }
 }
 
 private fun plotLogLine(l: JSONObject, currency: String): String {
@@ -554,8 +566,15 @@ private fun plotLogLine(l: JSONObject, currency: String): String {
 
 // ---------------------------------------------------------------- edit dialog
 
+/** A saved entry of work in a card; a long press opens it to be changed or deleted. */
+@Composable
+internal fun LogRow(m: AppModel, kind: String, l: JSONObject, title: String, content: @Composable () -> Unit) {
+    val can = l.isNull("voided_at") && l.s("type") != "split"
+    Panel { Column(if (can) Modifier.fillMaxWidth().correctable(m) { Ui.sheet = { close -> CorrectSheet(m, kind, l, title, close) } } else Modifier.fillMaxWidth()) { content() } }
+}
+
 /** One field of the edit dialog; choices show as buttons instead of a text box. */
-data class EditField(val key: String, val label: String, val value: String, val choices: List<String> = emptyList(), val lines: Int = 1, val number: Boolean = false)
+data class EditField(val key: String, val label: String, val value: String, val choices: List<String> = emptyList(), val lines: Int = 1, val number: Boolean = false, val date: Boolean = false)
 
 /** Edits some fields and saves only the ones that changed. */
 @Composable
@@ -568,7 +587,8 @@ fun EditDialog(title: String, fields: List<EditField>, dismiss: () -> Unit, save
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 fields.forEach { f ->
                     val v = values.getValue(f.key)
-                    if (f.choices.isNotEmpty()) {
+                    if (f.date) DateField(t(f.label), v.value, { v.value = it }, optional = true)
+                    else if (f.choices.isNotEmpty()) {
                         Text(t(f.label), fontSize = 13.sp, color = Muted)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             f.choices.forEach { c -> PickChip(selected = v.value == c, onClick = { v.value = c }, label = { ChipText(t(c.replace('_', ' '))) }) }

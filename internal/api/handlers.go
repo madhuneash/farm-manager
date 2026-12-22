@@ -306,7 +306,12 @@ func (s *Server) getAnimal(w http.ResponseWriter, r *http.Request, u account.Use
 		s.fail(w, r, err)
 		return
 	}
-	out := map[string]any{"animal": a, "species": sp, "events": events, "withdrawals": withdrawals,
+	family, err := s.Farms.FamilyOf(ctx, f.ID, "animal", a.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := map[string]any{"family": family, "animal": a, "species": sp, "events": events, "withdrawals": withdrawals,
 		"tree": tree, "offspring": kids, "performance": perf}
 	if f.Role != "worker" {
 		heads := 0
@@ -409,7 +414,12 @@ func (s *Server) getBatch(w http.ResponseWriter, r *http.Request, u account.User
 			lost += int(c)
 		}
 	}
-	out := map[string]any{"batch": b, "species": sp, "events": events, "withdrawals": withdrawals,
+	family, err := s.Farms.FamilyOf(ctx, f.ID, "batch", b.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := map[string]any{"family": family, "batch": b, "species": sp, "events": events, "withdrawals": withdrawals,
 		"stats": map[string]any{"added": added, "lost": lost}}
 	if added > 0 {
 		out["stats"].(map[string]any)["survival_pct"] = float64(int(float64(added-lost)*1000/float64(added))) / 10

@@ -89,7 +89,7 @@ object ReminderAlarm {
         }
         val text = listOf(subject, note).filter { it.isNotEmpty() }.joinToString(" · ")
         val n = Notification.Builder(context, CHANNEL)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notice)
             .setContentTitle("🔔 $title")
             .setContentText(text.ifEmpty { t("Reminder") })
             .setStyle(Notification.BigTextStyle().bigText(text.ifEmpty { t("Reminder") }))
