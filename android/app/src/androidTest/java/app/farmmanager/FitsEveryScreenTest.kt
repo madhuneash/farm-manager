@@ -43,7 +43,7 @@ import org.junit.runner.RunWith
 
 /**
  * Walks the app on the shapes of screen people have: small, narrow and large phones, one on its side, a tablet, large
- * text, and Tamil. On each, no button, tab or chip may wrap or cut its words, no amount may be cut, and nothing may run
+ * text, and Tamil and Hindi. On each, no button, tab or chip may wrap or cut its words, no amount may be cut, and nothing may run
  * off the side. It changes the display's size, so it runs only on an emulator. The farm is invented: assets/farm.json
  * holds the engine's replies for a made-up farm, and [FakeEngine] serves them.
  * Pass `-e pictures true` to keep a picture of every page.
@@ -66,6 +66,7 @@ class FitsEveryScreenTest {
     @Test(timeout = 170_000) fun sideways() = fits(Shape("sideways", 800, 360))
     @Test(timeout = 170_000) fun tablet() = fits(Shape("tablet", 800, 1280, mode = "light"))
     @Test(timeout = 170_000) fun tamil() = fits(Shape("tamil", 360, 800, lang = "ta"))
+    @Test(timeout = 170_000) fun hindi() = fits(Shape("hindi", 360, 800, mode = "light", lang = "hi"))
     @Test(timeout = 170_000) fun farmScene() = fits(Shape("farm", 360, 800, look = "farm"))
 
     private fun shell(command: String) =

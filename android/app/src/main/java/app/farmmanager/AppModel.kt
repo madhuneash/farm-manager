@@ -1045,7 +1045,8 @@ fun syncMessage(sent: Int, received: Int): String = when {
 fun plural(n: Int, word: String) = if (n == 1) "1 $word" else "$n ${word}s"
 
 /** "1 animal", "3 animals" in the chosen language. */
-fun countOf(n: Int, word: String): String = if (n == 1) t("1 $word") else t("%d ${word}s").format(n)
+fun countOf(n: Int, word: String): String =
+    if (n == 1) t("1 $word") else t(if (word.endsWith("y")) "%d ${word.dropLast(1)}ies" else "%d ${word}s").format(n)
 
 /** "just now", "5 min ago", "3 h ago", "2 days ago" for a UTC time like 2026-12-19T10:15:00Z. */
 fun ago(iso: String?, now: Instant = Instant.now()): String {

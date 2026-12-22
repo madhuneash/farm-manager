@@ -207,8 +207,8 @@ $env:ANDROID_SERIAL = "emulator-5554"
 .\gradlew.bat connectedDebugAndroidTest
 ```
 
-They cover the gestures, and walk every page at small, narrow, large, sideways and tablet sizes, with large text and in
-Tamil, failing if a button, tab, chip or amount is cut, wraps or runs off the side. They change the display's size, so
+They cover the gestures, and walk every page at small, narrow, large, sideways and tablet sizes, with large text, and in
+Tamil and Hindi, failing if a button, tab, chip or amount is cut, wraps or runs off the side. They change the display's size, so
 always name the emulator when a phone is plugged in too.
 
 The app is `android\app\build\outputs\apk\release\app-release.apk`. Without your own key it is signed
