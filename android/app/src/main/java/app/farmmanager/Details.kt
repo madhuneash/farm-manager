@@ -1,5 +1,7 @@
 package app.farmmanager
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalContext
@@ -7,7 +9,6 @@ import android.net.Uri
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -25,10 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -54,32 +51,31 @@ import org.json.JSONObject
 
 private val Dark: Color @Composable @ReadOnlyComposable get() = Look.ink
 
-/** The sections of a detail page, as a row of chips that scrolls sideways. */
+/** The sections of a detail page, as chips that wrap to a second line where they must. */
 @Composable
 internal fun Sections(names: List<String>, selected: String, pick: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        names.forEach { n -> FilterChip(selected = n == selected, onClick = { pick(n) }, colors = chipOnPhoto(), label = { Text(t(n.substringBefore(" (")) + n.removePrefix(n.substringBefore(" ("))) }) }
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        names.forEach { n -> PickChip(selected = n == selected, onClick = { pick(n) }, label = { ChipText(t(n.substringBefore(" (")) + n.removePrefix(n.substringBefore(" ("))) }) }
     }
-}
-
-@Composable
-internal fun BackRow(m: AppModel, label: String) {
-    Row(Modifier.padding(horizontal = 4.dp)) { TextButton({ m.back() }, modifier = Modifier.background(if (Look.pro) Look.card.copy(alpha = 0.9f) else Color.Transparent, RoundedCornerShape(50))) { Text("‹ " + t(label)) } }
 }
 
 /** A heading card: big icon, title lines and an Edit button. */
 @Composable
 internal fun Header(icon: String, title: String, lines: List<String>, onEdit: (() -> Unit)?, m: AppModel? = null, photoOf: Pair<String, String>? = null) {
+    // Where the words need the whole width, Edit goes under them.
+    val tight = LocalConfiguration.current.screenWidthDp / LocalDensity.current.fontScale < 340
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (m != null) Avatar(m, icon, photoOf?.first, photoOf?.second) else Text(icon, fontSize = 44.sp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Dark)
+                val style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                if (' ' in title) Text(title, style = style, color = Dark) else FitText(title, style = style, color = Dark, align = Alignment.CenterStart) // a tag never breaks
                 lines.filter { it.isNotBlank() }.forEach { Text(it, fontSize = 14.sp, color = Muted) }
             }
-            if (onEdit != null) FilledTonalButton(onEdit) { Text("✏️ " + t("Edit")) }
+            if (onEdit != null && !tight) GhostButton(onEdit) { ButtonText("✏️ " + t("Edit")) }
         }
+        if (onEdit != null && tight) GhostButton(onEdit, Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText("✏️ " + t("Edit")) }
     }
 }
 
@@ -87,9 +83,9 @@ internal fun Header(icon: String, title: String, lines: List<String>, onEdit: ((
 @Composable
 private fun LinkRow(label: String, value: String, open: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = open).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Muted, modifier = Modifier.width(150.dp))
-        Text(value, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
-        Text(t("›"), color = Muted)
+        Text(label, color = Muted, modifier = Modifier.weight(0.45f))
+        Text(value, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(0.55f))
+        Chevron()
     }
 }
 
@@ -100,10 +96,10 @@ private fun LazyListScope.moneySection(m: AppModel, totals: JSONObject?, entries
         Panel(t("Money")) {
             if (totals == null) Text(t("Nothing recorded yet."), color = Muted)
             totals?.let { mo ->
-                Field(t("Spent on it"), money(mo.optLong("direct_cost"), currency))
-                Field(t("Share of shared costs"), money(mo.optLong("shared_cost"), currency))
-                Field(t("Earned"), money(mo.optLong("direct_income"), currency))
-                Field(t("Net"), money(mo.optLong("net"), currency))
+                MoneyField(t("Spent on it"), money(mo.optLong("direct_cost"), currency))
+                MoneyField(t("Share of shared costs"), money(mo.optLong("shared_cost"), currency))
+                MoneyField(t("Earned"), money(mo.optLong("direct_income"), currency))
+                MoneyField(t("Net"), money(mo.optLong("net"), currency))
                 Text("Shared costs (feed for the whole shed, electricity) are split by head count.", fontSize = 12.sp, color = Muted)
             }
         }
@@ -113,7 +109,7 @@ private fun LazyListScope.moneySection(m: AppModel, totals: JSONObject?, entries
         return
     }
     val list = entries.list { getJSONObject(it) }.filter { it.isNull("voided_at") }
-    item { Panel("Entries (${list.size})") { if (list.isEmpty()) Text(t("No entries for this one alone."), color = Muted) } }
+    item { ListHead("Entries (${list.size})", if (list.isEmpty()) t("No entries for this one alone.") else null) }
     items(list) { e ->
         Panel {
             val income = e.s("kind") == "income"
@@ -132,7 +128,7 @@ private fun LazyListScope.moneySection(m: AppModel, totals: JSONObject?, entries
 
 /** History: each event, tap to see all of it. */
 private fun LazyListScope.historySection(events: List<JSONObject>, empty: String) {
-    item { Panel("History (${events.size})") { if (events.isEmpty()) Text(empty, color = Muted) } }
+    item { ListHead("History (${events.size})", if (events.isEmpty()) empty else null) }
     items(events.take(100)) { e -> EventRow(e) }
 }
 
@@ -168,7 +164,6 @@ fun AnimalDetail(m: AppModel) {
     val wd = d.optJSONArray("withdrawals").list { getJSONObject(it) }
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            BackRow(m, "Back")
             Header(speciesIcon(a.s("species_id")), a.s("tag"), listOf(a.s("nickname"), t(a.s("status").replace('_', ' '))), { edit = true }, m, "animal" to a.s("id"))
             val left = a.s("status") in gone
             if (left) PastBanner(m, a.s("status"), events, a.s("tag"))
@@ -180,7 +175,7 @@ fun AnimalDetail(m: AppModel) {
         when (section) {
             "Money" -> moneySection(m, d.optJSONObject("money"), m.detailMoney)
             "Offspring" -> {
-                item { Panel("Offspring (${kids.size})") { if (kids.isEmpty()) Text(t("No offspring recorded."), color = Muted) } }
+                item { ListHead("Offspring (${kids.size})", if (kids.isEmpty()) t("No offspring recorded.") else null) }
                 items(kids) { k ->
                     Panel {
                         Row(Modifier.fillMaxWidth().clickable { m.open(Page.Animal(k.getString("id"))) }, verticalAlignment = Alignment.CenterVertically) {
@@ -190,7 +185,7 @@ fun AnimalDetail(m: AppModel) {
                                 Text(listOf(k.s("tag"), k.s("nickname")).filter { it.isNotEmpty() }.joinToString(" · "), fontWeight = FontWeight.Bold)
                                 Text(listOf(k.s("sex"), if (k.s("dob").isNotEmpty()) "born ${shortDay(k.s("dob"))}" else "", k.s("status")).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 13.sp, color = Muted)
                             }
-                            Text("›", fontSize = 22.sp, color = Muted)
+                            Chevron()
                         }
                     }
                 }
@@ -214,7 +209,7 @@ fun AnimalDetail(m: AppModel) {
                     if (a.s("notes").isNotEmpty()) { Spacer(Modifier.height(6.dp)); Text(a.s("notes"), fontSize = 14.sp) }
                     if (a.s("sex") == "female" && a.s("species_id") in setOf("cow", "buffalo", "goat", "sheep") && a.s("status") !in gone) {
                         Spacer(Modifier.height(8.dp))
-                        FilledTonalButton({ milk = true }) { Text("🥛 " + t("Record milk today")) }
+                        GhostButton({ milk = true }) { ButtonText("🥛 " + t("Record milk today")) }
                     }
                 }
                 QrPanel(m, a.s("tag"), a.s("nickname"))
@@ -255,7 +250,6 @@ fun BatchDetail(m: AppModel) {
     val poultry = b.s("species_id") in setOf("chicken", "duck", "quail")
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            BackRow(m, "Back")
             Header(speciesIcon(b.s("species_id")), b.s("tag"), listOf(b.s("name"), t("%d alive").format(b.optInt("live_count")) + " · " + t(b.s("stage").replace('_', ' '))), { edit = true }, m, "batch" to b.s("id"))
             if (b.s("status") != "active") PastBanner(m, b.s("status"), events, b.s("tag")) else NotesPanel(m, NoteSubject("batch", b.s("id"), listOf(b.s("tag"), b.s("name")).filter { it.isNotEmpty() }.joinToString(" · "), b.s("species_id")))
             val names = listOf("Overview", "Money", "History (${events.size})", "Health", "Photos (${m.detailPhotos.size})")
@@ -282,7 +276,7 @@ fun BatchDetail(m: AppModel) {
                         Field(t("Survival"), "${fmtQty(st.optDouble("survival_pct"))} %")
                     }
                     if (b.s("notes").isNotEmpty()) { Spacer(Modifier.height(6.dp)); Text(b.s("notes"), fontSize = 14.sp) }
-                    if (poultry && b.s("status") == "active") { Spacer(Modifier.height(8.dp)); FilledTonalButton({ eggs = true }) { Text("🥚 " + t("Record eggs today")) } }
+                    if (poultry && b.s("status") == "active") { Spacer(Modifier.height(8.dp)); GhostButton({ eggs = true }) { ButtonText("🥚 " + t("Record eggs today")) } }
                 }
                 QrPanel(m, b.s("tag"), b.s("name"))
                 if (b.s("status") == "active") RemoveButton(m, "batch", b.getString("id"), b.s("tag"))
@@ -315,7 +309,6 @@ fun PlantDetail(m: AppModel) {
     val manager = m.farm?.role != "worker"
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            BackRow(m, "Back")
             Header(p.s("icon").ifEmpty { "🪴" }, name, listOf(if (p.s("nickname").isNotEmpty()) p.s("name") else "", p.s("scientific"), listOf(p.s("code"), p.s("room")).filter { it.isNotEmpty() }.joinToString(" · ")),
                 if (manager) ({ edit = true }) else null, m)
             NotesPanel(m, NoteSubject("houseplant", p.s("id"), name))
@@ -323,9 +316,9 @@ fun PlantDetail(m: AppModel) {
                 Text(waterStatus(s), fontWeight = FontWeight.Bold)
                 if (s?.s("feed_status") == "due") Text(t("🧪 Feed due"))
                 Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button({ m.plantLog(p.getString("id"), "water", "💧 $name watered") }) { Text(t("💧 Watered")) }
-                    FilledTonalButton({ m.plantLog(p.getString("id"), "feed", "🧪 $name fed") }) { Text(t("🧪 Fed")) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PopButton({ m.plantLog(p.getString("id"), "water", "💧 $name watered") }) { ButtonText(t("💧 Watered")) }
+                    GhostButton({ m.plantLog(p.getString("id"), "feed", "🧪 $name fed") }) { ButtonText(t("🧪 Fed")) }
                 }
             }
             val names = listOf("Care", "Schedule", "History (${logs.size})", "Details", "Photos (${m.detailPhotos.size})")
@@ -432,7 +425,6 @@ fun PlotDetail(m: AppModel) {
     val currency = m.farm?.currency ?: "INR"
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            BackRow(m, "Back")
             Header(p.s("icon").ifEmpty { "🌱" }, "${p.s("code")} · ${p.s("name").ifEmpty { p.s("crop_name") }}",
                 listOf(listOf(p.s("crop_name"), p.s("variety")).filter { it.isNotEmpty() }.joinToString(" · "), "${"%,.0f".format(p.optDouble("area_m2"))} m² · ${p.s("status")}"),
                 if (manager) ({ edit = true }) else null)
@@ -457,13 +449,13 @@ fun PlotDetail(m: AppModel) {
                             Field(t("Each week"), "about ${"%,.0f".format(it.optDouble("per_week_l"))} L")
                             if (p.s("water_status") == "water_today" || it.s("status") == "water_today") {
                                 Spacer(Modifier.height(6.dp))
-                                Button({ m.plotWatered(p.getString("id"), p.s("code")) }) { Text(t("💧 Watered")) }
+                                PopButton({ m.plotWatered(p.getString("id"), p.s("code")) }) { ButtonText(t("💧 Watered")) }
                             }
                         }
                     }
                 }
                 val days = w?.optJSONArray("schedule").list { getJSONObject(it) }
-                if (days.isNotEmpty()) item { Panel(t("Next waterings")) {} }
+                if (days.isNotEmpty()) item { ListHead(t("Next waterings")) }
                 items(days) { day ->
                     Panel {
                         Text("${shortDay(day.s("date"))} · ${day.s("window")}${if (day.optBoolean("hot")) " · 🔥 hot day" else ""}", fontWeight = FontWeight.Bold)
@@ -504,9 +496,9 @@ fun PlotDetail(m: AppModel) {
                     val mo = d.optJSONObject("money")
                     if (mo == null) Text(t("Nothing recorded yet."), color = Muted)
                     mo?.let {
-                        Field(t("Spent"), money(it.optLong("cost"), currency))
-                        Field(t("Earned"), money(it.optLong("income"), currency))
-                        Field(t("Net"), money(it.optLong("net"), currency))
+                        MoneyField(t("Spent"), money(it.optLong("cost"), currency))
+                        MoneyField(t("Earned"), money(it.optLong("income"), currency))
+                        MoneyField(t("Net"), money(it.optLong("net"), currency))
                     }
                 }
             }
@@ -579,7 +571,7 @@ fun EditDialog(title: String, fields: List<EditField>, dismiss: () -> Unit, save
                     if (f.choices.isNotEmpty()) {
                         Text(t(f.label), fontSize = 13.sp, color = Muted)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            f.choices.forEach { c -> FilterChip(selected = v.value == c, onClick = { v.value = c }, label = { Text(t(c.replace('_', ' '))) }) }
+                            f.choices.forEach { c -> PickChip(selected = v.value == c, onClick = { v.value = c }, label = { ChipText(t(c.replace('_', ' '))) }) }
                         }
                     } else {
                         InputField(v.value, { v.value = it }, label = { Text(t(f.label)) }, singleLine = f.lines == 1, minLines = f.lines,
@@ -589,14 +581,14 @@ fun EditDialog(title: String, fields: List<EditField>, dismiss: () -> Unit, save
             }
         },
         confirmButton = {
-            Button({
+            PopButton({
                 val changed = JSONObject()
                 fields.forEach { f -> val v = values.getValue(f.key).value.trim(); if (v != f.value) changed.put(f.key, v) }
                 if (changed.length() > 0) save(changed)
                 dismiss()
-            }) { Text(t("Save")) }
+            }) { ButtonText(t("Save")) }
         },
-        dismissButton = { TextButton(dismiss) { Text(t("Cancel")) } },
+        dismissButton = { TextButton(dismiss) { ButtonText(t("Cancel")) } },
     )
 }
 
@@ -618,7 +610,7 @@ private fun PastBanner(m: AppModel, status: String, events: List<JSONObject>, la
         Text(t("Its history stays here: breeding, vaccinations, treatments, money and photos, for a buyer or your own records."), fontSize = 12.sp, color = Muted)
         if (status == "removed" && exit?.s("type") == "removed" && m.farm?.role != "worker") {
             Spacer(Modifier.height(6.dp))
-            FilledTonalButton({ m.restore(exit.s("id"), label) }) { Text("↩️ " + t("Put back on the farm")) }
+            GhostButton({ m.restore(exit.s("id"), label) }) { ButtonText("↩️ " + t("Put back on the farm")) }
         }
     }
 }
@@ -628,7 +620,7 @@ private fun PastBanner(m: AppModel, status: String, events: List<JSONObject>, la
 private fun RemoveButton(m: AppModel, type: String, id: String, label: String) {
     if (m.farm?.role == "worker") return
     var open by remember { mutableStateOf(false) }
-    TextButton({ open = true }) { Text("🗂️ " + t("Remove from the list"), color = Warn) }
+    TextButton({ open = true }) { ButtonText("🗂️ " + t("Remove from the list"), color = Warn) }
     if (!open) return
     val reasons = listOf("Entered by mistake", "Lost or missing", "Moved to another farm", "Other")
     var reason by remember { mutableStateOf(reasons.first()) }
@@ -641,18 +633,18 @@ private fun RemoveButton(m: AppModel, type: String, id: String, label: String) {
                 Text(t("It moves to 🗂️ Past animals on the Animals tab. Nothing is deleted: its history stays, and you can put it back."), fontSize = 14.sp)
                 Text(t("If it was sold or died, record that with + instead, so the sale or death is in its history."), fontSize = 13.sp, color = Muted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    reasons.forEach { r -> FilterChip(selected = reason == r, onClick = { reason = r }, label = { Text(t(r)) }) }
+                    reasons.forEach { r -> PickChip(selected = reason == r, onClick = { reason = r }, label = { ChipText(t(r)) }) }
                 }
                 InputField(note, { note = it.take(200) }, label = { Text(t("Note (optional)")) }, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = {
-            Button({
+            PopButton({
                 m.remove(type, id, listOf(t(reason), note.trim()).filter { it.isNotEmpty() }.joinToString(": "), label)
                 open = false
-            }) { Text(t("Remove")) }
+            }) { ButtonText(t("Remove")) }
         },
-        dismissButton = { TextButton({ open = false }) { Text(t("Cancel")) } },
+        dismissButton = { TextButton({ open = false }) { ButtonText(t("Cancel")) } },
     )
 }
 
@@ -663,12 +655,12 @@ internal fun BuyerContact(name: String, phone: String, email: String) {
     Text(t("Buyer") + ": " + name, fontSize = 14.sp, fontWeight = FontWeight.Bold)
     if (phone.isNotBlank()) Text("📞 " + phone, fontSize = 14.sp)
     if (email.isNotBlank()) Text("✉️ " + email, fontSize = 14.sp)
-    if (phone.isNotBlank() || email.isNotBlank()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (phone.isNotBlank()) FilledTonalButton({
+    if (phone.isNotBlank() || email.isNotBlank()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (phone.isNotBlank()) GhostButton({
             runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + phone.filter { it.isDigit() || it == '+' }))) }
-        }) { Text("📞 " + t("Call")) }
-        if (email.isNotBlank()) FilledTonalButton({
+        }) { ButtonText("📞 " + t("Call")) }
+        if (email.isNotBlank()) GhostButton({
             runCatching { ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + email))) }
-        }) { Text("✉️ " + t("Email")) }
+        }) { ButtonText("✉️ " + t("Email")) }
     }
 }

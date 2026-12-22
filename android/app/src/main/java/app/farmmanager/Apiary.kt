@@ -17,10 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -73,7 +69,7 @@ internal fun LazyListScope.beesList(m: AppModel) {
     val hives = a?.optJSONArray("hives").list { getJSONObject(it) }
     item {
         Text("🐝 " + t("Apiary") + " · " + countOf(a?.optInt("kept") ?: 0, "colony"), fontWeight = FontWeight.Bold, color = Look.ink,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     }
     if (a == null) { item { Loading() }; return }
     if (hives.isEmpty()) { item { Empty(t("No hives yet. Tap + to add each box with its colony.")) }; return }
@@ -88,10 +84,10 @@ internal fun LazyListScope.beesList(m: AppModel) {
             Field(t("Per box this year"), kg(y?.optDouble("kg_per_box") ?: 0.0))
             Field(t("Honey in all"), kg(a.optDouble("honey_kg_total")))
             if (seeMoney) {
-                Field(t("Invested"), money(a.optLong("setup_minor"), currency))
-                Field(t("Running costs"), money(a.optLong("running_minor"), currency))
-                Field(t("Income"), money(a.optLong("income_minor"), currency))
-                Field(t("Profit so far"), money(a.optLong("profit_minor"), currency))
+                MoneyField(t("Invested"), money(a.optLong("setup_minor"), currency))
+                MoneyField(t("Running costs"), money(a.optLong("running_minor"), currency))
+                MoneyField(t("Income"), money(a.optLong("income_minor"), currency))
+                MoneyField(t("Profit so far"), money(a.optLong("profit_minor"), currency))
             }
         }
     }
@@ -109,7 +105,7 @@ internal fun LazyListScope.beesList(m: AppModel) {
                         h.s("next_inspection").ifEmpty { null }?.takeIf { h.optBoolean("kept") }?.let { "🔍 " + shortDay(it) })
                     if (warn.isNotEmpty()) Text(warn.joinToString(" · "), fontSize = 12.sp, color = Warn)
                 }
-                Text("›", fontSize = 22.sp, color = Muted)
+                Chevron()
             }
         }
     }
@@ -126,14 +122,13 @@ fun HiveDetail(m: AppModel) {
     val currency = m.farm?.currency ?: "INR"
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            BackRow(m, "Back")
             Header(h.s("bee_icon").ifEmpty { "🐝" }, listOf(h.s("code"), h.s("name")).filter { it.isNotEmpty() }.joinToString(" · "),
                 listOf(listOf(h.s("bee_name"), h.s("site")).filter { it.isNotEmpty() }.joinToString(" · "), t(hiveStatus[h.s("status")] ?: h.s("status"))), null)
-            if (h.optBoolean("kept")) Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (h.optBoolean("kept")) FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val pad = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                Button({ log = "inspection" }, contentPadding = pad) { Text("🔍 " + t("Inspect"), maxLines = 1) }
-                FilledTonalButton({ log = "harvest" }, contentPadding = pad) { Text("🍯 " + t("Harvest"), maxLines = 1) }
-                FilledTonalButton({ log = "feed" }, contentPadding = pad) { Text("📝 " + t("Log"), maxLines = 1) }
+                PopButton({ log = "inspection" }, contentPadding = pad) { ButtonText("🔍 " + t("Inspect")) }
+                GhostButton({ log = "harvest" }, contentPadding = pad) { ButtonText("🍯 " + t("Harvest")) }
+                GhostButton({ log = "feed" }, contentPadding = pad) { ButtonText("📝 " + t("Log")) }
             }
             val warn = listOfNotNull(
                 if (h.s("status") == "queenless") "🔴 " + t("No queen: give a queen or a frame with eggs, or join this colony to another hive.") else null,
@@ -234,7 +229,7 @@ internal fun HiveLogDialog(m: AppModel, hive: JSONObject?, start: String, close:
     fun chips(k: String, label: String, opts: List<Pair<String, String>>) {
         Text(t(label), fontSize = 13.sp, color = Muted)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            opts.forEach { (id, l) -> FilterChip(selected = get(k) == id, onClick = { put(k, if (get(k) == id) "" else id) }, label = { Text(t(l)) }) }
+            opts.forEach { (id, l) -> PickChip(selected = get(k) == id, onClick = { put(k, if (get(k) == id) "" else id) }, label = { ChipText(t(l)) }) }
         }
     }
     val yesNo = listOf("yes" to "Yes", "no" to "No")
@@ -256,11 +251,11 @@ internal fun HiveLogDialog(m: AppModel, hive: JSONObject?, start: String, close:
                 if (hive == null) {
                     Text(t("Hive"), fontSize = 13.sp, color = Muted)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        hives.forEach { h -> FilterChip(selected = hiveId == h.s("id"), onClick = { hiveId = h.s("id") }, label = { Text(listOf(h.s("code"), h.s("name")).filter { it.isNotEmpty() }.joinToString(" · ")) }) }
+                        hives.forEach { h -> PickChip(selected = hiveId == h.s("id"), onClick = { hiveId = h.s("id") }, label = { ChipText(listOf(h.s("code"), h.s("name")).filter { it.isNotEmpty() }.joinToString(" · ")) }) }
                     }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    hiveLogTypes.forEach { (id, l) -> FilterChip(selected = type == id, onClick = { type = id }, label = { Text(t(l)) }) }
+                    hiveLogTypes.forEach { (id, l) -> PickChip(selected = type == id, onClick = { type = id }, label = { ChipText(t(l)) }) }
                 }
                 when (type) {
                     "inspection" -> {
@@ -297,7 +292,7 @@ internal fun HiveLogDialog(m: AppModel, hive: JSONObject?, start: String, close:
             }
         },
         confirmButton = {
-            Button({
+            PopButton({
                 val data = JSONObject()
                 for ((k, s) in v.value) {
                     if (s.isBlank() || k == "notes") continue
@@ -311,9 +306,9 @@ internal fun HiveLogDialog(m: AppModel, hive: JSONObject?, start: String, close:
                 }
                 m.logHive(hiveId!!, type, data, get("notes").trim())
                 close()
-            }, enabled = hiveId != null && numbersOk && moneyOk && needs) { Text(t("Save")) }
+            }, enabled = hiveId != null && numbersOk && moneyOk && needs) { ButtonText(t("Save")) }
         },
-        dismissButton = { TextButton(close) { Text(t("Cancel")) } },
+        dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
     )
 }
 
@@ -337,12 +332,12 @@ internal fun NewHiveForm(m: AppModel, close: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    bees.forEach { b -> FilterChip(selected = bee == b.s("id"), onClick = { bee = b.s("id") }, label = { Text("${b.s("icon")} ${t(b.s("name"))}") }) }
+                    bees.forEach { b -> PickChip(selected = bee == b.s("id"), onClick = { bee = b.s("id") }, label = { ChipText("${b.s("icon")} ${t(b.s("name"))}") }) }
                 }
                 if (boxes != null) {
                     Text(t("Box"), fontSize = 13.sp, color = Muted)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        boxes.keys().asSequence().toList().forEach { k -> FilterChip(selected = box == k, onClick = { box = if (box == k) "" else k }, label = { Text(t(boxes.s(k))) }) }
+                        boxes.keys().asSequence().toList().forEach { k -> PickChip(selected = box == k, onClick = { box = if (box == k) "" else k }, label = { ChipText(t(boxes.s(k))) }) }
                     }
                 }
                 InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -350,7 +345,7 @@ internal fun NewHiveForm(m: AppModel, close: () -> Unit) {
                 Text(t("Colony came from"), fontSize = 13.sp, color = Muted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("swarm" to "Caught swarm", "nucleus" to "Nucleus colony", "bought" to "Bought colony", "wild" to "From the wild").forEach { (v, l) ->
-                        FilterChip(selected = source == v, onClick = { source = if (source == v) "" else v }, label = { Text(t(l)) })
+                        PickChip(selected = source == v, onClick = { source = if (source == v) "" else v }, label = { ChipText(t(l)) })
                     }
                 }
                 InputField(colony, { colony = it.take(10) }, label = { Text(t("Colony hived on (YYYY-MM-DD)")) }, singleLine = true, isError = colony.isNotBlank() && !isoDate.matches(colony.trim()), modifier = Modifier.fillMaxWidth())
@@ -359,15 +354,15 @@ internal fun NewHiveForm(m: AppModel, close: () -> Unit) {
             }
         },
         confirmButton = {
-            Button({
+            PopButton({
                 val b = JSONObject().put("bee", bee).put("box_type", box).put("name", name.trim()).put("site", site.trim()).put("colony_source", source)
                 if (colony.isNotBlank()) b.put("colony_started_on", colony.trim())
                 if (queen.isNotBlank()) b.put("queen_born_on", queen.trim())
                 m.addHive(b)
                 close()
-            }, enabled = datesOk) { Text(t("Add")) }
+            }, enabled = datesOk) { ButtonText(t("Add")) }
         },
-        dismissButton = { TextButton(close) { Text(t("Cancel")) } },
+        dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
     )
 }
 
@@ -383,13 +378,13 @@ internal fun BeeQuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
             title = { Text("🐝 " + t("Apiary")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilledTonalButton({ pick = "new" }, modifier = Modifier.fillMaxWidth()) { Text("➕  " + t("Add a hive"), fontSize = 16.sp) }
-                    hiveLogTypes.take(4).forEach { (id, l) -> FilledTonalButton({ pick = id }, modifier = Modifier.fillMaxWidth()) { Text(t(l), fontSize = 16.sp) } }
-                    FilledTonalButton({ pick = "reminder" }, modifier = Modifier.fillMaxWidth()) { Text("🔔  " + t("A reminder"), fontSize = 16.sp) }
+                    GhostButton({ pick = "new" }, modifier = Modifier.fillMaxWidth()) { ButtonText("➕  " + t("Add a hive"), fontSize = 16.sp) }
+                    hiveLogTypes.take(4).forEach { (id, l) -> GhostButton({ pick = id }, modifier = Modifier.fillMaxWidth()) { ButtonText(t(l), fontSize = 16.sp) } }
+                    GhostButton({ pick = "reminder" }, modifier = Modifier.fillMaxWidth()) { ButtonText("🔔  " + t("A reminder"), fontSize = 16.sp) }
                 }
             },
             confirmButton = {},
-            dismissButton = { TextButton(close) { Text(t("Cancel")) } },
+            dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
         )
         "new" -> NewHiveForm(m, close)
         "reminder" -> NoteForm(m, c.noteSubject(), null, close)

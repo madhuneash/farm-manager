@@ -1,5 +1,6 @@
 package app.farmmanager
 
+import androidx.compose.foundation.layout.Box
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
@@ -14,13 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -57,8 +54,7 @@ fun FeedScreen(m: AppModel) {
     }
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            BackRow(m, "Back")
-            Header("🏷️", t("Feed prices"), listOf(t("Feeds that suit your animals, what sellers near you ask, and what buyers say.")), null)
+            Text(t("Feeds that suit your animals, what sellers near you ask, and what buyers say."), color = Muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             Panel {
                 Text(t("Suggestions, not advice. Every link is checked to name the feed; a price that isn't on the page says so. Confirm with the seller before you buy."),
                     fontSize = 12.sp, color = Muted)
@@ -74,7 +70,7 @@ fun FeedScreen(m: AppModel) {
                 if (d?.optBoolean("scheduled") == true) Text(t("Checked every week at %s.").format(d.s("check_at")), fontSize = 12.sp, color = Muted)
                 if (canSetUp(m) && d?.optBoolean("can_check") == true) {
                     Spacer(Modifier.height(6.dp))
-                    Button({ m.checkFeed() }, enabled = !running && !m.busy) { Text(if (running) "⏳ " + t("Checking…") else "🔄 " + t("Check prices now")) }
+                    PopButton({ m.checkFeed() }, enabled = !running && !m.busy) { ButtonText(if (running) "⏳ " + t("Checking…") else "🔄 " + t("Check prices now")) }
                 }
             }
             val low = d?.optJSONArray("running_out").list { getJSONObject(it) }
@@ -108,8 +104,8 @@ fun FeedScreen(m: AppModel) {
     hide?.let { o ->
         FormSheet({ hide = null }, title = { Text(t("Hide this suggestion?")) },
             text = { Text(t("It comes back if a later check finds a different price.")) },
-            confirmButton = { TextButton({ m.feedAction("dismiss", o.s("key"), null); hide = null }) { Text(t("Hide")) } },
-            dismissButton = { TextButton({ hide = null }) { Text(t("Cancel")) } })
+            confirmButton = { TextButton({ m.feedAction("dismiss", o.s("key"), null); hide = null }) { ButtonText(t("Hide")) } },
+            dismissButton = { TextButton({ hide = null }) { ButtonText(t("Cancel")) } })
     }
 }
 
@@ -119,10 +115,8 @@ private fun OfferCard(m: AppModel, o: JSONObject, cur: String, need: JSONObject?
     val chosen = !o.isNull("chosen_at")
     val price = o.optLong("price_minor")
     val perKg = o.optLong("per_kg_minor")
-    Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
-        border = if (chosen) BorderStroke(2.dp, Look.primary) else null,
-        colors = CardDefaults.cardColors(containerColor = Look.card)) {
-        androidx.compose.foundation.layout.Column(Modifier.padding(12.dp)) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).card(picked = chosen)) {
+        androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(listOf(o.s("brand"), o.s("product")).filter { it.isNotEmpty() }.joinToString(" · "), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 if (chosen) Text("⭐ " + t("Chosen"), fontSize = 12.sp, color = Look.primary, fontWeight = FontWeight.Bold)
@@ -153,32 +147,32 @@ private fun OfferCard(m: AppModel, o: JSONObject, cur: String, need: JSONObject?
             if (o.s("why").isNotEmpty()) Text("✅ " + o.s("why"), fontSize = 13.sp)
             if (o.s("ingredients").isNotEmpty() || o.s("nutrition").isNotEmpty()) {
                 var open by remember(o.s("key")) { mutableStateOf(false) }
-                TextButton({ open = !open }, contentPadding = PaddingValues(0.dp)) { Text((if (open) "▾ " else "▸ ") + "🧾 " + t("What's in it"), fontSize = 13.sp) }
+                TextButton({ open = !open }, contentPadding = PaddingValues(0.dp)) { ButtonText((if (open) "▾ " else "▸ ") + "🧾 " + t("What's in it"), fontSize = 13.sp) }
                 if (open) {
                     if (o.s("ingredients").isNotEmpty()) Text(t("Ingredients:") + " " + o.s("ingredients"), fontSize = 12.sp)
                     if (o.s("nutrition").isNotEmpty()) Text(t("Analysis:") + " " + o.s("nutrition"), fontSize = 12.sp)
                 }
             } else Text(t("Ingredients not listed on the seller's page"), fontSize = 12.sp, color = Muted)
             val sources = o.optJSONArray("sources").list { getJSONObject(it) }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (o.s("contact").isNotEmpty()) TextButton({
                     val c = o.s("contact")
                     val digits = c.filter { it.isDigit() || it == '+' }
                     runCatching { ctx.startActivity(Intent(if (digits.length >= 8) Intent.ACTION_DIAL else Intent.ACTION_VIEW,
                         Uri.parse(if (digits.length >= 8) "tel:$digits" else c))) }
-                }) { Text("📞 " + o.s("contact"), fontSize = 12.sp) }
+                }) { ButtonText("📞 " + o.s("contact"), fontSize = 12.sp) }
                 sources.forEach { s ->
                     TextButton({ runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(s.s("url")))) } }) {
-                        Text("🔗 " + s.s("title").ifEmpty { t("source") }.take(30), fontSize = 12.sp)
+                        ButtonText("🔗 " + s.s("title").ifEmpty { t("source") }.take(30), fontSize = 12.sp)
                     }
                 }
             }
             if (o.s("price_on").isNotEmpty()) Text(t("Price seen %s").format(shortDay(o.s("price_on"))), fontSize = 11.sp, color = Muted)
-            if (canSetUp(m)) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (chosen) FilledTonalButton({ m.feedAction("choose", o.s("key"), false) }) { Text(t("Unchoose")) }
-                else Button({ m.feedAction("choose", o.s("key"), true) }) { Text("⭐ " + t("Choose")) }
-                FilledTonalButton({ m.feedAction("to-stock", o.s("key"), null) }) { Text("＋ " + t("Add to my stock")) }
-                TextButton(onHide) { Text("✕ " + t("Hide")) }
+            if (canSetUp(m)) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (chosen) GhostButton({ m.feedAction("choose", o.s("key"), false) }) { ButtonText(t("Unchoose")) }
+                else PopButton({ m.feedAction("choose", o.s("key"), true) }) { ButtonText("⭐ " + t("Choose")) }
+                GhostButton({ m.feedAction("to-stock", o.s("key"), null) }) { ButtonText("＋ " + t("Add to my stock")) }
+                TextButton(onHide) { ButtonText("✕ " + t("Hide")) }
             }
         }
     }
@@ -193,7 +187,7 @@ private fun ShopsPanel(m: AppModel) {
         Text(t("Shops on Google Maps around your farm, with their ratings, phone numbers and what customers say."), fontSize = 12.sp, color = Muted)
         if (r == null) {
             Spacer(Modifier.height(6.dp))
-            OutlinedButton({ m.findShops() }, enabled = !m.busy) { Text("📍 " + t("Show feed shops near me")) }
+            GhostButton({ m.findShops() }, enabled = !m.busy) { ButtonText("📍 " + t("Show feed shops near me")) }
             return@Panel
         }
         val shops = r.optJSONArray("shops").list { getJSONObject(it) }
@@ -213,13 +207,13 @@ private fun ShopsPanel(m: AppModel) {
             sh.optJSONArray("said").list { getJSONObject(it) }.take(2).forEach { x ->
                 Text("“" + x.s("text") + "” " + x.s("when"), fontSize = 12.sp, color = Muted)
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (sh.s("phone").isNotEmpty()) TextButton({
                     runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + sh.s("phone").filter { it.isDigit() || it == '+' }))) }
-                }) { Text("📞 " + sh.s("phone")) }
+                }) { ButtonText("📞 " + sh.s("phone")) }
                 if (sh.s("maps_url").isNotEmpty()) TextButton({
                     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(sh.s("maps_url")))) }
-                }) { Text("🗺️ " + t("Open in Google Maps")) }
+                }) { ButtonText("🗺️ " + t("Open in Google Maps")) }
             }
         }
         if (shops.isNotEmpty()) Text(t("Shops, ratings and reviews from Google Maps. Ratings are for the shop, not a feed."), fontSize = 11.sp, color = Muted)

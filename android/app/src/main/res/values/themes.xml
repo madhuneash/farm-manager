@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.FarmManager" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/meadow</item>
+        <item name="android:windowBackground">@color/page</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
     </style>
-    <color name="meadow">#FFEAF4DF</color>
+    <color name="page">#FFF3F5F9</color>
     <color name="logo_green">#FF163820</color>
     <color name="leaf">#FF3E7B27</color>
 </resources>

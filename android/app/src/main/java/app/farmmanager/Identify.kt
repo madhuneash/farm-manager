@@ -1,5 +1,8 @@
 package app.farmmanager
 
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import android.content.Context
@@ -26,9 +29,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,6 +55,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.layout.FlowRow
 
 /**
  * A photo, made ready to send: turned upright, at most [maxPx] on its long side, re-saved as JPEG. Re-saving
@@ -121,10 +123,9 @@ fun IdentifyScreen(m: AppModel) {
         run?.optString("id")?.let { m.idPhoto(it) }?.let { b -> runCatching { Base64.decode(b, Base64.DEFAULT).let { BitmapFactory.decodeByteArray(it, 0, it.size) } }.getOrNull() }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Row(Modifier.padding(horizontal = 4.dp)) { TextButton({ m.back() }, modifier = Modifier.background(if (Look.pro) Look.card.copy(alpha = 0.9f) else Color.Transparent, RoundedCornerShape(50))) { Text("‹ Back") } }
         (preview ?: kept)?.let {
             Image(it.asImageBitmap(), "The plant photo", contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).padding(horizontal = 12.dp))
+                modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).padding(horizontal = 16.dp))
         }
         when {
             run == null -> Panel("📷 What plant is this?") {
@@ -132,15 +133,15 @@ fun IdentifyScreen(m: AppModel) {
                 Spacer(Modifier.height(8.dp))
                 InputField(note, { note = it.take(300) }, label = { Text("Anything to add? (optional)") }, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
-                Button({ camera.launch(shotUri) }, modifier = Modifier.fillMaxWidth(), enabled = !m.busy) { Text("📷 Take a photo") }
-                FilledTonalButton({ gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.fillMaxWidth(), enabled = !m.busy) { Text("🖼️ Choose from the gallery") }
+                PopButton({ camera.launch(shotUri) }, modifier = Modifier.fillMaxWidth(), enabled = !m.busy) { ButtonText("📷 Take a photo") }
+                GhostButton({ gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !m.busy) { ButtonText("🖼️ Choose from the gallery") }
                 if (m.busy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 3.dp)
                     Text(t("Your laptop is identifying it. The answer appears here, usually within seconds."), fontSize = 14.sp)
                 }
                 problem?.let { Text(it, color = Bad) }
                 if (!m.busy) m.error?.let { Text(it, color = Bad) }
-                if (m.link == null) Text("This needs the laptop: pair it in ⚙ Settings › Sync first.", fontSize = 13.sp, color = Warn)
+                if (m.link == null) Text("This needs the laptop: pair it in Settings, under Laptop sync.", fontSize = 13.sp, color = Warn)
             }
         }
         if (run == null) {
@@ -148,7 +149,7 @@ fun IdentifyScreen(m: AppModel) {
                 Text(t("Type the name and the agent finds how to care for it. This works even when the photo can't be read."), fontSize = 13.sp, color = Muted)
                 InputField(name, { name = it.take(100) }, label = { Text(t("Plant name, e.g. Money plant")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(6.dp))
-                FilledTonalButton({ m.identify("", note, name) }, enabled = !m.busy && name.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("🔎 " + t("Look it up")) }
+                GhostButton({ m.identify("", note, name) }, enabled = !m.busy && name.isNotBlank(), modifier = Modifier.fillMaxWidth()) { ButtonText("🔎 " + t("Look it up")) }
             }
             RecentIds(m)
         }
@@ -167,9 +168,9 @@ fun IdentifyScreen(m: AppModel) {
                 Text(run.optString("error").ifEmpty { "Something went wrong." })
                 Spacer(Modifier.height(8.dp))
                 val id = run.optString("id")
-                if (m.idPhoto(id) != null) Button({ preview = null; m.retryIdentify(id) }, enabled = !m.busy) { Text("🔁 " + t("Try this photo again")) }
-                if (run.optString("kind") == "name" && run.optString("query").isNotEmpty()) Button({ m.identify("", "", run.optString("query")) }, enabled = !m.busy) { Text("🔁 " + t("Look it up again")) }
-                FilledTonalButton({ m.clearIdentify(); preview = null }) { Text(t("Type the name or try another photo")) }
+                if (m.idPhoto(id) != null) PopButton({ preview = null; m.retryIdentify(id) }, enabled = !m.busy) { ButtonText("🔁 " + t("Try this photo again")) }
+                if (run.optString("kind") == "name" && run.optString("query").isNotEmpty()) PopButton({ m.identify("", "", run.optString("query")) }, enabled = !m.busy) { ButtonText("🔁 " + t("Look it up again")) }
+                GhostButton({ m.clearIdentify(); preview = null }) { ButtonText(t("Type the name or try another photo")) }
             }
             else -> IdentifyResult(m, run.optJSONObject("result")) { m.clearIdentify(); preview = null }
         }
@@ -182,7 +183,7 @@ private fun IdentifyResult(m: AppModel, res: org.json.JSONObject?, again: () -> 
         Panel("No plant found") {
             Text(res?.optString("note").orEmpty().ifEmpty { "The photo doesn't seem to show a plant. Try a clearer photo of its leaves." })
             Spacer(Modifier.height(8.dp))
-            Button(again) { Text("Try another photo") }
+            PopButton(again) { ButtonText("Try another photo") }
         }
         return
     }
@@ -217,10 +218,10 @@ private fun IdentifyResult(m: AppModel, res: org.json.JSONObject?, again: () -> 
             val rooms = remember(m.plants) { m.plants?.optJSONArray("plants").list { getJSONObject(it).s("room") } }
             AutoField(room, { room = it.take(60) }, rooms, Modifier.fillMaxWidth(), label = { Text(t("Room or spot (optional)")) })
             Spacer(Modifier.height(8.dp))
-            Button({ m.addIdentified(nickname, room) }, modifier = Modifier.fillMaxWidth(), enabled = care != null || res.optString("catalog_id").isNotEmpty()) { Text("🪴 Add to my plants") }
+            PopButton({ m.addIdentified(nickname, room) }, modifier = Modifier.fillMaxWidth(), enabled = care != null || res.optString("catalog_id").isNotEmpty()) { ButtonText("🪴 Add to my plants") }
         }
         Spacer(Modifier.height(4.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { TextButton(again) { Text("Identify another") } }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { TextButton(again) { ButtonText("Identify another") } }
     }
 }
 
@@ -232,7 +233,7 @@ fun RecentIds(m: AppModel, limit: Int = 8) {
     if (list.isEmpty()) return
     Panel("🕘 " + t("Recent identifications")) {
         if (list.any { it.optString("status") != "pending" })
-            TextButton({ m.clearIds(null) }) { Text("🧹 " + t("Clear finished")) }
+            TextButton({ m.clearIds(null) }) { ButtonText("🧹 " + t("Clear finished")) }
         list.forEach { r ->
             val res = r.optJSONObject("result")
             val label = when (r.optString("status")) {
@@ -248,8 +249,8 @@ fun RecentIds(m: AppModel, limit: Int = 8) {
                     Text(what + " · " + shortDay(r.optString("created_at").take(10)), fontSize = 12.sp, color = Muted)
                 }
                 if (r.optString("status") != "pending")
-                    TextButton({ m.clearIds(r.optString("id")) }) { Text("✕", fontSize = 18.sp, color = Muted) }
-                else Text("›", fontSize = 22.sp, color = Muted)
+                    TextButton({ m.clearIds(r.optString("id")) }) { Icon(Icons.Rounded.Close, t("Clear"), tint = Muted) }
+                else Chevron()
             }
         }
     }

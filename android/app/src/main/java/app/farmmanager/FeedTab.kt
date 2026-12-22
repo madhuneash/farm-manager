@@ -19,10 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -75,9 +71,9 @@ fun FeedTabScreen(m: AppModel) {
                 if (monthly > 0) Text(t("Feed costs about %s a month.").format(money(monthly, feeds.first { it.optLong("monthly_cost_minor") > 0 }.s("currency"))),
                     fontSize = 13.sp, color = Muted)
                 Spacer(Modifier.height(8.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (canSetUp(m)) FilledTonalButton({ adding = true }) { Text("＋ " + t("Add a feed")) }
-                    OutlinedButton({ m.open(Page.Feed) }) { Text("🏷️ " + t("Feed prices")) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (canSetUp(m)) GhostButton({ adding = true }) { ButtonText("＋ " + t("Add a feed")) }
+                    GhostButton({ m.open(Page.Feed) }) { ButtonText("🏷️ " + t("Feed prices")) }
                 }
             }
         }
@@ -102,9 +98,9 @@ private fun FeedCard(m: AppModel, f: JSONObject, onMove: (String) -> Unit, onOpe
             Text(basisLine(f), fontSize = 12.sp, color = Muted)
         }
         Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton({ onMove("out") }) { Text("➖ " + t("Used")) }
-            Button({ onMove("in") }) { Text("➕ " + t("Bought")) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            GhostButton({ onMove("out") }) { ButtonText("➖ " + t("Used")) }
+            PopButton({ onMove("in") }) { ButtonText("➕ " + t("Bought")) }
         }
     }
 }
@@ -127,7 +123,7 @@ private fun FeedSummary(f: JSONObject) {
     Text(listOfNotNull(if (sp.isNotEmpty()) "${speciesIcon(sp)} ${t(speciesName(sp))}" else t("all animals"),
         f.optInt("head").takeIf { it > 0 }?.let { t("%d animals").format(it) }).joinToString(" · "), fontSize = 13.sp, color = Muted)
     Spacer(Modifier.height(4.dp))
-    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.Bottom) {
         Column {
             Text((if (est) t("about") + " " else "") + "${fmtQty(left)} $unit", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Look.ink)
             Text(if (est) t("probably left today") else t("in store"), fontSize = 11.sp, color = Muted)
@@ -232,8 +228,7 @@ fun FeedItemDetail(m: AppModel, id: String) {
     val f = m.feedTracks.firstOrNull { it.s("id") == id }
     var move by remember { mutableStateOf<String?>(null) }
     LazyColumn(Modifier.fillMaxSize()) {
-        item { BackRow(m, "Feed") }
-        if (f == null) {
+                if (f == null) {
             item { Panel { Text(t("Loading…")) } }
             return@LazyColumn
         }
@@ -244,9 +239,9 @@ fun FeedItemDetail(m: AppModel, id: String) {
                 FeedChart(f, height = 180)
                 Spacer(Modifier.height(6.dp))
                 Text(basisLine(f), fontSize = 13.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                    OutlinedButton({ move = "out" }) { Text("➖ " + t("Used")) }
-                    Button({ move = "in" }) { Text("➕ " + t("Bought")) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    GhostButton({ move = "out" }) { ButtonText("➖ " + t("Used")) }
+                    PopButton({ move = "in" }) { ButtonText("➕ " + t("Bought")) }
                 }
             }
         }
@@ -320,9 +315,9 @@ fun FeedMoveDialog(m: AppModel, f: JSONObject, dir: String, close: () -> Unit) {
             }
         },
         confirmButton = {
-            Button({ m.feedMove(f.s("id"), dir, q!!, minor ?: 0, "${fmtQty(q)} $unit ${f.s("name")}"); close() },
-                enabled = q != null && q > 0 && minor != null) { Text(t("Save")) }
+            PopButton({ m.feedMove(f.s("id"), dir, q!!, minor ?: 0, "${fmtQty(q)} $unit ${f.s("name")}"); close() },
+                enabled = q != null && q > 0 && minor != null) { ButtonText(t("Save")) }
         },
-        dismissButton = { TextButton(close) { Text(t("Cancel")) } },
+        dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
     )
 }

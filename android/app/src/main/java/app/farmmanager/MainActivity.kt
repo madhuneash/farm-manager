@@ -17,8 +17,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Look.pro = Session(this).look == "pro" // before the first frame, so the theme starts in the chosen look
+        Look.style = Session(this).look // before the first frame, so the theme starts in the chosen look
         Look.mode = Session(this).theme
+        Privacy.hidden = Session(this).hideMoney
         enableEdgeToEdge()
         SyncWorker.schedule(this)
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {

@@ -55,7 +55,7 @@ the disease and scheme checks, crop advice and plant photos, and can find an ani
 slideshow. The same prompts and source checks are used as for a local model. Each request is billed to the key's
 Anthropic account; a night's check is two or three requests.
 
-- **On the phone:** ⚙️ Settings → 🤖 AI → paste the key → **Test connection**. The key is encrypted with the phone's
+- **On the phone:** Settings, under Assistant: paste the key → **Test connection**. The key is encrypted with the phone's
   keystore, never synced or backed up, and only sent to Anthropic. The same tab turns the overnight check on or off
   and sets a monthly limit on requests.
 - **On a laptop:** set `FARM_CLAUDE_KEY` (or `FARM_CLAUDE_KEY_FILE` with the path to a file holding it). Optional:

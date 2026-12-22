@@ -1,14 +1,10 @@
 package app.farmmanager
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import android.content.Intent
 import android.provider.Settings as AndroidSettings
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,9 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,28 +35,25 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.FlowRow
 
-/** ⚙ Settings: sync with the laptop, the farm, notifications and about, each in its own tab. */
+/** Settings, behind the gear: grouped cards on one page. */
 @Composable
 fun SettingsScreen(m: AppModel) {
-    var tab by rememberSaveable { mutableStateOf("Sync") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Row(Modifier.padding(horizontal = 4.dp)) { TextButton({ m.back() }, modifier = Modifier.background(if (Look.pro) Look.card.copy(alpha = 0.9f) else Color.Transparent, RoundedCornerShape(50))) { Text("‹ " + t("Back")) } }
-        Text("⚙️ " + t("Settings"), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Look.ink, modifier = Modifier.padding(horizontal = 16.dp))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("Sync" to "⇅ Sync", "Farm" to "🏡 Farm", "AI" to "🤖 AI", "Look" to "🎨 Look", "Language" to "🌐 Language", "Alerts" to "🔔 Notifications", "About" to "ℹ️ About").forEach { (k, label) ->
-                FilterChip(selected = tab == k, onClick = { tab = k }, colors = chipOnPhoto(), label = { Text(t(label)) })
-            }
-        }
-        when (tab) {
-            "Farm" -> FarmSection(m)
-            "AI" -> AiSection(m)
-            "Look" -> LookSection(m)
-            "Language" -> LanguageSection(m)
-            "Alerts" -> NotificationSection()
-            "About" -> AboutSection()
-            else -> SyncSection(m)
-        }
+        SectionHead(t("Sync"))
+        SyncSection(m)
+        SectionHead(t("Look"))
+        LookSection(m)
+        LanguageSection(m)
+        SectionHead(t("Farm"))
+        FarmSection(m)
+        SectionHead(t("Assistant"))
+        AiSection(m)
+        SectionHead(t("Notifications"))
+        NotificationSection()
+        SectionHead(t("About"))
+        AboutSection()
         Spacer(Modifier.height(16.dp))
     }
 }
@@ -80,7 +69,7 @@ private fun FarmSection(m: AppModel) {
             Spacer(Modifier.height(8.dp))
             Text(t("Switch farm"), fontWeight = FontWeight.Bold)
             m.farms.forEach { other ->
-                OutlinedButton({ m.pickFarm(other) }, enabled = other.id != f?.id, modifier = Modifier.fillMaxWidth()) { Text(other.name) }
+                GhostButton({ m.pickFarm(other) }, enabled = other.id != f?.id, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText(other.name) }
             }
         }
     }
@@ -93,7 +82,7 @@ private fun FarmSection(m: AppModel) {
         Field(t("Exact location"), if (placed) "%.3f, %.3f".format(land!!.optDouble("latitude"), land.optDouble("longitude")) else t("Not set"))
         Text(t("Used for the weather, the watering plan, and disease alerts and government schemes near you."), fontSize = 13.sp, color = Muted)
         Spacer(Modifier.height(6.dp))
-        OutlinedButton({ m.openFullApp("#/farm/settings") }, modifier = Modifier.fillMaxWidth()) { Text(if (placed) t("Change location") else t("Set the farm's location")) }
+        GhostButton({ m.openFullApp("#/farm/settings") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText(if (placed) t("Change location") else t("Set the farm's location")) }
     }
     Panel("🗺️ " + t("Land, places and stock")) {
         val land = m.landInfo
@@ -104,10 +93,10 @@ private fun FarmSection(m: AppModel) {
         if (!canSetUp(m)) { AskManager("land, places and stock"); return@Panel }
         var form by remember { mutableStateOf("") }
         Spacer(Modifier.height(6.dp))
-        OutlinedButton({ form = "land" }, modifier = Modifier.fillMaxWidth()) { Text("🗺️ " + if (total > 0) t("Change your land") else t("Set your land")) }
-        OutlinedButton({ form = "plot" }, modifier = Modifier.fillMaxWidth()) { Text("🌱 " + t("Add a plot")) }
-        OutlinedButton({ form = "place" }, modifier = Modifier.fillMaxWidth()) { Text("📍 " + t("Add a shed, pen, pond or tank")) }
-        OutlinedButton({ form = "stock" }, modifier = Modifier.fillMaxWidth()) { Text("🌾 " + t("Add feed, medicine or other stock")) }
+        GhostButton({ form = "land" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText("🗺️ " + if (total > 0) t("Change your land") else t("Set your land")) }
+        GhostButton({ form = "plot" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText("🌱 " + t("Add a plot")) }
+        GhostButton({ form = "place" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText("📍 " + t("Add a shed, pen, pond or tank")) }
+        GhostButton({ form = "stock" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText("🌾 " + t("Add feed, medicine or other stock"), "🌾 " + t("Add stock")) }
         when (form) {
             "land" -> LandDialog(m) { form = "" }
             "plot" -> PlotDialog(m) { form = "" }
@@ -118,12 +107,12 @@ private fun FarmSection(m: AppModel) {
     Panel("🗂️ " + t("Past animals")) {
         Text(t("Animals and flocks that were sold, died, given away or removed, with their full history: breeding, vaccinations, treatments and money."), fontSize = 13.sp, color = Muted)
         Spacer(Modifier.height(6.dp))
-        OutlinedButton({ m.openPast() }, modifier = Modifier.fillMaxWidth()) { Text(t("Open past animals")) }
+        GhostButton({ m.openPast() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText(t("Open past animals")) }
     }
     Panel(t("🧰 All features")) {
         Text(t("Add animals, record breeding, health, money, feed and stock, fish and water tests, crops and your team: the full Farm Manager, running on this phone."), fontSize = 13.sp, color = Muted)
         Spacer(Modifier.height(6.dp))
-        Button({ m.openFullApp() }, modifier = Modifier.fillMaxWidth()) { Text(t("Open all features")) }
+        PopButton({ m.openFullApp() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText(t("Open all features")) }
     }
 }
 
@@ -149,9 +138,9 @@ private fun AiSection(m: AppModel) {
         if (hasKey) {
             Text("✅ " + t("A key is saved on this phone."), fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button({ m.testAi() }, enabled = !m.busy) { Text(t("Test connection")) }
-                OutlinedButton({ m.setClaudeKey(""); hasKey = false }, enabled = !m.busy) { Text(t("Remove key")) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                PopButton({ m.testAi() }, enabled = !m.busy) { ButtonText(t("Test connection")) }
+                GhostButton({ m.setClaudeKey(""); hasKey = false }, enabled = !m.busy) { ButtonText(t("Remove key")) }
             }
             m.aiTest?.let { Text(it, fontSize = 13.sp, color = Look.primary, modifier = Modifier.padding(top = 6.dp)) }
         } else {
@@ -159,7 +148,7 @@ private fun AiSection(m: AppModel) {
                 visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
             if (key.isNotBlank() && !AiKey.looksValid(key)) Text(t("Claude keys start with sk-ant-"), fontSize = 12.sp, color = Bad)
             Spacer(Modifier.height(6.dp))
-            Button({ m.setClaudeKey(key); key = ""; hasKey = true }, enabled = AiKey.looksValid(key) && !m.busy, modifier = Modifier.fillMaxWidth()) { Text(t("Save key")) }
+            PopButton({ m.setClaudeKey(key); key = ""; hasKey = true }, enabled = AiKey.looksValid(key) && !m.busy, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText(t("Save key")) }
         }
         Spacer(Modifier.height(6.dp))
         Text(t("The key is encrypted on this phone, never synced or backed up, and only sent to Anthropic. Requests are billed to your Anthropic account: a night's check is two or three requests."), fontSize = 12.sp, color = Muted)
@@ -175,38 +164,35 @@ private fun AiSection(m: AppModel) {
         Spacer(Modifier.height(6.dp))
         InputField(limit, { limit = it.filter(Char::isDigit).take(4) }, label = { Text(t("Most requests a month (0 = no limit)")) }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-        OutlinedButton({ m.setAiOptions(nightly, limit.toIntOrNull() ?: 0) }, enabled = !m.busy && limit.toIntOrNull() != AiKey.limit(ctx)) { Text(t("Save limit")) }
+        GhostButton({ m.setAiOptions(nightly, limit.toIntOrNull() ?: 0) }, enabled = !m.busy && limit.toIntOrNull() != AiKey.limit(ctx)) { ButtonText(t("Save limit")) }
     }
 }
 
 @Composable
 private fun LookSection(m: AppModel) {
-    Panel(t("Look")) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(t("Professional look"), fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Text(t("Plain colours and no moving background. Turn off for the animated farm look."), fontSize = 13.sp, color = Muted)
-            }
-            Switch(checked = Look.pro, onCheckedChange = { m.setLook(it) })
-        }
-        if (Look.pro && android.os.Build.VERSION.SDK_INT >= 31) Text(t("Its colours come from your phone's wallpaper."), fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
-        Spacer(Modifier.height(16.dp))
-        Text(t("Light or dark"), style = MaterialTheme.typography.titleSmall)
+    Panel(t("Colours")) {
+        val full = mapOf("silver" to "Navy & silver", "farm" to "Farm scene", "photos" to "My photos")
+        val brief = mapOf("silver" to "Navy", "farm" to "Farm", "photos" to "Photos")
+        Segments(Look.styles, Look.style, listOf({ t(full.getValue(it)) }, { t(brief.getValue(it)) }), { m.setLook(it) })
         Spacer(Modifier.height(8.dp))
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            val modes = listOf("system" to "📱 " + t("Phone"), "light" to "☀️ " + t("Light"), "dark" to "🌙 " + t("Dark"))
-            modes.forEachIndexed { i, (k, label) ->
-                SegmentedButton(selected = Look.mode == k, onClick = { m.setTheme(k) }, shape = SegmentedButtonDefaults.itemShape(i, modes.size)) { Text(label, maxLines = 1) }
-            }
-        }
+        Text(t(when (Look.style) {
+            "farm" -> "Leaf green, over a moving farm scene."
+            "photos" -> "Your phone's wallpaper colours, over a slow show of your own animal photos."
+            else -> "Deep navy and brushed silver, with a plain, still background."
+        }), style = MaterialTheme.typography.bodyMedium, color = Muted)
+        Spacer(Modifier.height(16.dp))
+        MicroHeader(t("Light or dark"))
+        Spacer(Modifier.height(8.dp))
+        val modes = mapOf("system" to "Phone", "dark" to "Dark", "light" to "Daylight")
+        Segments(modes.keys.toList(), Look.mode, listOf { t(modes.getValue(it)) }, { m.setTheme(it) })
     }
 }
 
 @Composable
 private fun LanguageSection(m: AppModel) {
     Panel(t("Language")) {
-        L.languages.forEach { (code, name) ->
-            FilterChip(selected = L.lang == code, onClick = { m.setLanguage(code) }, label = { Text(name, fontSize = 16.sp) }, modifier = Modifier.fillMaxWidth())
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            L.languages.forEach { (code, name) -> PickChip(selected = L.lang == code, onClick = { m.setLanguage(code) }, label = { ChipText(name) }) }
         }
         Spacer(Modifier.height(6.dp))
         Text(t("Buttons, headings and labels change. Names, notes, care advice and alerts stay as they were written."), fontSize = 13.sp, color = Muted)
@@ -223,9 +209,9 @@ private fun NotificationSection() {
         Spacer(Modifier.height(4.dp))
         Text(t("Nothing is shown between 10 pm and 6 am."), fontSize = 13.sp, color = Muted)
         Spacer(Modifier.height(8.dp))
-        OutlinedButton({
+        GhostButton({
             ctx.startActivity(Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(AndroidSettings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }, modifier = Modifier.fillMaxWidth()) { Text(t("Turn notifications on or off")) }
+        }, modifier = Modifier.fillMaxWidth()) { ButtonText(t("Turn notifications on or off")) }
     }
 }
 

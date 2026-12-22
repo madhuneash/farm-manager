@@ -1,5 +1,9 @@
 package app.farmmanager
 
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.ui.Alignment
@@ -10,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.HorizontalDivider
@@ -41,10 +44,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -96,7 +95,7 @@ fun LandDialog(m: AppModel, close: () -> Unit) {
     val land = m.landInfo
     LaunchedEffect(Unit) { if (land == null) m.loadLand() }
     if (land == null) {
-        FormSheet(onDismissRequest = close, title = { Text("🗺️ " + t("Your land")) }, text = { Text(t("Loading…")) }, confirmButton = {}, dismissButton = { TextButton(close) { Text(t("Close")) } })
+        FormSheet(onDismissRequest = close, title = { Text("🗺️ " + t("Your land")) }, text = { Text(t("Loading…")) }, confirmButton = {}, dismissButton = { TextButton(close) { ButtonText(t("Close")) } })
         return
     }
     var unit by rememberSaveable { mutableStateOf(land.optString("area_unit").ifEmpty { "acre" }) }
@@ -156,16 +155,16 @@ fun LandDialog(m: AppModel, close: () -> Unit) {
                     singleLine = true, isError = area.isNotEmpty() && (value == null || tooSmall), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 if (tooSmall) Text(t("Your plots already cover %s. Make the land at least that big, or shrink the plots first.").format(areaText(used, unit)), fontSize = 12.sp, color = Bad)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    areaUnits.forEach { (k, _) -> FilterChip(unit == k, {
+                    areaUnits.forEach { (k, _) -> PickChip(unit == k, {
                         // Keep the same land when only the unit changes.
                         value?.let { v -> area = fmtQty(v * unitM2(unit) / unitM2(k)).replace(",", "") }
                         unit = k
-                    }, label = { Text(t(unitNames[k] ?: k)) }) }
+                    }, label = { ChipText(t(unitNames[k] ?: k)) }) }
                 }
                 Text(t("Areas are shown in this unit everywhere."), fontSize = 12.sp, color = Muted)
                 Text(t("Main soil type"), fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    soilNames.forEach { (k, l) -> FilterChip(soil == k, { soil = k }, label = { Text(t(l)) }) }
+                    soilNames.forEach { (k, l) -> PickChip(soil == k, { soil = k }, label = { ChipText(t(l)) }) }
                 }
                 InputField(water, { water = it.take(60) }, label = { Text(t("Water source (optional)")) }, placeholder = { Text(t("Borewell, canal, pond, rain…")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 InputField(district, { district = it.take(80) }, label = { Text(t("District (or county)")) }, placeholder = { Text("Coimbatore") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -205,24 +204,24 @@ fun LandDialog(m: AppModel, close: () -> Unit) {
                         }
                     }
                 } else Text(t("Exact point: not set yet"), fontSize = 12.sp, color = Muted)
-                FilledTonalButton({
+                GhostButton({
                     val ok = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION).any { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
                     if (ok) fromPhone() else askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) { Text("🎯  " + t("Use my phone's location")) }
+                }, modifier = Modifier.fillMaxWidth()) { ButtonText("🎯  " + t("Use my phone's location")) }
                 Text(t("Tip: for the exact spot, drop a pin on your farm in Google Maps, tap Share and paste the link above."), fontSize = 12.sp, color = Muted)
             }
         },
         confirmButton = {
-            Button({
+            PopButton({
                 val body = JSONObject().put("total_area_m2", (value ?: 0.0) * unitM2(unit)).put("area_unit", unit).put("soil", soil)
                     .put("water_source", water.trim()).put("district", district.trim())
                     .put("latitude", lat.toDoubleOrNull() ?: JSONObject.NULL).put("longitude", lon.toDoubleOrNull() ?: JSONObject.NULL)
                 m.clearPlaceSearch()
                 m.saveLand(body)
                 close()
-            }, enabled = (area.isBlank() || (value != null && value > 0)) && !tooSmall) { Text(t("Save")) } // the location can be saved before the land size is known
+            }, enabled = (area.isBlank() || (value != null && value > 0)) && !tooSmall) { ButtonText(t("Save")) } // the location can be saved before the land size is known
         },
-        dismissButton = { TextButton(close) { Text(t("Close")) } },
+        dismissButton = { TextButton(close) { ButtonText(t("Close")) } },
     )
 }
 
@@ -233,7 +232,7 @@ fun PlotDialog(m: AppModel, close: () -> Unit) {
     LaunchedEffect(Unit) { m.loadLand(); m.loadCrops() }
     val crops = m.cropCatalog
     if (land == null || crops == null) {
-        FormSheet(onDismissRequest = close, title = { Text("🌱 " + t("Add a plot")) }, text = { Text(t("Loading…")) }, confirmButton = {}, dismissButton = { TextButton(close) { Text(t("Close")) } })
+        FormSheet(onDismissRequest = close, title = { Text("🌱 " + t("Add a plot")) }, text = { Text(t("Loading…")) }, confirmButton = {}, dismissButton = { TextButton(close) { ButtonText(t("Close")) } })
         return
     }
     val unit = land.optString("area_unit").ifEmpty { "acre" }
@@ -261,14 +260,14 @@ fun PlotDialog(m: AppModel, close: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (total <= 0) {
                     Text(t("Tip: set your total land first, so plots are kept within it and the free area is shown."), fontSize = 12.sp, color = Muted)
-                    OutlinedButton({ landForm = true }) { Text("🗺️ " + t("Set your land")) }
+                    GhostButton({ landForm = true }) { ButtonText("🗺️ " + t("Set your land")) }
                 }
                 Text(t("Crop"), fontWeight = FontWeight.Bold)
                 InputField(search, { search = it.take(30) }, label = { Text(t("Find a crop")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    shown.take(if (search.isBlank()) 18 else 40).forEach { c -> FilterChip(crop == c.s("id"), { crop = c.s("id") }, label = { Text("${c.s("icon")} ${t(c.s("name"))}") }) }
-                    FilterChip(crop == "custom", { crop = "custom" }, label = { Text("🌱 " + t("Other crop")) })
-                    FilterChip(crop == "fallow", { crop = "fallow"; status = "fallow" }, label = { Text("🟫 " + t("Nothing yet")) })
+                    shown.take(if (search.isBlank()) 18 else 40).forEach { c -> PickChip(crop == c.s("id"), { crop = c.s("id") }, label = { ChipText("${c.s("icon")} ${t(c.s("name"))}") }) }
+                    PickChip(crop == "custom", { crop = "custom" }, label = { ChipText("🌱 " + t("Other crop")) })
+                    PickChip(crop == "fallow", { crop = "fallow"; status = "fallow" }, label = { ChipText("🟫 " + t("Nothing yet")) })
                 }
                 if (search.isBlank() && crops.size > 18) Text(t("Type to find more crops (%d in all).").format(crops.size), fontSize = 12.sp, color = Muted)
                 if (crop == "custom") InputField(custom, { custom = it.take(40) }, label = { Text(t("Crop name")) }, placeholder = { Text(t("e.g. Taro, Drumstick, Marigold")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -277,27 +276,27 @@ fun PlotDialog(m: AppModel, close: () -> Unit) {
                 if (total > 0) Text((if (tooBig) "⚠️ " else "") + t("%s of your land is free").format(areaText(free, unit)), fontSize = 12.sp, color = if (tooBig) Bad else Muted)
                 InputField(name, { name = it.take(60) }, label = { Text(t("Plot name (optional)")) }, placeholder = { Text(t("e.g. North field, Kitchen garden")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (crop != "fallow") {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { plotStatuses.filter { it.first != "fallow" }.forEach { (k, l) -> FilterChip(status == k, { status = k }, label = { Text(t(l)) }) } }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { plotStatuses.filter { it.first != "fallow" }.forEach { (k, l) -> PickChip(status == k, { status = k }, label = { ChipText(t(l)) }) } }
                     if (status == "growing") InputField(sown, { sown = it.take(10) }, label = { Text(t("Sown or planted on")) }, placeholder = { Text("YYYY-MM-DD") }, singleLine = true, isError = !sownOk, modifier = Modifier.fillMaxWidth())
                 }
                 Text(t("Watering"), fontWeight = FontWeight.Bold)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { waterings.forEach { (k, l) -> FilterChip(watering == k, { watering = k }, label = { Text(t(l)) }) } }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { waterings.forEach { (k, l) -> PickChip(watering == k, { watering = k }, label = { ChipText(t(l)) }) } }
                 Text(t("Fertilizer approach"), fontWeight = FontWeight.Bold)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { methods.forEach { (k, l) -> FilterChip(method == k, { method = k }, label = { Text(t(l)) }) } }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { methods.forEach { (k, l) -> PickChip(method == k, { method = k }, label = { ChipText(t(l)) }) } }
                 Text(t("Drippers, sprinkler rate and notes can be added on the plot's page afterwards."), fontSize = 12.sp, color = Muted)
             }
         },
         confirmButton = {
-            Button({
+            PopButton({
                 val body = JSONObject().put("name", name.trim()).put("area_m2", (value ?: 0.0) * unitM2(unit))
                     .put("crop_id", if (crop == "fallow") "" else crop).put("crop_name", if (crop == "custom") custom.trim() else "")
                     .put("status", if (crop == "fallow") "fallow" else status).put("planted_on", if (status == "growing" && crop != "fallow") sown else JSONObject.NULL)
                     .put("method", method).put("irrigation", watering).put("soil", "").put("notes", "")
                 m.addPlot(body)
                 close()
-            }, enabled = cropOk && value != null && value > 0 && !tooBig && sownOk) { Text(t("Add plot")) }
+            }, enabled = cropOk && value != null && value > 0 && !tooBig && sownOk) { ButtonText(t("Add plot")) }
         },
-        dismissButton = { TextButton(close) { Text(t("Close")) } },
+        dismissButton = { TextButton(close) { ButtonText(t("Close")) } },
     )
     if (landForm) LandDialog(m) { landForm = false }
 }
@@ -318,11 +317,11 @@ fun StockDialog(m: AppModel, kind: String = "feed", close: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 InputField(name, { name = it.take(60) }, label = { Text(t("Name")) }, placeholder = { Text(t("e.g. Layer mash, Cattle feed, Fish pellets 2mm")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("feed" to "🌾 Feed", "medicine" to "💊 Medicine", "bedding" to "🛏️ Bedding", "other" to "📦 Other").forEach { (k, l) -> FilterChip(type == k, { type = k }, label = { Text(t(l)) }) }
+                    listOf("feed" to "🌾 Feed", "medicine" to "💊 Medicine", "bedding" to "🛏️ Bedding", "other" to "📦 Other").forEach { (k, l) -> PickChip(type == k, { type = k }, label = { ChipText(t(l)) }) }
                 }
                 Text(t("Unit"), fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("kg", "bag", "litre", "dose", "bale").forEach { u -> FilterChip(unit == u, { unit = u }, label = { Text(t(u)) }) }
+                    listOf("kg", "bag", "litre", "dose", "bale").forEach { u -> PickChip(unit == u, { unit = u }, label = { ChipText(t(u)) }) }
                 }
                 InputField(qty, { qty = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(10) }, label = { Text(t("How much you have now (%s, optional)").format(t(unit))) },
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
@@ -331,13 +330,13 @@ fun StockDialog(m: AppModel, kind: String = "feed", close: () -> Unit) {
             }
         },
         confirmButton = {
-            Button({
+            PopButton({
                 m.addStock(JSONObject().put("name", name.trim()).put("kind", type).put("unit", unit).put("species_id", "")
                     .put("low_days_threshold", warn.toIntOrNull()?.coerceAtLeast(1) ?: 7).put("expiry_date", JSONObject.NULL), amount ?: 0.0)
                 close()
-            }, enabled = name.isNotBlank()) { Text(t("Save")) }
+            }, enabled = name.isNotBlank()) { ButtonText(t("Save")) }
         },
-        dismissButton = { TextButton(close) { Text(t("Close")) } },
+        dismissButton = { TextButton(close) { ButtonText(t("Close")) } },
     )
 }
 
@@ -353,7 +352,7 @@ fun PlaceDialog(m: AppModel, kind: String = "shed", close: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    placeKinds.forEach { (k, l) -> FilterChip(type == k, { type = k }, label = { Text(t(l)) }) }
+                    placeKinds.forEach { (k, l) -> PickChip(type == k, { type = k }, label = { ChipText(t(l)) }) }
                 }
                 InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, placeholder = { Text(t("e.g. Cow shed, Nursery pond")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 InputField(capacity, { capacity = it.filter(Char::isDigit).take(7) }, label = { Text(t("Capacity (optional)")) }, singleLine = true,
@@ -362,12 +361,12 @@ fun PlaceDialog(m: AppModel, kind: String = "shed", close: () -> Unit) {
             }
         },
         confirmButton = {
-            Button({
+            PopButton({
                 m.addPlace(JSONObject().put("kind", type).put("name", name.trim()).put("notes", "").put("capacity", capacity.toIntOrNull() ?: JSONObject.NULL))
                 close()
-            }) { Text(t("Save")) }
+            }) { ButtonText(t("Save")) }
         },
-        dismissButton = { TextButton(close) { Text(t("Close")) } },
+        dismissButton = { TextButton(close) { ButtonText(t("Close")) } },
     )
 }
 
@@ -382,9 +381,9 @@ fun CropSetupButtons(m: AppModel) {
     var plotForm by remember { mutableStateOf(false) }
     if (!canSetUp(m)) return AskManager("land and plots")
     Spacer(Modifier.height(6.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton({ landForm = true }) { Text("🗺️ " + t("Your land")) }
-        Button({ plotForm = true }) { Text("＋ " + t("Add a plot")) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        GhostButton({ landForm = true }) { ButtonText("🗺️ " + t("Your land")) }
+        PopButton({ plotForm = true }) { ButtonText("＋ " + t("Add a plot")) }
     }
     if (landForm) LandDialog(m) { landForm = false }
     if (plotForm) PlotDialog(m) { plotForm = false }
@@ -431,11 +430,11 @@ fun PlaceSearchBox(
         OutlinedTextField(
             text, onText, singleLine = true, modifier = Modifier.fillMaxWidth(),
             placeholder = { Text(t("Search village, PIN code or paste a Maps link"), fontSize = 14.sp) },
-            leadingIcon = { Text("🔍", fontSize = 18.sp) },
+            leadingIcon = { Icon(Icons.Rounded.Search, null, tint = Muted) },
             trailingIcon = {
                 when {
                     searching -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    text.isNotEmpty() -> IconButton(onClear) { Text("✕", fontSize = 18.sp, color = Muted) }
+                    text.isNotEmpty() -> IconButton(onClear) { Icon(Icons.Rounded.Close, t("Clear"), tint = Muted) }
                 }
             },
             shape = if (open) RoundedCornerShape(topStart = corner, topEnd = corner) else RoundedCornerShape(corner),
@@ -444,8 +443,7 @@ fun PlaceSearchBox(
         )
         if (open) {
             Surface(
-                shape = RoundedCornerShape(bottomStart = corner, bottomEnd = corner), tonalElevation = 3.dp, shadowElevation = 6.dp,
-                color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(bottomStart = corner, bottomEnd = corner), color = Palette.CardHigh, contentColor = Palette.Text, modifier = Modifier.fillMaxWidth(),
             ) {
                 Column {
                     if (suggestions != null && suggestions.length() > 0 && suggestions.getJSONObject(0).optString("kind") == "pin")

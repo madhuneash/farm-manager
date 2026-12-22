@@ -1,5 +1,10 @@
 package app.farmmanager
 
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.SideEffect
+import android.content.ContextWrapper
+import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,6 +18,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
@@ -22,11 +28,41 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /*
- * The app's Material 3 theme. Two looks (Settings › Look):
+ * The app's theme. Three looks (Settings, Look):
+ *  - Navy and silver, the default: navy surfaces, thin silver edges and platinum buttons.
  *  - Farm: the brand's leaf-green scheme over the animated farm scene.
- *  - Professional: Material You colours taken from the phone's wallpaper (Android 12+), else a calm blue.
- * Both have a light and a dark scheme that follows the phone, or the choice in Settings › Look.
+ *  - Photos: colours from the phone's wallpaper (Android 12+, else a calm blue) over the farm's own animal photos.
+ * Each has a light and a dark scheme that follows the phone, or the choice in Settings.
  */
+
+// Deep navy and brushed silver: navy surfaces, a thin silver edge on cards, platinum for the main actions.
+private val NavyDark = darkColorScheme(
+    primary = Color(0xFFE2E8F0), onPrimary = Color(0xFF0A1128), primaryContainer = Color(0xFF1B2B56), onPrimaryContainer = Color(0xFFF8FAFC),
+    secondary = Color(0xFFCBD5E1), onSecondary = Color(0xFF0A1128), secondaryContainer = Color(0xFF1B2B56), onSecondaryContainer = Color(0xFFF8FAFC),
+    tertiary = Color(0xFF7DA2D6), onTertiary = Color(0xFF0A1128), tertiaryContainer = Color(0xFF203565), onTertiaryContainer = Color(0xFFDCE7F7),
+    error = Color(0xFFF43F5E), onError = Color.White, errorContainer = Color(0xFF4C1426), onErrorContainer = Color(0xFFFFD9DF),
+    background = Color(0xFF0A1128), onBackground = Color(0xFFF8FAFC),
+    surface = Color(0xFF0A1128), onSurface = Color(0xFFF8FAFC), surfaceVariant = Color(0xFF1B2B56), onSurfaceVariant = Color(0xFF94A3B8),
+    outline = Color(0xFF64748B), outlineVariant = Color(0x4D94A3B8),
+    inverseSurface = Color(0xFFE2E8F0), inverseOnSurface = Color(0xFF0A1128), inversePrimary = Color(0xFF132043),
+    surfaceContainerLowest = Color(0xFF070D1F), surfaceContainerLow = Color(0xFF0D1630), surfaceContainer = Color(0xFF0F1938),
+    surfaceContainerHigh = Color(0xFF132043), surfaceContainerHighest = Color(0xFF1B2B56),
+    surfaceBright = Color(0xFF223463), surfaceDim = Color(0xFF070D1F),
+)
+
+private val NavyDaylight = lightColorScheme(
+    primary = Color(0xFF132043), onPrimary = Color(0xFFF8FAFC), primaryContainer = Color(0xFFDCE3EE), onPrimaryContainer = Color(0xFF0A1128),
+    secondary = Color(0xFF334155), onSecondary = Color.White, secondaryContainer = Color(0xFFE2E8F0), onSecondaryContainer = Color(0xFF0A1128),
+    tertiary = Color(0xFF3B5B94), onTertiary = Color.White, tertiaryContainer = Color(0xFFDCE7F7), onTertiaryContainer = Color(0xFF0A1128),
+    error = Color(0xFFBE123C), onError = Color.White, errorContainer = Color(0xFFFFE4E8), onErrorContainer = Color(0xFF4C0519),
+    background = Color(0xFFF3F5F9), onBackground = Color(0xFF0A1128),
+    surface = Color(0xFFF3F5F9), onSurface = Color(0xFF0A1128), surfaceVariant = Color(0xFFEEF2F8), onSurfaceVariant = Color(0xFF5B6B85),
+    outline = Color(0xFF94A3B8), outlineVariant = Color(0x1F0A1128),
+    inverseSurface = Color(0xFF132043), inverseOnSurface = Color(0xFFF8FAFC), inversePrimary = Color(0xFFE2E8F0),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White, surfaceContainer = Color(0xFFF8FAFC),
+    surfaceContainerHigh = Color.White, surfaceContainerHighest = Color(0xFFEEF2F8),
+    surfaceBright = Color.White, surfaceDim = Color(0xFFE7EBF2),
+)
 
 private val FarmLight = lightColorScheme(
     primary = Color(0xFF3B6B23), onPrimary = Color.White, primaryContainer = Color(0xFFBCF29A), onPrimaryContainer = Color(0xFF0A2100),
@@ -81,20 +117,28 @@ val FarmShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp),
 )
 
-/** A clear type scale: big bold headings, calm body text, small muted labels. */
-private val FarmType = Typography().run {
-    copy(
-        headlineMedium = headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
-        headlineSmall = headlineSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.25).sp),
-        titleLarge = titleLarge.copy(fontWeight = FontWeight.SemiBold),
-        titleMedium = titleMedium.copy(fontWeight = FontWeight.SemiBold),
-        titleSmall = titleSmall.copy(fontWeight = FontWeight.SemiBold),
-        labelLarge = labelLarge.copy(fontWeight = FontWeight.SemiBold),
-        bodyLarge = bodyLarge.copy(lineHeight = 24.sp),
-    )
-}
+// Tabular figures everywhere, so amounts and weights line up down a column.
+private const val TNUM = "tnum"
+private val FarmType = Typography(
+    displayLarge = TextStyle(fontSize = 44.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp, fontFeatureSettings = TNUM),
+    displayMedium = TextStyle(fontSize = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp, fontFeatureSettings = TNUM),
+    displaySmall = TextStyle(fontSize = 34.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, fontFeatureSettings = TNUM),
+    headlineLarge = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, lineHeight = 36.sp, fontFeatureSettings = TNUM),
+    headlineMedium = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp, lineHeight = 32.sp, fontFeatureSettings = TNUM),
+    headlineSmall = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp, lineHeight = 28.sp, fontFeatureSettings = TNUM),
+    titleLarge = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold, lineHeight = 26.sp, fontFeatureSettings = TNUM),
+    titleMedium = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, lineHeight = 22.sp, fontFeatureSettings = TNUM),
+    titleSmall = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp, fontFeatureSettings = TNUM),
+    bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 24.sp, fontFeatureSettings = TNUM),
+    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontFeatureSettings = TNUM),
+    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontFeatureSettings = TNUM),
+    labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp, fontFeatureSettings = TNUM),
+    labelMedium = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp, fontFeatureSettings = TNUM),
+    // Section labels: small capitals, widely spaced.
+    labelSmall = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp, letterSpacing = 1.2.sp),
+)
 
-/** Whether the app is dark now: the choice in Settings › Look, or the phone's setting. */
+/** Whether the app is dark now: the choice in Settings, under Look, or the phone's setting. */
 @Composable
 fun isAppDark(): Boolean = when (Look.mode) {
     "dark" -> true
@@ -109,7 +153,15 @@ fun FarmTheme(content: @Composable () -> Unit) {
     val scheme: ColorScheme = when {
         Look.pro && Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
         Look.pro -> if (dark) ProDark else ProLight
-        else -> if (dark) FarmDark else FarmLight
+        Look.scene -> if (dark) FarmDark else FarmLight
+        else -> if (dark) NavyDark else NavyDaylight
+    }
+    // The clock and battery icons follow the app's own light or dark choice, not only the phone's.
+    val view = LocalView.current
+    if (!view.isInEditMode) SideEffect {
+        generateSequence(ctx) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()?.window?.let { w ->
+            WindowCompat.getInsetsController(w, view).run { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark }
+        }
     }
     MaterialTheme(colorScheme = scheme, shapes = FarmShapes, typography = FarmType) {
         // Text with no colour of its own follows the theme, light or dark.
@@ -126,7 +178,34 @@ val TitleStyle: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.
 /** Whether the current scheme is dark (read from the theme, so it works inside any composable). */
 val SchemeIsDark: Boolean @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
+/** The navy and silver tokens, by their job. They come from the theme, so they suit all three looks. */
+object Palette {
+    /** Behind sheets and the bottom bar, a step deeper than the page. */
+    val Deep: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.surfaceContainerLowest.let { if (SchemeIsDark) it else Color(0xFFE7EBF2) }
+    val CardHigh: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.surfaceContainerHighest
+    /** The 1dp specular border on cards, and the bright one on picked or focused cards. */
+    val Edge: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.outlineVariant
+    val EdgeBright: Color @Composable @ReadOnlyComposable get() = if (SchemeIsDark) Color(0xFFCBD5E1) else Color(0xFF334155)
+    /** The platinum face of the main buttons, and the navy text on it. */
+    val Platinum: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.primary
+    val OnPlatinum: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.onPrimary
+    val Text: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.onSurface
+    val Muted: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.onSurfaceVariant
+    val Green: Color @Composable @ReadOnlyComposable get() = if (SchemeIsDark) Color(0xFF10B981) else Color(0xFF047857)
+    val Red: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.error
+    val Amber: Color @Composable @ReadOnlyComposable get() = if (SchemeIsDark) Color(0xFFF59E0B) else Color(0xFFB45309)
+    /** Neutral progress and information: a cool silver-blue. */
+    val Steel: Color @Composable @ReadOnlyComposable get() = if (SchemeIsDark) Color(0xFF7DA2D6) else Color(0xFF3B5B94)
+    /** The reveal behind a row swiped right. */
+    val Teal: Color @Composable @ReadOnlyComposable get() = if (SchemeIsDark) Color(0x405EEAD4) else Color(0x4014B8A6)
+
+    /** Brushed silver, for button faces and the top edge of money cards. */
+    val Silver: Brush @Composable @ReadOnlyComposable get() =
+        if (SchemeIsDark) Brush.linearGradient(listOf(Color(0xFFB8C4D4), Color(0xFFE2E8F0), Color(0xFF94A3B8)))
+        else Brush.linearGradient(listOf(Color(0xFF1B2B56), Color(0xFF132043), Color(0xFF0A1128)))
+}
+
 /** Status colours that stay readable in light and dark: good news, needs attention, a problem. */
-val Good: Color @Composable @ReadOnlyComposable get() = if (SchemeIsDark) Color(0xFF8BD48E) else Color(0xFF2E7D32)
-val Warn: Color @Composable @ReadOnlyComposable get() = if (SchemeIsDark) Color(0xFFFFB95C) else Color(0xFF8F5300)
+val Good: Color @Composable @ReadOnlyComposable get() = Palette.Green
+val Warn: Color @Composable @ReadOnlyComposable get() = Palette.Amber
 val Bad: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.error

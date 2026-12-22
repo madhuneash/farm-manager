@@ -47,7 +47,7 @@ fun GrowthPanel(m: AppModel, id: String) {
             stages.forEach { s ->
                 val now = s.s("id") == stage.s("id")
                 Text(t(s.s("name")), fontSize = 11.sp, fontWeight = if (now) FontWeight.Bold else FontWeight.Normal,
-                    color = if (now) Color.White else Muted,
+                    color = if (now) (if (SchemeIsDark) Color(0xFF0A1128) else Color.White) else Muted,
                     modifier = Modifier.weight(1f).background(if (now) Good else Good.copy(alpha = 0.12f), RoundedCornerShape(8.dp)).padding(vertical = 4.dp, horizontal = 2.dp))
             }
         }
@@ -96,7 +96,7 @@ fun SwitchesPanel(m: AppModel) {
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(g.s("label"), fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text(t(g.getJSONObject("stage").s("name")) + " › " + t(next.s("name")) + ": " + next.s("feed"), fontSize = 12.sp)
+                    Text(t("%s now, then %s").format(t(g.getJSONObject("stage").s("name")), t(next.s("name"))) + ": " + next.s("feed"), fontSize = 12.sp)
                 }
                 Text(if (days <= 0) t("now") else t("in %d d").format(days), fontSize = 13.sp, color = if (days <= 7) Warn else Muted)
             }
@@ -129,13 +129,13 @@ fun DiyFeedsPanel(m: AppModel) {
             f.optJSONArray("for_farm").list { getJSONObject(it) }.forEach { u ->
                 Text(u.s("icon") + " " + t(u.s("name")) + ": " + u.s("how"), fontSize = 13.sp)
             }
-            TextButton({ open = !open }) { Text((if (open) "▾ " else "▸ ") + t("How to grow it"), fontSize = 13.sp) }
+            TextButton({ open = !open }) { ButtonText((if (open) "▾ " else "▸ ") + t("How to grow it"), fontSize = 13.sp) }
             if (open) {
                 f.optJSONArray("grow").list { getString(it) }.forEachIndexed { i, s -> Text("${i + 1}. $s", fontSize = 13.sp) }
                 f.optJSONArray("care").list { getString(it) }.forEach { Text("⚠️ $it", fontSize = 12.sp) }
                 f.optJSONArray("sources").list { getString(it) }.forEach { u ->
                     TextButton({ runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) } }) {
-                        Text("🔗 " + (Uri.parse(u).host ?: t("source")), fontSize = 12.sp)
+                        ButtonText("🔗 " + (Uri.parse(u).host ?: t("source")), fontSize = 12.sp)
                     }
                 }
             }

@@ -26,10 +26,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,7 +59,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * The professional look's background: the farm's own animal photos, each slowly zooming in on the animal's
+ * The photo look's background: the farm's own animal photos, each slowly zooming in on the animal's
  * head and fading into the next. A photo that hasn't been framed shows its middle.
  */
 object Slides {
@@ -151,6 +148,3 @@ private fun Slide(p: JSONObject) {
         }) { drawImage(b) }
     }
 }
-
-@Composable
-fun chipOnPhoto() = androidx.compose.material3.FilterChipDefaults.filterChipColors(containerColor = if (Look.pro) Look.card else Color.Transparent)

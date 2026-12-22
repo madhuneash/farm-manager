@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -43,7 +44,7 @@ class GestureTest {
 
     @After
     fun reset() {
-        Ui.clearSelection(); Ui.hidden.clear(); Ui.snack = null; Ui.scope = null
+        Ui.clearSelection(); Ui.openRow = null; Ui.hidden.clear(); Ui.snack = null; Ui.scope = null
     }
 
     /** A small reminders list built from the app's own pieces; [done] and [cancelled] record what really ran. */
@@ -64,8 +65,8 @@ class GestureTest {
                     if (Ui.selecting) Ui.bulk.forEach { a -> TextButton({ a.run(Ui.selected.toList()); Ui.clearSelection() }) { Text(a.label) } }
                     rows.filter { it.first !in Ui.hidden }.forEach { (id, name) ->
                         SwipeRow(id,
-                            startAction = SwipeAction("✔", "Done", Color(0xFF2E7D32)) { Ui.undoable(listOf(id), "Done: $name") { done += id; rows.removeAll { it.first == id } } },
-                            endAction = SwipeAction("🗑️", "Cancel", Color(0xFFB3261E)) { Ui.undoable(listOf(id), "Cancelled: $name") { cancelled += id; rows.removeAll { it.first == id } } },
+                            startAction = SwipeAction("✔", "Done", Color(0xFF2E7D32), ask = "Mark this done?", yes = "Yes, done") { Ui.undoable(listOf(id), "Done: $name") { done += id; rows.removeAll { it.first == id } } },
+                            endAction = SwipeAction("🗑️", "Cancel", Color(0xFFB3261E), ask = "Cancel this?", yes = "Yes, cancel") { Ui.undoable(listOf(id), "Cancelled: $name") { cancelled += id; rows.removeAll { it.first == id } } },
                         ) { ListCard("notes", id, all, bulk, onOpen = {}) { Text(name) } }
                     }
                 }
@@ -89,9 +90,26 @@ class GestureTest {
     }
 
     @Test
+    fun aSwipeOnlyShowsItsButtonAndNoChangesNothing() {
+        showList()
+        rule.onNodeWithText("Clean the pond").performTouchInput { swipeRight() }
+        rule.onNodeWithText("Done").assertIsDisplayed()
+        rule.onNodeWithText("Deworm the goats").performTouchInput { swipeLeft() } // opening one row closes the other
+        rule.waitUntil(3000) { rule.onAllNodesWithTextCount("Done") == 0 }
+        rule.onNodeWithText("Cancel").performClick()
+        rule.onNodeWithText("Cancel this?").assertIsDisplayed()
+        rule.onNodeWithText("No").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Deworm the goats").assertIsDisplayed()
+        assertTrue(done.isEmpty() && cancelled.isEmpty() && Ui.hidden.isEmpty())
+    }
+
+    @Test
     fun swipeRightMarksDoneOnceUndoIsNotTapped() {
         showList()
         rule.onNodeWithText("Clean the pond").performTouchInput { swipeRight() }
+        rule.onNodeWithText("Done").performClick()
+        rule.onNodeWithText("Yes, done").performClick()
         rule.onNodeWithText("Done: Clean the pond").assertExists()
         rule.waitUntil(10_000) { done.isNotEmpty() } // the Undo bar times out by itself
         assertEquals(listOf("r3"), done)
@@ -102,6 +120,8 @@ class GestureTest {
     fun swipeLeftCancelsAndUndoBringsItBack() {
         showList()
         rule.onNodeWithText("Deworm the goats").performTouchInput { swipeLeft() }
+        rule.onNodeWithText("Cancel").performClick()
+        rule.onNodeWithText("Yes, cancel").performClick()
         rule.onNodeWithText("Cancelled: Deworm the goats").assertExists()
         rule.onNodeWithText("Undo").performClick()
         rule.waitUntil(3000) { rule.onAllNodesWithTextCount("Deworm the goats") == 1 }
@@ -113,10 +133,10 @@ class GestureTest {
     fun clearButtonEmptiesTheBox() {
         var text by mutableStateOf("Lakshmi")
         rule.setContent { FarmTheme { InputField(text, { text = it }, label = { Text("Name") }) } }
-        rule.onNodeWithText("✕").performClick()
+        rule.onNodeWithContentDescription("Clear").performClick()
         rule.waitForIdle()
         assertEquals("", text)
-        rule.onAllNodesWithTextCount("✕").let { assertEquals("no ✕ on an empty box", 0, it) }
+        rule.onNodeWithContentDescription("Clear").assertDoesNotExist()
     }
 
     @Test

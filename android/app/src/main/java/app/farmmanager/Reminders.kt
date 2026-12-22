@@ -18,10 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -91,7 +87,7 @@ fun NotesPanel(m: AppModel, s: NoteSubject) {
     Panel {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("🔔 " + t("Reminders") + if (open.isNotEmpty()) " (${open.size})" else "", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            TextButton({ adding = true }) { Text("＋ " + t("Add")) }
+            TextButton({ adding = true }) { ButtonText("＋ " + t("Add")) }
         }
         if (open.isEmpty()) Text(t("No reminders. Add one, like \"Replace the queen tomorrow\"."), fontSize = 13.sp, color = Muted)
         open.forEach { n -> NoteRow(m, n, showSubject = false) { form = n } }
@@ -100,13 +96,13 @@ fun NotesPanel(m: AppModel, s: NoteSubject) {
     form?.let { n -> NoteForm(m, s, n) { form = null } }
 }
 
-/** One reminder: what, when, and buttons for done and snooze. */
+/** One reminder: what, when, and buttons for done and snooze. Without [edit], taps and long-presses go to the card around it. */
 @Composable
-fun NoteRow(m: AppModel, n: JSONObject, showSubject: Boolean, edit: () -> Unit) {
+fun NoteRow(m: AppModel, n: JSONObject, showSubject: Boolean, edit: (() -> Unit)?) {
     var snooze by remember { mutableStateOf(false) }
     val overdue = n.optInt("days_left") < 0
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Row(Modifier.fillMaxWidth().clickable(onClick = edit), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().then(if (edit != null) Modifier.clickable(onClick = edit) else Modifier), verticalAlignment = Alignment.CenterVertically) {
             Text(if (overdue) "🔴" else if (n.optInt("days_left") == 0) "🟠" else "🔔")
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
@@ -116,9 +112,9 @@ fun NoteRow(m: AppModel, n: JSONObject, showSubject: Boolean, edit: () -> Unit) 
                 if (n.s("note").isNotEmpty()) Text(n.s("note"), fontSize = 13.sp, maxLines = 3)
             }
         }
-        if (n.s("status") == "open") Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 28.dp)) {
-            FilledTonalButton({ m.noteDone(n) }) { Text("✔ " + t("Done"), maxLines = 1) }
-            TextButton({ snooze = true }) { Text("⏰ " + t("Later"), maxLines = 1) }
+        if (n.s("status") == "open") FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 28.dp)) {
+            GhostButton({ m.noteDone(n) }) { ButtonText("✔ " + t("Done")) }
+            TextButton({ snooze = true }) { ButtonText("⏰ " + t("Later")) }
         }
     }
     if (snooze) SnoozeDialog(n, { snooze = false }) { day, time -> m.snoozeNote(n, day, time) }
@@ -133,12 +129,12 @@ private fun SnoozeDialog(n: JSONObject, close: () -> Unit, pick: (String, String
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(t("Tomorrow") to 1L, t("In 3 days") .replace("%d", "3") to 3L, t("Next week") to 7L).forEach { (label, d) ->
-                    FilledTonalButton({ pick(today.plusDays(d).toString(), n.s("due_time")); close() }, modifier = Modifier.fillMaxWidth()) { Text(label) }
+                    GhostButton({ pick(today.plusDays(d).toString(), n.s("due_time")); close() }, modifier = Modifier.fillMaxWidth()) { ButtonText(label) }
                 }
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(close) { Text(t("Cancel")) } },
+        dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
     )
 }
 
@@ -164,13 +160,13 @@ fun NoteForm(m: AppModel, s: NoteSubject, n: JSONObject?, close: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 InputField(title, { title = it.take(120) }, label = { Text(t("Remind me to…")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (n == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    noteSuggestions(s).forEach { sug -> FilterChip(title == t(sug), { title = t(sug) }, label = { Text(t(sug), fontSize = 13.sp) }) }
+                    noteSuggestions(s).forEach { sug -> PickChip(title == t(sug), { title = t(sug) }, label = { ChipText(t(sug)) }) }
                 }
                 Text(t("When") + " · " + t("the time is optional"), fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(t("Today") to 0L, t("Tomorrow") to 1L, t("In 3 days").replace("%d", "3") to 3L, t("Next week") to 7L, t("In a month") to 30L).forEach { (label, d) ->
                         val v = today.plusDays(d).toString()
-                        FilterChip(day == v, { day = v }, label = { Text(label, fontSize = 13.sp) })
+                        PickChip(day == v, { day = v }, label = { ChipText(label) })
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -179,35 +175,35 @@ fun NoteForm(m: AppModel, s: NoteSubject, n: JSONObject?, close: () -> Unit) {
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("06:00", "07:00", "09:00", "17:00", "18:00").forEach { v -> FilterChip(time == v, { time = if (time == v) "" else v }, label = { Text(v, fontSize = 13.sp) }) }
+                    listOf("06:00", "07:00", "09:00", "17:00", "18:00").forEach { v -> PickChip(time == v, { time = if (time == v) "" else v }, label = { ChipText(v) }) }
                 }
                 Text(t("Repeat"), fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    repeatChoices.forEach { (k, l) -> FilterChip(repeats == k, { repeats = k }, label = { Text(t(l), fontSize = 13.sp) }) }
+                    repeatChoices.forEach { (k, l) -> PickChip(repeats == k, { repeats = k }, label = { ChipText(t(l)) }) }
                 }
                 if (repeats == "days") InputField(every, { every = it.filter(Char::isDigit).take(3) }, label = { Text(t("Every how many days")) }, singleLine = true, isError = !everyOk,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                 InputField(note, { note = it.take(1000) }, label = { Text(t("Note (optional)")) }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                if (n != null) TextButton({ confirmCancel = true }) { Text("🗑️ " + t("Cancel this reminder"), color = Bad) }
+                if (n != null) TextButton({ confirmCancel = true }) { ButtonText("🗑️ " + t("Cancel this reminder"), color = Bad) }
             }
         },
         confirmButton = {
-            Button({
+            PopButton({
                 val body = JSONObject().put("title", title.trim()).put("note", note.trim()).put("due_on", day).put("due_time", time)
                     .put("repeats", repeats).put("repeat_days", if (repeats == "days") every.toInt() else 0)
                     .put("subject_type", s.type).put("subject_id", s.id)
                 m.saveNote(n?.s("id"), body)
                 close()
-            }, enabled = ok) { Text(t("Save")) }
+            }, enabled = ok) { ButtonText(t("Save")) }
         },
-        dismissButton = { TextButton(close) { Text(t("Close")) } },
+        dismissButton = { TextButton(close) { ButtonText(t("Close")) } },
     )
     if (confirmCancel && n != null) FormSheet(
         onDismissRequest = { confirmCancel = false },
         title = { Text(t("Cancel this reminder?")) },
         text = { Text(t("It stays in the history, marked cancelled.")) },
-        confirmButton = { Button({ m.cancelNote(n); confirmCancel = false; close() }) { Text(t("Cancel it")) } },
-        dismissButton = { TextButton({ confirmCancel = false }) { Text(t("Keep it")) } },
+        confirmButton = { PopButton({ m.cancelNote(n); confirmCancel = false; close() }) { ButtonText(t("Cancel it")) } },
+        dismissButton = { TextButton({ confirmCancel = false }) { ButtonText(t("Keep it")) } },
     )
 }
 
@@ -231,13 +227,14 @@ fun RemindersScreen(m: AppModel) {
     )
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            BackRow(m, "Back")
-            Header("🔔", t("Reminders"), listOf(t("Notes for yourself and the team, with a day and time.")), null)
-            Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(!history, { history = false }, label = { Text(t("Open")) })
-                FilterChip(history, { history = true }, label = { Text(t("Done and cancelled")) })
-                Spacer(Modifier.weight(1f))
-                Button({ adding = true }) { Text("＋ " + t("Add")) }
+            Text(t("Notes for yourself and the team, with a day and time."), color = Muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            // Add goes under the choices where all three have no room side by side.
+            EdgeRow(Modifier.padding(horizontal = 16.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PickChip(!history, { history = false }, label = { ChipText(t("Open")) })
+                    PickChip(history, { history = true }, label = { ChipText(t("Done and cancelled")) })
+                }
+                PopButton({ adding = true }) { ButtonText("＋ " + t("Add")) }
             }
             Spacer(Modifier.height(6.dp))
             if (list.isEmpty()) { if (history) Empty(t("Nothing finished yet."), "🗓️") else Empty(t("No reminders. Add one here or on any animal, hive, plot or plant."), "🔔", "＋ " + t("Add a reminder")) { adding = true } }
@@ -245,8 +242,8 @@ fun RemindersScreen(m: AppModel) {
         items(list, key = { it.s("id") }) { n ->
             val open = n.s("status") == "open"
             SwipeRow(n.s("id"),
-                if (open && !Ui.selecting) SwipeAction("✔", t("Done"), Good) { done(listOf(n)) } else null,
-                if (open && !Ui.selecting) SwipeAction("🗑️", t("Cancel"), Bad) { cancel(listOf(n)) } else null) {
+                if (open && !Ui.selecting) SwipeAction("✔️", t("Done"), Palette.Teal, ask = t("Mark this reminder done?"), yes = t("Yes, done")) { done(listOf(n)) } else null,
+                if (open && !Ui.selecting) SwipeAction("🗑️", t("Cancel"), Bad, ask = t("Cancel this reminder?"), yes = t("Cancel it")) { cancel(listOf(n)) } else null) {
                 ListCard("notes", n.s("id"), ids, bulk, { if (open) form = n else taskPage(n)?.let { m.open(it) } }) {
                     Column(Modifier.weight(1f)) {
                         if (history) {
@@ -254,9 +251,9 @@ fun RemindersScreen(m: AppModel) {
                             Text(listOf(n.s("subject_label"), t("due") + " " + shortDay(n.s("due_on")), if (n.s("status") == "done") t("done") + " " + shortDay(n.s("done_at").take(10)) else t("cancelled"))
                                 .filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 12.sp, color = Muted)
                             if (n.s("note").isNotEmpty()) Text(n.s("note"), fontSize = 13.sp)
-                        } else NoteRow(m, n, showSubject = true) { form = n }
+                        } else NoteRow(m, n, showSubject = true, edit = null)
                         val target = taskPage(n)
-                        if (target != null) TextButton({ m.open(target) }) { Text(t("Open %s").format(n.s("subject_label")) + " ›", fontSize = 13.sp) }
+                        if (target != null) TextButton({ m.open(target) }) { ButtonText(t("Open %s").format(n.s("subject_label")), fontSize = 13.sp) }
                     }
                 }
             }

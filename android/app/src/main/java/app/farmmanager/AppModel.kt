@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -56,7 +57,7 @@ data class Probe(val url: String, val fingerprint: String)
 /** Everything the screens show, kept across screen rotations. */
 class AppModel(app: Application) : AndroidViewModel(app) {
     private val session = Session(app)
-    private var api: Api? = null
+    internal var api: Api? = null // tests put a stand-in here
 
     var phase by mutableStateOf(Phase.Starting)
     var startError by mutableStateOf<String?>(null)
@@ -109,7 +110,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     init {
         L.lang = session.lang.ifEmpty { L.default() }
-        Look.pro = session.look == "pro"
+        Look.style = session.look
         start()
     }
 
@@ -119,10 +120,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         Look.mode = mode
     }
 
-    fun setLook(pro: Boolean) {
-        session.look = if (pro) "pro" else ""
-        Look.pro = pro
-        if (pro) api?.let { a -> viewModelScope.launch { loadSlides(a) } }
+    /** One of [Look.styles]. */
+    fun setLook(style: String) {
+        session.look = style
+        Look.style = style
+        if (Look.pro) api?.let { a -> viewModelScope.launch { loadSlides(a) } }
+    }
+
+    /** The eye: hides or shows every amount in the app at once. */
+    fun togglePrivacy() {
+        Privacy.hidden = !Privacy.hidden
+        session.hideMoney = Privacy.hidden
     }
 
     // ---------------------------------------------------------------- AI (the farmer's own Claude key)
@@ -404,9 +412,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         openTab(Tab.Crops)
     }
 
+    /** Goes up when the search is emptied from outside the Animals tab, so its box empties too. */
+    var searchEpoch by mutableIntStateOf(0)
+
     fun openSpecies(id: String?) {
         species = id
         query = ""
+        searchEpoch++
         openTab(Tab.Animals)
     }
 

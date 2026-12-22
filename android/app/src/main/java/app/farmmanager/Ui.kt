@@ -1,5 +1,7 @@
 package app.farmmanager
 
+import java.time.LocalDateTime
+import org.json.JSONObject
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -43,6 +45,9 @@ internal object Ui {
 
     fun clearSelection() { selected.clear(); selectScope = "" }
 
+    /** The one swiped row that is showing its button; opening another closes it. */
+    var openRow by mutableStateOf<Any?>(null)
+
     // ---- Undo: a row is hidden at once, and the change is only made once the Undo bar goes without a tap
     val hidden = mutableStateListOf<String>()
     var snack: SnackbarHostState? = null
@@ -63,4 +68,53 @@ internal object Ui {
             hidden.removeAll(ids)
         }
     }
+}
+
+/** The eye in the top bar: every amount shows as dots. Applied in [money], so no screen can forget it. */
+object Privacy {
+    var hidden by mutableStateOf(false)
+    const val DOTS = "••••"
+}
+
+/** One line in the bell. [key] marks an urgent task, which leaves by itself once it is dealt with. */
+data class Notice(val id: Long, val icon: String, val title: String, val detail: String, val at: LocalDateTime,
+                  val read: Boolean = false, val page: Page? = null, val key: String? = null)
+
+/** The bell's list: urgent tasks, syncs, problems and what was saved. In memory only; nothing is written to storage. */
+object Notices {
+    val all = mutableStateListOf<Notice>()
+    private val dismissed = mutableSetOf<String>()
+    private var next = 1L
+    val unread: Int get() = all.count { !it.read }
+
+    fun post(icon: String, title: String, detail: String = "", read: Boolean = false, page: Page? = null, key: String? = null) {
+        if (key == null && all.firstOrNull()?.let { it.title == title && it.detail == detail } == true) return // said once
+        all.add(0, Notice(next++, icon, title, detail, LocalDateTime.now(), read, page, key))
+        while (all.size > 50) all.removeAt(all.lastIndex)
+    }
+
+    /** Matches the bell to the farm's urgent tasks: new ones come in unread, finished ones go. */
+    fun syncUrgent(tasks: List<JSONObject>) {
+        fun keyOf(r: JSONObject) = listOf(r.s("kind"), r.s("subject_type"), r.s("subject_id"), r.s("note_id"), r.s("title")).joinToString("|")
+        val now = tasks.associateBy(::keyOf)
+        all.removeAll { it.key != null && it.key !in now }
+        dismissed.retainAll(now.keys)
+        val known = all.mapNotNull { it.key }.toSet() + dismissed
+        now.filterKeys { it !in known }.entries.reversed().forEach { (k, r) ->
+            post(if (r.s("level") == "alert") "🔴" else "🟠", r.s("title"), r.s("detail"), page = taskPage(r), key = k)
+        }
+    }
+
+    fun markAllRead() { for (i in all.indices) all[i] = all[i].copy(read = true) }
+    fun markRead(id: Long) { val i = all.indexOfFirst { it.id == id }; if (i >= 0) all[i] = all[i].copy(read = true) }
+    fun dismiss(id: Long) { all.firstOrNull { it.id == id }?.key?.let { dismissed += it }; all.removeAll { it.id == id } }
+    fun clear() { all.clear(); dismissed.clear() }
+}
+
+/** Keeps one decimal point in an amount: a new point typed into [new] replaces the one that was in [old]. */
+fun oneDecimal(old: String, new: String): String {
+    if (new.count { it == '.' } < 2) return new
+    val typedAt = old.commonPrefixWith(new).length
+    val keep = new.indexOf('.', typedAt).takeIf { it >= 0 && it < typedAt + maxOf(1, new.length - old.length) } ?: new.lastIndexOf('.')
+    return new.filterIndexed { i, c -> c != '.' || i == keep }
 }

@@ -11,12 +11,25 @@ each other, so both always have everything. Nothing goes through the internet or
 
 ## What it does
 
-At the top: the farm name (tap ▾ to switch farm when you have several), a running line of urgent tasks
-(tap it to go to Today) and ⚙️ for settings. While the laptop can't be reached, a yellow **📴 Laptop not
-reachable · entries are saved on this phone** line shows under the name; tap it for the sync details.
+At the top: the farm name (tap it to switch farm when you have several) and, on every page, four small things:
+
+- **the sync pill**: LIVE, SYNCING, OFFLINE or ON PHONE (not paired). Tap it for the sync details;
+- **the eye**: hides every amount as `••••` until you tap it again. The choice is kept on the phone;
+- **the bell**: urgent tasks, problems and what was just saved, with a count of the new ones. Swipe one left to dismiss
+  it. Finished tasks leave by themselves. The list lives in memory only and starts afresh with the app;
+- **the gear**: settings.
+
+A running line of urgent tasks sits below (tap it to go to Today). While the laptop can't be reached, a yellow
+**📴 Laptop not reachable · entries are saved on this phone** line shows under the name; tap it for the sync details.
 Everything still saves on the phone and goes to the laptop at the next sync.
 
-The green **+** button offers what fits the page you are on:
+Swipe sideways, or tap the bar at the bottom, to change tab. With the phone on its side, the tabs move to the left edge.
+
+**Swiping a row never changes anything by itself.** It slides aside to show a button (Watered, Done, Cancel, Remove);
+tapping the button asks first, and most changes can be undone for a few seconds. **Hold a row** to pick it, tap others to
+add them, and act on all of them from the bar at the top.
+
+The **+ Add** button offers what fits the page you are on:
 
 - **Today** (or Animals with **All**): **new animal**, **new flock or batch**, **a birth**, **a death**, then eggs, milk, a sale, feed used and an expense.
 - **Animals with one species chosen**: entries for that species only. Chickens, ducks and quail: eggs, a death, a sale (some birds from a flock), a new flock, feed. Cows, buffalo, goats and sheep: milk, a new animal, a birth, mating / AI, a death, a sale. Pigs, horses and dogs: the same without milk. Rabbits: also new litters. Fish: a death, a harvest, a new batch, feed.
@@ -39,14 +52,15 @@ schedule; its page opens so you can add a photo. A birth gives each young one it
 page shows them with **📞 Call** and **✉️ Email** buttons, which open the phone's dialler or mail app. Everyone you sold
 to is listed on the web app's Money page, and the assistant's  tool finds them by name, phone or email.
 
-**⚙️ Settings → 🎨 Look** switches between the animated farm look and a plain **Professional look** with no moving
-background. The choice is kept on the phone.
+**Settings, under Look**, offers three looks: **Navy & silver** (deep navy, brushed silver and a still background: what
+the app starts with), **Farm scene** (leaf green over a moving farm) and **My photos** (your phone's wallpaper colours over a
+slideshow of your own animals). Each can follow the phone, or stay **Dark** or **Daylight**. The choice is kept on the phone.
 
 **Removing an animal** (managers and owners, at the bottom of its page) never deletes it: it moves to
-**🗂️ Past animals** (on the Animals tab, and in ⚙️ Settings → Farm) with everything kept: breeding, vaccinations,
+**🗂️ Past animals** (on the Animals tab, and in Settings, under Farm) with everything kept: breeding, vaccinations,
 treatments, money and photos, for a buyer or your own records. Animals that were sold, died or were given away are
 there too. A removed animal can be put back with **↩️ Put back on the farm**. Every animal, flock, plant, plot and task in the lists opens its
-own page; **‹ Back** or the phone's back button returns.
+own page; the arrow at the top or the phone's back button returns.
 
 | Tab | |
 |---|---|
@@ -54,7 +68,7 @@ own page; **‹ Back** or the phone's back button returns.
 | 🐄 Animals | Species down the left; tap one to list its animals, flocks and batches, or search by tag or name, or tap 📷 to scan a QR label. An animal's page has **Overview** (a chart of the last 30 days' milk, with a warning when the week falls 15 % or more; parents and offspring open their own pages, milk in one step, breeding record, and its **QR label** to print or share), **Money** (spent on it, its share of shared costs, earned, every entry), **Offspring**, **History**, **Health** and **Photos** (take or choose up to 6; the newest is shown at the top of the page). A flock's page has the same with an egg chart. **✏️ Edit** changes name, ear tag, breed, sex, birth date and notes |
 | 🪴 Plants | **📷 Identify a plant from a photo**: take a photo or pick one; the laptop's local agent names it and gives care for your climate, then **Add to my plants** puts it on your list. Each plant's page has one-tap **Watered** and **Fed**, **Care**, **Schedule**, **History**, **Details** and **Photos**, and **✏️ Edit**. Propagation batches |
 | 🌾 Crops | Plots with day of crop, stage, harvest window and today's irrigation with one-tap **Watered**. A plot's page has **Overview**, **Watering** (the 7-day plan, skipped days and why), **Fertilizer**, **Work log** and **Money**, and **✏️ Edit** for managers |
-| ⚙️ Settings | **Sync** (when it last synced, **Sync now**, pair or unpair), **Farm** (switch farm, **All features**: the full Farm Manager running on the phone), **Language** (English, தமிழ் or हिन्दी), **Notifications** and **About** |
+| ⚙️ Settings | One page of cards: **Sync** (when it last synced, **Sync now**, pair or unpair), **Look**, **Language** (English, தமிழ் or हिन्दी), **Farm** (switch farm, **All features**: the full Farm Manager running on the phone), **Assistant**, **Notifications** and **About** |
 | 🔔 | Each morning from 5 am, a notice with the plots to water today, when and how much, and the ones to skip because rain is coming. The phone checks the forecast itself, so it works without the laptop (Android asks once for permission to show notifications) |
 | 🌅 | One farm update each morning from 6 am: disease alerts and free camps or schemes found by the laptop's nightly check, and vaccines due this week or overdue, with the disease each one prevents. New alerts or schemes found during the day (for example after **Check now**) are shown as soon as the phone sees them, but never between 10 pm and 6 am. The phone gets the night's findings at its first sync with the laptop |
 
@@ -75,14 +89,14 @@ On a phone that isn't paired, the Identify screen says so.
 
 ### Photo slideshow and framing the head
 
-In the professional look, the background is a slow slideshow of the farm's own animal photos, each zooming in on the
+In the **My photos** look, the background is a slow slideshow of the farm's own animal photos, each zooming in on the
 animal's head and fading into the next (it stays still if the phone's animations are turned off). After adding a
 photo, a **🎯 Frame the head** box opens: drag it over the head and pinch to resize. With Claude or a local model,
 **✨ Find the head for me** places it. Photos without a frame show their middle. With no photos the page stays plain.
 
 ### Your own AI on the phone
 
-⚙️ Settings → 🤖 AI takes your own Claude API key, so the phone does the disease and scheme checks, crop advice
+Settings, under Assistant, takes your own Claude API key, so the phone does the disease and scheme checks, crop advice
 and plant photos without a laptop. See [AGENT.md](AGENT.md#option-2-your-own-claude-api-key-built-in-paid-per-request).
 The overnight check runs while the phone is online after 2 am; Android may delay it, and a check that runs longer
 than about 9 minutes finishes on a later turn.
@@ -144,7 +158,7 @@ away, with no change to your router and nothing opened to the internet.
 
 1. Install Tailscale on the laptop and the phone, and sign in to the same account on both.
 2. On the laptop, open **☰ More → 📱 Phones → Pair a phone**. The address marked **Tailscale** comes first.
-3. In the phone app, pair with that address. Already paired over Wi-Fi? Use **⚙️ Settings → Sync →
+3. In the phone app, pair with that address. Already paired over Wi-Fi? Use **Settings, under Sync:
    🔀 Change laptop address** and type the Tailscale one: no new code, and the laptop is checked by its
    certificate, so no other computer can take its place.
 
@@ -185,6 +199,17 @@ cd android
 The build first compiles the engine for Android (`GOOS=android GOARCH=arm64`) into
 `app\src\main\jniLibs\arm64-v8a\libfarmengine.so`. Set `GO` if Go isn't in its usual place. The app runs on
 arm64 phones (nearly all phones from the last several years). It doesn't run on the x86_64 emulator.
+
+The on-screen tests do run on an emulator, because they use saved replies of a made-up farm instead of the engine:
+
+```powershell
+$env:ANDROID_SERIAL = "emulator-5554"
+.\gradlew.bat connectedDebugAndroidTest
+```
+
+They cover the gestures, and walk every page at small, narrow, large, sideways and tablet sizes, with large text and in
+Tamil, failing if a button, tab, chip or amount is cut, wraps or runs off the side. They change the display's size, so
+always name the emulator when a phone is plugged in too.
 
 The app is `android\app\build\outputs\apk\release\app-release.apk`. Without your own key it is signed
 with Android Studio's debug key, which is fine for your own phone. To keep updating it from another

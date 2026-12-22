@@ -17,10 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -86,7 +82,7 @@ internal fun LazyListScope.storesList(m: AppModel, group: String) {
                         x.s("next_turn").takeIf { it.isNotEmpty() && it <= today }?.let { "🔄 " + t("turn it") })
                     if (todo.isNotEmpty()) Text(todo.joinToString(" · "), fontSize = 12.sp, color = Warn)
                 }
-                Text("›", fontSize = 22.sp, color = Muted)
+                Chevron()
             }
         }
     }
@@ -104,10 +100,9 @@ fun StoreDetail(m: AppModel) {
     val currency = m.farm?.currency ?: "INR"
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            BackRow(m, "Back")
             Header(x.s("icon"), listOf(x.s("code"), x.s("name")).filter { it.isNotEmpty() }.joinToString(" · "),
                 listOf(listOf(t(x.s("kind_name")), x.s("crop")).filter { it.isNotEmpty() }.joinToString(" · "), t(stageLabel[x.s("stage")] ?: x.s("stage"))), null)
-            if (open) Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (open) FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val pad = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                 val (first, label) = when {
                     !compost -> "use" to "🥄 " + t("Fed")
@@ -115,9 +110,9 @@ fun StoreDetail(m: AppModel) {
                     x.s("stage") == "making" -> "water" to "💧 " + t("Watered")
                     else -> "use" to "🥄 " + t("Used")
                 }
-                Button({ log = first }, contentPadding = pad) { Text(label, maxLines = 1) }
-                if (compost && x.s("stage") == "making") FilledTonalButton({ log = "turn" }, contentPadding = pad) { Text("🔄 " + t("Turned"), maxLines = 1) }
-                FilledTonalButton({ log = if (compost) "use" else "add" }, contentPadding = pad) { Text("📝 " + t("Log"), maxLines = 1) }
+                PopButton({ log = first }, contentPadding = pad) { ButtonText(label) }
+                if (compost && x.s("stage") == "making") GhostButton({ log = "turn" }, contentPadding = pad) { ButtonText("🔄 " + t("Turned")) }
+                GhostButton({ log = if (compost) "use" else "add" }, contentPadding = pad) { ButtonText("📝 " + t("Log")) }
             }
             if (open) NotesPanel(m, NoteSubject("store", x.s("id"), listOf(x.s("code"), x.s("name")).filter { it.isNotEmpty() }.joinToString(" · ")))
             Panel(t("Details")) {
@@ -182,11 +177,11 @@ internal fun StoreLogDialog(m: AppModel, store: JSONObject?, start: String, grou
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (store == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    all.forEach { x -> FilterChip(selected = id == x.s("id"), onClick = { id = x.s("id") }, label = { Text(listOf(x.s("code"), x.s("name")).filter { it.isNotEmpty() }.joinToString(" · ")) }) }
+                    all.forEach { x -> PickChip(selected = id == x.s("id"), onClick = { id = x.s("id") }, label = { ChipText(listOf(x.s("code"), x.s("name")).filter { it.isNotEmpty() }.joinToString(" · ")) }) }
                 }
                 if (store == null && all.isEmpty()) Text(t("Add one first."), color = Muted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    types.forEach { (k, l) -> FilterChip(selected = type == k, onClick = { type = k }, label = { Text(t(l)) }) }
+                    types.forEach { (k, l) -> PickChip(selected = type == k, onClick = { type = k }, label = { ChipText(t(l)) }) }
                 }
                 if (needsQty) InputField(qty, { qty = it.take(10) }, label = { Text(t("How many kg")) }, singleLine = true, isError = qty.isNotBlank() && !qtyOk,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
@@ -197,15 +192,15 @@ internal fun StoreLogDialog(m: AppModel, store: JSONObject?, start: String, grou
             }
         },
         confirmButton = {
-            Button({
+            PopButton({
                 val data = JSONObject()
                 if (forWhat.isNotBlank()) data.put("for", forWhat.trim())
                 toMinor(price, currency)?.takeIf { it > 0 && price.isNotBlank() }?.let { data.put(if (type == "sell") "price_minor" else "cost_minor", it) }
                 m.logStore(id!!, type, if (needsQty) qty.replace(',', '.').toDouble() else 0.0, data, notes.trim())
                 close()
-            }, enabled = id != null && qtyOk && priceOk) { Text(t("Save")) }
+            }, enabled = id != null && qtyOk && priceOk) { ButtonText(t("Save")) }
         },
-        dismissButton = { TextButton(close) { Text(t("Cancel")) } },
+        dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
     )
 }
 
@@ -228,7 +223,7 @@ internal fun NewStoreForm(m: AppModel, group: String, close: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    kinds.forEach { k -> FilterChip(selected = kind == k.s("id"), onClick = { kind = k.s("id") }, label = { Text("${k.s("icon")} ${t(k.s("name"))}") }) }
+                    kinds.forEach { k -> PickChip(selected = kind == k.s("id"), onClick = { kind = k.s("id") }, label = { ChipText("${k.s("icon")} ${t(k.s("name"))}") }) }
                 }
                 kinds.firstOrNull { it.s("id") == kind }?.let { Text(t(it.s("note")), fontSize = 12.sp, color = Muted) }
                 InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -242,15 +237,15 @@ internal fun NewStoreForm(m: AppModel, group: String, close: () -> Unit) {
             }
         },
         confirmButton = {
-            Button({
+            PopButton({
                 val b = JSONObject().put("kind", kind).put("name", name.trim()).put("crop", crop.trim())
                     .put("input_kg", amount.replace(',', '.').toDoubleOrNull() ?: 0.0).put("worms_kg", worms.replace(',', '.').toDoubleOrNull() ?: 0.0)
                 if (started.isNotBlank()) b.put("started_on", started.trim())
                 m.addStore(b)
                 close()
-            }, enabled = numOk && dateOk) { Text(t("Add")) }
+            }, enabled = numOk && dateOk) { ButtonText(t("Add")) }
         },
-        dismissButton = { TextButton(close) { Text(t("Cancel")) } },
+        dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
     )
 }
 
@@ -266,14 +261,14 @@ internal fun StoreQuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
             title = { Text(if (group == "compost") "🪱 " + t("Compost") else "🌾 " + t("Fodder")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilledTonalButton({ pick = "new" }, modifier = Modifier.fillMaxWidth()) { Text("➕  " + t(if (group == "compost") "Add a compost bed" else "Add a fodder store"), fontSize = 16.sp) }
+                    GhostButton({ pick = "new" }, modifier = Modifier.fillMaxWidth()) { ButtonText("➕  " + t(if (group == "compost") "Add a compost bed" else "Add a fodder store"), fontSize = 16.sp) }
                     val opts = if (group == "compost") listOf("water", "turn", "harvest", "use") else listOf("use", "add", "sell")
-                    opts.forEach { k -> FilledTonalButton({ pick = k }, modifier = Modifier.fillMaxWidth()) { Text(t(storeLogs.toMap()[k]!!), fontSize = 16.sp) } }
-                    FilledTonalButton({ pick = "reminder" }, modifier = Modifier.fillMaxWidth()) { Text("🔔  " + t("A reminder"), fontSize = 16.sp) }
+                    opts.forEach { k -> GhostButton({ pick = k }, modifier = Modifier.fillMaxWidth()) { ButtonText(t(storeLogs.toMap()[k]!!), fontSize = 16.sp) } }
+                    GhostButton({ pick = "reminder" }, modifier = Modifier.fillMaxWidth()) { ButtonText("🔔  " + t("A reminder"), fontSize = 16.sp) }
                 }
             },
             confirmButton = {},
-            dismissButton = { TextButton(close) { Text(t("Cancel")) } },
+            dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
         )
         "new" -> NewStoreForm(m, group, close)
         "reminder" -> NoteForm(m, c.noteSubject(), null, close)

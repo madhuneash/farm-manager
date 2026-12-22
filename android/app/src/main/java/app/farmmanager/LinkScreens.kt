@@ -28,13 +28,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,10 +50,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.foundation.layout.FlowRow
 
 private val Dark: Color @Composable @ReadOnlyComposable get() = Look.ink
 private val Soft: Color @Composable @ReadOnlyComposable get() = Muted
-private val Card: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.95f)
 
 /** While the engine starts, or if it could not. */
 @Composable
@@ -69,7 +67,7 @@ fun StartScreen(m: AppModel) {
             if (m.phase == Phase.Failed) {
                 Text(m.startError ?: "The app could not start.", color = MaterialTheme.colorScheme.error)
                 Spacer(Modifier.height(12.dp))
-                Button({ m.start() }) { Text("Try again") }
+                PopButton({ m.start() }) { ButtonText("Try again") }
             } else {
                 CircularProgressIndicator(color = Dark)
                 Spacer(Modifier.height(8.dp))
@@ -91,17 +89,17 @@ fun SetupScreen(m: AppModel) {
             Text("Farm Manager", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Dark)
             Text("Your farm is kept on this phone. Pair it with Farm Manager on your laptop and both keep a full copy, synced whenever they can reach each other.",
                 color = Soft)
-            Card(colors = CardDefaults.cardColors(containerColor = Card)) {
+            Box(Modifier.fillMaxWidth().card()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("💻 Pair with my laptop", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     PairForm(m)
                 }
             }
-            Card(colors = CardDefaults.cardColors(containerColor = Card)) {
+            Box(Modifier.fillMaxWidth().card()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("📱 Start on this phone only", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     Text("Make your account and farm here. You can pair with a laptop later; the farms then merge.", color = Muted, fontSize = 13.sp)
-                    OutlinedButton({ m.openFullApp() }, modifier = Modifier.fillMaxWidth()) { Text("Set up a new farm") }
+                    GhostButton({ m.openFullApp() }, modifier = Modifier.fillMaxWidth()) { ButtonText("Set up a new farm") }
                 }
             }
         }
@@ -121,8 +119,8 @@ fun PairForm(m: AppModel) {
             placeholder = { Text("e.g. 100.101.102.103") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
         m.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
-        Button({ m.findLaptop(address) }, enabled = !m.busy && address.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-            Text(if (m.busy) "Looking…" else "Find the laptop")
+        PopButton({ m.findLaptop(address) }, enabled = !m.busy && address.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+            ButtonText(if (m.busy) "Looking…" else "Find the laptop")
         }
     } else {
         Text("Found ${p.url.removePrefix("https://")}", fontWeight = FontWeight.Bold)
@@ -132,9 +130,9 @@ fun PairForm(m: AppModel) {
             singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), modifier = Modifier.fillMaxWidth())
         m.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton({ m.cancelPairing() }, enabled = !m.busy) { Text("Back") }
-            Button({ m.pair(code) }, enabled = !m.busy && code.length == 8, modifier = Modifier.weight(1f)) {
-                Text(if (m.busy) "Pairing and copying…" else "They match: pair")
+            GhostButton({ m.cancelPairing() }, enabled = !m.busy) { ButtonText("Back") }
+            PopButton({ m.pair(code) }, enabled = !m.busy && code.length == 8, modifier = Modifier.weight(1f)) {
+                ButtonText(if (m.busy) "Pairing and copying…" else "They match: pair")
             }
         }
     }
@@ -146,8 +144,8 @@ fun SyncSection(m: AppModel) {
     var confirm by rememberSaveable { mutableStateOf(false) }
     var moving by rememberSaveable { mutableStateOf(false) }
     var newAddress by rememberSaveable { mutableStateOf("") }
-    Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Card(colors = CardDefaults.cardColors(containerColor = Card)) {
+    Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.fillMaxWidth().card()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("💻 " + t("Laptop sync"), fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 val l = m.link
@@ -160,32 +158,32 @@ fun SyncSection(m: AppModel) {
                     Text(t("Last sync: %s").format(ago(l.lastSyncAt)), color = Soft)
                     if (l.lastError.isNotEmpty()) Text(t("Last try: %s").format(l.lastError), color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
                     Text(t("The phone syncs when you open the app and about every 15 minutes while the laptop is reachable."), fontSize = 13.sp, color = Muted)
-                    Button({ m.syncNow() }, enabled = !m.syncing, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (m.syncing) t("Syncing…") else "⇅ " + t("Sync now"))
+                    PopButton({ m.syncNow() }, enabled = !m.syncing, modifier = Modifier.fillMaxWidth()) {
+                        ButtonText(if (m.syncing) t("Syncing…") else "⇅ " + t("Sync now"))
                     }
                     if (!l.url.contains("://100.")) Text(t("Paired over Wi-Fi: it syncs only at home. Switch to the laptop’s Tailscale address to sync anywhere."), fontSize = 13.sp, color = Soft)
                     if (!moving) {
-                        TextButton({ moving = true; m.error = null }) { Text("🔀 " + t("Change laptop address")) }
+                        TextButton({ moving = true; m.error = null }) { ButtonText("🔀 " + t("Change laptop address")) }
                     } else {
-                        Text(t("The same laptop at another address, such as its Tailscale one (☰ More › 📱 Phones on the laptop). No new code is needed."), fontSize = 13.sp, color = Muted)
+                        Text(t("The same laptop at another address, such as its Tailscale one (☰ More, then 📱 Phones on the laptop). No new code is needed."), fontSize = 13.sp, color = Muted)
                         InputField(newAddress, { newAddress = it; m.error = null }, label = { Text(t("Laptop address")) }, singleLine = true,
                             placeholder = { Text("e.g. 100.101.102.103") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
                         m.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton({ moving = false; m.error = null }) { Text(t("Cancel")) }
-                            Button({ m.moveLaptop(newAddress) { moving = false; newAddress = "" } }, enabled = !m.busy && newAddress.isNotBlank()) {
-                                Text(if (m.busy) t("Looking…") else t("Switch"))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            GhostButton({ moving = false; m.error = null }) { ButtonText(t("Cancel")) }
+                            PopButton({ m.moveLaptop(newAddress) { moving = false; newAddress = "" } }, enabled = !m.busy && newAddress.isNotBlank()) {
+                                ButtonText(if (m.busy) t("Looking…") else t("Switch"))
                             }
                         }
                     }
                     if (!confirm) {
-                        TextButton({ confirm = true }) { Text(t("Unpair this phone")) }
+                        TextButton({ confirm = true }) { ButtonText(t("Unpair this phone")) }
                     } else {
                         Text(t("Stop syncing? The farm stays on this phone and on the laptop."), fontSize = 13.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton({ confirm = false }) { Text(t("Keep")) }
-                            Button({ confirm = false; m.unpair() }) { Text(t("Unpair")) }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            GhostButton({ confirm = false }) { ButtonText(t("Keep")) }
+                            PopButton({ confirm = false; m.unpair() }) { ButtonText(t("Unpair")) }
                         }
                     }
                 }
@@ -206,7 +204,7 @@ fun FullAppScreen(m: AppModel) {
     }
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ m.closeFullApp() }) { Text("Done") }
+            TextButton({ m.closeFullApp() }) { ButtonText("Done") }
             Text("All features", fontWeight = FontWeight.Bold, color = Dark)
         }
         AndroidView(modifier = Modifier.fillMaxSize().imePadding(), factory = { ctx ->

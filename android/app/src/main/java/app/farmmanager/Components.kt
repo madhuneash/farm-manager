@@ -1,5 +1,40 @@
 package app.farmmanager
 
+import androidx.compose.ui.draw.clipToBounds
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+import kotlin.math.abs
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Icon
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material.icons.rounded.NorthWest
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
@@ -39,13 +74,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -89,19 +120,20 @@ fun FormSheet(
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
-        onDismissRequest = onDismissRequest, sheetState = state, modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.extraLarge.let { RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) },
+        onDismissRequest = onDismissRequest, sheetState = state, modifier = modifier, containerColor = Palette.Deep, contentColor = Palette.Text,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), dragHandle = { BottomSheetDefaults.DragHandle(color = Palette.Muted) },
     ) {
-        Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 16.dp)) {
+        Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
             title?.let {
-                androidx.compose.material3.ProvideTextStyle(MaterialTheme.typography.headlineSmall) { it() }
+                ProvideTextStyle(MaterialTheme.typography.headlineSmall) { it() }
                 Spacer(Modifier.height(16.dp))
             }
             text?.let {
-                androidx.compose.material3.ProvideTextStyle(MaterialTheme.typography.bodyMedium) { Box(Modifier.weight(1f, fill = false)) { it() } }
+                ProvideTextStyle(MaterialTheme.typography.bodyLarge) { Box(Modifier.weight(1f, fill = false)) { it() } }
             }
-            Spacer(Modifier.height(20.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.height(16.dp))
+            // Side by side where they fit, one under the other where they don't.
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), itemVerticalAlignment = Alignment.CenterVertically) {
                 dismissButton?.invoke()
                 confirmButton()
             }
@@ -138,10 +170,12 @@ fun InputField(
     clearable: Boolean = true,
 ) {
     val clear: (@Composable () -> Unit)? = trailingIcon ?: if (clearable && enabled && !readOnly && value.isNotEmpty() && visualTransformation == VisualTransformation.None) {
-        { IconButton({ onValueChange("") }) { Text("✕", color = Muted, fontSize = 16.sp) } }
+        { IconButton({ onValueChange("") }) { Icon(Icons.Rounded.Close, t("Clear"), tint = Muted) } }
     } else null
+    // In every amount box a second decimal point replaces the first.
+    val change: (String) -> Unit = if (keyboardOptions.keyboardType == KeyboardType.Decimal) { new -> onValueChange(oneDecimal(value, new)) } else onValueChange
     OutlinedTextField(
-        value, onValueChange, modifier, enabled = enabled, readOnly = readOnly, label = label, placeholder = placeholder,
+        value, change, modifier, enabled = enabled, readOnly = readOnly, label = label, placeholder = placeholder,
         leadingIcon = leadingIcon, trailingIcon = clear, supportingText = supportingText, isError = isError,
         visualTransformation = visualTransformation, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
         singleLine = singleLine, maxLines = maxLines, minLines = minLines, shape = shape,
@@ -173,13 +207,13 @@ fun AutoField(
         InputField(value, onValueChange, Modifier.fillMaxWidth(), label = label, placeholder = placeholder, singleLine = true, keyboardOptions = keyboardOptions,
             shape = if (open) RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp) else MaterialTheme.shapes.medium)
         AnimatedVisibility(open) {
-            Surface(shape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp), tonalElevation = 3.dp, shadowElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp), color = Palette.CardHigh, contentColor = Palette.Text, modifier = Modifier.fillMaxWidth()) {
                 Column {
                     matches.forEach { opt ->
                         val haptic = LocalHapticFeedback.current
                         Row(Modifier.fillMaxWidth().combinedClickable(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onValueChange(opt) })
                             .padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("↗", color = Muted, fontSize = 14.sp)
+                            Icon(Icons.Rounded.NorthWest, null, Modifier.size(16.dp), tint = Muted)
                             Spacer(Modifier.width(12.dp))
                             Text(highlighted(opt, typed), fontSize = 15.sp)
                         }
@@ -204,7 +238,7 @@ private fun highlighted(name: String, typed: String) = androidx.compose.ui.text.
 @Composable
 fun shimmerBrush(): Brush {
     val base = MaterialTheme.colorScheme.surfaceContainerHighest
-    val shine = MaterialTheme.colorScheme.surfaceContainerLow
+    val shine = Look.card
     val x by rememberInfiniteTransition(label = "shimmer").animateFloat(-400f, 1400f, infiniteRepeatable(tween(1300, easing = LinearEasing), RepeatMode.Restart), label = "x")
     return Brush.linearGradient(listOf(base, shine, base), start = Offset(x, 0f), end = Offset(x + 400f, 200f))
 }
@@ -215,7 +249,7 @@ fun Loading(rows: Int = 5) {
     val brush = shimmerBrush()
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         repeat(rows) {
-            Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(16.dp),
+            Row(Modifier.fillMaxWidth().card().padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(44.dp).clip(CircleShape).background(brush))
                 Spacer(Modifier.width(14.dp))
@@ -233,14 +267,14 @@ fun Loading(rows: Int = 5) {
 @Composable
 fun EmptyState(icon: String, text: String, action: String? = null, onAction: (() -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(88.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(88.dp).clip(CircleShape).background(Palette.CardHigh), contentAlignment = Alignment.Center) {
             Text(icon, fontSize = 40.sp)
         }
         Spacer(Modifier.height(16.dp))
         Text(text, style = MaterialTheme.typography.bodyLarge, color = Muted, textAlign = TextAlign.Center)
         if (action != null && onAction != null) {
             Spacer(Modifier.height(16.dp))
-            Button(onAction, shape = CircleShape) { Text(action) }
+            PopButton(onAction) { ButtonText(action) }
         }
     }
 }
@@ -255,46 +289,70 @@ fun rememberHaptic(): (HapticFeedbackType) -> Unit {
 }
 
 /**
- * A list row that can be swiped: right for [startAction] (e.g. Done), left for [endAction] (e.g. Delete). The row
- * slides off over a coloured background with the action's icon; the caller shows Undo.
+ * What a swipe offers. With [ask] set, tapping the button asks that question first and only [yes] does it; without
+ * it, [run] opens a form that asks for itself.
+ */
+class SwipeAction(val icon: String, val label: String, val color: Color, val ask: String? = null, val yes: String = label, val run: () -> Unit)
+
+/**
+ * A list row that can be swiped: right for [startAction], left for [endAction]. A swipe does nothing by itself: the
+ * row stops beside a button, and only a tap on that button goes on. A tap on the row, or opening another, closes it.
  */
 @Composable
-fun SwipeRow(
-    key: Any,
-    startAction: SwipeAction?,
-    endAction: SwipeAction?,
-    content: @Composable () -> Unit,
-) {
+fun SwipeRow(key: Any, startAction: SwipeAction?, endAction: SwipeAction?, content: @Composable () -> Unit) {
     val haptic = LocalHapticFeedback.current
-    val state = rememberSwipeToDismissBoxState(positionalThreshold = { it * 0.35f })
-    LaunchedEffect(state.currentValue, key) {
-        when (state.currentValue) {
-            SwipeToDismissBoxValue.StartToEnd -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); startAction?.run?.invoke(); state.snapTo(SwipeToDismissBoxValue.Settled) }
-            SwipeToDismissBoxValue.EndToStart -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); endAction?.run?.invoke(); state.snapTo(SwipeToDismissBoxValue.Settled) }
-            else -> {}
+    val scope = rememberCoroutineScope()
+    val offset = remember(key) { Animatable(0f) }
+    val full = with(LocalDensity.current) { 104.dp.toPx() }
+    val mine = remember(key) { Any() }
+    var asking by remember(key) { mutableStateOf<SwipeAction?>(null) }
+    suspend fun settle(to: Float) { offset.animateTo(to, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) }
+    LaunchedEffect(Ui.openRow, Ui.selecting) { if (offset.value != 0f && (Ui.openRow !== mine || Ui.selecting)) settle(0f) }
+    DisposableEffect(key) { onDispose { if (Ui.openRow === mine) Ui.openRow = null } }
+    fun act(a: SwipeAction) { Ui.openRow = null; scope.launch { settle(0f) }; if (a.ask != null) asking = a else a.run() }
+    // Screen readers get the same actions in their menu, without a swipe.
+    val spokenActions = listOfNotNull(startAction, endAction).map { a -> CustomAccessibilityAction(a.label) { act(a); true } }
+    Box(Modifier.fillMaxWidth().clipToBounds().semantics { if (spokenActions.isNotEmpty()) customActions = spokenActions }.draggable(
+        rememberDraggableState { by ->
+            val low = if (endAction != null) -full else 0f
+            val high = if (startAction != null) full else 0f
+            scope.launch { offset.snapTo((offset.value + by).coerceIn(low, high)) }
+        },
+        Orientation.Horizontal, enabled = !Ui.selecting && (startAction != null || endAction != null),
+        onDragStopped = {
+            val open = abs(offset.value) > full * 0.35f
+            if (open) { haptic.performHapticFeedback(HapticFeedbackType.SegmentTick); Ui.openRow = mine }
+            else if (Ui.openRow === mine) Ui.openRow = null
+            settle(if (!open) 0f else if (offset.value > 0) full else -full)
+        },
+    )) {
+        val right = offset.value > 0
+        val action = if (right) startAction else if (offset.value < 0) endAction else null
+        if (action != null) Box(Modifier.matchParentSize().padding(horizontal = 16.dp, vertical = 6.dp)) {
+            val shown = with(LocalDensity.current) { abs(offset.value).toDp() }
+            // Dark words on a pale button, white on a deep one.
+            val on = if (action.color.compositeOver(MaterialTheme.colorScheme.background).luminance() > 0.35f) Color(0xFF0A1128) else Color.White
+            Column(Modifier.align(if (right) Alignment.CenterStart else Alignment.CenterEnd).width((shown - 8.dp).coerceAtLeast(0.dp)).fillMaxHeight()
+                .clip(MaterialTheme.shapes.medium).background(action.color).clickable(role = Role.Button) { act(action) },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Text(action.icon, fontSize = 20.sp, maxLines = 1, softWrap = false)
+                // Words only once the button is open: until then there is no room for them.
+                if (abs(offset.value) > full * 0.9f) FitText(action.label, color = on, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 6.dp))
+            }
+        }
+        Box(Modifier.offset { IntOffset(offset.value.roundToInt(), 0) }) {
+            content()
+            if (offset.value != 0f) Box(Modifier.matchParentSize().clickable(remember { MutableInteractionSource() }, indication = null) {
+                Ui.openRow = null; scope.launch { settle(0f) }
+            })
         }
     }
-    SwipeToDismissBox(
-        state,
-        enableDismissFromStartToEnd = startAction != null,
-        enableDismissFromEndToStart = endAction != null,
-        backgroundContent = {
-            val dir = state.dismissDirection
-            val action = if (dir == SwipeToDismissBoxValue.StartToEnd) startAction else if (dir == SwipeToDismissBoxValue.EndToStart) endAction else null
-            val bg by animateColorAsState(action?.color ?: Color.Transparent, label = "swipe")
-            val grow by animateFloatAsState(if (state.targetValue != SwipeToDismissBoxValue.Settled) 1.25f else 0.9f, spring(Spring.DampingRatioMediumBouncy), label = "icon")
-            Row(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 6.dp).clip(MaterialTheme.shapes.large).background(bg).padding(horizontal = 24.dp),
-                horizontalArrangement = if (dir == SwipeToDismissBoxValue.StartToEnd) Arrangement.Start else Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                if (action != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(action.icon, fontSize = 22.sp, modifier = Modifier.scale(grow))
-                    Text(action.label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        },
-    ) { content() }
+    asking?.let { a ->
+        FormSheet({ asking = null }, title = { Text(a.ask!!) },
+            confirmButton = { PopButton({ asking = null; a.run() }, danger = a.color == Palette.Red) { ButtonText(a.yes) } },
+            dismissButton = { TextButton({ asking = null }) { ButtonText(t("No")) } })
+    }
 }
-
-class SwipeAction(val icon: String, val label: String, val color: Color, val run: () -> Unit)
 
 /**
  * Tap opens, long-press starts selecting (with a buzz). While selecting, a tap toggles. [selected] draws the
@@ -311,11 +369,9 @@ fun Modifier.selectableRow(selecting: Boolean, onOpen: () -> Unit, onToggle: () 
 @Composable
 fun SelectCheck(selected: Boolean, selecting: Boolean) {
     AnimatedVisibility(selecting, enter = scaleIn(spring(Spring.DampingRatioMediumBouncy)) + fadeIn(), exit = scaleOut() + fadeOut()) {
-        val bg by animateColorAsState(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent, label = "check")
-        Box(Modifier.padding(end = 10.dp).size(26.dp).clip(CircleShape).background(bg)
-            .then(if (!selected) Modifier.background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)) else Modifier),
-            contentAlignment = Alignment.Center) {
-            if (selected) Text("✓", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        val bg by animateColorAsState(if (selected) Palette.Platinum else Palette.CardHigh, label = "check")
+        Box(Modifier.padding(end = 10.dp).size(26.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
+            if (selected) Icon(Icons.Rounded.Check, t("Selected"), Modifier.size(18.dp), tint = Palette.OnPlatinum)
         }
     }
 }
@@ -338,17 +394,21 @@ fun ListCard(
     val haptic = rememberHaptic()
     val selecting = Ui.selecting && Ui.selectScope == scope
     val picked = Ui.isSelected(scope, id)
-    val bg by animateColorAsState(if (picked) MaterialTheme.colorScheme.secondaryContainer else CardBg, label = "card")
+    val bg by animateColorAsState(if (picked) Palette.CardHigh else CardBg, label = "card")
     val shrink by animateFloatAsState(if (picked) 0.97f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium), label = "pick")
-    Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).scale(shrink), shape = MaterialTheme.shapes.large, color = bg,
-        contentColor = if (picked) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface) {
-        Row(Modifier.fillMaxWidth().selectableRow(selecting, onOpen, { Ui.toggle(scope, id, actions, all) }, haptic).padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            SelectCheck(picked, selecting)
-            content()
-        }
+    // A picked row gets a bright silver edge.
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).scale(shrink)
+        .silverCard(bg, if (picked) Palette.EdgeBright else Palette.Edge, MaterialTheme.shapes.large, if (picked) 2.dp else 1.dp)
+        .selectableRow(selecting, onOpen, { Ui.toggle(scope, id, actions, all) }, haptic).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        SelectCheck(picked, selecting)
+        content()
     }
 }
+
+/** The arrow at the end of a row that opens a page. */
+@Composable
+fun Chevron() = Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Muted)
 
 /** Opens the phone's share sheet with plain text (WhatsApp, SMS, email…). */
 fun shareText(ctx: android.content.Context, title: String, lines: List<String>) {

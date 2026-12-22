@@ -1,5 +1,26 @@
 package app.farmmanager
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.border
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.Icons
 import kotlinx.coroutines.delay
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.foundation.verticalScroll
@@ -11,16 +32,12 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.key
 import androidx.compose.runtime.SideEffect
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Surface
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.MediumTopAppBar
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.Animatable
@@ -31,7 +48,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.foundation.BorderStroke
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
@@ -62,26 +78,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -120,8 +125,8 @@ internal val CardBg: Color @Composable @ReadOnlyComposable get() = Look.card
 /** Sky, a bobbing sun, drifting clouds and rolling hills, like the web app's background. */
 @Composable
 fun FarmScene() {
-    if (Look.pro) { // the professional look: the farm's own animal photos, or a plain page when there are none
-        if (Slides.list.isNotEmpty()) SlideShow() else Box(Modifier.fillMaxSize().background(Look.page))
+    if (!Look.scene) { // navy and silver is a plain page; the photo look shows the farm's own animals, when there are any
+        if (Look.pro && Slides.list.isNotEmpty()) SlideShow() else Box(Modifier.fillMaxSize().background(Look.page))
         return
     }
     val t = rememberInfiniteTransition(label = "scene")
@@ -183,69 +188,61 @@ fun MainScreen(m: AppModel) {
     LaunchedEffect(m.page, m.tab, m.species, m.cropsView) { Ui.clearSelection() }
     // A new screen starts with the large title showing, wherever the last one was scrolled to.
     LaunchedEffect(pageKey(m)) { bar.state.heightOffset = 0f; bar.state.contentOffset = 0f }
-    LaunchedEffect(m.message) { m.message?.let { snack.showSnackbar(it); m.message = null } }
+    // What was said stays in the bell, already read; problems stay there unread.
+    LaunchedEffect(m.message) { m.message?.let { Notices.post("✅", it, read = true); snack.showSnackbar(it); m.message = null } }
     // The pairing form shows its own errors.
-    LaunchedEffect(m.error, m.page) { if (m.page !is Page.Settings) m.error?.let { snack.showSnackbar(it); m.error = null } }
+    LaunchedEffect(m.error, m.page) { if (m.page !is Page.Settings) m.error?.let { Notices.post("⚠️", it); snack.showSnackbar(it); m.error = null } }
+    LaunchedEffect(m.farm?.id) { Notices.clear() }
+    LaunchedEffect(m.dashboard) { m.dashboard?.let { Notices.syncUrgent(urgentTasks(it)) } }
+    var bell by remember { mutableStateOf(false) }
+    val short = isShort()
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         FarmScene()
         Scaffold(
-            modifier = Modifier.nestedScroll(bar.nestedScrollConnection),
+            // Sideways there is no collapsing title, and its scroll connection would swallow every swipe.
+            modifier = if (short) Modifier else Modifier.nestedScroll(bar.nestedScrollConnection),
             containerColor = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onSurface,
             snackbarHost = {
                 SnackbarHost(snack) { data ->
-                    Snackbar(data, shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.inverseSurface,
-                        actionColor = MaterialTheme.colorScheme.inversePrimary)
+                    Snackbar(data, shape = MaterialTheme.shapes.medium, containerColor = Palette.Platinum, contentColor = Palette.OnPlatinum, actionColor = Palette.OnPlatinum)
                 }
             },
-            topBar = { TopBar(m, bar) },
+            topBar = { TopBar(m, bar, short) { bell = true } },
             floatingActionButton = {
-                val show = quickContext(m) != null && !Ui.selecting
+                val show = quickContext(m) != null && !Ui.selecting && Ui.openRow == null // out of the way of a swiped row's button
                 AnimatedVisibility(show, enter = scaleIn(spring(Spring.DampingRatioMediumBouncy)) + fadeIn(), exit = scaleOut() + fadeOut()) {
-                    ExtendedFloatingActionButton(
-                        onClick = { haptic(HapticFeedbackType.ContextClick); Ui.quickAdd = true },
-                        expanded = bar.state.collapsedFraction < 0.5f,
-                        icon = { Text("＋", fontSize = 24.sp, fontWeight = FontWeight.Bold) },
-                        text = { Text(t("Add")) },
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-            },
-            bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (Look.pro) 1f else 0.96f), tonalElevation = 0.dp) {
-                    Tab.entries.forEach { t ->
-                        val on = m.page == null && m.tab == t
-                        NavigationBarItem(selected = on, onClick = { if (!on) haptic(HapticFeedbackType.SegmentTick); m.openTab(t) },
-                            icon = { Text(t.icon, fontSize = if (on) 22.sp else 20.sp) },
-                            label = { Text(t(t.label), maxLines = 1, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium) },
-                            colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.secondaryContainer))
+                    PopButton({ haptic(HapticFeedbackType.ContextClick); Ui.quickAdd = true }, shape = MaterialTheme.shapes.large) {
+                        Icon(Icons.Rounded.Add, t("Add"))
+                        AnimatedVisibility(!short && !isCramped() && bar.state.collapsedFraction < 0.5f) {
+                            Row { Spacer(Modifier.width(8.dp)); Text(t("Add").uppercase(), letterSpacing = 1.5.sp, maxLines = 1, softWrap = false) }
+                        }
                     }
                 }
             },
+            bottomBar = { if (!short) BottomTabs(m) },
         ) { pad ->
-            PullToRefreshBox(isRefreshing = m.busy, onRefresh = { m.refresh(); m.syncNow(quiet = true) }, modifier = Modifier.padding(pad).fillMaxSize()) {
-                // Each new page glides in; the old one is gone at once, so no screen draws with another page's data.
-                key(pageKey(m)) {
-                    Box(Modifier.fillMaxSize().enterMotion()) {
-                        when (m.page) {
-                            is Page.Settings -> SettingsScreen(m)
-                            is Page.Identify -> IdentifyScreen(m)
-                            is Page.Reminders -> RemindersScreen(m)
-                            is Page.Feed -> FeedScreen(m)
-                            is Page.Animal -> AnimalDetail(m)
-                            is Page.Batch -> BatchDetail(m)
-                            is Page.Plant -> PlantDetail(m)
-                            is Page.Plot -> PlotDetail(m)
-                            is Page.Hive -> HiveDetail(m)
-                            is Page.Store -> StoreDetail(m)
-                            is Page.FeedItem -> FeedItemDetail(m, (m.page as Page.FeedItem).id)
-                            null -> when (m.tab) {
-                                Tab.Today -> TodayScreen(m)
-                                Tab.Animals -> AnimalsScreen(m)
-                                Tab.Feed -> FeedTabScreen(m)
-                                Tab.Plants -> PlantsScreen(m)
-                                Tab.Crops -> CropsScreen(m)
+            Row(Modifier.padding(pad).fillMaxSize()) {
+                if (short) SideTabs(m)
+                PullToRefreshBox(isRefreshing = m.busy, onRefresh = { m.refresh(); m.syncNow(quiet = true) }, modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    PageWidth {
+                        // Each new page glides in; the old one is gone at once, so no screen draws with another page's data.
+                        val page = m.page
+                        if (page == null) TabPages(m) else key(page.toString()) {
+                            Box(Modifier.fillMaxSize().enterMotion().testTag("page")) {
+                                when (page) {
+                                    is Page.Settings -> SettingsScreen(m)
+                                    is Page.Identify -> IdentifyScreen(m)
+                                    is Page.Reminders -> RemindersScreen(m)
+                                    is Page.Feed -> FeedScreen(m)
+                                    is Page.Animal -> AnimalDetail(m)
+                                    is Page.Batch -> BatchDetail(m)
+                                    is Page.Plant -> PlantDetail(m)
+                                    is Page.Plot -> PlotDetail(m)
+                                    is Page.Hive -> HiveDetail(m)
+                                    is Page.Store -> StoreDetail(m)
+                                    is Page.FeedItem -> FeedItemDetail(m, page.id)
+                                }
                             }
                         }
                     }
@@ -253,7 +250,29 @@ fun MainScreen(m: AppModel) {
             }
         }
     }
+    if (bell) NoticeSheet(m) { bell = false }
     if (Ui.quickAdd) quickContext(m)?.let { c -> QuickAdd(m, c) { Ui.quickAdd = false } } ?: run { Ui.quickAdd = false }
+}
+
+/** The five tabs side by side: swipe between them, or tap one below. The model's tab and the pager follow each other. */
+@Composable
+private fun TabPages(m: AppModel) {
+    val pager = rememberPagerState(m.tab.ordinal) { Tab.entries.size }
+    LaunchedEffect(m.tab) { if (pager.currentPage != m.tab.ordinal) pager.animateScrollToPage(m.tab.ordinal) }
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.isScrollInProgress to pager.settledPage }.collect { (moving, at) ->
+            if (!moving && at != m.tab.ordinal && at == pager.currentPage) m.openTab(Tab.entries[at])
+        }
+    }
+    HorizontalPager(pager, Modifier.fillMaxSize(), key = { Tab.entries[it].name }) { i ->
+        when (Tab.entries[i]) {
+            Tab.Today -> TodayScreen(m)
+            Tab.Animals -> AnimalsScreen(m)
+            Tab.Feed -> FeedTabScreen(m)
+            Tab.Plants -> PlantsScreen(m)
+            Tab.Crops -> CropsScreen(m)
+        }
+    }
 }
 
 /** Which screen is showing, as a key: a new key replays the enter motion. */
@@ -262,7 +281,7 @@ private fun pageKey(m: AppModel): String = m.page?.toString() ?: ("tab:" + m.tab
 /** A short rise-and-fade the first time a screen is drawn. */
 @Composable
 internal fun Modifier.enterMotion(): Modifier {
-    val p = remember { Animatable(if (Look.pro) 0.6f else 0f) }
+    val p = remember { Animatable(if (Look.scene) 0f else 0.6f) }
     LaunchedEffect(Unit) { p.animateTo(1f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)) }
     return graphicsLayer { alpha = p.value; translationY = (1f - p.value) * 24.dp.toPx() }
 }
@@ -304,55 +323,39 @@ fun urgentTasks(d: JSONObject?): List<JSONObject> =
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun TopBar(m: AppModel, bar: TopAppBarScrollBehavior) {
-    var menu by remember { mutableStateOf(false) }
+private fun TopBar(m: AppModel, bar: TopAppBarScrollBehavior, short: Boolean, onBell: () -> Unit) {
     val haptic = rememberHaptic()
+    val clear = MaterialTheme.colorScheme.surface.copy(alpha = if (Look.scene) 0.8f else 1f) // the scene's moon must not hide the bell
+    val colors = TopAppBarDefaults.topAppBarColors(containerColor = clear, titleContentColor = Palette.Text, actionIconContentColor = Palette.Text,
+        navigationIconContentColor = Palette.Text, scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (Look.scene) 0.96f else 1f))
+    val back: @Composable () -> Unit = { if (m.page != null) IconButton({ m.back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, t("Back")) } }
     Column {
         AnimatedContent(Ui.selecting, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "bar") { selecting ->
             if (selecting) {
                 // The contextual action bar: how many are picked, and what can be done with all of them at once.
+                val wordy = LocalConfiguration.current.screenWidthDp >= 400 * LocalDensity.current.fontScale
                 TopAppBar(
-                    navigationIcon = { IconButton({ Ui.clearSelection() }) { Text("✕", fontSize = 20.sp) } },
-                    title = { Text(t("%d selected").format(Ui.selected.size), style = MaterialTheme.typography.titleLarge) },
+                    navigationIcon = { IconButton({ Ui.clearSelection() }) { Icon(Icons.Rounded.Close, t("Stop selecting")) } },
+                    title = { FitText(t("%d selected").format(Ui.selected.size), "${Ui.selected.size}", align = Alignment.CenterStart) },
                     actions = {
-                        if (Ui.allIds.size > Ui.selected.size) TextButton({ haptic(HapticFeedbackType.SegmentTick); Ui.selectAll() }) { Text(t("All")) }
+                        if (Ui.allIds.size > Ui.selected.size) TextButton({ haptic(HapticFeedbackType.SegmentTick); Ui.selectAll() }) { ButtonText(t("All")) }
                         Ui.bulk.forEach { a ->
-                            TextButton({ haptic(HapticFeedbackType.Confirm); val ids = Ui.selected.toList(); Ui.clearSelection(); a.run(ids) }) {
-                                Text(a.icon + " " + a.label, maxLines = 1)
+                            TextButton({ haptic(HapticFeedbackType.Confirm); val ids = Ui.selected.toList(); Ui.clearSelection(); a.run(ids) },
+                                contentPadding = PaddingValues(horizontal = if (wordy) 10.dp else 4.dp)) {
+                                // The icon alone where the words would crowd out how many are picked.
+                                if (wordy) ButtonText(a.icon + " " + a.label) else Text(a.icon, fontSize = 20.sp, maxLines = 1, modifier = Modifier.semantics { contentDescription = a.label })
                             }
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        titleContentColor = MaterialTheme.colorScheme.onSecondaryContainer),
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Palette.CardHigh, titleContentColor = Palette.Text, navigationIconContentColor = Palette.Text),
                 )
-            } else MediumTopAppBar(
-                title = {
-                    Box {
-                        Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = m.farms.size > 1) { menu = true }, verticalAlignment = Alignment.CenterVertically) {
-                            Text(m.farm?.name ?: "Farm Manager", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (m.farms.size > 1) Text("  ▾")
-                        }
-                        DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(16.dp)) {
-                            m.farms.forEach { f -> DropdownMenuItem(text = { Text(f.name) }, onClick = { menu = false; m.pickFarm(f) }) }
-                        }
-                    }
-                },
-                actions = {
-                    if (m.syncing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    IconButton({ if (m.page is Page.Settings) m.back() else m.open(Page.Settings) }) { Text("⚙️", fontSize = 22.sp) }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = if (Look.pro) MaterialTheme.colorScheme.surface else Color.Transparent,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (Look.pro) 1f else 0.96f),
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-                scrollBehavior = bar,
-            )
+            } else if (short) TopAppBar(title = { PageTitle(m) }, navigationIcon = back, actions = { TopChrome(m, onBell, false) }, colors = colors)
+            else MediumTopAppBar(title = { PageTitle(m) }, navigationIcon = back, actions = { TopChrome(m, onBell, bar.state.collapsedFraction > 0.5f) }, colors = colors, scrollBehavior = bar)
         }
         Column(Modifier.padding(horizontal = 16.dp)) {
             OfflineBadge(m)
             val urgent = urgentTasks(m.dashboard)
-            if (urgent.isNotEmpty()) {
+            if (urgent.isNotEmpty() && !short) { // sideways there is no height to spare, and the bell has them too
                 val text = urgent.joinToString("        ") { (if (it.s("level") == "alert") "🔴 " else "🟠 ") + it.s("title") }
                 Text(text, maxLines = 1, fontSize = 13.sp, color = MaterialTheme.colorScheme.onTertiaryContainer,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp).clip(RoundedCornerShape(50))
@@ -360,6 +363,29 @@ private fun TopBar(m: AppModel, bar: TopAppBarScrollBehavior) {
                         .clickable { m.openTab(Tab.Today) }.padding(horizontal = 14.dp, vertical = 6.dp)
                         .basicMarquee(iterations = Int.MAX_VALUE, velocity = 45.dp))
             }
+        }
+    }
+}
+
+/** The farm's name (tap it to switch farms), or the page's own name. */
+@Composable
+private fun PageTitle(m: AppModel) {
+    val name = when (m.page) {
+        is Page.Settings -> t("Settings")
+        is Page.Reminders -> t("Reminders")
+        is Page.Feed -> t("Feed prices")
+        is Page.Identify -> t("Identify a plant")
+        else -> null
+    }
+    if (name != null) return Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = m.farms.size > 1) { menu = true }, verticalAlignment = Alignment.CenterVertically) {
+            Text(m.farm?.name ?: "Farm Manager", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (m.farms.size > 1) Icon(Icons.Rounded.ArrowDropDown, t("Switch farm"))
+        }
+        DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(16.dp)) {
+            m.farms.forEach { f -> DropdownMenuItem(text = { Text(f.name) }, onClick = { menu = false; m.pickFarm(f) }) }
         }
     }
 }
@@ -378,8 +404,9 @@ fun speciesIcon(id: String): String = catalogIcons[id]?.takeIf { it.isNotBlank()
 
 fun speciesName(id: String): String = id.replace('_', ' ').replaceFirstChar { it.uppercase() }
 
-/** An amount in minor units (paise, pence) shown in the farm's currency. */
+/** An amount in minor units (paise, pence) shown in the farm's currency, or dots while the privacy eye is shut. */
 fun money(minor: Long, code: String): String {
+    if (Privacy.hidden) return Privacy.DOTS
     val c = runCatching { Currency.getInstance(code) }.getOrNull()
     val digits = c?.defaultFractionDigits?.coerceAtLeast(0) ?: 2
     val f = NumberFormat.getCurrencyInstance().apply {
@@ -396,19 +423,18 @@ internal fun JSONObject.s(k: String) = if (isNull(k)) "" else optString(k)
 
 @Composable
 internal fun Panel(title: String? = null, content: @Composable () -> Unit) {
-    // A soft tonal card: no border or hard shadow, 20dp corners, a clear title.
-    Surface(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = MaterialTheme.shapes.large,
-        color = CardBg,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        tonalElevation = 0.dp,
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            title?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = Look.ink); Spacer(Modifier.height(8.dp)) }
-            content()
-        }
+    // One card: the navy fill, a thin silver edge, and its name in small capitals.
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).card().padding(16.dp)) {
+        title?.let { MicroHeader(it); Spacer(Modifier.height(8.dp)) }
+        content()
     }
+}
+
+/** The name of a list below it, and what to say when that list is empty. */
+@Composable
+internal fun ListHead(title: String, empty: String? = null) = Column {
+    SectionHead(title)
+    if (empty != null) Panel { Text(empty, color = Muted) }
 }
 
 /** An empty list: a big icon, what it means, and (when given) the one thing to do next. */
@@ -450,21 +476,11 @@ fun TodayScreen(m: AppModel) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     keys.forEach { k ->
                         val c = counts!!.getJSONObject(k)
-                        Column(horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.width(80.dp).background(Look.primary.copy(alpha = 0.08f), RoundedCornerShape(12.dp)).clickable { m.openSpecies(k) }.padding(vertical = 6.dp)) {
-                            Text(speciesIcon(k), fontSize = 28.sp)
-                            Text(c.optInt("total").toString(), fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                            Text(t(speciesName(k)), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+                        Tile(speciesIcon(k), c.optInt("total").toString(), t(speciesName(k))) { m.openSpecies(k) }
                     }
                     if (hivesKept > 0) {
                         // Bees are counted in hives, not heads: the tile opens the Bees list.
-                        Column(horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.width(80.dp).background(Look.primary.copy(alpha = 0.08f), RoundedCornerShape(12.dp)).clickable { m.openSpecies("bees") }.padding(vertical = 6.dp)) {
-                            Text("🐝", fontSize = 28.sp)
-                            Text(hivesKept.toString(), fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                            Text(t("Hives"), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+                        Tile("🐝", hivesKept.toString(), t("Hives")) { m.openSpecies("bees") }
                     }
                 }
             }
@@ -474,22 +490,21 @@ fun TodayScreen(m: AppModel) {
         item {
             Panel(t("Quick actions")) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilledTonalButton({ m.openSpecies(null) }) { Text("🔎 " + t("Find an animal")) }
+                    GhostButton({ m.openSpecies(null) }) { ButtonText("🔎 " + t("Find an animal")) }
                     ScanButton(m, "🏷️ " + t("Scan a tag"))
-                    FilledTonalButton({ m.open(Page.Identify) }) { Text("📷 " + t("Identify a plant")) }
-                    FilledTonalButton({ m.openTab(Tab.Crops) }) { Text("💧 " + t("Watering")) }
-                    if ((d.optJSONObject("counts")?.length() ?: 0) > 0) FilledTonalButton({ m.open(Page.Feed) }) { Text("🏷️ " + t("Feed prices")) }
+                    GhostButton({ m.open(Page.Identify) }) { ButtonText("📷 " + t("Identify a plant")) }
+                    GhostButton({ m.openTab(Tab.Crops) }) { ButtonText("💧 " + t("Watering")) }
+                    if ((d.optJSONObject("counts")?.length() ?: 0) > 0) GhostButton({ m.open(Page.Feed) }) { ButtonText("🏷️ " + t("Feed prices")) }
                 }
             }
         }
         d.optJSONObject("money")?.optJSONObject("totals")?.let { tot ->
             item {
                 Panel(t("Money, last 12 months")) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Stat(t("Income"), money(tot.optLong("income"), currency))
-                        Stat(t("Running costs"), money(tot.optLong("running"), currency))
-                        Stat(t("Profit"), money(tot.optLong("profit"), currency))
-                    }
+                    val profit = tot.optLong("profit")
+                    LedgerLine(t("Income"), "+" + money(tot.optLong("income"), currency), Good)
+                    LedgerLine(t("Running costs"), "−" + money(tot.optLong("running"), currency), Bad)
+                    LedgerLine(t("Profit"), money(profit, currency), if (profit < 0) Bad else Palette.Text)
                 }
             }
         }
@@ -503,11 +518,11 @@ fun TodayScreen(m: AppModel) {
                         Text(t("Reminders"), fontWeight = FontWeight.Bold)
                         Text(if (m.openNotes > 0) t("%d open").format(m.openNotes) else t("Add notes for yourself and the team, with a day and time."), fontSize = 12.sp, color = Muted)
                     }
-                    Text("›", fontSize = 22.sp, color = Muted)
+                    Chevron()
                 }
             }
         }
-        item { Panel(t("Today's tasks") + " (${tasks.size})") { if (tasks.isEmpty()) Text(t("Nothing due.") + " 🌤️", color = Muted) else Text(t("Tap a task to open it."), fontSize = 12.sp, color = Muted) } }
+        item { ListHead(t("Today's tasks") + " (${tasks.size})", if (tasks.isEmpty()) t("Nothing due.") + " 🌤️" else null) }
         items(tasks) { r -> TaskRow(m, r) }
     }
 }
@@ -515,13 +530,12 @@ fun TodayScreen(m: AppModel) {
 /** A square tile on Today: an icon, a bold line and a small one. */
 @Composable
 private fun Tile(icon: String, big: String, small: String, onClick: () -> Unit) {
-    val fg = MaterialTheme.colorScheme.onSecondaryContainer
     Column(horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(84.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f))
+        modifier = Modifier.width(textColumn(84.dp)).clip(RoundedCornerShape(16.dp)).background(Palette.CardHigh).border(1.dp, Palette.Edge, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick).padding(vertical = 10.dp, horizontal = 4.dp)) {
         Text(icon, fontSize = 28.sp)
-        Text(big, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(small, fontSize = 12.sp, color = fg.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(big, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(small, style = MaterialTheme.typography.bodySmall, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -585,39 +599,41 @@ private fun TaskRow(m: AppModel, r: JSONObject) {
                 if (r.s("detail").isNotEmpty()) Text("👉 " + r.s("detail"), fontSize = 13.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 Text(whenDue(r.optInt("days_left")), fontSize = 12.sp, color = Muted)
             }
-            Text(if (target != null) "›" else if (open) "▴" else "▾", fontSize = 20.sp, color = Muted)
+            if (target != null) Chevron() else Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = Muted)
         }
-        if (r.s("kind") == "note" && r.s("note_id").isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 26.dp)) {
+        if (r.s("kind") == "note" && r.s("note_id").isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 26.dp)) {
             val n = JSONObject().put("id", r.s("note_id")).put("title", r.s("title")).put("due_time", r.s("time"))
-            FilledTonalButton({ m.noteDone(n) }) { Text("✔ " + t("Done"), maxLines = 1) }
-            TextButton({ m.snoozeNote(n, java.time.LocalDate.now().plusDays(1).toString(), r.s("time")) }) { Text("⏰ " + t("Tomorrow"), maxLines = 1) }
+            GhostButton({ m.noteDone(n) }) { ButtonText("✔ " + t("Done")) }
+            TextButton({ m.snoozeNote(n, java.time.LocalDate.now().plusDays(1).toString(), r.s("time")) }) { ButtonText("⏰ " + t("Tomorrow")) }
         }
     }
 }
 
 @Composable
 internal fun Stat(label: String, value: String) = Column {
-    Text(value, fontWeight = FontWeight.Bold)
-    Text(label, fontSize = 12.sp, color = Muted)
+    Text(value, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+    Text(label, style = MaterialTheme.typography.bodySmall, color = Muted)
 }
 
 // ---------------------------------------------------------------- Animals
 
 @Composable
 fun AnimalsScreen(m: AppModel) {
-    var q by rememberSaveable { mutableStateOf(m.query) }
+    var q by rememberSaveable(m.searchEpoch) { mutableStateOf(m.query) }
     var eggsFor by remember { mutableStateOf<JSONObject?>(null) }
     var removing by remember { mutableStateOf<List<Gone>>(emptyList()) }
     val ctx = LocalContext.current
     val counts = m.dashboard?.optJSONObject("counts")
     val kinds = counts?.keys()?.asSequence()?.toList()?.sortedByDescending { counts.getJSONObject(it).optInt("total") }.orEmpty()
     val sel = m.species
+    // The species down the side, or along the top where names would have no room beside them.
+    val rail = LocalConfiguration.current.screenWidthDp / LocalDensity.current.fontScale >= 340
+    val bees = m.apiary?.optJSONObject("apiary")?.optInt("kept")
     Row(Modifier.fillMaxSize()) {
-        // The species rail: tap one to list it.
-        LazyColumn(Modifier.width(78.dp).fillMaxHeight().background(Look.rail), contentPadding = PaddingValues(vertical = 6.dp)) {
+        if (rail) LazyColumn(Modifier.width(textColumn(78.dp)).fillMaxHeight().background(Look.rail), contentPadding = PaddingValues(vertical = 6.dp)) {
             item { RailItem("🐾", t("All"), null, sel == null) { m.species = null } }
             items(kinds) { k -> RailItem(speciesIcon(k), t(speciesName(k)), counts!!.getJSONObject(k).optInt("total"), sel == k) { m.species = k } }
-            item { RailItem("🐝", t("Bees"), m.apiary?.optJSONObject("apiary")?.optInt("kept"), sel == "bees") { m.species = "bees" } }
+            item { RailItem("🐝", t("Bees"), bees, sel == "bees") { m.species = "bees" } }
         }
         val needle = m.query.trim().lowercase()
         val animals = m.animals.list { getJSONObject(it) }.filter { sel == null || it.s("species_id") == sel }.filter { it.s("id") !in Ui.hidden }
@@ -637,26 +653,33 @@ fun AnimalsScreen(m: AppModel) {
             if (canRemove) BulkAction("🗂️", t("Remove")) { keys -> removing = keys.map { k -> k.split("|", limit = 2).let { Gone(it[0], it[1], labelOf(k)) } } } else null,
         )
         LazyColumn(Modifier.weight(1f).fillMaxHeight()) {
+            if (!rail) item {
+                Row(Modifier.fillMaxWidth().testTag("species").horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
+                    val one = Modifier.width(textColumn(78.dp))
+                    RailItem("🐾", t("All"), null, sel == null, one) { m.species = null }
+                    kinds.forEach { k -> RailItem(speciesIcon(k), t(speciesName(k)), counts!!.getJSONObject(k).optInt("total"), sel == k, one) { m.species = k } }
+                    RailItem("🐝", t("Bees"), bees, sel == "bees", one) { m.species = "bees" }
+                }
+            }
             if (sel == "bees") { beesList(m); return@LazyColumn }
             item {
-                Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     // A pill search bar that searches as you type (after a short pause).
                     LaunchedEffect(q) { if (q.trim() != m.query.trim()) { delay(350); m.search(q) } }
-                    InputField(q, { q = it }, placeholder = { Text(t("Tag or name")) }, singleLine = true, modifier = Modifier.weight(1f),
-                        leadingIcon = { Text("🔍", fontSize = 16.sp) }, shape = CircleShape,
+                    InputField(q, { q = it }, placeholder = { Text(t("Tag or name"), maxLines = 1, overflow = TextOverflow.Ellipsis) }, singleLine = true, modifier = Modifier.weight(1f),
+                        leadingIcon = { Icon(Icons.Rounded.Search, null, tint = Muted) }, shape = CircleShape,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { m.search(q) }))
                     Spacer(Modifier.width(6.dp))
                     ScanButton(m, compact = true)
                 }
-                Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = !m.past, onClick = { m.showPast(false) }, label = { Text(t("On the farm")) })
-                    FilterChip(selected = m.past, onClick = { m.showPast(true) }, label = { Text("🗂️ " + t("Past animals")) })
+                FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PickChip(selected = !m.past, onClick = { m.showPast(false) }, label = { ChipText(t("On the farm")) })
+                    PickChip(selected = m.past, onClick = { m.showPast(true) }, label = { ChipText("🗂️ " + t("Past animals")) })
                 }
                 if (m.past) Text(t("Sold, died, given away or removed. Open one to see its full history: breeding, vaccinations, money and photos."),
-                    fontSize = 12.sp, color = Muted, modifier = Modifier.padding(horizontal = 12.dp))
+                    fontSize = 12.sp, color = Muted, modifier = Modifier.padding(horizontal = 16.dp))
                 val title = if (sel == null) t(if (m.past) "All past animals" else "All animals") else "${speciesIcon(sel)} ${t(speciesName(sel))}"
-                Text("$title · " + listOfNotNull(if (animals.isNotEmpty() || batches.isEmpty()) countOf(animals.size, "animal") else null, if (batches.isNotEmpty()) countOf(batches.size, "group") else null).joinToString(", "),
-                    fontWeight = FontWeight.Bold, color = Look.ink, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                SectionHead("$title · " + listOfNotNull(if (animals.isNotEmpty() || batches.isEmpty()) countOf(animals.size, "animal") else null, if (batches.isNotEmpty()) countOf(batches.size, "group") else null).joinToString(", "))
             }
             if (m.animals != null && animals.isEmpty() && batches.isEmpty()) item {
                 when {
@@ -673,14 +696,14 @@ fun AnimalsScreen(m: AppModel) {
                         ListPicture(m, "animal|" + a.s("id"), speciesIcon(a.s("species_id")))
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(label, style = MaterialTheme.typography.titleMedium)
+                            RowName(a.s("tag"), a.s("nickname"), rail)
                             Text(listOf(a.s("breed"), t(a.s("sex")), t(a.s("status").replace('_', ' ')), a.s("location_code")).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 13.sp, color = Muted)
                         }
-                        Text("›", fontSize = 22.sp, color = Muted)
+                        Chevron()
                     }
                 }
             }
-            if (batches.isNotEmpty()) item { Text(t("Flocks and batches"), fontWeight = FontWeight.Bold, color = Look.ink, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) }
+            if (batches.isNotEmpty()) item { SectionHead(t("Flocks and batches")) }
             items(batches, key = { "b" + it.s("id") }) { b ->
                 val key = "batch|" + b.s("id")
                 val label = "${b.s("tag")} · ${b.s("name")}".trimEnd(' ', '·')
@@ -689,12 +712,12 @@ fun AnimalsScreen(m: AppModel) {
                         ListPicture(m, "batch|" + b.s("id"), speciesIcon(b.s("species_id")))
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            RowName(b.s("tag"), b.s("name"), rail)
                             Text(if (b.s("status") != "active") t(b.s("status").replace('_', ' ')) + " · " + t("started %s").format(shortDay(b.s("start_date")))
                                 else t("%d alive").format(b.optInt("live_count")) + " · " + t(b.s("stage").replace('_', ' ')), fontSize = 13.sp, color = Muted)
                         }
                         if (!m.past && b.s("species_id") in setOf("chicken", "duck", "quail")) FilledTonalIconButton({ eggsFor = b }) { Text("🥚", fontSize = 18.sp) }
-                        Text(" ›", fontSize = 22.sp, color = Muted)
+                        Chevron()
                     }
                 }
             }
@@ -709,14 +732,26 @@ fun AnimalsScreen(m: AppModel) {
 }
 
 @Composable
-private fun RailItem(icon: String, name: String, count: Int?, selected: Boolean, onClick: () -> Unit) {
+private fun RailItem(icon: String, name: String, count: Int?, selected: Boolean, modifier: Modifier = Modifier.fillMaxWidth(), onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp)
-            .background(if (selected) Look.soft else Color.Transparent, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick).padding(vertical = 6.dp)) {
+        modifier = modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+            .clip(RoundedCornerShape(12.dp)).background(if (selected) Palette.CardHigh else Color.Transparent)
+            .then(if (selected) Modifier.border(1.dp, Palette.EdgeBright, RoundedCornerShape(12.dp)) else Modifier)
+            .selectable(selected, role = Role.Tab, onClick = onClick).padding(vertical = 6.dp)) {
         Text(icon, fontSize = 26.sp)
-        Text(name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
-        if (count != null) Text(count.toString(), fontSize = 11.sp, color = Muted)
+        FitText(name, style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium))
+        if (count != null) Text(count.toString(), style = MaterialTheme.typography.bodySmall, color = Muted)
+    }
+}
+
+/** A tag and its name: together where there is room, else one under the other. A tag never breaks in the middle. */
+@Composable
+private fun RowName(tag: String, name: String, together: Boolean) {
+    val style = MaterialTheme.typography.titleMedium
+    if (together) Text(listOf(tag, name).filter { it.isNotEmpty() }.joinToString(" · "), style = style)
+    else {
+        FitText(tag, style = style, align = Alignment.CenterStart)
+        if (name.isNotEmpty()) Text(name, style = style)
     }
 }
 
@@ -741,22 +776,22 @@ private fun RemoveSheet(m: AppModel, items: List<Gone>, close: () -> Unit) {
                 Text(t("They move to 🗂️ Past animals. Nothing is deleted: their history stays, and you can put them back."), fontSize = 14.sp)
                 Text(t("If it was sold or died, record that with + instead, so the sale or death is in its history."), fontSize = 13.sp, color = Muted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    reasons.forEach { r -> FilterChip(selected = reason == r, onClick = { reason = r }, label = { Text(t(r)) }) }
+                    reasons.forEach { r -> PickChip(selected = reason == r, onClick = { reason = r }, label = { ChipText(t(r)) }) }
                 }
                 InputField(note, { note = it.take(200) }, label = { Text(t("Note (optional)")) }, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = {
-            Button({
+            PopButton({
                 val why = listOf(t(reason), note.trim()).filter { it.isNotEmpty() }.joinToString(": ")
                 val list = items.toList()
                 close()
                 Ui.undoable(list.map { it.id }, "🗂️ " + if (list.size == 1) t("%s moved to Past animals").format(list[0].label) else t("%d moved to Past animals").format(list.size)) {
                     list.forEach { g -> m.remove(g.type, g.id, why, g.label) }
                 }
-            }, shape = CircleShape) { Text(t("Remove")) }
+            }) { ButtonText(t("Remove")) }
         },
-        dismissButton = { TextButton(close) { Text(t("Cancel")) } },
+        dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
     )
 }
 
@@ -779,7 +814,7 @@ fun PlantsScreen(m: AppModel) {
             Panel(t("House plants") + " (${plants.size})") {
                 Text(t("Take a photo of any plant to find out what it is and how to care for it, then add it to your list."), fontSize = 13.sp, color = Muted)
                 Spacer(Modifier.height(6.dp))
-                Button({ m.open(Page.Identify) }, modifier = Modifier.fillMaxWidth()) { Text("📷 " + t("Identify a plant from a photo")) }
+                PopButton({ m.open(Page.Identify) }, modifier = Modifier.fillMaxWidth()) { ButtonText("📷 " + t("Identify a plant from a photo"), "📷 " + t("Identify a plant")) }
             }
         }
         if (plants.isEmpty()) item { Empty(t("No house plants yet. Identify one from a photo, or tap + to add it."), "🪴", "📷 " + t("Identify a plant")) { m.open(Page.Identify) } }
@@ -792,9 +827,9 @@ fun PlantsScreen(m: AppModel) {
             val status = s?.s("water_status").orEmpty()
             val name = p.s("nickname").ifEmpty { p.s("name") }
             val water = { Ui.undoable(emptyList(), "💧 " + t("Watered %s").format(name)) { m.water(p.getString("id"), name) } }
-            SwipeRow(p.s("id"), if (!Ui.selecting) SwipeAction("💧", t("Watered"), MaterialTheme.colorScheme.primary) { water() } else null, null) {
+            SwipeRow(p.s("id"), if (!Ui.selecting) SwipeAction("💧", t("Watered"), Palette.Teal, ask = t("Mark %s as watered today?").format(name), yes = t("Yes, watered")) { water() } else null, null) {
                 ListCard("plants", p.s("id"), plantIds, plantBulk, { m.open(Page.Plant(p.getString("id"))) }) {
-                    Box(Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(48.dp).clip(CircleShape).background(Palette.CardHigh), contentAlignment = Alignment.Center) {
                         Text(p.s("icon").ifEmpty { "🪴" }, fontSize = 26.sp)
                     }
                     Spacer(Modifier.width(12.dp))
@@ -806,8 +841,8 @@ fun PlantsScreen(m: AppModel) {
                         if (s?.s("light_match") == "too_dark") Text("🌥️ " + t("Wants more light"), fontSize = 13.sp)
                     }
                     val thirsty = status == "due" || status == "unknown"
-                    if (thirsty) Button({ water() }, shape = CircleShape) { Text("💧") }
-                    else FilledTonalButton({ water() }, shape = CircleShape) { Text("💧") }
+                    if (thirsty) PopButton({ water() }, shape = CircleShape) { Text("💧", maxLines = 1, modifier = Modifier.semantics { contentDescription = t("Watered") }) }
+                    else GhostButton({ water() }) { Text("💧", maxLines = 1, modifier = Modifier.semantics { contentDescription = t("Watered") }) }
                 }
             }
         }
@@ -837,11 +872,15 @@ fun shortDay(iso: String): String = runCatching {
 @Composable
 internal fun Field(label: String, value: String) {
     if (value.isBlank()) return
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        Text(label, color = Muted, modifier = Modifier.width(150.dp))
-        Text(value)
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(label, color = Muted, modifier = Modifier.weight(0.45f))
+        Text(value, modifier = Modifier.weight(0.55f))
     }
 }
+
+/** An amount with its name: names on the left, amounts at one right edge, so they line up down a card. */
+@Composable
+internal fun MoneyField(label: String, amount: String) = LedgerLine(label, amount)
 
 @Composable
 internal fun QtyDialog(title: String, label: String, dismiss: () -> Unit, save: (Double) -> Unit) {
@@ -854,8 +893,8 @@ internal fun QtyDialog(title: String, label: String, dismiss: () -> Unit, save: 
             InputField(text, { text = it }, label = { Text(label) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
         },
-        confirmButton = { Button({ save(qty!!); dismiss() }, enabled = qty != null && qty > 0 && qty < 100_000) { Text(t("Save")) } },
-        dismissButton = { TextButton(dismiss) { Text(t("Cancel")) } },
+        confirmButton = { PopButton({ save(qty!!); dismiss() }, enabled = qty != null && qty > 0 && qty < 100_000) { ButtonText(t("Save")) } },
+        dismissButton = { TextButton(dismiss) { ButtonText(t("Cancel")) } },
     )
 }
 
@@ -880,14 +919,17 @@ fun CropsScreen(m: AppModel) {
     if (m.plots == null) return Loading()
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("plots" to "🌱 Plots", "compost" to "🪱 Compost", "fodder" to "🌾 Fodder").forEach { (k, l) ->
-                    FilterChip(selected = m.cropsView == k, onClick = { m.cropsView = k }, label = { Text(t(l)) })
+                    PickChip(selected = m.cropsView == k, onClick = { m.cropsView = k }, label = { ChipText(t(l)) })
                 }
             }
         }
         if (m.cropsView != "plots") { storesList(m, m.cropsView); return@LazyColumn }
-        item { Panel(t("Crop plots") + " (${plots.size})") { if (plots.isEmpty()) { Text(t("No plots yet. Set how much land you have, then add a plot for each crop."), color = Muted); CropSetupButtons(m) } else Text(t("Tap a plot for its watering, fertilizer and work log."), fontSize = 12.sp, color = Muted) } }
+        item {
+            if (plots.isEmpty()) Panel(t("Crop plots")) { Text(t("No plots yet. Set how much land you have, then add a plot for each crop."), color = Muted); CropSetupButtons(m) }
+            else SectionHead(t("Crop plots") + " (${plots.size})")
+        }
         items(plots) { p ->
             Panel {
                 Row(Modifier.fillMaxWidth().clickable { m.open(Page.Plot(p.getString("id"))) }) {
@@ -903,10 +945,10 @@ fun CropsScreen(m: AppModel) {
                         if (p.optInt("due_doses") > 0) Text("🧪 " + t("Fertilizer doses due: %d").format(p.optInt("due_doses")), fontSize = 13.sp)
                         if (p.s("water_status") == "water_today") {
                             Spacer(Modifier.height(6.dp))
-                            Button({ m.plotWatered(p.getString("id"), p.s("code")) }) { Text("💧 " + t("Watered")) }
+                            PopButton({ m.plotWatered(p.getString("id"), p.s("code")) }) { ButtonText("💧 " + t("Watered")) }
                         }
                     }
-                    Text("›", fontSize = 22.sp, color = Muted)
+                    Chevron()
                 }
             }
         }
@@ -928,7 +970,7 @@ fun ListPicture(m: AppModel, key: String, icon: String) {
 fun RecentIdsLink(m: AppModel) {
     Panel("🕘 " + t("Recent identifications")) {
         if (m.idList.any { it.optString("status") != "pending" })
-            TextButton({ m.clearIds(null) }) { Text("🧹 " + t("Clear finished")) }
+            TextButton({ m.clearIds(null) }) { ButtonText("🧹 " + t("Clear finished")) }
         m.idList.take(3).forEach { r ->
             val res = r.optJSONObject("result")
             val label = when (r.optString("status")) {
@@ -938,7 +980,7 @@ fun RecentIdsLink(m: AppModel) {
             }
             Row(Modifier.fillMaxWidth().clickable { m.open(Page.Identify); m.showIdentify(r) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(label + " · " + shortDay(r.optString("created_at").take(10)), modifier = Modifier.weight(1f))
-                Text("›", fontSize = 22.sp, color = Muted)
+                Chevron()
             }
         }
     }
