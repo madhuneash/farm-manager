@@ -535,11 +535,7 @@ func (p VaccinePlan) DueVaccines(days int) []VaccineGroup {
 			if d.Due < g.Due {
 				g.Due = d.Due
 			}
-			label := s.Tag
-			if s.Name != "" {
-				label += " (" + s.Name + ")"
-			}
-			g.Tags = append(g.Tags, label)
+			g.Tags = append(g.Tags, called(s.Name, s.Tag))
 			g.Subjects = append(g.Subjects, s.SubjectType+"|"+s.SubjectID)
 			g.Head += s.Count
 		}
@@ -563,7 +559,7 @@ func (g VaccineGroup) Title(today string) string {
 		}
 		tags := make([]string, len(g.Tags))
 		for i, t := range g.Tags {
-			tags[i] = strings.SplitN(t, " (", 2)[0] // tags only: names in brackets would nest
+			tags[i] = strings.SplitN(t, " (", 2)[0] // the first name only: numbers in brackets would nest
 		}
 		who = fmt.Sprintf("%d %s groups (%s)", len(tags), sp, listTags(tags, 3))
 		if !strings.Contains(g.Subjects[0], "batch|") {

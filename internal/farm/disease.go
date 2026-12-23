@@ -399,10 +399,7 @@ func (s *Store) SpreadSigns(ctx context.Context, farmID string) ([]DiseaseAlert,
 		if level == "" {
 			continue
 		}
-		label := b.Tag
-		if b.Name != "" {
-			label += " (" + b.Name + ")"
-		}
+		label := called(b.Name, b.Tag)
 		sum := fmt.Sprintf("Possible disease spread in %s: %s in the last 7 days (%.1f%% of the group)", label, countWord(t.deaths, "death", "deaths"), pct)
 		if t.prevDeaths > 0 {
 			sum += fmt.Sprintf(", against %d the week before", t.prevDeaths)

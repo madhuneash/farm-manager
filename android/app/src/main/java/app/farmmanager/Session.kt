@@ -15,11 +15,6 @@ class Session(context: Context) {
         get() = prefs.getString("style", null)?.takeIf { it in Look.styles } ?: "silver"
         set(v) = prefs.edit().putString("style", v).apply()
 
-    /** The eye in the top bar: amounts are shown as dots. */
-    var hideMoney: Boolean
-        get() = prefs.getBoolean("hide_money", false)
-        set(v) = prefs.edit().putBoolean("hide_money", v).apply()
-
     /** "system", "light" or "dark". */
     var theme: String
         get() = prefs.getString("theme", "system") ?: "system"

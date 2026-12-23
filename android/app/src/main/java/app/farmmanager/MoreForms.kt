@@ -91,7 +91,7 @@ internal fun eventData(asks: List<Ask>, said: Map<String, String>, currency: Str
 @Composable
 internal fun WhichOne(animals: List<JSONObject>, batches: List<JSONObject>, group: Boolean, sel: String?, c: QuickContext, pick: (Boolean, String?) -> Unit) {
     if (c.subjectId != null) return Text(c.label, fontWeight = FontWeight.Bold)
-    if (animals.isNotEmpty() && batches.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    if (animals.isNotEmpty() && batches.isNotEmpty()) ChipRow {
         PickChip(!group, { pick(false, animals.singleOrNull()?.s("id")) }, label = { ChipText(t("An animal")) })
         PickChip(group, { pick(true, batches.singleOrNull()?.s("id")) }, label = { ChipText(t("A flock or batch")) })
     }
@@ -134,7 +134,7 @@ internal fun EventForm(m: AppModel, q: Quick, data: QuickData, animals: List<JSO
                         when (a.kind) {
                             In.Choice -> {
                                 Text(t(a.label), fontSize = 13.sp, color = Muted)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { a.options.forEach { (k, l) -> PickChip(v == k, { said[a.key] = k }, label = { ChipText(t(l)) }) } }
+                                ChipRow { a.options.forEach { (k, l) -> PickChip(v == k, { said[a.key] = k }, label = { ChipText(t(l)) }) } }
                             }
                             In.Place -> {
                                 Text(t(a.label), fontSize = 13.sp, color = Muted)
@@ -153,7 +153,7 @@ internal fun EventForm(m: AppModel, q: Quick, data: QuickData, animals: List<JSO
         },
         confirmButton = {
             PopButton({
-                m.recordEvent(eventType(q, fish), if (group) "batch" else "animal", sel!!, entry!!, "${q.icon} " + t("Saved for %s").format(about?.s("tag") ?: c.label), date)
+                m.recordEvent(eventType(q, fish), if (group) "batch" else "animal", sel!!, entry!!, "${q.icon} " + t("Saved for %s").format(about?.let(::callName) ?: c.label), date)
                 close()
             }, enabled = sel != null && entry != null) { ButtonText(t("Save")) }
         },
@@ -197,7 +197,7 @@ internal fun TreatmentForm(m: AppModel, animals: List<JSONObject>, batches: List
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 WhichOne(animals, batches, group, sel, c) { g, id -> group = g; sel = id; product = null }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChipRow {
                     PickChip(!worms, { worms = false; product = null }, label = { ChipText("💊 " + t("Medicine")) })
                     PickChip(worms, { worms = true; product = null }, label = { ChipText("🪱 " + t("Deworming")) })
                 }
@@ -228,7 +228,7 @@ internal fun TreatmentForm(m: AppModel, animals: List<JSONObject>, batches: List
                 val days = wait.filterKeys { it in waitsFor(sp) }.mapValues { it.value.toIntOrNull() ?: 0 }.filterValues { it > 0 }
                 val list = if (product == null && days.isNotEmpty()) JSONObject().put("name", name.trim()).put("kind", if (worms) "dewormer" else "medicine").put("notes", "").put("species_id", sp ?: "").also { p ->
                     listOf("milk", "meat", "eggs").forEach { p.put("withdrawal_${it}_days", days[it] ?: 0) } } else null
-                val tag = (if (group) batches else animals).firstOrNull { it.s("id") == sel }?.s("tag") ?: c.label
+                val tag = (if (group) batches else animals).firstOrNull { it.s("id") == sel }?.let(::callName) ?: c.label
                 m.recordTreatment(if (worms) "deworming" else "treatment", if (group) "batch" else "animal", sel!!, data, list, tag, date)
                 close()
             }, enabled = sel != null && (product != null || name.isNotBlank())) { ButtonText(t("Save")) }
@@ -324,10 +324,10 @@ internal fun MoneyForm(m: AppModel, c: QuickContext, income: Boolean, close: () 
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (link != null) Text(t("For %s").format(c.label), fontWeight = FontWeight.Bold)
-                if (canSetUp(m)) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (canSetUp(m)) ChipRow {
                     listOf("running" to "Day-to-day cost", "setup" to "One-time cost", "income" to "Money received").forEach { (k, l) -> PickChip(kind == k, { kind = k }, label = { ChipText(t(l)) }) }
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChipRow {
                     cats.forEach { k -> PickChip(selected = cat == k, onClick = { cat = k }, label = { ChipText(t(k.replace('_', ' ').replaceFirstChar { it.uppercase() })) }) }
                 }
                 InputField(amount, { amount = it.take(12) }, label = { Text(t("Amount") + " ($currency)") }, singleLine = true,
@@ -370,7 +370,7 @@ internal fun NewPlantForm(m: AppModel, close: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 InputField(name, { name = it.take(60); guide = null }, label = { Text(t("Plant name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                if (found.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (found.isNotEmpty()) ChipRow {
                     found.forEach { g -> PickChip(false, { guide = g; name = g.s("name") }, label = { ChipText("${g.s("icon")} ${g.s("name")}") }) }
                 }
                 Text(when {
@@ -381,7 +381,7 @@ internal fun NewPlantForm(m: AppModel, close: () -> Unit) {
                 InputField(nickname, { nickname = it.take(60) }, label = { Text(t("Nickname (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 InputField(room, { room = it.take(60) }, label = { Text(t("Room or place (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Text(t("Light where it is"), fontSize = 13.sp, color = Muted)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChipRow {
                     listOf("low", "medium", "bright_indirect", "direct").forEach { l -> PickChip(light == l, { light = l }, label = { ChipText(t(l.replace('_', ' '))) }) }
                 }
             }

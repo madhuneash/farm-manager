@@ -32,8 +32,6 @@ import androidx.compose.material.icons.rounded.LocalFlorist
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.BottomSheetDefaults
@@ -81,11 +79,6 @@ private val Tab.vector: ImageVector get() = when (this) {
 internal fun TopChrome(m: AppModel, onBell: () -> Unit, sharing: Boolean) {
     val haptic = rememberHaptic()
     SyncPill(m, sharing)
-    IconButton({ haptic(HapticFeedbackType.SegmentTick); m.togglePrivacy() }) {
-        Crossfade(Privacy.hidden, label = "eye") { hidden ->
-            Icon(if (hidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (hidden) t("Show amounts") else t("Hide amounts"))
-        }
-    }
     IconButton(onBell) {
         BadgedBox(badge = { if (Notices.unread > 0) Badge(containerColor = Palette.Red, contentColor = Color.White) { Text("${minOf(Notices.unread, 9)}", fontSize = with(LocalDensity.current) { 11.dp.toSp() }, lineHeight = with(LocalDensity.current) { 13.dp.toSp() }) } }) {
             Icon(Icons.Rounded.Notifications, t("Notifications"))

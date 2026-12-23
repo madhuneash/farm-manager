@@ -302,10 +302,10 @@ fun quickContext(m: AppModel): QuickContext? = when (val p = m.page) {
         Tab.Feed -> QuickContext(feed = true)
     }
     is Page.Animal -> m.detail?.optJSONObject("animal")?.takeIf { it.s("id") == p.id && it.s("status") !in gone }?.let {
-        QuickContext(it.s("species_id"), "animal", p.id, listOf(it.s("tag"), it.s("nickname")).filter { s -> s.isNotEmpty() }.joinToString(" · "), female = it.s("sex") == "female", status = it.s("status"))
+        QuickContext(it.s("species_id"), "animal", p.id, listOf(it.s("nickname"), it.s("tag")).filter { s -> s.isNotEmpty() }.joinToString(" · "), female = it.s("sex") == "female", status = it.s("status"))
     }
     is Page.Batch -> m.detail?.optJSONObject("batch")?.takeIf { it.s("id") == p.id && it.s("status") == "active" }?.let {
-        QuickContext(it.s("species_id"), "batch", p.id, it.s("tag"), status = it.s("stage"))
+        QuickContext(it.s("species_id"), "batch", p.id, batchLabel(it), status = it.s("stage"))
     }
     is Page.Store -> m.detail?.optJSONObject("store")?.takeIf { it.s("id") == p.id && it.s("stage") != "closed" }?.let {
         QuickContext(subjectType = "store", subjectId = p.id, label = it.s("code"), storeGroup = it.s("group"))
@@ -314,7 +314,7 @@ fun quickContext(m: AppModel): QuickContext? = when (val p = m.page) {
         QuickContext(subjectType = "hive", subjectId = p.id, label = it.s("code"), bees = true)
     }
     is Page.Plot -> m.detail?.optJSONObject("plot")?.takeIf { it.s("id") == p.id }?.let {
-        QuickContext(subjectType = "plot", subjectId = p.id, label = "${it.s("code")} · ${it.s("name").ifEmpty { it.s("crop_name") }}", crops = true, trees = treeCrops(it).isNotEmpty())
+        QuickContext(subjectType = "plot", subjectId = p.id, label = plotLabel(it), crops = true, trees = treeCrops(it).isNotEmpty())
     }
     is Page.Plant -> m.detail?.optJSONObject("plant")?.takeIf { it.s("id") == p.id }?.let {
         QuickContext(subjectType = "houseplant", subjectId = p.id, label = it.s("nickname").ifEmpty { it.s("name").ifEmpty { it.s("custom_name") } }, plants = true)
@@ -418,7 +418,6 @@ fun speciesName(id: String): String = id.replace('_', ' ').replaceFirstChar { it
 
 /** An amount in minor units (paise, pence) shown in the farm's currency, or dots while the privacy eye is shut. */
 fun money(minor: Long, code: String): String {
-    if (Privacy.hidden) return Privacy.DOTS
     val c = runCatching { Currency.getInstance(code) }.getOrNull()
     val digits = c?.defaultFractionDigits?.coerceAtLeast(0) ?: 2
     val f = NumberFormat.getCurrencyInstance().apply {
@@ -485,7 +484,7 @@ fun TodayScreen(m: AppModel) {
                 val hivesKept = m.apiary?.optJSONObject("apiary")?.optInt("kept") ?: 0
                 if (keys.isEmpty() && hivesKept == 0) Text(t("No animals yet."), color = Muted)
                 else Text(t("Tap an animal to see its list."), fontSize = 12.sp, color = Muted)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TileRow {
                     keys.forEach { k ->
                         val c = counts!!.getJSONObject(k)
                         Tile(speciesIcon(k), c.optInt("total").toString(), t(speciesName(k))) { m.openSpecies(k) }
@@ -501,7 +500,7 @@ fun TodayScreen(m: AppModel) {
         item { PlantTiles(m) }
         item {
             Panel(t("Quick actions")) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ButtonRow {
                     GhostButton({ m.openSpecies(null) }) { ButtonText("🔎 " + t("Find an animal")) }
                     ScanButton(m, "🏷️ " + t("Scan a tag"))
                     GhostButton({ m.open(Page.Identify) }) { ButtonText("📷 " + t("Identify a plant")) }
@@ -553,10 +552,10 @@ private fun CropTiles(m: AppModel) {
             return@Panel
         }
         Text(t("Tap a plot for its watering, fertilizer and work log."), fontSize = 12.sp, color = Muted)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        TileRow {
             plots.take(MOST_TILES).forEach { p ->
                 val water = if (p.s("water_status") == "water_today") "💧 " else ""
-                Tile(p.s("icon").ifEmpty { "🌱" }, water + p.s("code"), t(p.s("crop_name")).ifEmpty { p.s("name") }) { m.open(Page.Plot(p.getString("id"))) }
+                Tile(p.s("icon").ifEmpty { "🌱" }, water + plotCall(p), if (plotOwn(p).isEmpty()) p.s("code") else t(p.s("crop_name")).ifEmpty { p.s("code") }) { m.open(Page.Plot(p.getString("id"))) }
             }
             if (plots.size > MOST_TILES) Tile("🗺️", "${plots.size}", t("See all")) { m.openCrops("plots") }
             if (compost > 0) Tile("🪱", "$compost", t("Compost")) { m.openCrops("compost") }
@@ -571,7 +570,7 @@ private fun PlantTiles(m: AppModel) {
     val plants = m.plants?.optJSONArray("plants").list { getJSONObject(it) }.filter { it.s("status") == "active" }
     Panel(t("House plants")) {
         Text(if (plants.isEmpty()) t("No house plants yet.") else t("Tap a plant for its care."), fontSize = 12.sp, color = Muted)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        TileRow {
             plants.take(MOST_TILES).forEach { p ->
                 val due = if (p.optJSONObject("schedule")?.s("water_status") == "due") "💧 " else ""
                 val name = p.s("nickname").ifEmpty { p.s("name").ifEmpty { p.s("custom_name") } }
@@ -620,7 +619,7 @@ fun AnimalsScreen(m: AppModel) {
         fun labelOf(key: String): String {
             val (type, id) = key.split("|", limit = 2)
             val o = (if (type == "animal") animals else batches).firstOrNull { it.s("id") == id } ?: return id
-            return listOf(o.s("tag"), o.s("nickname"), o.s("name")).filter { it.isNotEmpty() }.joinToString(" · ")
+            return listOf(o.s("nickname"), o.s("name"), o.s("tag")).filter { it.isNotEmpty() }.joinToString(" · ")
         }
         val bulk = listOfNotNull(
             BulkAction("↗", t("Share")) { keys -> shareText(ctx, m.farm?.name ?: "Farm", keys.map { labelOf(it) }) },
@@ -646,10 +645,12 @@ fun AnimalsScreen(m: AppModel) {
                     Spacer(Modifier.width(6.dp))
                     ScanButton(m, compact = true)
                 }
-                FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChipRow(Modifier.padding(horizontal = 16.dp)) {
                     PickChip(selected = !m.past, onClick = { m.showPast(false) }, label = { ChipText(t("On the farm")) })
                     PickChip(selected = m.past, onClick = { m.showPast(true) }, label = { ChipText("🗂️ " + t("Past animals")) })
-                    if (!m.past) GhostButton({ m.open(if (sel == null) Page.Help("", "", "") else Page.Help("species", sel, t(speciesName(sel)))) }) { ButtonText("🩺 " + t("Ask for help")) }
+                }
+                if (!m.past) ButtonRow(Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp)) {
+                    GhostButton({ m.open(if (sel == null) Page.Help("", "", "") else Page.Help("species", sel, t(speciesName(sel)))) }, Modifier.fillMaxWidth()) { ButtonText("🩺 " + t("Ask for help")) }
                 }
                 if (m.past) Text(t("Sold, died, given away or removed. Open one to see its full history: breeding, vaccinations, money and photos."),
                     fontSize = 12.sp, color = Muted, modifier = Modifier.padding(horizontal = 16.dp))
@@ -665,13 +666,13 @@ fun AnimalsScreen(m: AppModel) {
             }
             items(animals, key = { "a" + it.s("id") }) { a ->
                 val key = "animal|" + a.s("id")
-                val label = listOf(a.s("tag"), a.s("nickname")).filter { it.isNotEmpty() }.joinToString(" · ")
+                val label = listOf(a.s("nickname"), a.s("tag")).filter { it.isNotEmpty() }.joinToString(" · ")
                 SwipeRow(key, null, if (canRemove && !Ui.selecting) SwipeAction("🗂️", t("Remove"), Warn) { removing = listOf(Gone("animal", a.s("id"), label)) } else null) {
                     ListCard("animals", key, allIds, bulk, { m.openAnimal(a.getString("id")) }) {
                         ListPicture(m, "animal|" + a.s("id"), speciesIcon(a.s("species_id")))
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            RowName(a.s("tag"), a.s("nickname"), rail)
+                            RowName(a.s("tag"), a.s("nickname"))
                             Text(listOf(a.s("breed"), sexWord(a.s("species_id"), a.s("sex")), t(a.s("status").replace('_', ' ')), a.s("location_code")).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 13.sp, color = Muted)
                         }
                         Chevron()
@@ -681,13 +682,13 @@ fun AnimalsScreen(m: AppModel) {
             if (batches.isNotEmpty()) item { SectionHead(t("Flocks and batches")) }
             items(batches, key = { "b" + it.s("id") }) { b ->
                 val key = "batch|" + b.s("id")
-                val label = "${b.s("tag")} · ${b.s("name")}".trimEnd(' ', '·')
+                val label = batchLabel(b)
                 SwipeRow(key, null, if (canRemove && !Ui.selecting) SwipeAction("🗂️", t("Remove"), Warn) { removing = listOf(Gone("batch", b.s("id"), label)) } else null) {
                     ListCard("animals", key, allIds, bulk, { m.open(Page.Batch(b.getString("id"))) }) {
                         ListPicture(m, "batch|" + b.s("id"), speciesIcon(b.s("species_id")))
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            RowName(b.s("tag"), b.s("name"), rail)
+                            RowName(b.s("tag"), b.s("name"))
                             Text(if (b.s("status") != "active") t(b.s("status").replace('_', ' ')) + " · " + t("started %s").format(shortDay(b.s("start_date")))
                                 else t("%d alive").format(b.optInt("live_count")) + " · " + t(b.s("stage").replace('_', ' ')), fontSize = 13.sp, color = Muted)
                         }
@@ -700,7 +701,7 @@ fun AnimalsScreen(m: AppModel) {
     }
     eggsFor?.let { b ->
         QtyDialog(t("Eggs collected today"), t("Number of eggs"), { eggsFor = null }) { qty ->
-            m.logProduction("batch", b.getString("id"), "eggs", qty, b.s("tag"))
+            m.logProduction("batch", b.getString("id"), "eggs", qty, callName(b))
         }
     }
     if (removing.isNotEmpty()) RemoveSheet(m, removing) { removing = emptyList() }
@@ -719,15 +720,11 @@ private fun RailItem(icon: String, name: String, count: Int?, selected: Boolean,
     }
 }
 
-/** A tag and its name: together where there is room, else one under the other. A tag never breaks in the middle. */
+/** What the farmer calls it, with its number under it. */
 @Composable
-private fun RowName(tag: String, name: String, together: Boolean) {
-    val style = MaterialTheme.typography.titleMedium
-    if (together) Text(listOf(tag, name).filter { it.isNotEmpty() }.joinToString(" · "), style = style)
-    else {
-        FitText(tag, style = style, align = Alignment.CenterStart)
-        if (name.isNotEmpty()) Text(name, style = style)
-    }
+private fun RowName(tag: String, name: String) {
+    Text(name.ifEmpty { tag }, style = MaterialTheme.typography.titleMedium)
+    if (name.isNotEmpty()) FitText(tag, style = MaterialTheme.typography.bodySmall, color = Muted, align = Alignment.CenterStart)
 }
 
 /** An animal or batch about to leave the lists. */
@@ -750,7 +747,7 @@ private fun RemoveSheet(m: AppModel, items: List<Gone>, close: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(t("They move to 🗂️ Past animals. Nothing is deleted: their history stays, and you can put them back."), fontSize = 14.sp)
                 Text(t("If it was sold or died, record that with + instead, so the sale or death is in its history."), fontSize = 13.sp, color = Muted)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChipRow {
                     reasons.forEach { r -> PickChip(selected = reason == r, onClick = { reason = r }, label = { ChipText(t(r)) }) }
                 }
                 InputField(note, { note = it.take(200) }, label = { Text(t("Note (optional)")) }, modifier = Modifier.fillMaxWidth())
@@ -895,7 +892,7 @@ fun CropsScreen(m: AppModel) {
     if (m.plots == null) return Loading()
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ChipRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                 listOf("plots" to "🌱 Plots", "compost" to "🪱 Compost", "fodder" to "🌾 Fodder").forEach { (k, l) ->
                     PickChip(selected = m.cropsView == k, onClick = { m.cropsView = k }, label = { ChipText(t(l)) })
                 }
@@ -906,7 +903,7 @@ fun CropsScreen(m: AppModel) {
             LandCard(m)
             if (plots.isEmpty()) Panel(t("Crop plots")) { Text(t("No plots yet. Set how much land you have, then add a plot for each crop."), color = Muted) }
             else {
-                FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ButtonRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                     GhostButton({ m.open(Page.Help("crops", "", t("Crops"))) }) { ButtonText("🩺 " + t("Ask for help")) }
                     GhostButton({ m.open(Page.PastTrees()) }) { ButtonText("🗂️ " + t("Past trees")) }
                 }
@@ -919,7 +916,7 @@ fun CropsScreen(m: AppModel) {
                     Text(p.s("icon").ifEmpty { "🌱" }, fontSize = 30.sp)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("${p.s("code")} · ${p.s("name").ifEmpty { t(p.s("crop_name")) }}", fontWeight = FontWeight.Bold)
+                        Text(plotLabel(p), fontWeight = FontWeight.Bold)
                         Text("${cropNames(p)} · ${m.area(p.optDouble("area_m2"))} · ${t(p.s("status"))}", fontSize = 13.sp, color = Muted)
                         treesIn(p)?.let { Text("🌳 " + t("Trees: %d").format(it), fontSize = 13.sp) }
                         val stage = p.optJSONObject("stage")?.s("name").orEmpty()
@@ -929,7 +926,7 @@ fun CropsScreen(m: AppModel) {
                         if (p.optInt("due_doses") > 0) Text("🧪 " + t("Fertilizer doses due: %d").format(p.optInt("due_doses")), fontSize = 13.sp)
                         if (p.s("water_status") == "water_today") {
                             Spacer(Modifier.height(6.dp))
-                            PopButton({ m.plotWatered(p.getString("id"), p.s("code")) }) { ButtonText("💧 " + t("Watered")) }
+                            PopButton({ m.plotWatered(p.getString("id"), plotCall(p)) }) { ButtonText("💧 " + t("Watered")) }
                         }
                     }
                     Chevron()

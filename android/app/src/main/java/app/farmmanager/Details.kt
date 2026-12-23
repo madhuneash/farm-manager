@@ -1,5 +1,6 @@
 package app.farmmanager
 
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material3.MaterialTheme
@@ -54,14 +55,14 @@ private val Dark: Color @Composable @ReadOnlyComposable get() = Look.ink
 /** The sections of a detail page, as chips that wrap to a second line where they must. */
 @Composable
 internal fun Sections(names: List<String>, selected: String, pick: (String) -> Unit) {
-    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    ChipRow(Modifier.padding(horizontal = 16.dp)) {
         names.forEach { n -> PickChip(selected = n == selected, onClick = { pick(n) }, label = { ChipText(t(n.substringBefore(" (")) + n.removePrefix(n.substringBefore(" ("))) }) }
     }
 }
 
 /** A heading card: big icon, title lines and an Edit button. */
 @Composable
-internal fun Header(icon: String, title: String, lines: List<String>, onEdit: (() -> Unit)?, m: AppModel? = null, photoOf: Pair<String, String>? = null) {
+internal fun Header(icon: String, title: String, lines: List<String>, onEdit: (() -> Unit)?, m: AppModel? = null, photoOf: Pair<String, String>? = null, unnamed: Boolean = false) {
     // Where the words need the whole width, Edit goes under them.
     val tight = LocalConfiguration.current.screenWidthDp / LocalDensity.current.fontScale < 340
     Panel {
@@ -72,8 +73,10 @@ internal fun Header(icon: String, title: String, lines: List<String>, onEdit: ((
                 val style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, fontSize = 20.sp)
                 if (' ' in title) Text(title, style = style, color = Dark) else FitText(title, style = style, color = Dark, align = Alignment.CenterStart) // a tag never breaks
                 lines.filter { it.isNotBlank() }.forEach { Text(it, fontSize = 14.sp, color = Muted) }
+                if (unnamed && onEdit != null) Text("＋ " + t("Give it a name"), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+                    modifier = Modifier.clickable(role = Role.Button, onClick = onEdit).padding(vertical = 10.dp))
             }
-            if (onEdit != null && !tight) GhostButton(onEdit) { ButtonText("✏️ " + t("Edit")) }
+            if (onEdit != null && !tight) GhostButton(onEdit, Modifier.padding(start = 10.dp)) { ButtonText("✏️ " + t("Edit")) }
         }
         if (onEdit != null && tight) GhostButton(onEdit, Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText("✏️ " + t("Edit")) }
     }
@@ -128,14 +131,14 @@ private fun LazyListScope.moneySection(m: AppModel, totals: JSONObject?, entries
 }
 
 @Composable
-private fun MoneyButtons(m: AppModel) = FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun MoneyButtons(m: AppModel) = ButtonRow(Modifier.padding(top = 8.dp)) {
     AddHere(m, Quick.Expense); AddHere(m, Quick.Income)
 }
 
 /** The Health tab: medicine, weight and how it is, with their buttons above the record. */
 private fun LazyListScope.healthSection(m: AppModel, events: List<JSONObject>, group: Boolean) {
     if (quickContext(m) != null) item {
-        FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ButtonRow(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
             AddHere(m, Quick.Treatment); AddHere(m, Quick.Weigh); if (!group) AddHere(m, Quick.Condition)
         }
     }
@@ -180,17 +183,17 @@ fun AnimalDetail(m: AppModel) {
     val wd = d.optJSONArray("withdrawals").list { getJSONObject(it) }
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            Header(speciesIcon(a.s("species_id")), a.s("tag"), listOf(a.s("nickname"), t(a.s("status").replace('_', ' '))), { edit = true }, m, "animal" to a.s("id"))
+            Header(speciesIcon(a.s("species_id")), callName(a), listOf(a.s("tag").takeIf { a.s("nickname").isNotEmpty() }.orEmpty(), t(a.s("status").replace('_', ' '))), { edit = true }, m, "animal" to a.s("id"), unnamed = a.s("nickname").isEmpty())
             val left = a.s("status") in gone
-            if (left) PastBanner(m, a.s("status"), events, a.s("tag"))
+            if (left) PastBanner(m, a.s("status"), events, callName(a))
             if (wd.isNotEmpty() && !left) Panel(t("⚠️ Withdrawal periods")) { wd.forEach { Text("No ${it.s("product")} until ${shortDay(it.s("until"))} (${it.s("reason")})") } }
-            if (!left) NotesPanel(m, NoteSubject("animal", a.s("id"), listOf(a.s("tag"), a.s("nickname")).filter { it.isNotEmpty() }.joinToString(" · "), a.s("species_id")))
-            if (!left) HelpPanel(m, "animal", a.s("id"), listOf(a.s("tag"), a.s("nickname")).filter { it.isNotEmpty() }.joinToString(" · "))
+            if (!left) NotesPanel(m, NoteSubject("animal", a.s("id"), listOf(a.s("nickname"), a.s("tag")).filter { it.isNotEmpty() }.joinToString(" · "), a.s("species_id")))
+            if (!left) HelpPanel(m, "animal", a.s("id"), listOf(a.s("nickname"), a.s("tag")).filter { it.isNotEmpty() }.joinToString(" · "))
             val names = listOf("Overview", notesTab(m), "Family", "Vaccines", "Money", "Offspring (${kids.size})", "History (${events.size})", "Health", "Photos (${m.detailPhotos.size})")
             Sections(names, names.first { it.startsWith(section) }) { section = it.substringBefore(" (") }
         }
         when (section) {
-            "Notes" -> writtenSection(m, NoteSubject("animal", a.s("id"), listOf(a.s("tag"), a.s("nickname")).filter { it.isNotEmpty() }.joinToString(" · "), a.s("species_id")), a.s("notes"))
+            "Notes" -> writtenSection(m, NoteSubject("animal", a.s("id"), listOf(a.s("nickname"), a.s("tag")).filter { it.isNotEmpty() }.joinToString(" · "), a.s("species_id")), a.s("notes"))
             "Family" -> familySection(m, "animal", a, d.optJSONObject("family"))
             "Vaccines" -> vaccineSection(m, "animal", a)
             "Money" -> moneySection(m, d.optJSONObject("money"), m.detailMoney)
@@ -202,7 +205,7 @@ fun AnimalDetail(m: AppModel) {
                             Text(speciesIcon(k.s("species_id").ifEmpty { a.s("species_id") }), fontSize = 26.sp)
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(listOf(k.s("tag"), k.s("nickname")).filter { it.isNotEmpty() }.joinToString(" · "), fontWeight = FontWeight.Bold)
+                                Text(listOf(k.s("nickname"), k.s("tag")).filter { it.isNotEmpty() }.joinToString(" · "), fontWeight = FontWeight.Bold)
                                 Text(listOf(k.s("sex"), if (k.s("dob").isNotEmpty()) "born ${shortDay(k.s("dob"))}" else "", k.s("status")).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 13.sp, color = Muted)
                             }
                             Chevron()
@@ -233,7 +236,7 @@ fun AnimalDetail(m: AppModel) {
                     }
                 }
                 QrPanel(m, a.s("tag"), a.s("nickname"))
-                if (a.s("status") !in gone) RemoveButton(m, "animal", a.getString("id"), a.s("tag"))
+                if (a.s("status") !in gone) RemoveButton(m, "animal", a.getString("id"), callName(a))
                 d.optJSONObject("performance")?.takeIf { it.optInt("births") > 0 }?.let { p ->
                     Panel(t("Breeding record")) {
                         Field(t("Births"), p.optInt("births").toString())
@@ -246,9 +249,9 @@ fun AnimalDetail(m: AppModel) {
             }
         }
     }
-    if (milk) QtyDialog(t("Milk today"), t("Litres"), { milk = false }) { qty -> m.logProduction("animal", a.getString("id"), "milk", qty, a.s("tag")) }
-    if (edit) EditDialog("Edit ${a.s("tag")}", listOf(
-        EditField("nickname", "Name", a.s("nickname")),
+    if (milk) QtyDialog(t("Milk today"), t("Litres"), { milk = false }) { qty -> m.logProduction("animal", a.getString("id"), "milk", qty, callName(a)) }
+    if (edit) EditDialog(t("Edit") + " · " + callName(a), listOf(
+        EditField("nickname", "Your own name for it", a.s("nickname")),
         EditField("own_tag", "Own ear tag", a.s("own_tag")),
         EditField("breed", "Breed", a.s("breed")),
         EditField("sex", "Sex", a.s("sex"), choices = listOf("female", "male", "unknown")),
@@ -270,14 +273,14 @@ fun BatchDetail(m: AppModel) {
     val poultry = b.s("species_id") in setOf("chicken", "duck", "quail")
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            Header(speciesIcon(b.s("species_id")), b.s("tag"), listOf(b.s("name"), t("%d alive").format(b.optInt("live_count")) + " · " + t(b.s("stage").replace('_', ' '))), { edit = true }, m, "batch" to b.s("id"))
-            if (b.s("status") != "active") PastBanner(m, b.s("status"), events, b.s("tag")) else NotesPanel(m, NoteSubject("batch", b.s("id"), listOf(b.s("tag"), b.s("name")).filter { it.isNotEmpty() }.joinToString(" · "), b.s("species_id")))
-            if (b.s("status") == "active") HelpPanel(m, "batch", b.s("id"), listOf(b.s("tag"), b.s("name")).filter { it.isNotEmpty() }.joinToString(" · "))
+            Header(speciesIcon(b.s("species_id")), callName(b), listOf(b.s("tag").takeIf { b.s("name").isNotEmpty() }.orEmpty(), t("%d alive").format(b.optInt("live_count")) + " · " + t(b.s("stage").replace('_', ' '))), { edit = true }, m, "batch" to b.s("id"), unnamed = b.s("name").isEmpty())
+            if (b.s("status") != "active") PastBanner(m, b.s("status"), events, callName(b)) else NotesPanel(m, NoteSubject("batch", b.s("id"), listOf(b.s("name"), b.s("tag")).filter { it.isNotEmpty() }.joinToString(" · "), b.s("species_id")))
+            if (b.s("status") == "active") HelpPanel(m, "batch", b.s("id"), listOf(b.s("name"), b.s("tag")).filter { it.isNotEmpty() }.joinToString(" · "))
             val names = listOf("Overview", notesTab(m), "Family", "Vaccines", "Money", "History (${events.size})", "Health", "Photos (${m.detailPhotos.size})").filter { it != "Vaccines" || !isFish(b.s("species_id")) }
             Sections(names, names.first { it.startsWith(section) }) { section = it.substringBefore(" (") }
         }
         when (section) {
-            "Notes" -> writtenSection(m, NoteSubject("batch", b.s("id"), listOf(b.s("tag"), b.s("name")).filter { it.isNotEmpty() }.joinToString(" · "), b.s("species_id")), b.s("notes"))
+            "Notes" -> writtenSection(m, NoteSubject("batch", b.s("id"), listOf(b.s("name"), b.s("tag")).filter { it.isNotEmpty() }.joinToString(" · "), b.s("species_id")), b.s("notes"))
             "Family" -> familySection(m, "batch", b, d.optJSONObject("family"))
             "Vaccines" -> vaccineSection(m, "batch", b)
             "Money" -> moneySection(m, d.optJSONObject("money"), m.detailMoney)
@@ -303,13 +306,13 @@ fun BatchDetail(m: AppModel) {
                     if (poultry && b.s("status") == "active") { Spacer(Modifier.height(8.dp)); GhostButton({ eggs = true }) { ButtonText("🥚 " + t("Record eggs today")) } }
                 }
                 QrPanel(m, b.s("tag"), b.s("name"))
-                if (b.s("status") == "active") RemoveButton(m, "batch", b.getString("id"), b.s("tag"))
+                if (b.s("status") == "active") RemoveButton(m, "batch", b.getString("id"), callName(b))
             }
         }
     }
-    if (eggs) QtyDialog(t("Eggs collected today"), t("Number of eggs"), { eggs = false }) { qty -> m.logProduction("batch", b.getString("id"), "eggs", qty, b.s("tag")) }
-    if (edit) EditDialog("Edit ${b.s("tag")}", listOf(
-        EditField("name", "Name", b.s("name")),
+    if (eggs) QtyDialog(t("Eggs collected today"), t("Number of eggs"), { eggs = false }) { qty -> m.logProduction("batch", b.getString("id"), "eggs", qty, callName(b)) }
+    if (edit) EditDialog(t("Edit") + " · " + callName(b), listOf(
+        EditField("name", "Your own name for it", b.s("name")),
         EditField("purpose", "Purpose", b.s("purpose")),
         EditField("born_on", "Hatched or born", b.s("born_on"), date = true),
         EditField("notes", "Notes", b.s("notes"), lines = 3),
@@ -334,14 +337,14 @@ fun PlantDetail(m: AppModel) {
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Header(p.s("icon").ifEmpty { "🪴" }, name, listOf(if (p.s("nickname").isNotEmpty()) p.s("name") else "", p.s("scientific"), listOf(p.s("code"), p.s("room")).filter { it.isNotEmpty() }.joinToString(" · ")),
-                if (manager) ({ edit = true }) else null, m)
+                if (manager) ({ edit = true }) else null, m, unnamed = p.s("nickname").isEmpty())
             NotesPanel(m, NoteSubject("houseplant", p.s("id"), name))
             HelpPanel(m, "houseplant", p.s("id"), name)
             Panel {
                 Text(waterStatus(s), fontWeight = FontWeight.Bold)
                 if (s?.s("feed_status") == "due") Text(t("🧪 Feed due"))
                 Spacer(Modifier.height(6.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ButtonRow {
                     PopButton({ m.plantLog(p.getString("id"), "water", "💧 $name watered") }) { ButtonText(t("💧 Watered")) }
                     GhostButton({ m.plantLog(p.getString("id"), "feed", "🧪 $name fed") }) { ButtonText(t("🧪 Fed")) }
                 }
@@ -417,8 +420,8 @@ fun PlantDetail(m: AppModel) {
             }
         }
     }
-    if (edit) EditDialog("Edit $name", listOf(
-        EditField("nickname", "Name", p.s("nickname")),
+    if (edit) EditDialog(t("Edit") + " · " + name, listOf(
+        EditField("nickname", "Your own name for it", p.s("nickname")),
         EditField("room", "Room", p.s("room")),
         EditField("light", "Light where it is", p.s("light"), choices = lights),
         EditField("pot_cm", "Pot size (cm)", if (p.optDouble("pot_cm") > 0) fmtQty(p.optDouble("pot_cm")) else "", number = true),
@@ -452,17 +455,17 @@ fun PlotDetail(m: AppModel) {
     val currency = m.farm?.currency ?: "INR"
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            Header(p.s("icon").ifEmpty { "🌱" }, "${p.s("code")} · ${p.s("name").ifEmpty { t(p.s("crop_name")) }}",
-                listOf(cropNames(p), "${m.area(p.optDouble("area_m2"))} · ${t(p.s("status"))}"),
-                if (manager) ({ edit = true }) else null)
-            NotesPanel(m, NoteSubject("plot", p.s("id"), "${p.s("code")} · ${p.s("name").ifEmpty { t(p.s("crop_name")) }}"))
-            HelpPanel(m, "plot", p.s("id"), "${p.s("code")} · ${p.s("name").ifEmpty { t(p.s("crop_name")) }}")
+            Header(p.s("icon").ifEmpty { "🌱" }, plotOwn(p).ifEmpty { cropNames(p) },
+                listOf(if (plotOwn(p).isNotEmpty()) "${p.s("code")} · ${cropNames(p)}" else p.s("code"), "${m.area(p.optDouble("area_m2"))} · ${t(p.s("status"))}"),
+                if (manager) ({ edit = true }) else null, unnamed = plotOwn(p).isEmpty())
+            NotesPanel(m, NoteSubject("plot", p.s("id"), plotLabel(p)))
+            HelpPanel(m, "plot", p.s("id"), plotLabel(p))
             val names = listOf("Overview", notesTab(m), "Crops (${1 + p.optJSONArray("crops").list { it }.size})") + (if (treeCrops(p).isEmpty()) emptyList() else listOf("Trees" + (treesIn(p)?.let { " ($it)" } ?: ""))) +
                 listOf("Watering", "Fertilizer", "Work log (${logs.size})", "Money")
             Sections(names, names.firstOrNull { it.startsWith(section) } ?: names[0]) { section = it.substringBefore(" (") }
         }
         when (section) {
-            "Notes" -> writtenSection(m, NoteSubject("plot", p.s("id"), "${p.s("code")} · ${p.s("name").ifEmpty { t(p.s("crop_name")) }}"), p.s("notes"))
+            "Notes" -> writtenSection(m, NoteSubject("plot", p.s("id"), plotLabel(p)), p.s("notes"))
             "Crops" -> cropsSection(m, d, p)
             "Trees" -> treesSection(m, d, p)
             "Watering" -> {
@@ -481,7 +484,7 @@ fun PlotDetail(m: AppModel) {
                             Field(t("Each week"), "about ${"%,.0f".format(it.optDouble("per_week_l"))} L")
                             if (p.s("water_status") == "water_today" || it.s("status") == "water_today") {
                                 Spacer(Modifier.height(6.dp))
-                                PopButton({ m.plotWatered(p.getString("id"), p.s("code")) }) { ButtonText(t("💧 Watered")) }
+                                PopButton({ m.plotWatered(p.getString("id"), plotCall(p)) }) { ButtonText(t("💧 Watered")) }
                             }
                         }
                     }
@@ -570,8 +573,8 @@ fun PlotDetail(m: AppModel) {
     val unit = m.landInfo?.optString("area_unit")?.ifEmpty { null } ?: "m2"
     val room = landLeft(m.landInfo)?.let { it + p.optDouble("area_m2") } // what this plot could grow to
     fun m2Of(v: String) = v.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }?.times(unitM2(unit))
-    if (edit) EditDialog("Edit ${p.s("code")}", listOf(
-        EditField("name", "Name", p.s("name")),
+    if (edit) EditDialog(t("Edit") + " · " + p.s("name").ifEmpty { p.s("code") }, listOf(
+        EditField("name", "Your own name for it", plotOwn(p)),
         EditField("area_m2", t("Area (%s)").format(t(unitName(unit))), areaInput(p.optDouble("area_m2"), unit), number = true),
         EditField("variety", "Variety", p.s("variety")),
         EditField("emitters", "Number of drippers", if (p.optInt("emitters") > 0) p.optInt("emitters").toString() else "", number = true),
@@ -633,7 +636,7 @@ fun EditDialog(title: String, fields: List<EditField>, dismiss: () -> Unit, prob
                     if (f.date) DateField(t(f.label), v.value, { v.value = it }, optional = true)
                     else if (f.choices.isNotEmpty()) {
                         Text(t(f.label), fontSize = 13.sp, color = Muted)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ChipRow {
                             f.choices.forEach { c -> PickChip(selected = v.value == c, onClick = { v.value = c }, label = { ChipText(t(c.replace('_', ' '))) }) }
                         }
                     } else {
@@ -696,7 +699,7 @@ private fun RemoveButton(m: AppModel, type: String, id: String, label: String) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(t("It moves to 🗂️ Past animals on the Animals tab. Nothing is deleted: its history stays, and you can put it back."), fontSize = 14.sp)
                 Text(t("If it was sold or died, record that with + instead, so the sale or death is in its history."), fontSize = 13.sp, color = Muted)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChipRow {
                     reasons.forEach { r -> PickChip(selected = reason == r, onClick = { reason = r }, label = { ChipText(t(r)) }) }
                 }
                 InputField(note, { note = it.take(200) }, label = { Text(t("Note (optional)")) }, modifier = Modifier.fillMaxWidth())
@@ -719,7 +722,7 @@ internal fun BuyerContact(name: String, phone: String, email: String) {
     Text(t("Buyer") + ": " + name, fontSize = 14.sp, fontWeight = FontWeight.Bold)
     if (phone.isNotBlank()) Text("📞 " + phone, fontSize = 14.sp)
     if (email.isNotBlank()) Text("✉️ " + email, fontSize = 14.sp)
-    if (phone.isNotBlank() || email.isNotBlank()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    if (phone.isNotBlank() || email.isNotBlank()) ButtonRow {
         if (phone.isNotBlank()) GhostButton({
             runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + phone.filter { it.isDigit() || it == '+' }))) }
         }) { ButtonText("📞 " + t("Call")) }

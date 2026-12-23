@@ -1,7 +1,7 @@
 // Farm Manager web app: boot, router and the app shell (side nav, search, quick-add button).
 
 import { api, ApiError, flushOutbox, outboxCount } from "./api.js";
-import { h, clear, toast, modal } from "./ui.js";
+import { h, clear, toast, modal, formTouched, confirmLeave, closeModals } from "./ui.js";
 import { initScene, cycleTheme, getThemeChoice, getLook, applyLook } from "./scene.js";
 import { state, loadMeta, loadMe, openFarm, savedFarmId, farmPath, isManager, isOwner, enabledSpecies } from "./state.js";
 import { authPage, onboardingPage } from "./pages/auth.js";
@@ -83,7 +83,20 @@ export function rerender() { render(); }
 async function boot() {
   initScene();
   registerServiceWorker();
-  window.addEventListener("hashchange", render);
+  let at = location.hash;
+  window.addEventListener("hashchange", async () => {
+    const to = location.hash;
+    if (to === at) return;
+    if (formTouched()) { // stay on the page until the farmer says the form can go
+      history.replaceState(null, "", at || "#/");
+      if (!(await confirmLeave())) return;
+      closeModals();
+      if (location.hash !== to) { location.hash = to; return; }
+    }
+    closeModals();
+    at = to;
+    render();
+  });
   window.addEventListener("online", () => { document.querySelector(".offline-bar")?.remove(); syncOutbox(); });
   window.addEventListener("offline", showOffline);
   if (!navigator.onLine) showOffline();
@@ -232,7 +245,7 @@ function searchBox() {
         const icon = { animal: "🐾", batch: "👥", location: "📍", plot: "🌱", houseplant: "🪴", propagation: "✂️" };
         results.append(h("div", { class: "card", style: { padding: "8px" } }, found.length ? h("div", { class: "list" }, found.map((r) =>
           h("a", { class: "item", href: r.type === "location" ? "#/farm/locations" : r.type === "propagation" ? "#/plants?tab=props" : `#/${r.type}/${r.id}`, onclick: () => { input.value = ""; clear(results); } },
-            h("span", { class: "ico" }, icon[r.type]), h("div", { class: "main-text" }, h("div", { class: "title" }, r.tag), h("div", { class: "meta" }, r.label || r.type))))) :
+            h("span", { class: "ico" }, icon[r.type]), h("div", { class: "main-text" }, h("div", { class: "title" }, [r.label.replace(/^ · /, ""), r.tag].filter(Boolean).join(" · ")), h("div", { class: "meta" }, r.type))))) :
           h("div", { class: "faint", style: { padding: "8px" } }, "Nothing found")));
       }, 200);
     },

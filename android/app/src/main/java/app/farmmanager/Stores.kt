@@ -72,7 +72,7 @@ internal fun LazyListScope.storesList(m: AppModel, group: String) {
                 Text(x.s("icon"), fontSize = 32.sp)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(listOf(x.s("code"), x.s("name")).filter { it.isNotEmpty() }.joinToString(" · "), fontWeight = FontWeight.Bold)
+                    Text(listOf(x.s("name"), x.s("code")).filter { it.isNotEmpty() }.joinToString(" · "), fontWeight = FontWeight.Bold)
                     Text(listOf(t(x.s("kind_name")), x.s("crop")).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 13.sp, color = Muted)
                     val st = t(stageLabel[x.s("stage")] ?: x.s("stage"))
                     val more = if (x.s("stage") == "making" && x.s("ready_on").isNotEmpty()) t("ready %s").format(shortDay(x.s("ready_on"))) else kgs(x.optDouble("left_kg")) + " " + t("left")
@@ -102,10 +102,10 @@ fun StoreDetail(m: AppModel) {
     var section by rememberSaveable(x.s("id")) { mutableStateOf("Overview") }
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            Header(x.s("icon"), listOf(x.s("code"), x.s("name")).filter { it.isNotEmpty() }.joinToString(" · "),
-                listOf(listOf(t(x.s("kind_name")), x.s("crop")).filter { it.isNotEmpty() }.joinToString(" · "), t(stageLabel[x.s("stage")] ?: x.s("stage"))),
-                if (canSetUp(m)) ({ Ui.sheet = { close -> NewStoreForm(m, x.s("group"), x, close) } }) else null)
-            if (open) FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Header(x.s("icon"), callName(x),
+                listOf(listOf(x.s("code").takeIf { x.s("name").isNotEmpty() }.orEmpty(), t(x.s("kind_name")), x.s("crop")).filter { it.isNotEmpty() }.joinToString(" · "), t(stageLabel[x.s("stage")] ?: x.s("stage"))),
+                if (canSetUp(m)) ({ Ui.sheet = { close -> NewStoreForm(m, x.s("group"), x, close) } }) else null, unnamed = x.s("name").isEmpty())
+            if (open) ButtonRow(Modifier.padding(horizontal = 16.dp)) {
                 val pad = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                 val (first, label) = when {
                     !compost -> "use" to "🥄 " + t("Fed")
@@ -117,12 +117,12 @@ fun StoreDetail(m: AppModel) {
                 if (compost && x.s("stage") == "making") GhostButton({ log = "turn" }, contentPadding = pad) { ButtonText("🔄 " + t("Turned")) }
                 GhostButton({ log = if (compost) "use" else "add" }, contentPadding = pad) { ButtonText("📝 " + t("Log")) }
             }
-            if (open) NotesPanel(m, NoteSubject("store", x.s("id"), listOf(x.s("code"), x.s("name")).filter { it.isNotEmpty() }.joinToString(" · ")))
+            if (open) NotesPanel(m, NoteSubject("store", x.s("id"), listOf(x.s("name"), x.s("code")).filter { it.isNotEmpty() }.joinToString(" · ")))
             val names = listOf("Overview", notesTab(m))
             Sections(names, names.first { it.startsWith(section) }) { section = it.substringBefore(" (") }
         }
         if (section == "Notes") {
-            writtenSection(m, NoteSubject("store", x.s("id"), listOf(x.s("code"), x.s("name")).filter { it.isNotEmpty() }.joinToString(" · ")), x.s("notes"))
+            writtenSection(m, NoteSubject("store", x.s("id"), listOf(x.s("name"), x.s("code")).filter { it.isNotEmpty() }.joinToString(" · ")), x.s("notes"))
             return@LazyColumn
         }
         item {
@@ -186,14 +186,14 @@ internal fun StoreLogDialog(m: AppModel, store: JSONObject?, start: String, grou
     val priceOk = price.isBlank() || toMinor(price, currency) != null
     FormSheet(
         onDismissRequest = close,
-        title = { Text((store?.s("icon") ?: if (compost) "🪱" else "🌾") + " " + (store?.s("code")?.let { t("Log for %s").format(it) } ?: t("Log"))) },
+        title = { Text((store?.s("icon") ?: if (compost) "🪱" else "🌾") + " " + (store?.let(::callName)?.let { t("Log for %s").format(it) } ?: t("Log"))) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (store == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    all.forEach { x -> PickChip(selected = id == x.s("id"), onClick = { id = x.s("id") }, label = { ChipText(listOf(x.s("code"), x.s("name")).filter { it.isNotEmpty() }.joinToString(" · ")) }) }
+                if (store == null) ChipRow {
+                    all.forEach { x -> PickChip(selected = id == x.s("id"), onClick = { id = x.s("id") }, label = { ChipText(listOf(x.s("name"), x.s("code")).filter { it.isNotEmpty() }.joinToString(" · ")) }) }
                 }
                 if (store == null && all.isEmpty()) Text(t("Add one first."), color = Muted)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChipRow {
                     types.forEach { (k, l) -> PickChip(selected = type == k, onClick = { type = k }, label = { ChipText(t(l)) }) }
                 }
                 if (needsQty) InputField(qty, { qty = it.take(10) }, label = { Text(t("How many kg")) }, singleLine = true, isError = qty.isNotBlank() && !qtyOk,
@@ -240,7 +240,7 @@ internal fun NewStoreForm(m: AppModel, group: String, x: JSONObject? = null, clo
         title = { Text(if (x != null) "✏️ " + t("Change %s").format(x.s("code")) else if (compost) "🪱 " + t("Add a compost bed") else "🌾 " + t("Add a fodder store")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (x == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (x == null) ChipRow {
                     kinds.forEach { k -> PickChip(selected = kind == k.s("id"), onClick = { kind = k.s("id") }, label = { ChipText("${k.s("icon")} ${t(k.s("name"))}") }) }
                 }
                 kinds.firstOrNull { it.s("id") == kind }?.let { Text(t(it.s("note")), fontSize = 12.sp, color = Muted) }
@@ -253,7 +253,7 @@ internal fun NewStoreForm(m: AppModel, group: String, x: JSONObject? = null, clo
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 if (kind == "vermicompost") InputField(worms, { worms = it.take(8) }, label = { Text(t("Worms added (kg)")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
-                if (x != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (x != null) ChipRow {
                     PickChip(open, { open = true }, label = { ChipText(t("In use")) }); PickChip(!open, { open = false }, label = { ChipText(t("Finished")) })
                 }
                 InputField(notes, { notes = it.take(500) }, label = { Text(t("Notes (optional)")) }, modifier = Modifier.fillMaxWidth())

@@ -19,10 +19,12 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -171,4 +173,66 @@ class GestureTest {
 
     private fun androidx.compose.ui.test.junit4.ComposeTestRule.onAllNodesWithTextCount(t: String) =
         onAllNodes(androidx.compose.ui.test.hasText(t)).fetchSemanticsNodes().size
+
+    /** A form with one box, standing over a page; [open] turns false when it closes. */
+    private var open by mutableStateOf(true)
+    private fun showForm() {
+        open = true
+        rule.setContent {
+            FarmTheme {
+                var qty by remember { mutableStateOf("") }
+                Text("The page")
+                if (open) FormSheet(onDismissRequest = { open = false }, title = { Text("Add stock") },
+                    confirmButton = { PopButton({ open = false }) { ButtonText("Save") } }, dismissButton = { TextButton({ open = false }) { ButtonText("Cancel") } },
+                    text = { InputField(qty, { qty = it }, label = { Text("How much") }) })
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    private fun pullDown() { rule.onNodeWithText("Add stock").performTouchInput { swipe(center, androidx.compose.ui.geometry.Offset(centerX, centerY + 1500f), 200) }; rule.waitForIdle() }
+    private fun back() { androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK); rule.waitForIdle() }
+    /** A tap on the dimmed page above the form. */
+    private fun tapOutside() {
+        val ui = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation
+        val now = android.os.SystemClock.uptimeMillis()
+        for (a in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) ui.injectInputEvent(android.view.MotionEvent.obtain(now, now + 40, a, 300f, 260f, 0).apply { source = android.view.InputDevice.SOURCE_TOUCHSCREEN }, true)
+        Thread.sleep(600); rule.waitForIdle()
+    }
+
+    @Test
+    fun aHalfFilledFormIsNotLost() {
+        showForm()
+        rule.onNodeWithText("How much").performTextInput("25")
+        pullDown()
+        assertTrue("a drag must not close the form", open)
+        rule.onNodeWithText("25").assertExists()
+        rule.onNodeWithText("Close without saving?").assertDoesNotExist()
+        tapOutside()
+        rule.onNodeWithText("Close without saving?").assertIsDisplayed()
+        assertTrue(open)
+        rule.onNodeWithText("Keep editing").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("25").assertIsDisplayed()
+        back()
+        assertTrue("going back must not close the form", open)
+        if (rule.onAllNodesWithText("Close without saving?").fetchSemanticsNodes().isEmpty()) back() // the first one only put the keyboard away
+        rule.onNodeWithText("Close without saving?").assertIsDisplayed()
+        rule.onNodeWithText("Close").performClick(); rule.waitForIdle()
+        assertTrue("closed once the farmer says so", !open)
+    }
+
+    @Test
+    fun anUntouchedFormClosesAtOnce() {
+        showForm(); back()
+        assertTrue("going back closes an empty form", !open)
+    }
+
+    @Test
+    fun aTapOutsideClosesAnUntouchedForm() {
+        showForm(); pullDown()
+        assertTrue("a drag never closes a form", open)
+        tapOutside()
+        assertTrue("a tap outside closes an empty form", !open)
+        rule.onNodeWithText("Close without saving?").assertDoesNotExist()
+    }
 }

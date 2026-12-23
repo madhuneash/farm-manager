@@ -1,7 +1,7 @@
 // Event forms: everything that can happen to an animal or batch, with the right fields per species.
 
 import { api, postQueued } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate, callName, nameAndCode } from "../ui.js";
 import { state, farmPath, species, isManager, locationOptions, fits, conv, cur } from "../state.js";
 import { rerender } from "../app.js";
 
@@ -117,7 +117,7 @@ async function fieldsFor(type, subjectType, subject, sp) {
         const r = await api.get(farmPath(`/breeding/check?dam=${subject.id}&sire=${sire.value}`));
         result.textContent = r.related ? `⚠️ Inbreeding risk: they are ${r.relation}.` : "✅ No close relation found.";
         result.className = r.related ? "error-text" : "hint";
-      } }, h("option", { value: "" }, "— outside sire / AI straw —"), males.map((m) => h("option", { value: m.id }, `${m.tag}${m.nickname ? " · " + m.nickname : ""}`)));
+      } }, h("option", { value: "" }, "— outside sire / AI straw —"), males.map((m) => h("option", { value: m.id }, `${nameAndCode(m)}`)));
       f.push(field("method", "Method", { options: [["natural", "Natural mating"], ["ai", "Artificial insemination (AI)"]] }),
         h("label", null, "Sire on this farm", sire, result),
         field("sire_note", "Or outside sire / semen straw", { placeholder: "e.g. HF bull #2231, straw batch 44" }), notes());
@@ -238,7 +238,7 @@ export async function eventModal(subjectType, subject, type, onSaved) {
     ...fields, err,
     h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"),
       h("button", { class: "btn primary", type: "submit" }, "Save")));
-  const m = modal({ title: `${eventName(type)} · ${subject.tag}`, icon: eventIcon(type), body: form });
+  const m = modal({ title: `${eventName(type)} · ${callName(subject)}`, icon: eventIcon(type), body: form });
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
@@ -275,9 +275,9 @@ export function quickEventModal() {
           const subject = data.animal || data.batch;
           const types = r.type === "animal" ? animalEvents(subject, data.species) : batchEvents(subject, data.species);
           clear(m.box.querySelector(".pick"));
-          m.box.querySelector(".pick").append(h("h3", null, `What happened to ${subject.tag}?`), h("div", { class: "actions" },
+          m.box.querySelector(".pick").append(h("h3", null, `What happened to ${callName(subject)}?`), h("div", { class: "actions" },
             types.map((t) => h("button", { type: "button", class: "btn small", onclick: () => { m.close(); eventModal(r.type, subject, t, () => rerender()); } }, `${eventIcon(t)} ${eventName(t)}`))));
-        } }, h("span", { class: "ico" }, r.type === "animal" ? "🐾" : "👥"), h("div", { class: "main-text" }, h("div", { class: "title" }, r.tag), h("div", { class: "meta" }, r.label))));
+        } }, h("span", { class: "ico" }, r.type === "animal" ? "🐾" : "👥"), h("div", { class: "main-text" }, h("div", { class: "title" }, [r.label.replace(/^ · /, ""), r.tag].filter(Boolean).join(" · ")))));
       }
     }, 200);
   } });

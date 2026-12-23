@@ -112,7 +112,8 @@ fun HelpScreen(m: AppModel, start: Page.Help) {
 private fun AskPanel(m: AppModel, start: Page.Help, about: Page.Help?, pick: (Page.Help) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var question by rememberSaveable(start.toString()) { mutableStateOf("") }
+    val draft = "help $start"
+    val question = Drafts[draft]
     var problem by remember { mutableStateOf<String?>(null) }
     val shot = remember { File(ctx.cacheDir, "photos").apply { mkdirs() }.resolve("help.jpg") }
     val shotUri = remember { FileProvider.getUriForFile(ctx, ctx.packageName + ".photos", shot) }
@@ -141,13 +142,13 @@ private fun AskPanel(m: AppModel, start: Page.Help, about: Page.Help?, pick: (Pa
         }
         if (start.type.isEmpty()) {
             Text(t("What is it about?"), fontWeight = FontWeight.Bold)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ChipRow {
                 helpGroups(m).forEach { g -> PickChip(selected = about == g, onClick = { pick(g) }, label = { ChipText("${groupIcon(g)} ${g.label}") }) }
             }
             Text(t("For one animal, flock or plot, ask on its own page: its age and treatments then go with the question."), fontSize = 13.sp, color = Muted)
             Spacer(Modifier.height(8.dp))
         }
-        InputField(question, { question = it.take(1000) }, label = { Text(t("What do you see, or want to know?")) }, minLines = 3, modifier = Modifier.fillMaxWidth())
+        InputField(question, { Drafts[draft] = it.take(1000) }, label = { Text(t("What do you see, or want to know?")) }, minLines = 3, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
         if (m.helpPhotos.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             m.helpPhotos.forEach { p ->
@@ -162,13 +163,13 @@ private fun AskPanel(m: AppModel, start: Page.Help, about: Page.Help?, pick: (Pa
                 }
             }
         }
-        if (m.helpPhotos.size < HELP_PHOTOS) FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (m.helpPhotos.size < HELP_PHOTOS) ButtonRow(Modifier.padding(top = 6.dp)) {
             GhostButton({ runCatching { camera.launch(shotUri) }.onFailure { problem = t("The camera could not be opened.") } }) { ButtonText("📷 " + t("Take a photo")) }
             GhostButton({ runCatching { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }.onFailure { problem = t("The gallery could not be opened.") } }) { ButtonText("🖼️ " + t("Choose from gallery"), "🖼️ " + t("Choose")) }
         }
         Text(t("Up to 3 photos, close and sharp, in daylight: the sore part, the leaf's both sides, or the whole animal."), fontSize = 13.sp, color = Muted)
         Spacer(Modifier.height(10.dp))
-        PopButton({ about?.let { a -> problem = null; m.askHelp(a, question) { question = "" } } }, enabled = about != null && (question.isNotBlank() || m.helpPhotos.isNotEmpty()), modifier = Modifier.fillMaxWidth()) { ButtonText("🔎 " + t("Find the cause and remedy"), "🔎 " + t("Find out")) }
+        PopButton({ about?.let { a -> problem = null; m.askHelp(a, question) { Drafts[draft] = "" } } }, enabled = about != null && (question.isNotBlank() || m.helpPhotos.isNotEmpty()), modifier = Modifier.fillMaxWidth()) { ButtonText("🔎 " + t("Find the cause and remedy"), "🔎 " + t("Find out")) }
         (problem ?: m.helpError)?.let { Text(it, color = Bad, modifier = Modifier.padding(top = 6.dp)) }
         Text(t("The question, the photos and this record's details go to the AI helper, and crop photos to Pl@ntNet."), fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
     }

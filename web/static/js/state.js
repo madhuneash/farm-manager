@@ -64,7 +64,7 @@ export function cur() { return state.farm?.currency || "USD"; }
 
 export function locationLabel(id) {
   const l = state.locations.find((x) => x.id === id);
-  return l ? (l.name && l.name !== l.code ? `${l.code} · ${l.name}` : l.code) : "—";
+  return l ? (l.name && l.name !== l.code ? `${l.name} · ${l.code}` : l.code) : "—";
 }
 
 // What belongs to which animal: anything opened from one animal, flock or kind of animal offers only its own places,
@@ -99,7 +99,7 @@ export function moneyFor(kind, sp, sex = "") {
 
 export function locationOptions(sp = "", keep = "") {
   const list = state.locations.filter((l) => livesIn(sp, l.kind) || l.id === keep);
-  return [["", "— none —"], ...list.map((l) => [l.id, l.name && l.name !== l.code ? `${l.code} · ${l.name}` : l.code])];
+  return [["", "— none —"], ...list.map((l) => [l.id, l.name && l.name !== l.code ? `${l.name} · ${l.code}` : l.code])];
 }
 
 // Weight and temperature conversion for farms using imperial units. Data is always stored metric.

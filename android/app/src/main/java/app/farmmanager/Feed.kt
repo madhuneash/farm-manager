@@ -154,7 +154,7 @@ private fun OfferCard(m: AppModel, o: JSONObject, cur: String, need: JSONObject?
                 }
             } else Text(t("Ingredients not listed on the seller's page"), fontSize = 12.sp, color = Muted)
             val sources = o.optJSONArray("sources").list { getJSONObject(it) }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ButtonRow {
                 if (o.s("contact").isNotEmpty()) TextButton({
                     val c = o.s("contact")
                     val digits = c.filter { it.isDigit() || it == '+' }
@@ -168,7 +168,7 @@ private fun OfferCard(m: AppModel, o: JSONObject, cur: String, need: JSONObject?
                 }
             }
             if (o.s("price_on").isNotEmpty()) Text(t("Price seen %s").format(shortDay(o.s("price_on"))), fontSize = 11.sp, color = Muted)
-            if (canSetUp(m)) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (canSetUp(m)) ButtonRow {
                 if (chosen) GhostButton({ m.feedAction("choose", o.s("key"), false) }) { ButtonText(t("Unchoose")) }
                 else PopButton({ m.feedAction("choose", o.s("key"), true) }) { ButtonText("⭐ " + t("Choose")) }
                 GhostButton({ m.feedAction("to-stock", o.s("key"), null) }) { ButtonText("＋ " + t("Add to my stock")) }
@@ -207,7 +207,7 @@ private fun ShopsPanel(m: AppModel) {
             sh.optJSONArray("said").list { getJSONObject(it) }.take(2).forEach { x ->
                 Text("“" + x.s("text") + "” " + x.s("when"), fontSize = 12.sp, color = Muted)
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ButtonRow {
                 if (sh.s("phone").isNotEmpty()) TextButton({
                     runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + sh.s("phone").filter { it.isDigit() || it == '+' }))) }
                 }) { ButtonText("📞 " + sh.s("phone")) }

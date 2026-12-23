@@ -3,13 +3,13 @@
 
 import { helpLink } from "./help.js";
 import { api } from "../api.js";
-import { h, modal, field, formData, busy, toast, fmtDate, empty, today, relDays, confirmBox } from "../ui.js";
+import { h, modal, field, formData, busy, toast, fmtDate, empty, today, relDays, confirmBox, callName } from "../ui.js";
 import { state, farmPath, isManager, refreshFarmData, species, enabledSpecies, fits } from "../state.js";
 import { rerender, query, go } from "../app.js";
 import { eventIcon, eventName, eventSummary } from "./events.js";
 import { publishedLine, newestFirst, isCamp, careList } from "./alerts.js";
 
-const TABS = [["disease", "🦠 Disease"], ["vaccination", "💉 Vaccination"], ["scheme", "🏛️ Subsidies and schemes"], ["care", "🚜 Farm care"], ["meds", "🧴 Medicines"]];
+const TABS = [["disease", "🦠 Disease"], ["vaccination", "💉 Vaccination"], ["scheme", "🏛️ Subsidies"], ["care", "🚜 Farm care"], ["meds", "🧴 Medicines"]];
 const OLD_TABS = { plan: "vaccination", alerts: "disease", help: "scheme" };
 
 export async function healthPage(el) {
@@ -58,7 +58,7 @@ async function planTab(el) {
   const one = id ? plan.subjects[0] : null;
   if (id) {
     el.append(h("div", { class: "row", style: { marginBottom: "14px" } }, h("a", { href: `#/${type}/${id}`, class: "small" }, "← Back"),
-      h("b", null, `${species(kind).icon} ${one?.tag || `This ${type}`}: its own vaccine schedule`)));
+      h("b", null, `${species(kind).icon} ${(one && callName(one)) || `This ${type}`}: its own vaccine schedule`)));
   } else if (kinds.length > 1 || kind) {
     el.append(h("div", { class: "chips", style: { marginBottom: "14px" } }, [["", "All animals"], ...[...new Set([...kinds, ...(kind ? [kind] : [])])].map((k) => [k, `${species(k).icon} ${species(k).name}`])].map(([k, l]) =>
       h("button", { type: "button", class: "chip" + (k === kind ? " on" : ""), onclick: () => go("health?tab=vaccination" + (k ? "&species=" + k : "")) }, l))));
@@ -74,7 +74,7 @@ async function planTab(el) {
         h("p", { class: "hint" }, `Source: ${sched.authority}. Doses follow each animal's date of birth (or a batch's hatch date). Ages and intervals differ between vaccine brands: your vet and the label decide.`))
       : h("div", null, h("h2", null, "📋 No built-in schedule for your country yet"),
         h("p", { class: "muted" }, `Built-in schedules: ${res.countries.join(", ")}. Add the vaccines your vet or animal husbandry department uses under "Vaccine list", and the plan will follow them.`)),
-    isManager() ? h("button", { class: "btn small", onclick: () => scheduleModal(plan, kind, of, one?.tag) }, of ? `⚙️ This ${type}'s schedule: add, change or turn off` : kind ? `⚙️ ${species(kind).name} vaccines: add, change or turn off` : "⚙️ Vaccine list: add, change or turn off") : null));
+    isManager() ? h("button", { class: "btn small", onclick: () => scheduleModal(plan, kind, of, one && callName(one)) }, of ? `⚙️ This ${type}'s schedule: add, change or turn off` : kind ? `⚙️ ${species(kind).name} vaccines: add, change or turn off` : "⚙️ Vaccine list: add, change or turn off") : null));
 
   el.append(h("div", { class: "card", style: { marginBottom: "14px" } },
     h("h2", null, "⏰ Due in the next 30 days"),
@@ -116,7 +116,7 @@ function subjectCard(s) {
   const next = s.doses.filter((d) => !["done", "too_old"].includes(d.status));
   return h("details", { class: "vax-subject" },
     h("summary", null,
-      h("span", null, sp?.icon || "🐾", " ", h("b", null, s.tag), s.name ? ` (${s.name})` : "", s.count > 1 ? ` · ${s.count} head` : ""),
+      h("span", null, sp?.icon || "🐾", " ", h("b", null, callName(s)), s.name ? ` · ${s.tag}` : "", s.count > 1 ? ` · ${s.count} head` : ""),
       h("span", { class: "faint small" }, ` · ${ageText(s.age_days)}${s.born_assumed ? " (counted from the start date)" : ""}`),
       h("span", { class: "vax-pills" }, next.filter((d) => ["overdue", "due", "soon"].includes(d.status)).slice(0, 3).map((d) =>
         h("span", { class: "pill plain " + STATUS[d.status][1] }, d.name.replace(/ vaccine.*$/i, ""))))),

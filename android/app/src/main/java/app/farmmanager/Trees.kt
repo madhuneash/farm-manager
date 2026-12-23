@@ -100,7 +100,7 @@ fun LazyListScope.treesSection(m: AppModel, d: JSONObject, p: JSONObject) {
                 }
                 if (c.lost > 0) Text(t("Lost so far: %d").format(c.lost) + " · " + t("Replaced: %d").format(c.replaced), fontSize = 13.sp, color = Muted)
                 Spacer(Modifier.height(8.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ButtonRow {
                     if (c.have > 0) PopButton({ openTreeForm(m, "died", c.id) }) { ButtonText("🥀 " + t("Died or replaced"), "🥀 " + t("Lost trees")) }
                     GhostButton({ openTreeForm(m, "planted", c.id) }) { ButtonText("🌱 " + t("More planted")) }
                     GhostButton({ openTreeForm(m, "count", c.id) }) { ButtonText("🔢 " + t("Count again")) }
@@ -144,7 +144,7 @@ fun PastTreesScreen(m: AppModel, page: Page.PastTrees) {
     LazyColumn(Modifier.fillMaxSize()) {
         if (all.isEmpty()) { item { Empty(t("No trees lost so far. When one dies or is replaced, record it on its plot's page and it is kept here."), "🌳") }; return@LazyColumn }
         item {
-            if (kinds.size > 1) FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (kinds.size > 1) ChipRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                 PickChip(only.isEmpty(), { only = "" }, label = { ChipText(t("All")) })
                 kinds.keys.forEach { k -> PickChip(only == k, { only = k }, label = { ChipText(t(k)) }) }
             }
@@ -188,10 +188,10 @@ fun TreeForm(m: AppModel, start: String, first: String? = null, close: () -> Uni
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (crops.size > 1) {
                     Text(t("Which crop"), fontSize = 13.sp, color = Muted)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { crops.forEach { c -> PickChip(crop.id == c.id, { crop = c; with = "" }, label = { ChipText("${c.icon} ${t(c.name)}") }) } }
+                    ChipRow { crops.forEach { c -> PickChip(crop.id == c.id, { crop = c; with = "" }, label = { ChipText("${c.icon} ${t(c.name)}") }) } }
                 } else Text("${crop.icon} ${t(crop.name)}", fontWeight = FontWeight.Bold)
                 crop.have?.let { Text(t("There now: %d").format(it), fontSize = 13.sp, color = Muted) }
-                if (losing) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (losing) ChipRow {
                     PickChip(change == "died", { change = "died" }, label = { ChipText("🥀 " + t("Died")) })
                     PickChip(change == "removed", { change = "removed" }, label = { ChipText("🪓 " + t("Cut or taken out")) })
                 }
@@ -201,7 +201,7 @@ fun TreeForm(m: AppModel, start: String, first: String? = null, close: () -> Uni
                 if (losing) {
                     InputField(cause, { cause = it.take(120) }, label = { Text(t("Cause (optional)")) }, placeholder = { Text(t("e.g. Pest, storm, old age")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Text(t("Replaced with"), fontWeight = FontWeight.Bold)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ChipRow {
                         PickChip(with.isEmpty(), { with = "" }, label = { ChipText(t("Not replaced")) })
                         PickChip(with == "same", { with = "same" }, label = { ChipText("${crop.icon} ${t(crop.name)}") })
                         treeCrops(p).filter { it.id != crop.id && it.status != "harvested" }.forEach { c -> val id = c.id.ifEmpty { "main" }; PickChip(with == id, { with = id }, label = { ChipText("${c.icon} ${t(c.name)}") }) }

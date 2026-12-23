@@ -11,10 +11,9 @@ each other, so both always have everything. Nothing goes through the internet or
 
 ## What it does
 
-At the top: the farm name (tap it to switch farm when you have several) and, on every page, four small things:
+At the top: the farm name (tap it to switch farm when you have several) and, on every page, three small things:
 
 - **the sync pill**: LIVE, SYNCING, OFFLINE or ON PHONE (not paired). Tap it for the sync details;
-- **the eye**: hides every amount as `••••` until you tap it again. The choice is kept on the phone;
 - **the bell**: urgent tasks, problems and what was just saved, with a count of the new ones. Swipe one left to dismiss
   it. Finished tasks leave by themselves. The list lives in memory only and starts afresh with the app;
 - **the gear**: settings.
@@ -24,6 +23,14 @@ A running line of urgent tasks sits below (tap it to go to Today). While the lap
 Everything still saves on the phone and goes to the laptop at the next sync.
 
 Swipe sideways, or tap the bar at the bottom, to change tab. With the phone on its side, the tabs move to the left edge.
+
+**Forms keep what you typed.** Dragging a form does nothing. Going back or tapping outside a half-filled form asks
+"Close without saving?" first; an empty form closes at once, and **Cancel** always closes. A question you started under
+**Ask for help** or **Identify** is still there if you go to another page and come back.
+
+**Your own names.** Give any animal, flock, plot, plant, hive or store a name with **Edit** (or **＋ Give it a name**) and it
+is shown first everywhere. Its number, like `CHK-26-B001`, never changes: it stays underneath, on the QR label, and can
+be searched.
 
 **Swiping a row never changes anything by itself.** It slides aside to show a button (Watered, Done, Cancel, Remove);
 tapping the button asks first, and most changes can be undone for a few seconds. **Hold a row** to pick it, tap others to

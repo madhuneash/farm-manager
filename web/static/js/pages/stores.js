@@ -2,7 +2,7 @@
 // and fodder stores (silage, hay, straw, cut green fodder) with how long they last for the farm's animals.
 
 import { api, newId, postQueued } from "../api.js";
-import { h, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor } from "../ui.js";
+import { h, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, callName, nameAndCode } from "../ui.js";
 import { farmPath, isManager, cur } from "../state.js";
 import { notesCard } from "./notes.js";
 import { writtenCard } from "./written.js";
@@ -67,7 +67,7 @@ function storeRow(x) {
   const todo = [x.next_water && x.next_water <= today() ? "💧 check moisture" : null, x.next_turn && x.next_turn <= today() ? "🔄 turn it" : null].filter(Boolean).join(" · ");
   return h("a", { class: "item" + (x.stage === "closed" || x.stage === "empty" ? " faint" : ""), href: `#/store/${x.id}` },
     h("span", { class: "ico" }, x.icon),
-    h("div", { class: "main-text" }, h("div", { class: "title" }, `${x.code}${x.name ? " · " + x.name : ""}`), h("div", { class: "meta" }, bits),
+    h("div", { class: "main-text" }, h("div", { class: "title" }, `${nameAndCode(x)}`), h("div", { class: "meta" }, bits),
       todo ? h("div", { class: "small warn-text" }, todo) : null),
     h("div", { class: "right small" }, STAGE[x.stage] || x.stage, next ? h("div", { class: "faint" }, next) : null));
 }
@@ -80,7 +80,7 @@ export async function storeProfile(el, id) {
   const open = x.stage !== "closed";
   el.append(h("div", { class: "page-head" },
     h("div", null, h("a", { href: "#/stores", class: "small" }, "← Fodder & compost"),
-      h("h1", null, `${x.icon} ${x.code}${x.name ? " · " + x.name : ""}`),
+      h("h1", null, `${x.icon} ${nameAndCode(x)}`),
       h("p", { class: "sub" }, [x.kind_name, x.crop, x.site, STAGE[x.stage]].filter(Boolean).join(" · "))),
     h("div", { class: "row" },
       open && compost ? (() => { const [t, l] = { ready: ["harvest", "🧺 Harvest"], making: ["water", "💧 Watered"] }[x.stage] || ["use", "🥄 Used"]; return h("button", { class: "btn primary", onclick: () => logModal(x, t) }, l); })() : null,
@@ -94,8 +94,8 @@ export async function storeProfile(el, id) {
   if (x.next_turn && x.next_turn <= today()) todo.push("🔄 Time to turn the heap so air gets in.");
   if (compost && x.stage === "ready") todo.push("🧺 It should be ready: dark, crumbly and smelling of earth. Stop watering a few days before, then harvest.");
   if (todo.length) el.append(h("div", { class: "card warn-card" }, todo.map((t) => h("p", null, t))));
-  el.append(writtenCard({ type: "store", id: x.id, label: [x.code, x.name].filter(Boolean).join(" · ") }));
-  if (open) el.append(notesCard({ type: "store", id: x.id, label: [x.code, x.name].filter(Boolean).join(" · ") }));
+  el.append(writtenCard({ type: "store", id: x.id, label: nameAndCode(x) }));
+  if (open) el.append(notesCard({ type: "store", id: x.id, label: nameAndCode(x) }));
 
   el.append(h("div", { class: "grid cols-2", style: { marginTop: "16px" } },
     h("div", { class: "card" }, h("h2", null, "📋 Details"),
@@ -152,7 +152,7 @@ export function storeModal(existing, s, group) {
     field("notes", "Notes", { type: "textarea", value: x.notes }),
     err,
     h("div", { class: "modal-foot" }, h("button", { class: "btn primary", type: "submit" }, existing ? "Save" : "Add")));
-  const m = modal({ title: existing ? `Edit ${x.code}` : compost ? "Add a compost bed" : "Add a fodder store", icon: compost ? "🪱" : "🌾", body: form, wide: true });
+  const m = modal({ title: existing ? `Edit ${callName(x)}` : compost ? "Add a compost bed" : "Add a fodder store", icon: compost ? "🪱" : "🌾", body: form, wide: true });
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const d = formData(form);
@@ -187,7 +187,7 @@ export function logModal(x, type) {
   const form = h("form", { class: "form" }, typeSel, field("date", "When", { type: "date", value: today(), max: today() }), extra,
     field("notes", "Notes", { type: "textarea" }), err,
     h("div", { class: "modal-foot" }, h("button", { class: "btn primary", type: "submit" }, "Save")));
-  const m = modal({ title: `${x.code}: log`, icon: x.icon, body: form });
+  const m = modal({ title: `${callName(x)}: log`, icon: x.icon, body: form });
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const d = formData(form);

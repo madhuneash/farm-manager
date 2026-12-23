@@ -141,7 +141,7 @@ private fun AiSection(m: AppModel) {
         if (hasKey) {
             Text("✅ " + t("A key is saved on this phone."), fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ButtonRow {
                 PopButton({ m.testAi() }, enabled = !m.busy) { ButtonText(t("Test connection")) }
                 GhostButton({ m.setClaudeKey(""); hasKey = false }, enabled = !m.busy) { ButtonText(t("Remove key")) }
             }
@@ -194,7 +194,7 @@ private fun LookSection(m: AppModel) {
 @Composable
 private fun LanguageSection(m: AppModel) {
     Panel(t("Language")) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ChipRow {
             L.languages.forEach { (code, name) -> PickChip(selected = L.lang == code, onClick = { m.setLanguage(code) }, label = { ChipText(name) }) }
         }
         Spacer(Modifier.height(6.dp))

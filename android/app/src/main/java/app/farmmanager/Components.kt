@@ -1,5 +1,12 @@
 package app.farmmanager
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.SheetValue
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.draw.clipToBounds
@@ -121,13 +128,19 @@ fun FormSheet(
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
 ) {
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val form = remember { FormState() }
+    // The form can't be dragged away. Back and a tap outside close it at once only while nothing was filled in.
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !form.touched || run { form.asking = true; false } })
     ModalBottomSheet(
         onDismissRequest = onDismissRequest, sheetState = state, modifier = modifier, containerColor = Palette.Deep, contentColor = Palette.Text,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), dragHandle = { BottomSheetDefaults.DragHandle(color = Palette.Muted) },
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), dragHandle = null, sheetGesturesEnabled = false,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
     ) {
+        BackHandler { if (form.touched) form.asking = true else onDismissRequest() }
+        if (form.asking) LeaveForm({ form.asking = false }) { form.asking = false; form.touched = false; onDismissRequest() }
+        CompositionLocalProvider(LocalForm provides form) {
         val room = Ui.searching && WindowInsets.isImeVisible
-        Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
+        Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp)) {
             if (!room) title?.let {
                 ProvideTextStyle(MaterialTheme.typography.headlineSmall) { it() }
                 Spacer(Modifier.height(16.dp))
@@ -142,7 +155,34 @@ fun FormSheet(
                 confirmButton()
             }
         }
+        }
     }
+}
+
+/** Whether anything was filled in on a form, and whether it is asking before it closes. */
+class FormState {
+    var touched by mutableStateOf(false)
+    var asking by mutableStateOf(false)
+}
+
+/** The form a field or chip is on, if it is on one. */
+val LocalForm = compositionLocalOf<FormState?> { null }
+
+/** Asked when a half-filled form is about to close. */
+@Composable
+private fun LeaveForm(stay: () -> Unit, leave: () -> Unit) = AlertDialog(
+    onDismissRequest = stay, containerColor = Palette.CardHigh, titleContentColor = Palette.Text, textContentColor = Palette.Text,
+    title = { Text(t("Close without saving?")) },
+    text = { Text(t("What you filled in here will be lost.")) },
+    confirmButton = { PopButton(stay) { ButtonText(t("Keep editing")) } },
+    dismissButton = { TextButton(leave) { ButtonText(t("Close"), color = Bad) } },
+)
+
+/** Words typed on a page rather than a form: they are still there after going to another page and back. */
+object Drafts {
+    private val kept = mutableStateMapOf<String, String>()
+    operator fun get(key: String) = kept[key].orEmpty()
+    operator fun set(key: String, words: String) { if (words.isEmpty()) kept.remove(key) else kept[key] = words }
 }
 
 // ---------------------------------------------------------------- text fields
@@ -176,8 +216,9 @@ fun InputField(
     val clear: (@Composable () -> Unit)? = trailingIcon ?: if (clearable && enabled && !readOnly && value.isNotEmpty() && visualTransformation == VisualTransformation.None) {
         { IconButton({ onValueChange("") }) { Icon(Icons.Rounded.Close, t("Clear"), tint = Muted) } }
     } else null
+    val form = LocalForm.current
     // In every amount box a second decimal point replaces the first.
-    val change: (String) -> Unit = if (keyboardOptions.keyboardType == KeyboardType.Decimal) { new -> onValueChange(oneDecimal(value, new)) } else onValueChange
+    val change: (String) -> Unit = if (keyboardOptions.keyboardType == KeyboardType.Decimal) { new -> form?.touched = true; onValueChange(oneDecimal(value, new)) } else { new -> if (new != value) form?.touched = true; onValueChange(new) }
     OutlinedTextField(
         value, change, modifier, enabled = enabled, readOnly = readOnly, label = label, placeholder = placeholder,
         leadingIcon = leadingIcon, trailingIcon = clear, supportingText = supportingText, isError = isError,

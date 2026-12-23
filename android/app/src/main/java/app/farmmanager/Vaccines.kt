@@ -80,15 +80,15 @@ fun LazyListScope.vaccineSection(m: AppModel, type: String, r: JSONObject) {
                 else -> Text(t("No vaccines are set for this kind of animal. Add them to the farm's vaccine list."), color = Muted)
             }
             Spacer(Modifier.height(8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (doses.isNotEmpty()) PopButton({ Ui.sheet = { close -> GiveSheet(m, "$type|${r.s("id")}", r.s("tag"), doses, null, close) } }) { ButtonText("💉 " + t("Record a vaccination"), "💉 " + t("Record")) }
-                GhostButton({ m.open(Page.Vaccines(r.s("species_id"), "$type|${r.s("id")}", r.s("tag"))) }) {
+            ButtonRow {
+                if (doses.isNotEmpty()) PopButton({ Ui.sheet = { close -> GiveSheet(m, "$type|${r.s("id")}", callName(r), doses, null, close) } }) { ButtonText("💉 " + t("Record a vaccination"), "💉 " + t("Record")) }
+                GhostButton({ m.open(Page.Vaccines(r.s("species_id"), "$type|${r.s("id")}", callName(r))) }) {
                     ButtonText("📋 " + t(if (type == "batch") "This batch's schedule" else "This animal's schedule"), "📋 " + t("Vaccine list"))
                 }
             }
         }
     }
-    items(doses) { d -> DoseCard(m, "$type|${r.s("id")}", r.s("tag"), doses, d) }
+    items(doses) { d -> DoseCard(m, "$type|${r.s("id")}", callName(r), doses, d) }
 }
 
 @Composable
@@ -123,7 +123,7 @@ private fun GiveSheet(m: AppModel, subject: String, tag: String, doses: List<JSO
         title = { Text("💉 " + t("Vaccination of %s").format(tag)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (vaccine == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (vaccine == null) ChipRow {
                     doses.forEach { d -> PickChip(id == d.s("vaccine_id"), { id = d.s("vaccine_id") }, label = { ChipText(d.s("name")) }) }
                 } else Text(doses.first { it.s("vaccine_id") == vaccine }.s("name"), fontWeight = FontWeight.Bold)
                 DateField(t("Given on"), date, { date = it })
@@ -151,7 +151,7 @@ fun VaccinesScreen(m: AppModel, page: Page.Vaccines) {
     }.sortedBy { it.second.s("due") }
     LazyColumn(Modifier.fillMaxSize()) {
         // On top, as it narrows both lists below: under the first one, the page would jump when that list gets shorter.
-        if (page.species == null) item(key = "kinds") { FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (page.species == null) item(key = "kinds") { ChipRow(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                 kinds.forEach { k -> PickChip(kind == k, { kind = if (kind == k) null else k }, label = { ChipText("${speciesIcon(k)} ${t(speciesName(k))}") }) }
             } }
         item {
@@ -160,7 +160,7 @@ fun VaccinesScreen(m: AppModel, page: Page.Vaccines) {
                 due.take(40).forEach { (s, d) ->
                     val (status, color) = doseLook(d)
                     Column(Modifier.fillMaxWidth().clickable { m.open(if (s.s("subject_type") == "batch") Page.Batch(s.s("subject_id")) else Page.Animal(s.s("subject_id"))) }.padding(vertical = 6.dp)) {
-                        Text("${speciesIcon(s.s("species_id"))} ${s.s("tag")} · ${d.s("name")}", fontWeight = FontWeight.SemiBold)
+                        Text("${speciesIcon(s.s("species_id"))} ${callName(s)} · ${d.s("name")}", fontWeight = FontWeight.SemiBold)
                         Text(status, fontSize = 13.sp, color = color)
                     }
                 }
@@ -236,11 +236,11 @@ private fun VaccineForm(m: AppModel, v: JSONObject, kinds: List<String>, preset:
                 InputField(disease, { disease = it.take(160) }, label = { Text(t("Disease it prevents")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (own != null) Text(onlyHere(own), fontSize = 13.sp, color = Muted)
                 else Text(t("Which animals get it"), fontSize = 13.sp, color = Muted)
-                if (own == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (own == null) ChipRow {
                     (kinds + species).distinct().forEach { k -> PickChip(k in species, { species = if (k in species) species - k else species + k }, label = { ChipText("${speciesIcon(k)} ${t(speciesName(k))}") }) }
                 }
                 if (own == null && id != null) Text(t("The change counts for every animal chosen here.") + " " + t("Animals and batches where you changed it keep their own."), fontSize = 12.sp, color = Muted)
-                if (own?.startsWith("animal|") != true) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (own?.startsWith("animal|") != true) ChipRow {
                     listOf("" to t("Both sexes"), "female" to t("Females only"), "male" to t("Males only")).forEach { (k, l) -> PickChip(sex == k, { sex = k }, label = { ChipText(l) }) }
                 }
                 dayField(first, t("Age at the first dose (days)")) { first = it }

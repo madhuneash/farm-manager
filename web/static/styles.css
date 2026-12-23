@@ -224,7 +224,7 @@ html[data-time="night"] .firefly { animation: firefly 9s ease-in-out infinite; }
 .topbar .farm-select { max-width: 260px; }
 .search { flex: 1; min-width: 180px; position: relative; }
 .search input { width: 100%; padding-left: 38px; }
-.search .ico { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); opacity: .6; }
+.search > .ico { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); opacity: .6; }
 .search-results { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 20; }
 
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 6px 0 18px; }
@@ -244,6 +244,7 @@ html[data-time="night"] .page-head h1 { text-shadow: 0 2px 12px rgba(0,0,0,.5); 
 .grid.cols-2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
 .grid.cols-3 { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 .stack > * + * { margin-top: 16px; }
+#view > .card + .card { margin-top: 16px; }
 .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .row.between { justify-content: space-between; }
 .spacer { flex: 1; }
@@ -389,7 +390,15 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .fact { background: var(--bg-soft); border-radius: 12px; padding: 10px 12px; }
 .fact .k { font-size: .75rem; color: var(--text-faint); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
 .fact .v { font-weight: 700; margin-top: 2px; word-break: break-word; }
-.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: stretch; }
+/* Four or more buttons stand in equal columns, so their edges line up. */
+.actions:has(> .btn:nth-of-type(4)) { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+@media (max-width: 640px) {
+  .actions > .btn { flex: 1 1 140px; gap: 6px; }
+  .actions > .btn.small { padding-inline: 6px; font-size: .8rem; }
+  .actions:has(> .btn:nth-of-type(4)) { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .modal-foot > .btn { flex: 1 1 0; }
+}
 .banner { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 14px; font-weight: 600; }
 .banner.alert { background: rgba(217,68,59,.12); color: var(--alert); border: 1px solid rgba(217,68,59,.3); }
 .banner.warn { background: rgba(242,169,59,.15); color: #9a6200; border: 1px solid rgba(242,169,59,.35); }

@@ -3,7 +3,7 @@
 // moves and losses. The apiary page adds up honey per box per year and the money.
 
 import { api, newId, postQueued } from "../api.js";
-import { h, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, age } from "../ui.js";
+import { h, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, age, callName, nameAndCode } from "../ui.js";
 import { farmPath, isManager, cur } from "../state.js";
 import { notesCard } from "./notes.js";
 import { writtenCard } from "./written.js";
@@ -80,7 +80,7 @@ function hiveRow(x) {
   return h("a", { class: "item" + (x.kept ? "" : " faint"), href: `#/hive/${x.id}` },
     h("span", { class: "ico" }, x.bee_icon || "🐝"),
     h("div", { class: "main-text" },
-      h("div", { class: "title" }, `${x.code}${x.name ? " · " + x.name : ""}`),
+      h("div", { class: "title" }, `${nameAndCode(x)}`),
       h("div", { class: "meta" }, bits),
       warn ? h("div", { class: "small warn-text" }, warn) : null),
     h("div", { class: "right small" }, STATUS[x.status] || x.status, next ? h("div", { class: "faint" }, next) : null));
@@ -106,7 +106,7 @@ export async function hiveProfile(el, id) {
   const x = data.hive, a = ap.apiary;
   el.append(h("div", { class: "page-head" },
     h("div", null, h("a", { href: "#/apiary", class: "small" }, "← Apiary"),
-      h("h1", null, `${x.bee_icon || "🐝"} ${x.code}${x.name ? " · " + x.name : ""}`),
+      h("h1", null, `${x.bee_icon || "🐝"} ${nameAndCode(x)}`),
       h("p", { class: "sub" }, [x.bee_name, a.boxes[x.box_type], x.site, STATUS[x.status]].filter(Boolean).join(" · "))),
     x.kept ? h("div", { class: "row" },
       h("button", { class: "btn primary", onclick: () => logModal(x, "inspection") }, "🔍 Inspect"),
@@ -121,9 +121,9 @@ export async function hiveProfile(el, id) {
   if (x.swarm_risk) warn.push("⚠️ Queen cells at the last inspection: the colony may swarm. Give it more room, or split it.");
   if (x.harvest_lock_till) warn.push(`🔒 Treated: don't take honey until after ${fmtDate(x.harvest_lock_till)}.`);
   if (warn.length) el.append(h("div", { class: "card warn-card" }, warn.map((w) => h("p", null, w))));
-  el.append(writtenCard({ type: "hive", id: x.id, label: [x.code, x.name].filter(Boolean).join(" · ") }));
-  if (x.kept) el.append(helpCard("hive", x.id, [x.code, x.name].filter(Boolean).join(" · ")));
-  if (x.kept) el.append(notesCard({ type: "hive", id: x.id, label: [x.code, x.name].filter(Boolean).join(" · ") }));
+  el.append(writtenCard({ type: "hive", id: x.id, label: nameAndCode(x) }));
+  if (x.kept) el.append(helpCard("hive", x.id, nameAndCode(x)));
+  if (x.kept) el.append(notesCard({ type: "hive", id: x.id, label: nameAndCode(x) }));
 
   const years = Object.keys(x.honey_kg_by_year || {}).sort().reverse();
   el.append(h("div", { class: "grid cols-2", style: { marginTop: "16px" } },
@@ -208,7 +208,7 @@ export function hiveModal(existing, a) {
     field("notes", "Notes", { type: "textarea", value: x.notes }),
     err,
     h("div", { class: "modal-foot" }, h("button", { class: "btn primary", type: "submit" }, existing ? "Save" : "Add hive")));
-  const m = modal({ title: existing ? `Edit ${x.code}` : "Add a hive", icon: "🐝", body: form, wide: true });
+  const m = modal({ title: existing ? `Edit ${callName(x)}` : "Add a hive", icon: "🐝", body: form, wide: true });
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const d = formData(form);
@@ -233,7 +233,7 @@ function splitModal(x) {
     field("queen_born_on", "Queen given on (leave empty if none)", { type: "date", max: today() }),
     err,
     h("div", { class: "modal-foot" }, h("button", { class: "btn primary", type: "submit" }, "Make the split")));
-  const m = modal({ title: `Split ${x.code}`, icon: "✂️", body: form });
+  const m = modal({ title: `Split ${callName(x)}`, icon: "✂️", body: form });
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const d = formData(form);
@@ -285,7 +285,7 @@ export function logModal(x, type = "inspection") {
   const form = h("form", { class: "form" }, typeSel, field("date", "When", { type: "date", value: today(), max: today() }), extra,
     field("notes", "Notes", { type: "textarea" }), err,
     h("div", { class: "modal-foot" }, h("button", { class: "btn primary", type: "submit" }, "Save")));
-  const m = modal({ title: `${x.code}: log`, icon: "🐝", body: form, wide: true });
+  const m = modal({ title: `${callName(x)}: log`, icon: "🐝", body: form, wide: true });
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const d = formData(form);

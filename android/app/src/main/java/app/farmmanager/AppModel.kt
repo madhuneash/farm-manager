@@ -137,10 +137,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The eye: hides or shows every amount in the app at once. */
-    fun togglePrivacy() {
-        Privacy.hidden = !Privacy.hidden
-        session.hideMoney = Privacy.hidden
-    }
 
     // ---------------------------------------------------------------- AI (the farmer's own Claude key)
 
@@ -439,7 +435,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         detailNotes = emptyList()
         written = emptyList()
         if (p is Page.Identify) idRun = null
-        if (p is Page.Help) { helpList = null; helpPhotos = emptyList(); helpError = null }
+        if (p is Page.Help) { helpList = null; if (p != helpFor) helpPhotos = emptyList(); helpFor = p; helpError = null }
         work { a -> loadDetail(a) }
     }
 
@@ -1008,6 +1004,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** The questions of the open Help page, newest first; null until loaded. */
     var helpList by mutableStateOf<List<JSONObject>?>(null)
+    private var helpFor: Page.Help? = null // whose question the photos belong to, so they wait while another page is open
     var helpPhotos by mutableStateOf<List<HelpPhoto>>(emptyList())
     var helpBusy by mutableStateOf(false)
     var helpError by mutableStateOf<String?>(null)

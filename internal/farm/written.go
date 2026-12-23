@@ -193,9 +193,7 @@ func (s *Store) SearchNotes(ctx context.Context, farmID, about, words string) (f
 				return nil, 0, err
 			}
 			t := thing{code, strings.ToLower(code + " " + name)}
-			if name != "" {
-				t.label += " (" + name + ")"
-			}
+			t.label = called(name, code)
 			things[x.typ+"|"+id] = t
 			if strings.TrimSpace(notes) != "" {
 				record = append(record, WrittenNote{SubjectType: x.typ, SubjectID: id, Text: notes})
@@ -210,7 +208,7 @@ func (s *Store) SearchNotes(ctx context.Context, farmID, about, words string) (f
 		t := thing{label: code, names: strings.ToLower(code + " " + strings.Join(names, " "))}
 		for _, n := range names {
 			if n != "" && n != code {
-				t.label += " (" + n + ")"
+				t.label = called(n, code)
 				break
 			}
 		}

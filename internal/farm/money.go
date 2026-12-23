@@ -159,7 +159,7 @@ func (s *Store) checkLink(ctx context.Context, q queryer, farmID, linkType, link
 }
 
 const moneyCols = `m.id, m.kind, m.category, m.amount_minor, m.currency, m.date, m.description, m.link_type, m.link_id,
-	CASE m.link_type WHEN 'animal' THEN COALESCE(a.tag,'') WHEN 'batch' THEN COALESCE(b.tag,'') WHEN 'location' THEN COALESCE(l.code,'') WHEN 'plot' THEN COALESCE(p.code,'') WHEN 'houseplant' THEN COALESCE(hp.code,'') WHEN 'propagation' THEN COALESCE(pr.code,'') WHEN 'hive' THEN COALESCE(hv.code,'') WHEN 'apiary' THEN 'Apiary'
+	CASE m.link_type WHEN 'animal' THEN COALESCE(NULLIF(a.nickname,'') || ' (' || a.tag || ')', a.tag, '') WHEN 'batch' THEN COALESCE(NULLIF(b.name,'') || ' (' || b.tag || ')', b.tag, '') WHEN 'location' THEN COALESCE(l.code,'') WHEN 'plot' THEN COALESCE(NULLIF(NULLIF(p.name,''), p.code) || ' (' || p.code || ')', p.code, '') WHEN 'houseplant' THEN COALESCE(NULLIF(hp.nickname,'') || ' (' || hp.code || ')', hp.code, '') WHEN 'propagation' THEN COALESCE(pr.code,'') WHEN 'hive' THEN COALESCE(NULLIF(hv.name,'') || ' (' || hv.code || ')', hv.code, '') WHEN 'apiary' THEN 'Apiary'
 		WHEN 'species' THEN m.link_id ELSE 'Whole farm' END,
 	m.useful_life_years, m.source_event_id, m.created_by, COALESCE(u.name,''), m.created_at, m.voided_at, m.void_reason`
 const moneyFrom = ` FROM money_entries m LEFT JOIN users u ON u.id=m.created_by

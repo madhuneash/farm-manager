@@ -60,10 +60,7 @@ func (s *Store) FarmGrowth(ctx context.Context, farmID string) ([]Growth, error)
 		if !ok || plan.FromStage {
 			continue
 		}
-		label := a.Tag
-		if a.Nickname != "" {
-			label += " (" + a.Nickname + ")"
-		}
+		label := called(a.Nickname, a.Tag)
 		g := Growth{SubjectType: "animal", SubjectID: a.ID, Tag: a.Tag, Label: label, SpeciesID: a.SpeciesID, Head: 1, BornOn: *a.DOB}
 		fill(&g, plan, daysBetween(*a.DOB, today), *a.DOB)
 		totals(&g)
@@ -81,10 +78,7 @@ func (s *Store) FarmGrowth(ctx context.Context, farmID string) ([]Growth, error)
 		if !ok {
 			continue
 		}
-		label := b.Tag
-		if b.Name != "" {
-			label += " (" + b.Name + ")"
-		}
+		label := called(b.Name, b.Tag)
 		g := Growth{SubjectType: "batch", SubjectID: b.ID, Tag: b.Tag, Label: label, SpeciesID: b.SpeciesID, Head: b.LiveCount}
 		if plan.FromStage {
 			// Fish are stocked at any stage, so the clock runs from when the batch entered its stage.

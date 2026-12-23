@@ -1,5 +1,6 @@
 package app.farmmanager
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.clickable
@@ -112,7 +113,7 @@ fun NoteRow(m: AppModel, n: JSONObject, showSubject: Boolean, edit: (() -> Unit)
                 if (n.s("note").isNotEmpty()) Text(n.s("note"), fontSize = 13.sp, maxLines = 3)
             }
         }
-        if (n.s("status") == "open") FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 28.dp)) {
+        if (n.s("status") == "open") ButtonRow(Modifier.padding(start = 28.dp)) {
             GhostButton({ m.noteDone(n) }) { ButtonText("✔ " + t("Done")) }
             TextButton({ snooze = true }) { ButtonText("⏰ " + t("Later")) }
         }
@@ -159,11 +160,11 @@ fun NoteForm(m: AppModel, s: NoteSubject, n: JSONObject?, close: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 InputField(title, { title = it.take(120) }, label = { Text(t("Remind me to…")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                if (n == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (n == null) ChipRow {
                     noteSuggestions(s).forEach { sug -> PickChip(title == t(sug), { title = t(sug) }, label = { ChipText(t(sug)) }) }
                 }
                 Text(t("When") + " · " + t("the time is optional"), fontWeight = FontWeight.Bold)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChipRow {
                     listOf(t("Today") to 0L, t("Tomorrow") to 1L, t("In 3 days").replace("%d", "3") to 3L, t("Next week") to 7L, t("In a month") to 30L).forEach { (label, d) ->
                         val v = today.plusDays(d).toString()
                         PickChip(day == v, { day = v }, label = { ChipText(label) })
@@ -174,11 +175,11 @@ fun NoteForm(m: AppModel, s: NoteSubject, n: JSONObject?, close: () -> Unit) {
                     InputField(time, { time = it.take(5) }, label = { Text(t("Time"), maxLines = 1) }, placeholder = { Text("07:00") }, singleLine = true, isError = !timeOk,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChipRow {
                     listOf("06:00", "07:00", "09:00", "17:00", "18:00").forEach { v -> PickChip(time == v, { time = if (time == v) "" else v }, label = { ChipText(v) }) }
                 }
                 Text(t("Repeat"), fontWeight = FontWeight.Bold)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChipRow {
                     repeatChoices.forEach { (k, l) -> PickChip(repeats == k, { repeats = k }, label = { ChipText(t(l)) }) }
                 }
                 if (repeats == "days") InputField(every, { every = it.filter(Char::isDigit).take(3) }, label = { Text(t("Every how many days")) }, singleLine = true, isError = !everyOk,
@@ -230,7 +231,7 @@ fun RemindersScreen(m: AppModel) {
             Text(t("Notes for yourself and the team, with a day and time."), color = Muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             // Add goes under the choices where all three have no room side by side.
             EdgeRow(Modifier.padding(horizontal = 16.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChipRow {
                     PickChip(!history, { history = false }, label = { ChipText(t("Open")) })
                     PickChip(history, { history = true }, label = { ChipText(t("Done and cancelled")) })
                 }
@@ -253,7 +254,7 @@ fun RemindersScreen(m: AppModel) {
                             if (n.s("note").isNotEmpty()) Text(n.s("note"), fontSize = 13.sp)
                         } else NoteRow(m, n, showSubject = true, edit = null)
                         val target = taskPage(n)
-                        if (target != null) TextButton({ m.open(target) }) { ButtonText(t("Open %s").format(n.s("subject_label")), fontSize = 13.sp) }
+                        if (target != null) TextButton({ m.open(target) }, Modifier.padding(start = 28.dp), contentPadding = PaddingValues(horizontal = 0.dp)) { ButtonText(t("Open %s").format(n.s("subject_label")), fontSize = 13.sp) }
                     }
                 }
             }

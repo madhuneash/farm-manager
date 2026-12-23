@@ -76,12 +76,6 @@ internal object Ui {
     }
 }
 
-/** The eye in the top bar: every amount shows as dots. Applied in [money], so no screen can forget it. */
-object Privacy {
-    var hidden by mutableStateOf(false)
-    const val DOTS = "••••"
-}
-
 /** One line in the bell. [key] marks an urgent task, which leaves by itself once it is dealt with. */
 data class Notice(val id: Long, val icon: String, val title: String, val detail: String, val at: LocalDateTime,
                   val read: Boolean = false, val page: Page? = null, val key: String? = null)

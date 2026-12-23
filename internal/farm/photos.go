@@ -262,12 +262,12 @@ func (s *Store) Slides(ctx context.Context, farmID string, limit int) ([]Slide, 
 		limit = 20
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+photoCols+`, label FROM (
-		SELECT p.*, a.tag || CASE WHEN a.nickname<>'' THEN ' · ' || a.nickname ELSE '' END AS label,
+		SELECT p.*, CASE WHEN a.nickname<>'' THEN a.nickname || ' · ' ELSE '' END || a.tag AS label,
 			ROW_NUMBER() OVER (PARTITION BY p.subject_type, p.subject_id ORDER BY p.created_at DESC, p.rowid DESC) AS n
 		FROM photos p JOIN animals a ON p.subject_type='animal' AND a.id=p.subject_id AND a.farm_id=p.farm_id
 		WHERE p.farm_id=? AND a.status IN (`+activeStatusesSQL+`)
 		UNION ALL
-		SELECT p.*, b.tag || CASE WHEN b.name<>'' THEN ' · ' || b.name ELSE '' END,
+		SELECT p.*, CASE WHEN b.name<>'' THEN b.name || ' · ' ELSE '' END || b.tag,
 			ROW_NUMBER() OVER (PARTITION BY p.subject_type, p.subject_id ORDER BY p.created_at DESC, p.rowid DESC)
 		FROM photos p JOIN batches b ON p.subject_type='batch' AND b.id=p.subject_id AND b.farm_id=p.farm_id
 		WHERE p.farm_id=? AND b.status='active'

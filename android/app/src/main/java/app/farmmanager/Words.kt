@@ -865,8 +865,6 @@ internal object Words {
         "Assistant" to ("உதவியாளர்" to "सहायक"),
         "Colours" to ("நிறங்கள்" to "रंग"),
         "Dismiss" to ("நிராகரி" to "हटाएँ"),
-        "Hide amounts" to ("தொகைகளை மறை" to "रकम छिपाएँ"),
-        "Show amounts" to ("தொகைகளைக் காட்டு" to "रकम दिखाएँ"),
         "Live" to ("நேரலை" to "लाइव"),
         "Offline" to ("இணைப்பு இல்லை" to "ऑफ़लाइन"),
         "On phone" to ("போனில்" to "फ़ोन पर"),

@@ -1,7 +1,7 @@
 // Breeding: who is expecting and when, a pairing checker, and the cycle table for each species.
 
 import { api } from "../api.js";
-import { h, clear, fmtDate, relDays, empty, label } from "../ui.js";
+import { h, clear, fmtDate, relDays, empty, label, nameAndCode } from "../ui.js";
 import { farmPath, species, enabledSpecies } from "../state.js";
 
 export async function breedingPage(el) {
@@ -16,7 +16,7 @@ export async function breedingPage(el) {
     return h("a", { class: "item", href: `#/animal/${p.animal_id}` },
       h("span", { class: "ico" }, sp.icon),
       h("div", { class: "main-text" },
-        h("div", { class: "title" }, p.tag, p.nickname ? ` · ${p.nickname}` : "", " ", h("span", { class: "pill " + p.status }, label(p.status))),
+        h("div", { class: "title" }, nameAndCode(p), " ", h("span", { class: "pill " + p.status }, label(p.status))),
         h("div", { class: "meta" }, `Served ${fmtDate(p.service_date)}${p.sire_tag ? " by " + p.sire_tag : ""}${p.inbreeding ? " · ⚠️ " + p.inbreeding : ""}`),
         p.expected_due ? h("div", { class: "progress", style: { marginTop: "6px" } }, h("span", { style: { width: pct + "%" } })) : null),
       h("div", { class: "center", style: { minWidth: "90px" } },
@@ -34,12 +34,12 @@ async function pairingChecker() {
   // A flock can be checked against a rooster as well as a single female.
   const females = [...animals.filter((a) => a.sex === "female"), ...batches.filter((b) => !(species(b.species_id).category || "").startsWith("fish")).map((b) => ({ ...b, nickname: b.name }))];
   const result = h("div", { style: { marginTop: "10px" } });
-  const dam = h("select", null, h("option", { value: "" }, "Choose female or flock…"), females.map((a) => h("option", { value: a.id }, `${species(a.species_id).icon} ${a.tag}${a.nickname ? " · " + a.nickname : ""}`)));
+  const dam = h("select", null, h("option", { value: "" }, "Choose female or flock…"), females.map((a) => h("option", { value: a.id }, `${species(a.species_id).icon} ${nameAndCode(a)}`)));
   const sire = h("select", null, h("option", { value: "" }, "Choose male…"));
   dam.addEventListener("change", () => {
     const d = females.find((a) => a.id === dam.value);
     clear(sire).append(h("option", { value: "" }, "Choose male…"),
-      ...animals.filter((a) => d && a.sex === "male" && a.species_id === d.species_id).map((a) => h("option", { value: a.id }, `${a.tag}${a.nickname ? " · " + a.nickname : ""}`)));
+      ...animals.filter((a) => d && a.sex === "male" && a.species_id === d.species_id).map((a) => h("option", { value: a.id }, `${nameAndCode(a)}`)));
     clear(result);
   });
   sire.addEventListener("change", async () => {

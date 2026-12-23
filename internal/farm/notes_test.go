@@ -19,7 +19,7 @@ func TestReminderNotes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n.Title != "Replace the queen" || n.Status != "open" || n.DaysLeft != 1 || n.SubjectLabel != h.Code+" (Mango tree)" || n.Repeats != "none" {
+	if n.Title != "Replace the queen" || n.Status != "open" || n.DaysLeft != 1 || n.SubjectLabel != "Mango tree ("+h.Code+")" || n.Repeats != "none" {
 		t.Fatalf("new reminder: %+v", n)
 	}
 	rem, _ := s.Reminders(ctx, f)

@@ -131,7 +131,7 @@ class FitsEveryScreenTest {
         } finally {
             shell("wm size reset"); shell("wm density reset"); shell("settings put system font_scale 1.0")
             engine.close()
-            tools.runOnMainSync { L.lang = "en"; Look.style = "silver"; Look.mode = "system"; Privacy.hidden = false; Ui.clearSelection(); Notices.clear() }
+            tools.runOnMainSync { L.lang = "en"; Look.style = "silver"; Look.mode = "system"; Ui.clearSelection(); Notices.clear() }
         }
         assertTrue(problems.distinct().joinToString("\n", prefix = "\n"), problems.isEmpty())
     }
@@ -142,7 +142,7 @@ class FitsEveryScreenTest {
         compose.waitUntil(20_000) { m.phase != Phase.Starting } // its real engine is not built for the emulator
         val farm = engine.replies.getJSONArray("/api/farms").getJSONObject(0)
         tools.runOnMainSync {
-            L.lang = s.lang; Look.style = s.look; Look.mode = s.mode; Privacy.hidden = false
+            L.lang = s.lang; Look.style = s.look; Look.mode = s.mode
             m.api = Api(engine.url, "test"); m.error = null
             m.pickFarm(Farm(farm.getString("id"), farm.getString("name"), farm.getString("currency"), farm.getString("role")))
         }
@@ -299,9 +299,6 @@ class FitsEveryScreenTest {
             compose.waitForIdle(); Thread.sleep(1500); at("today"); down("today", 4)
             press(t("Notifications")); at("bell")
             on { }; tools.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK); compose.waitForIdle()
-            press(t("Hide amounts")); at("amounts hidden")
-            assertEquals("the eye hides every amount", 0, compose.onAllNodesWithText("₹", substring = true).fetchSemanticsNodes().size)
-            press(t("Show amounts"))
 
             on { m.openSpecies("cow") }; at("cows")
             row("Kutti").performTouchInput { longClick() }; compose.waitForIdle(); Thread.sleep(300); at("selecting")

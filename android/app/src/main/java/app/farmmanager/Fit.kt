@@ -1,5 +1,15 @@
 package app.farmmanager
 
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -76,12 +86,15 @@ fun FitText(vararg forms: String, modifier: Modifier = Modifier, style: TextStyl
     val widths = rememberWidths()
     val density = LocalDensity.current
     val words = forms.toList()
-    BoxWithConstraints(modifier, contentAlignment = align) {
-        val fit = remember(words, style, constraints.maxWidth, density) {
-            chooseFit(words.size) { f, s -> widths(words[f], style.scaled(s)) <= constraints.maxWidth }
+    val line = with(density) { (if (style.lineHeight.isSpecified) style.lineHeight else 20.sp).roundToPx() }
+    WithNaturalWidth({ widths(words[0], style) + 1 }, line, modifier) {
+        BoxWithConstraints(contentAlignment = align) {
+            val fit = remember(words, style, constraints.maxWidth, density) {
+                chooseFit(words.size) { f, s -> widths(words[f], style.scaled(s)) <= constraints.maxWidth }
+            }
+            Text(words[fit.form], Modifier.spoken(words[fit.form], words[0]), color = color, style = style.scaled(fit.scale), maxLines = 1,
+                softWrap = false, overflow = TextOverflow.Ellipsis)
         }
-        Text(words[fit.form], Modifier.spoken(words[fit.form], words[0]), color = color, style = style.scaled(fit.scale), maxLines = 1,
-            softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -99,11 +112,12 @@ fun ChipText(vararg forms: String) = FitText(*forms, style = LocalTextStyle.curr
 @Composable
 fun PickChip(selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit, modifier: Modifier = Modifier) {
     val haptic = rememberHaptic()
+    val form = LocalForm.current
     val ink = if (selected) Palette.OnPlatinum else Palette.Text
     Box(modifier.minimumInteractiveComponentSize().widthIn(min = 48.dp).heightIn(min = 36.dp).clip(RoundedCornerShape(50))
         .background(if (selected) Palette.Platinum else Look.card)
         .border(1.dp, if (selected) Palette.EdgeBright else Palette.Edge, RoundedCornerShape(50))
-        .selectable(selected, role = Role.Tab) { haptic(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick); onClick() }
+        .selectable(selected, role = Role.Tab) { haptic(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick); form?.touched = true; onClick() }
         .padding(horizontal = 14.dp, vertical = 7.dp), Alignment.Center) {
         CompositionLocalProvider(LocalContentColor provides ink, LocalTextStyle provides MaterialTheme.typography.labelLarge.copy(color = ink)) { label() }
     }
@@ -162,6 +176,71 @@ fun <T> Segments(options: List<T>, chosen: T, forms: List<(T) -> String>, onPick
         }
     }
 }
+
+/** Lets words that choose their size by the room they get also say how wide they would like to be. */
+@Composable
+private fun WithNaturalWidth(wide: () -> Int, line: Int, modifier: Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier, object : MeasurePolicy {
+        override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+            val p = measurables.single().measure(constraints)
+            return layout(p.width, p.height) { p.place(0, 0) }
+        }
+        override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = wide()
+        override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = wide()
+        override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = line
+        override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = line
+    })
+}
+
+/** How many equal columns [n] things of width [widest] make in [room]: as many as fit, spread evenly over the rows (4 as 2 and 2, not 3 and 1). */
+fun evenColumns(n: Int, widest: Int, room: Int, gap: Int): Int {
+    val most = ((room + gap) / (widest + gap)).coerceIn(1, maxOf(n, 1))
+    val rows = (n + most - 1) / most
+    return if (rows <= 0) 1 else (n + rows - 1) / rows
+}
+
+/** Things in equal columns, so their edges line up down the page. */
+@Composable
+private fun Even(modifier: Modifier, gap: Dp, rowGap: Dp, cell: Dp? = null, stack: Boolean = false, content: @Composable () -> Unit) {
+    Layout(content, modifier.fillMaxWidth()) { all, c ->
+        val g = gap.roundToPx()
+        val room = c.maxWidth
+        val wish = all.map { if (cell != null) cell.roundToPx() else it.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(room) }
+        val cols = if (cell != null) ((room + g) / (cell.roundToPx() + g)).coerceAtLeast(1) else evenColumns(all.size, wish.maxOrNull() ?: 0, room, g)
+        val each = (room - g * (cols - 1)) / cols
+        val rows = mutableListOf<List<Placeable>>()
+        if (cell == null && (all.size == 1 || cols == 1 && !stack)) { // a single one, or names too long for columns: each at its own width
+            var row = mutableListOf<Placeable>(); var x = 0
+            all.forEachIndexed { i, m ->
+                val p = m.measure(Constraints.fixedWidth(wish[i]))
+                if (row.isNotEmpty() && x + p.width > room) { rows += row; row = mutableListOf(); x = 0 }
+                row += p; x += p.width + g
+            }
+            if (row.isNotEmpty()) rows += row
+        } else all.map { it.measure(Constraints.fixedWidth(each)) }.chunked(cols).forEach { rows += it }
+        val tall = rows.map { r -> r.maxOf { it.height } }
+        layout(room, tall.sum() + rowGap.roundToPx() * (rows.size - 1).coerceAtLeast(0)) {
+            var y = 0
+            rows.forEachIndexed { i, r ->
+                var x = 0
+                r.forEach { it.place(x, y + (tall[i] - it.height) / 2); x += it.width + g }
+                y += tall[i] + rowGap.roundToPx()
+            }
+        }
+    }
+}
+
+/** Buttons side by side in equal columns; one under the other, all as wide, where they don't fit. */
+@Composable
+fun ButtonRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) = Even(modifier, 8.dp, 8.dp, stack = true, content = content)
+
+/** Chips and tabs in equal columns. */
+@Composable
+fun ChipRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) = Even(modifier, 8.dp, 0.dp, content = content)
+
+/** Tiles that fill the card from edge to edge, the same width in every card. */
+@Composable
+fun TileRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) = Even(modifier, 8.dp, 8.dp, cell = textColumn(84.dp), content = content)
 
 /** Two links or a line and its link: at each edge when they fit side by side, one under the other when not. */
 @Composable

@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -368,7 +367,7 @@ func (s *Store) subjectLabel(ctx context.Context, farmID, typ, id string) string
 	case "hive":
 		q = `SELECT code, name FROM hives WHERE id=? AND farm_id=?`
 	case "plot":
-		q = `SELECT code, CASE WHEN name<>'' THEN name ELSE crop_name END FROM plots WHERE id=? AND farm_id=?`
+		q = `SELECT code, CASE WHEN name<>'' AND name<>code THEN name ELSE crop_name END FROM plots WHERE id=? AND farm_id=?`
 	case "houseplant":
 		q = `SELECT code, CASE WHEN nickname<>'' THEN nickname ELSE custom_name END FROM houseplants WHERE id=? AND farm_id=?`
 	case "store":
@@ -379,10 +378,15 @@ func (s *Store) subjectLabel(ctx context.Context, farmID, typ, id string) string
 	if err := s.DB.QueryRowContext(ctx, q, id, farmID).Scan(&code, &name); err != nil {
 		return ""
 	}
-	if name != "" {
-		return fmt.Sprintf("%s (%s)", code, name)
+	return called(name, code)
+}
+
+// called is how the app names a record: what the farmer calls it, with its number after it, or the number alone.
+func called(name, code string) string {
+	if name == "" || name == code {
+		return code
 	}
-	return code
+	return name + " (" + code + ")"
 }
 
 // noteReminders puts open reminders due within three days, and overdue ones, on the task list.

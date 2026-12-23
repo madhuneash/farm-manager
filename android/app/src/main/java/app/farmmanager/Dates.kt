@@ -58,7 +58,7 @@ fun DateField(label: String, value: String, change: (String) -> Unit, optional: 
     val other = value.isNotEmpty() && quick.none { it.first.toString() == value }
     Column {
         Text(label, fontSize = 13.sp, color = Muted)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        ChipRow {
             quick.forEach { (d, l) -> PickChip(value == d.toString(), { change(d.toString()) }, label = { ChipText(l) }) }
             PickChip(other, { open = true }, label = { ChipText("📅 " + if (other) dayText(value) else t("Choose a day")) })
             if (optional && other) PickChip(false, { change("") }, label = { ChipText("✕ " + t("Clear")) })

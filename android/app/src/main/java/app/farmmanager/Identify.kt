@@ -93,8 +93,8 @@ fun preparePhoto(ctx: Context, uri: Uri, maxPx: Int = 1600, quality: Int = 85): 
 fun IdentifyScreen(m: AppModel) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var note by rememberSaveable { mutableStateOf("") }
-    var name by rememberSaveable { mutableStateOf("") }
+    val note = Drafts["identify note"]
+    val name = Drafts["identify name"]
     var preview by remember { mutableStateOf<Bitmap?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     val shot = remember { File(ctx.cacheDir, "photos").apply { mkdirs() }.resolve("plant.jpg") }
@@ -106,7 +106,7 @@ fun IdentifyScreen(m: AppModel) {
             try {
                 val (bmp, b64) = withContext(Dispatchers.IO) { preparePhoto(ctx, uri) }
                 preview = bmp
-                m.identify(b64, note)
+                m.identify(b64, note); Drafts["identify note"] = ""
             } catch (e: Exception) {
                 problem = e.message ?: "That photo couldn't be read."
             } finally {
@@ -131,7 +131,7 @@ fun IdentifyScreen(m: AppModel) {
             run == null -> Panel("📷 What plant is this?") {
                 Text(t("Take a photo of the plant, or choose one. Your laptop identifies it, through Pl@ntNet or its AI agent, and sends the answer straight back with how to care for it. Only the photo is sent: no location."), fontSize = 14.sp, color = Muted)
                 Spacer(Modifier.height(8.dp))
-                InputField(note, { note = it.take(300) }, label = { Text("Anything to add? (optional)") }, modifier = Modifier.fillMaxWidth())
+                InputField(note, { Drafts["identify note"] = it.take(300) }, label = { Text("Anything to add? (optional)") }, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 PopButton({ camera.launch(shotUri) }, modifier = Modifier.fillMaxWidth(), enabled = !m.busy) { ButtonText("📷 Take a photo") }
                 GhostButton({ gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !m.busy) { ButtonText("🖼️ Choose from the gallery") }
@@ -147,9 +147,9 @@ fun IdentifyScreen(m: AppModel) {
         if (run == null) {
             Panel("⌨️ " + t("Know its name?")) {
                 Text(t("Type the name and the agent finds how to care for it. This works even when the photo can't be read."), fontSize = 13.sp, color = Muted)
-                InputField(name, { name = it.take(100) }, label = { Text(t("Plant name, e.g. Money plant")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                InputField(name, { Drafts["identify name"] = it.take(100) }, label = { Text(t("Plant name, e.g. Money plant")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(6.dp))
-                GhostButton({ m.identify("", note, name) }, enabled = !m.busy && name.isNotBlank(), modifier = Modifier.fillMaxWidth()) { ButtonText("🔎 " + t("Look it up")) }
+                GhostButton({ m.identify("", note, name); Drafts["identify note"] = ""; Drafts["identify name"] = "" }, enabled = !m.busy && name.isNotBlank(), modifier = Modifier.fillMaxWidth()) { ButtonText("🔎 " + t("Look it up")) }
             }
             RecentIds(m)
         }
@@ -221,7 +221,7 @@ private fun IdentifyResult(m: AppModel, res: org.json.JSONObject?, again: () -> 
             PopButton({ m.addIdentified(nickname, room) }, modifier = Modifier.fillMaxWidth(), enabled = care != null || res.optString("catalog_id").isNotEmpty()) { ButtonText("🪴 Add to my plants") }
         }
         Spacer(Modifier.height(4.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { TextButton(again) { ButtonText("Identify another") } }
+        ButtonRow { TextButton(again) { ButtonText("Identify another") } }
     }
 }
 

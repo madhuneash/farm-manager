@@ -75,7 +75,7 @@ fun FeedTabScreen(m: AppModel) {
                 if (monthly > 0) Text(t("Feed costs about %s a month.").format(money(monthly, feeds.first { it.optLong("monthly_cost_minor") > 0 }.s("currency"))),
                     fontSize = 13.sp, color = Muted)
                 Spacer(Modifier.height(8.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ButtonRow {
                     if (canSetUp(m)) GhostButton({ adding = true }) { ButtonText("＋ " + t("Add a feed")) }
                     GhostButton({ m.open(Page.Feed) }) { ButtonText("🏷️ " + t("Feed prices")) }
                 }
@@ -102,7 +102,7 @@ private fun FeedCard(m: AppModel, f: JSONObject, onMove: (String) -> Unit, onOpe
             Text(basisLine(f), fontSize = 12.sp, color = Muted)
         }
         Spacer(Modifier.height(6.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ButtonRow {
             GhostButton({ onMove("out") }) { ButtonText("➖ " + t("Used")) }
             PopButton({ onMove("in") }) { ButtonText("➕ " + t("Bought")) }
         }
@@ -249,7 +249,7 @@ fun FeedItemDetail(m: AppModel, id: String) {
                 FeedChart(f, height = 180)
                 Spacer(Modifier.height(6.dp))
                 Text(basisLine(f), fontSize = 13.sp)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
+                ButtonRow(Modifier.padding(top = 8.dp)) {
                     GhostButton({ move = "out" }) { ButtonText("➖ " + t("Used")) }
                     PopButton({ move = "in" }) { ButtonText("➕ " + t("Bought")) }
                     if (canSetUp(m)) GhostButton({ edit = true }) { ButtonText("✏️ " + t("Edit")) }

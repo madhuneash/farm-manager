@@ -114,7 +114,7 @@ fun TasksPanel(m: AppModel) {
                 MicroHeader(t("Coming up"))
                 soon.forEach { TaskLine(m, it) }
             }
-            FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ButtonRow(Modifier.padding(top = 8.dp)) {
                 PopButton({ adding = true }) { ButtonText("＋ " + t("Add a task"), "＋ " + t("Add")) }
                 GhostButton({ m.open(Page.Reminders) }) { ButtonText(t("All reminders") + if (m.openNotes > 0) " (${m.openNotes})" else "") }
             }
@@ -136,7 +136,7 @@ private fun TaskLine(m: AppModel, r: JSONObject) {
             }
             if (target != null) Chevron()
         }
-        if (r.s("note_id").isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (r.s("note_id").isNotEmpty()) ButtonRow {
             val n = JSONObject().put("id", r.s("note_id")).put("title", r.s("title")).put("due_time", r.s("time"))
             GhostButton({ m.noteDone(n) }) { ButtonText("✔ " + t("Done")) }
             if (r.optInt("days_left") <= 0) TextButton({ m.snoozeNote(n, LocalDate.now().plusDays(1).toString(), r.s("time")) }) { ButtonText("⏰ " + t("Tomorrow")) }
@@ -176,7 +176,7 @@ fun AlertsScreen(m: AppModel, first: AlertPart) {
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 90.dp)) {
         item {
-            FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ChipRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                 AlertPart.entries.forEach { p -> PickChip(part == p, { part = p }, label = { ChipText(p.icon + " " + t(p.short) + " " + count(p)) }) }
             }
         }

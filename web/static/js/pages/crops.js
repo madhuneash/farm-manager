@@ -12,6 +12,11 @@ import { cropsCard, cropPicker, cropNames, extraCrops } from "./plotcrops.js";
 import { treesCard, treesField, treesIn, treeLine, treeSwap } from "./trees.js";
 import { rerender, go } from "../app.js";
 
+// A plot by the farmer's own name, then its crops and its number.
+const ownName = (p) => p.name === p.code ? "" : p.name || "";
+const plotName = (p) => [ownName(p), cropNames(p), p.code].filter(Boolean).join(" · ");
+const plotLabel = (p) => [ownName(p) || p.crop_name, p.code].filter(Boolean).join(" · ");
+
 const UNIT_LABEL = { m2: "m²", sqft: "sq ft", cent: "cents", guntha: "guntha", acre: "acres", hectare: "ha" };
 const SOILS = [["", "Not sure"], ["sandy", "Sandy / light"], ["loam", "Loam / medium"], ["clay", "Clay / heavy"]];
 const IRRIGATION = [["drip", "💧 Drip"], ["sprinkler", "🌦️ Sprinkler"], ["flood", "🌊 Flood / furrow"], ["manual", "🪣 Hose / can"], ["rainfed", "🌧️ Rain only"]];
@@ -80,7 +85,7 @@ function landMap(plots, land) {
   plots.forEach((p, i) => {
     const pct = p.area_m2 / total * 100;
     map.append(h("a", { class: `plot-tile ${p.status} cat-${p.category}`, href: `#/plot/${p.id}`, style: { flexGrow: String(p.area_m2), flexBasis: `${Math.max(pct, 12)}%`, animationDelay: `${i * 70}ms` },
-      title: `${p.code} · ${cropNames(p)} · ${fmtArea(p.area_m2, land.area_unit)}` },
+      title: `${plotName(p)} · ${fmtArea(p.area_m2, land.area_unit)}` },
       h("div", { class: "sprouts" }, Array.from({ length: Math.min(8, Math.max(2, Math.round(pct / 6))) }, (_, k) =>
         h("span", { class: "sprout", style: { animationDelay: `${(k * 0.37) % 2}s` } }, p.status === "growing" ? p.icon : p.status === "harvested" ? "🟫" : p.status === "planned" ? "·" : ""))),
       h("div", { class: "tile-label" }, h("b", null, p.code), " ", cropNames(p), h("div", { class: "faint" }, fmtArea(p.area_m2, land.area_unit)))));
@@ -104,8 +109,7 @@ function plotItem(p, unit) {
   else if (p.next_water) bits.push(`💧 water ${relDays(p.next_water)}`);
   return h("a", { class: "item", href: `#/plot/${p.id}` }, h("span", { class: "ico" }, p.icon),
     h("div", { class: "main-text" },
-      h("div", { class: "title" }, `${p.code} · ${cropNames(p)}`, p.variety ? h("span", { class: "faint" }, ` (${p.variety})`) : null,
-        p.name && p.name !== p.code ? h("span", { class: "faint" }, ` · ${p.name}`) : null),
+      h("div", { class: "title" }, `${plotName(p)}`, p.variety ? h("span", { class: "faint" }, ` (${p.variety})`) : null),
       h("div", { class: "meta" }, bits.filter(Boolean).join(" · ")),
       p.status === "growing" && p.stage?.index >= 0 ? h("div", { class: "progress", style: { marginTop: "6px", height: "6px" } }, h("span", { style: { width: `${Math.min(100, overallPct(p))}%` } })) : null),
     p.due_doses ? h("span", { class: "pill pregnant" }, `🧪 ${p.due_doses} due`) : null,
@@ -216,7 +220,7 @@ export function plotModal(plot, land, opts = {}) {
   const irrSel = form.querySelector("[name=irrigation]");
   const syncKit = () => { dripKit.style.display = irrSel.value === "drip" ? "" : "none"; sprKit.style.display = irrSel.value === "sprinkler" ? "" : "none"; };
   irrSel.addEventListener("change", syncKit); syncKit();
-  const m = modal({ title: opts.newSeason ? `New season on ${p.code}` : editing ? `Edit ${p.code}` : "Add a plot", icon: "🌱", body: form, wide: true });
+  const m = modal({ title: opts.newSeason ? `New season on ${p.name || p.code}` : editing ? `Edit ${p.name || p.code}` : "Add a plot", icon: "🌱", body: form, wide: true });
   form.onsubmit = (e) => {
     e.preventDefault();
     const d = formData(form);
@@ -244,8 +248,8 @@ export async function plotProfile(el, id, method = "") {
   el.append(h("div", { class: "page-head" },
     h("div", null,
       h("a", { href: "#/crops", class: "small" }, "← Crops & land"),
-      h("h1", null, h("span", { class: "bob", style: { display: "inline-block" } }, p.icon), ` ${p.code} · ${cropNames(p)}`),
-      h("p", { class: "sub" }, [p.name !== p.code && p.name, p.variety, fmtArea(p.area_m2, unit), label(p.method), IRRIGATION.find((x) => x[0] === p.irrigation)?.[1]].filter(Boolean).join(" · "),
+      h("h1", null, h("span", { class: "bob", style: { display: "inline-block" } }, p.icon), ` ${plotName(p)}`),
+      h("p", { class: "sub" }, [p.variety, fmtArea(p.area_m2, unit), label(p.method), IRRIGATION.find((x) => x[0] === p.irrigation)?.[1]].filter(Boolean).join(" · "),
         " ", h("span", { class: `pill ${p.status === "growing" ? "active" : ""}` }, label(p.status)))),
     h("div", { class: "row" },
       h("button", { class: "btn", onclick: () => logModal(p, "watering") }, "💧 Watered"),
@@ -254,9 +258,9 @@ export async function plotProfile(el, id, method = "") {
       isManager() && (p.status === "harvested" || p.status === "fallow" || p.status === "planned" || plan.stage.index === 4) ?
         h("button", { class: "btn primary", onclick: () => plotModal(p, land, { newSeason: true }) }, "🌱 New season") : null)));
 
-  el.append(writtenCard({ type: "plot", id: p.id, label: `${p.code} · ${p.name || p.crop_name}` }));
-  el.append(helpCard("plot", p.id, `${p.code} · ${p.name || p.crop_name}`));
-  el.append(notesCard({ type: "plot", id: p.id, label: `${p.code} · ${p.crop_name}` }));
+  el.append(writtenCard({ type: "plot", id: p.id, label: plotLabel(p) }));
+  el.append(helpCard("plot", p.id, plotLabel(p)));
+  el.append(notesCard({ type: "plot", id: p.id, label: plotLabel(p) }));
   el.append(cropsCard(p, data, () => plotModal(p, land)));
   const trees = treesCard(p, data.trees);
   if (trees) el.append(trees);
@@ -595,7 +599,7 @@ export function logModal(p, type, dose = null) {
   const form = h("form", { class: "form" }, h("div", { class: "two" }, typeSel, field("date", "Date", { type: "date", value: today(), max: today() })),
     cropSel, extra, field("notes", "Notes", { type: "textarea", placeholder: dose ? dose.label : "" }), err,
     h("div", { class: "modal-foot" }, h("button", { class: "btn primary" }, "Save")));
-  const m = modal({ title: `${p.code} · ${p.crop_name}`, icon: LOG_ICON[type] || "📝", body: form });
+  const m = modal({ title: plotLabel(p), icon: LOG_ICON[type] || "📝", body: form });
   form.onsubmit = (e) => {
     e.preventDefault();
     const d = formData(form);
@@ -646,7 +650,7 @@ export async function cropsSummary() {
   return h("div", { class: "card" }, h("h2", null, "🌱 Crops", h("span", { class: "spacer" }), h("a", { href: "#/crops", class: "small" }, "Open →")),
     h("div", { class: "facts" }, fact("Growing", String(growing.length)), fact("Water today", String(waterToday.length)), fact("Feeding due", String(due))),
     h("div", { class: "list", style: { marginTop: "10px" } }, growing.slice(0, 4).map((p) => h("a", { class: "item", href: `#/plot/${p.id}` }, h("span", { class: "ico" }, p.icon),
-      h("div", { class: "main-text" }, h("div", { class: "title" }, `${p.code} · ${cropNames(p)}`), h("div", { class: "meta" }, `day ${p.day_of_crop} · ${p.stage?.name || ""}`))))));
+      h("div", { class: "main-text" }, h("div", { class: "title" }, `${plotName(p)}`), h("div", { class: "meta" }, `day ${p.day_of_crop} · ${p.stage?.name || ""}`))))));
 }
 
 // herdName names a species id, or a fish category, for recipe lists.

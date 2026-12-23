@@ -145,7 +145,7 @@ fun CorrectSheet(m: AppModel, kind: String, e: JSONObject, title: String, close:
                     fun put(s: String) { typed = typed + (f.key to s) }
                     if (f.kind == Kept.YesNo) {
                         Text(f.label, fontSize = 13.sp, color = Muted)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ChipRow {
                             PickChip(v == "true", { put("true") }, label = { ChipText(t("Yes")) })
                             PickChip(v != "true", { put("false") }, label = { ChipText(t("No")) })
                         }

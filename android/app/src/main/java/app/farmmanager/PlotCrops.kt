@@ -117,7 +117,7 @@ fun CropPicker(m: AppModel, chosen: CropPick?, change: (CropPick?) -> Unit) {
     androidx.compose.runtime.DisposableEffect(chosen == null) { Ui.searching = chosen == null; onDispose { Ui.searching = false } }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (chosen != null) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ChipRow {
                 PickChip(true, {}, label = { ChipText("${chosen.icon} ${t(chosen.name)}") })
                 PickChip(false, { change(null) }, label = { ChipText("✕ " + t("Another crop")) })
             }
@@ -128,12 +128,12 @@ fun CropPicker(m: AppModel, chosen: CropPick?, change: (CropPick?) -> Unit) {
             InputField(q, { q = it.take(60) }, label = { Text(t("Type any crop, tree or plant")) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { keyboard?.hide() }), modifier = Modifier.fillMaxWidth())
-            if (q.isBlank()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (q.isBlank()) ChipRow {
                 guide.take(18).forEach { c -> PickChip(false, { change(CropPick(c.s("id"), c.s("name"), c.s("icon"), null)) }, label = { ChipText("${c.s("icon")} ${t(c.s("name"))}") }) }
             }
             hits.forEach { h -> CropHit(h) { pick(h) } }
             if (q.trim().length >= 2 && busy.isEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ButtonRow {
                     if (searched != q) GhostButton({ web() }) { ButtonText("🌐 " + t("Search the web")) }
                     if (canAsk) GhostButton({ details(q.trim(), "") }) { ButtonText("✨ " + t("Ask the AI helper")) }
                     GhostButton({ change(CropPick("custom", q.trim(), "🌱", JSONObject().put("name", q.trim()).put("origin", "farmer"))) }) { ButtonText("✍️ " + t("Use this name")) }
@@ -176,11 +176,11 @@ private fun CropFacts(i: JSONObject, change: (JSONObject) -> Unit) {
         supportingText = { Text(days.toIntOrNull()?.takeIf { it >= 60 }?.let { ageWords(it) } ?: t("Sets the growth plan and the harvest date.")) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
     Text(t("Kind of crop"), fontSize = 13.sp, color = Muted)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    ChipRow {
         listOf("annual" to t("One season"), "perennial" to t("Bears for years"), "timber" to t("Timber")).forEach { (k, l) -> PickChip(i.s("kind") == k, { with("kind", k) }, label = { ChipText(l) }) }
     }
     Text(t("Water it needs"), fontSize = 13.sp, color = Muted)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    ChipRow {
         listOf("low" to t("Little"), "medium" to t("Medium"), "high" to t("Much"), "flooded" to t("Standing water")).forEach { (k, l) -> PickChip(i.s("water") == k, { with("water", k) }, label = { ChipText(l) }) }
     }
     i.optJSONArray("tips").list { getString(it) }.take(3).forEach { Text("💡 " + t(it), fontSize = 13.sp) }
@@ -305,7 +305,7 @@ private fun PlotCropForm(m: AppModel, p: JSONObject, c: JSONObject?, main: Boole
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 CropPicker(m, crop) { crop = it }
                 mix.forEach { MixCard(it) }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChipRow {
                     listOfNotNull("growing" to t("Growing"), "planned" to t("Planned"), if (empty) null else "harvested" to t("Harvested")).forEach { (k, l) -> PickChip(status == k, { status = k }, label = { ChipText(l) }) }
                 }
                 DateField(t(if (status == "planned") "To be planted on" else "Sown or planted on"), date, { date = it }, optional = status == "planned", future = status == "planned")
@@ -358,10 +358,10 @@ fun PlotWorkForm(m: AppModel, close: () -> Unit) {
         title = { Text("📝 " + t("Log work")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { workTypes.forEach { (k, l) -> PickChip(type == k, { type = k }, label = { ChipText(t(l)) }) } }
+                ChipRow { workTypes.forEach { (k, l) -> PickChip(type == k, { type = k }, label = { ChipText(t(l)) }) } }
                 if (crops.isNotEmpty() && type != "watering") {
                     Text(t("Which crop"), fontSize = 13.sp, color = Muted)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ChipRow {
                         (listOf("" to t(p.s("crop_name"))) + crops.map { it.s("id") to t(it.s("crop_name")) }).forEach { (k, l) -> PickChip(crop == k, { crop = k }, label = { ChipText(l) }) }
                     }
                 }
@@ -371,7 +371,7 @@ fun PlotWorkForm(m: AppModel, close: () -> Unit) {
                 if (type == "fertilizer" || type == "spray") InputField(product, { product = it.take(80) }, label = { Text(t("What was used")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (canSetUp(m) && (sells || costs)) InputField(price, { price = it.take(12) }, label = { Text(t(if (sells) "Sold for (optional)" else "Cost (optional)") + " ($currency)") }, singleLine = true, isError = minor == null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
-                if (sells) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (sells) ChipRow {
                     PickChip(!end, { end = false }, label = { ChipText(t("More to pick")) })
                     PickChip(end, { end = true }, label = { ChipText(t("Last harvest")) })
                 }

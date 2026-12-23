@@ -1,7 +1,7 @@
 // Fish & water: edible and ornamental lots kept apart, water tests with alerts, and the species guide.
 
 import { api } from "../api.js";
-import { h, modal, field, formData, busy, toast, today, fmtDate, empty, label } from "../ui.js";
+import { h, modal, field, formData, busy, toast, today, fmtDate, empty, label, nameAndCode } from "../ui.js";
 import { state, farmPath, species, enabledSpecies, conv } from "../state.js";
 import { rerender, go } from "../app.js";
 import { addBatchModal } from "./animals.js";
@@ -33,7 +33,7 @@ export async function fishPage(el) {
     waters.length ? h("div", { class: "grid cols-3" }, waters.map((w) => {
       const l = latest[w.id];
       return h("div", { class: "fact" },
-        h("div", { class: "row between" }, h("b", null, `${w.code}${w.name !== w.code ? " · " + w.name : ""}`), h("button", { class: "btn small", onclick: () => waterModal(w.id) }, "Test")),
+        h("div", { class: "row between" }, h("b", null, `${nameAndCode(w)}`), h("button", { class: "btn small", onclick: () => waterModal(w.id) }, "Test")),
         l ? h("div", { class: "small", style: { marginTop: "6px" } },
           h("div", null, [l.temp_c != null && `🌡️ ${conv.cOut(l.temp_c).toFixed(1)}${conv.cUnit()}`, l.ph != null && `pH ${l.ph}`, l.do_mg_l != null && `O₂ ${l.do_mg_l} mg/L`, l.ammonia != null && `NH₃ ${l.ammonia}`].filter(Boolean).join(" · ")),
           h("div", { class: "faint" }, fmtDate(l.date)),
@@ -73,7 +73,7 @@ export function waterModal(locationId = "") {
   const err = h("p", { class: "error-text" });
   const result = h("div");
   const form = h("form", { class: "form" },
-    h("div", { class: "two" }, field("location_id", "Pond / tank", { options: waters.map((w) => [w.id, `${w.code}${w.name !== w.code ? " · " + w.name : ""}`]), value: locationId }),
+    h("div", { class: "two" }, field("location_id", "Pond / tank", { options: waters.map((w) => [w.id, `${nameAndCode(w)}`]), value: locationId }),
       field("date", "Date", { type: "date", value: today(), max: today() })),
     h("div", { class: "three" }, field("temp", `Temperature (${conv.cUnit()})`, { type: "number", step: "0.1" }), field("ph", "pH", { type: "number", step: "0.1", min: 0, max: 14 }),
       field("do_mg_l", "Dissolved oxygen (mg/L)", { type: "number", step: "0.1", min: 0 })),

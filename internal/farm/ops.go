@@ -580,10 +580,7 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 		if err != nil {
 			continue
 		}
-		label := a.Tag
-		if a.Nickname != "" {
-			label += " (" + a.Nickname + ")"
-		}
+		label := called(a.Nickname, a.Tag)
 		base := Reminder{SubjectType: "animal", SubjectID: a.ID, SubjectTag: a.Tag}
 		if a.Sex == "female" {
 			if a.Status == "served" || a.Status == "pregnant" {
@@ -736,7 +733,7 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 			hatch := addDays(b.StartDate, sp.IncubationDays)
 			if d := daysBetween(today, hatch); d <= 3 {
 				r := base
-				r.Date, r.Kind, r.Level, r.Title = hatch, "hatch_due", "warn", fmt.Sprintf("%s eggs in %s should hatch", sp.Name, b.Tag)
+				r.Date, r.Kind, r.Level, r.Title = hatch, "hatch_due", "warn", fmt.Sprintf("%s eggs in %s should hatch", sp.Name, called(b.Name, b.Tag))
 				add(r)
 			}
 		}
@@ -744,7 +741,7 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 			if drop, err := s.eggDrop(ctx, farmID, b.ID, today); err == nil && drop > 0 {
 				r := base
 				r.Date, r.Kind, r.Level = today, "egg_drop", "alert"
-				r.Title = fmt.Sprintf("Egg collection in %s dropped %d%% this week: check for disease, feed or stress", b.Tag, drop)
+				r.Title = fmt.Sprintf("Egg collection in %s dropped %d%% this week: check for disease, feed or stress", called(b.Name, b.Tag), drop)
 				add(r)
 			}
 		}
@@ -849,7 +846,10 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 		if err != nil {
 			return nil, err
 		}
-		name := p.Code + " (" + plan.CropName + ")"
+		name := called(plan.CropName, p.Code)
+		if p.Name != "" && p.Name != p.Code {
+			name = called(p.Name, p.Code)
+		}
 		for _, d := range plan.Fertilizer.Doses {
 			if d.Status == "due" {
 				add(Reminder{Kind: "fertilizer_due", Level: "warn", Date: d.Date, Title: "Feed " + name + ": " + strings.ToLower(d.Label), SubjectType: "plot", SubjectID: p.ID, SubjectTag: p.Code})

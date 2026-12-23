@@ -1,7 +1,7 @@
 // Money: setup costs, running costs and income; profit per species; investment and payback.
 
 import { api, postQueued } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate, empty, promptBox, countUp } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate, empty, promptBox, countUp, nameAndCode } from "../ui.js";
 import { state, farmPath, species, enabledSpecies, isManager, moneyFor, cur } from "../state.js";
 import { rerender } from "../app.js";
 
@@ -148,10 +148,10 @@ export async function addMoneyModal(preset = {}) {
     let opts = null;
     if (t === "species") opts = enabledSpecies().map((s) => [s.id, `${s.icon} ${s.name}`]);
     if (t === "location") opts = state.locations.map((l) => [l.id, `${l.code} ${l.name !== l.code ? l.name : ""}`]);
-    if (t === "animal") opts = animals.map((a) => [a.id, `${species(a.species_id).icon} ${a.tag}${a.nickname ? " · " + a.nickname : ""}`]);
-    if (t === "batch") opts = batches.map((b) => [b.id, `${species(b.species_id).icon} ${b.tag}${b.name ? " · " + b.name : ""}`]);
-    if (t === "plot") opts = plots.map((p) => [p.id, `${p.icon} ${p.code} · ${p.crop_name}`]);
-    if (t === "hive") opts = hives.map((x) => [x.id, `🐝 ${x.code}${x.name ? " · " + x.name : ""}`]);
+    if (t === "animal") opts = animals.map((a) => [a.id, `${species(a.species_id).icon} ${nameAndCode(a)}`]);
+    if (t === "batch") opts = batches.map((b) => [b.id, `${species(b.species_id).icon} ${nameAndCode(b)}`]);
+    if (t === "plot") opts = plots.map((p) => [p.id, `${p.icon} ${(p.name !== p.code && p.name) || p.crop_name} · ${p.code}`]);
+    if (t === "hive") opts = hives.map((x) => [x.id, `🐝 ${nameAndCode(x)}`]);
     if (opts) linkTarget.append(field("link_id", "Which one", { options: opts.length ? opts : [["", "— none yet —"]], value: preset.link_id }));
   };
   linkSel.addEventListener("change", drawTarget);

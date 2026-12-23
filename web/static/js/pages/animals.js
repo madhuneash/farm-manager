@@ -1,7 +1,7 @@
 // Animals: list by species, add animal / batch, and the profile page for one animal or batch.
 
 import { api } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate, age, relDays, daysFromToday, empty, confirmBox } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate, age, relDays, daysFromToday, empty, confirmBox, callName, nameAndCode } from "../ui.js";
 import { state, farmPath, species, enabledSpecies, isManager, locationOptions, locationLabel, conv, cur } from "../state.js";
 import { go, query, rerender } from "../app.js";
 import { notesCard } from "./notes.js";
@@ -82,7 +82,7 @@ export async function animalsPage(el) {
         h("div", { class: "list stagger" }, batches.map((b) => {
           const s = species(b.species_id);
           return h("a", { class: "item", href: `#/batch/${b.id}` }, h("span", { class: "ico" }, pic(`batch|${b.id}`, s.icon)),
-            h("div", { class: "main-text" }, h("div", { class: "title" }, b.tag, b.name ? ` · ${b.name}` : ""),
+            h("div", { class: "main-text" }, h("div", { class: "title" }, nameAndCode(b)),
               h("div", { class: "meta" }, [s.name, b.stage && label(b.stage), b.location_code, `since ${fmtDate(b.start_date)}`].filter(Boolean).join(" · "))),
             h("div", { class: "center" }, h("div", { style: { fontWeight: 800, fontSize: "1.3rem" } }, b.live_count.toLocaleString()), h("div", { class: "faint" }, b.stage === "incubating" ? "eggs" : "head")),
             b.status !== "active" ? h("span", { class: "pill closed" }, b.status) : null);
@@ -91,13 +91,13 @@ export async function animalsPage(el) {
     if (animals.length) {
       body.append(h("div", { class: "card" }, h("h2", null, `🏷️ Individual animals (${animals.length})`),
         h("div", { class: "table-wrap" }, h("table", null,
-          h("thead", null, h("tr", null, ["", "ID", "Name / tag", "Breed", "Sex", "Age", "Location", "Status"].map((t) => h("th", null, t)))),
+          h("thead", null, h("tr", null, ["", "Name", "ID / tag", "Breed", "Sex", "Age", "Location", "Status"].map((t) => h("th", null, t)))),
           h("tbody", null, animals.map((a) => {
             const s = species(a.species_id);
             return h("tr", { style: { cursor: "pointer" }, onclick: () => go(`animal/${a.id}`) },
               h("td", { style: { fontSize: "1.4rem" } }, pic(`animal|${a.id}`, s.icon)),
-              h("td", null, h("a", { href: `#/animal/${a.id}`, style: { fontWeight: 700 } }, a.tag)),
-              h("td", null, [a.nickname, a.own_tag].filter(Boolean).join(" · ") || "—"),
+              h("td", null, h("a", { href: `#/animal/${a.id}`, style: { fontWeight: 700 } }, callName(a))),
+              h("td", null, [a.nickname && a.tag, a.own_tag].filter(Boolean).join(" · ") || "—"),
               h("td", null, a.breed || "—"),
               h("td", null, a.sex === "female" ? "♀" : a.sex === "male" ? "♂" : "?"),
               h("td", null, age(a.dob)),
@@ -340,7 +340,7 @@ function moneyBlock(m, type, r) {
 
 function treeNode(n, self) {
   if (!n) return h("span", { class: "tree-node unknown" }, "unknown");
-  return h("a", { class: "tree-node" + (self ? " self" : ""), href: `#/animal/${n.id}` }, `${n.sex === "male" ? "♂" : n.sex === "female" ? "♀" : ""} ${n.tag}${n.nickname ? " · " + n.nickname : ""}`);
+  return h("a", { class: "tree-node" + (self ? " self" : ""), href: `#/animal/${n.id}` }, `${n.sex === "male" ? "♂" : n.sex === "female" ? "♀" : ""} ${nameAndCode(n)}`);
 }
 
 function familyTree(tree, kids) {
@@ -352,7 +352,7 @@ function familyTree(tree, kids) {
       h("div", { class: "tree-col" }, p.map((x) => treeNode(x))),
       h("div", { class: "tree-col" }, gp.map((x) => treeNode(x)))),
     h("h3", { style: { marginTop: "14px" } }, `Offspring (${kids.length})`),
-    kids.length ? h("div", { class: "chips" }, kids.map((k) => h("a", { class: "chip", href: `#/animal/${k.id}` }, k.tag, k.nickname ? ` · ${k.nickname}` : "", " ", h("span", { class: "pill " + k.status }, label(k.status))))) :
+    kids.length ? h("div", { class: "chips" }, kids.map((k) => h("a", { class: "chip", href: `#/animal/${k.id}` }, nameAndCode(k), " ", h("span", { class: "pill " + k.status }, label(k.status))))) :
       h("p", { class: "faint" }, "None recorded."));
 }
 
@@ -398,15 +398,15 @@ async function animalProfileBody(el, id) {
   }
 
   const types = onFarm ? animalEvents(a, sp) : [];
-  const editBtn = h("button", { class: "btn small", onclick: () => editAnimal(a, reload) }, "✏️ Edit");
+  const editBtn = h("button", { class: "btn small", onclick: () => editAnimal(a, reload) }, a.nickname ? "✏️ Edit" : "✏️ Name or edit");
 
   el.append(
     h("div", { class: "card" },
       h("div", { class: "hero" },
         h("div", { class: "avatar" }, sp.icon),
         h("div", null,
-          h("div", { class: "tag" }, a.tag),
-          h("div", { class: "muted" }, [a.nickname, a.own_tag && `tag ${a.own_tag}`, sp.name, a.breed].filter(Boolean).join(" · ")),
+          h("div", { class: "tag" }, callName(a)),
+          h("div", { class: "muted" }, [a.nickname && a.tag, a.own_tag && `tag ${a.own_tag}`, sp.name, a.breed].filter(Boolean).join(" · ")),
           h("div", { class: "row", style: { marginTop: "6px" } }, h("span", { class: "pill " + a.status }, label(a.status)), editBtn)),
         qrBlock(a.tag)),
       h("div", { class: "facts", style: { marginTop: "16px" } },
@@ -422,9 +422,9 @@ async function animalProfileBody(el, id) {
     h("div", { class: "stack", style: { marginTop: "16px" } },
       withdrawalBanner(d.withdrawals),
       photosCard("animal", a.id),
-      writtenCard({ type: "animal", id: a.id, label: [a.tag, a.nickname].filter(Boolean).join(" · ") }),
-      onFarm ? helpCard("animal", a.id, [a.tag, a.nickname].filter(Boolean).join(" · ")) : null,
-      onFarm ? notesCard({ type: "animal", id: a.id, label: [a.tag, a.nickname].filter(Boolean).join(" · ") }) : null,
+      writtenCard({ type: "animal", id: a.id, label: nameAndCode(a) }),
+      onFarm ? helpCard("animal", a.id, nameAndCode(a)) : null,
+      onFarm ? notesCard({ type: "animal", id: a.id, label: nameAndCode(a) }) : null,
       !types.length ? null : h("div", { class: "card" }, h("h2", null, "⚡ Record"), h("div", { class: "actions" },
         types.map((t) => h("button", { class: "btn small" + (["birth", "service"].includes(t) ? " primary" : ""), onclick: () => eventModal("animal", a, t, reload) }, `${eventIcon(t)} ${eventName(t)}`)))),
       preg,
@@ -456,14 +456,14 @@ function productionCard(events) {
 function editAnimal(a, done) {
   const err = h("p", { class: "error-text" });
   const form = h("form", { class: "form" },
-    h("div", { class: "two" }, field("nickname", "Name", { value: a.nickname }), field("own_tag", "Your tag / govt ID", { value: a.own_tag })),
+    h("div", { class: "two" }, field("nickname", "Your own name for it", { value: a.nickname, maxlength: 60, placeholder: a.tag }), field("own_tag", "Your tag / govt ID", { value: a.own_tag })),
     h("div", { class: "two" }, field("breed", "Breed", { value: a.breed }), field("sex", "Sex", { options: [["female", "Female"], ["male", "Male"], ["unknown", "Not known"]], value: a.sex })),
     field("dob", "Date of birth", { type: "date", value: a.dob || "", max: today() }),
     field("notes", "Notes", { type: "textarea", value: a.notes }),
     h("p", { class: "hint" }, "To move, sell or record a death, use the Record buttons so the history is kept."),
     err,
     h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"), h("button", { class: "btn primary" }, "Save")));
-  const m = modal({ title: `Edit ${a.tag}`, icon: "✏️", body: form });
+  const m = modal({ title: `Edit ${callName(a)}`, icon: "✏️", body: form });
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
@@ -503,10 +503,10 @@ async function batchProfileBody(el, id) {
       h("div", { class: "hero" },
         h("div", { class: "avatar" }, sp.icon),
         h("div", null,
-          h("div", { class: "tag" }, b.tag),
-          h("div", { class: "muted" }, [b.name, sp.name, b.purpose && label(b.purpose)].filter(Boolean).join(" · ")),
+          h("div", { class: "tag" }, callName(b)),
+          h("div", { class: "muted" }, [b.name && b.tag, sp.name, b.purpose && label(b.purpose)].filter(Boolean).join(" · ")),
           h("div", { class: "row", style: { marginTop: "6px" } }, h("span", { class: "pill " + (b.status === "active" ? "active" : "closed") }, b.status),
-            h("button", { class: "btn small", onclick: () => editBatch(b, reload) }, "✏️ Edit"))),
+            h("button", { class: "btn small", onclick: () => editBatch(b, reload) }, b.name ? "✏️ Edit" : "✏️ Name or edit"))),
         qrBlock(b.tag)),
       h("div", { class: "facts", style: { marginTop: "16px" } },
         fact(b.stage === "incubating" ? "Eggs" : "Head count", b.live_count.toLocaleString()),
@@ -525,9 +525,9 @@ async function batchProfileBody(el, id) {
       withdrawalBanner(d.withdrawals),
       fish ? fishTargets(sp, lastSample) : null,
       photosCard("batch", b.id),
-      writtenCard({ type: "batch", id: b.id, label: [b.tag, b.name].filter(Boolean).join(" · ") }),
-      b.status === "active" ? helpCard("batch", b.id, [b.tag, b.name].filter(Boolean).join(" · ")) : null,
-      b.status === "active" ? notesCard({ type: "batch", id: b.id, label: [b.tag, b.name].filter(Boolean).join(" · ") }) : null,
+      writtenCard({ type: "batch", id: b.id, label: nameAndCode(b) }),
+      b.status === "active" ? helpCard("batch", b.id, nameAndCode(b)) : null,
+      b.status === "active" ? notesCard({ type: "batch", id: b.id, label: nameAndCode(b) }) : null,
       !types.length ? null : h("div", { class: "card" }, h("h2", null, "⚡ Record"), h("div", { class: "actions" },
         types.map((t) => h("button", { class: "btn small", onclick: () => eventModal("batch", b, t, reload) }, `${eventIcon(t)} ${eventName(t)}`)))),
       h("div", { class: "grid cols-2" },
@@ -556,12 +556,12 @@ function fishTargets(sp, sample) {
 function editBatch(b, done) {
   const err = h("p", { class: "error-text" });
   const form = h("form", { class: "form" },
-    field("name", "Name", { value: b.name }), field("purpose", "Purpose", { value: b.purpose }),
+    field("name", "Your own name for it", { value: b.name, maxlength: 60, placeholder: b.tag }), field("purpose", "Purpose", { value: b.purpose }),
     field("born_on", "Hatched or born on", { type: "date", value: b.born_on || "", max: b.start_date }),
     field("notes", "Notes", { type: "textarea", value: b.notes }),
     err,
     h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"), h("button", { class: "btn primary" }, "Save")));
-  const m = modal({ title: `Edit ${b.tag}`, icon: "✏️", body: form });
+  const m = modal({ title: `Edit ${callName(b)}`, icon: "✏️", body: form });
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     try {

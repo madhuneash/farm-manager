@@ -3,7 +3,7 @@
 // a searchable care guide anyone can read, and identification from a photo through the local agent.
 
 import { api, newId, postQueued } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, nameAndCode } from "../ui.js";
 import { state, farmPath, isManager, cur, enabledSpecies } from "../state.js";
 import { notesCard } from "./notes.js";
 import { writtenCard } from "./written.js";
@@ -96,7 +96,7 @@ function potCard(p, i) {
   return h("a", { class: `pot-card ${thirsty ? "thirsty" : ""} ${p.status}`, href: `#/houseplant/${p.id}`, style: { animationDelay: `${i * 60}ms` } },
     h("div", { class: "pot-plant", "aria-hidden": "true" }, h("span", { class: "leafy" }, p.icon), h("span", { class: "pot" })),
     h("div", { class: "pot-name" }, p.nickname || p.name),
-    h("div", { class: "faint small" }, `${p.code}${p.nickname ? " · " + p.name : ""}`),
+    h("div", { class: "faint small" }, `${nameAndCode(p)}`),
     h("div", { class: "small", style: { marginTop: "4px" } }, s?.water_status === "due" ? "💧 " : "", next),
     s?.feed_status === "due" ? h("div", { class: "small" }, "🧪 Feed due") : null,
     s?.light_match && s.light_match !== "good" ? h("div", { class: "small warn-text" }, s.light_match === "too_dark" ? "🌑 Too dark here" : "☀️ Too sunny here") : null,
@@ -138,7 +138,7 @@ export function plantModal(existing, book, preset = {}) {
     err,
     h("div", { class: "modal-foot" }, h("button", { class: "btn primary", type: "submit" }, existing ? "Save" : "Add plant")));
   showCustom();
-  const m = modal({ title: existing ? `Edit ${p.code}` : "Add a plant", icon: "🪴", body: form });
+  const m = modal({ title: existing ? `Edit ${p.nickname || p.name}` : "Add a plant", icon: "🪴", body: form });
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const d = formData(form);

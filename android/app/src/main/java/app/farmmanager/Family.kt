@@ -64,7 +64,7 @@ fun ParentsFields(m: AppModel, q: QuickData, species: String, self: String?, p: 
     InputField(p.note, { change(p.copy(note = it.take(120))) }, label = { Text(t("Or: a male from elsewhere (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     if (females.isNotEmpty()) {
         Text(t("Mothers (choose all that laid or gave birth)") + " · " + sexWord(species, "female"), fontSize = 13.sp, color = Muted)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        ChipRow {
             females.take(60).forEach { a ->
                 val id = a.getString("id")
                 PickChip(id in p.dams, { change(p.copy(dams = if (id in p.dams) p.dams - id else p.dams + id)) }, label = { ChipText(animalLabel(a)) })
@@ -131,7 +131,7 @@ fun LazyListScope.familySection(m: AppModel, type: String, r: JSONObject, family
     }
 }
 
-private fun kinLabel(k: JSONObject) = listOf(k.s("tag"), k.s("name")).filter { it.isNotEmpty() }.joinToString(" · ")
+private fun kinLabel(k: JSONObject) = listOf(k.s("name"), k.s("tag")).filter { it.isNotEmpty() }.joinToString(" · ")
 private fun openKin(m: AppModel, k: JSONObject) = m.open(if (k.s("type") == "batch") Page.Batch(k.s("id")) else Page.Animal(k.s("id")))
 
 @Composable
@@ -158,7 +158,7 @@ private fun ParentsForm(m: AppModel, type: String, r: JSONObject, close: () -> U
     val q = m.quick
     FormSheet(
         onDismissRequest = close,
-        title = { Text("👪 " + t("Parents of %s").format(r.s("tag"))) },
+        title = { Text("👪 " + t("Parents of %s").format(callName(r))) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (q == null) Text(t("Loading…"))
@@ -190,7 +190,7 @@ private fun PickBreeder(m: AppModel, b: JSONObject, close: () -> Unit) {
         title = { Text("🏅 " + t("Pick a breeder")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChipRow {
                     listOf("male", "female").forEach { s -> PickChip(sex == s, { sex = s }, label = { ChipText(sexWord(sp, s)) }) }
                 }
                 InputField(name, { name = it.take(60) }, label = { Text(t("Name or ring number (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())

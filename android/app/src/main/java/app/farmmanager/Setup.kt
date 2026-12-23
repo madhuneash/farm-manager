@@ -123,7 +123,7 @@ fun LandCard(m: AppModel) {
         }
         Spacer(Modifier.height(8.dp))
         if (!canSetUp(m)) return@Panel AskManager("land and plots")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ButtonRow {
             PopButton({ form = "plot" }) { ButtonText("＋ " + t("Add a plot")) }
             GhostButton({ form = "land" }) { ButtonText("🗺️ " + t(if (left == null) "Set your land" else "Change your land")) }
         }
@@ -220,7 +220,7 @@ fun LandDialog(m: AppModel, close: () -> Unit) {
                 InputField(area, { area = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(12) }, label = { Text(t("Total land you plan to farm")) },
                     singleLine = true, isError = area.isNotEmpty() && (value == null || tooSmall), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 if (tooSmall) Text(t("Your plots already cover %s. Make the land at least that big, or shrink the plots first.").format(areaText(used, unit)), fontSize = 12.sp, color = Bad)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChipRow {
                     areaUnits.forEach { (k, _) -> PickChip(unit == k, {
                         // Keep the same land when only the unit changes.
                         value?.let { v -> area = areaInput(v * unitM2(unit), k) }
@@ -229,7 +229,7 @@ fun LandDialog(m: AppModel, close: () -> Unit) {
                 }
                 Text(t("Areas are shown in this unit everywhere."), fontSize = 12.sp, color = Muted)
                 Text(t("Main soil type"), fontWeight = FontWeight.Bold)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChipRow {
                     soilNames.forEach { (k, l) -> PickChip(soil == k, { soil = k }, label = { ChipText(t(l)) }) }
                 }
                 InputField(water, { water = it.take(60) }, label = { Text(t("Water source (optional)")) }, placeholder = { Text(t("Borewell, canal, pond, rain…")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -328,7 +328,7 @@ fun PlotDialog(m: AppModel, close: () -> Unit) {
                 }
                 Text(t("Crop"), fontWeight = FontWeight.Bold)
                 if (!bare) CropPicker(m, pick) { pick = it }
-                if (pick == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (pick == null) ChipRow {
                     PickChip(bare, { bare = !bare; status = if (bare) "fallow" else "growing" }, label = { ChipText("🟫 " + t("Nothing yet")) })
                 }
                 if (!bare && isTree(m, pick)) TreesField(trees) { trees = it }
@@ -339,13 +339,13 @@ fun PlotDialog(m: AppModel, close: () -> Unit) {
                 if (total > 0) PickChip(false, { area = plainNumber(kotlin.math.floor(free / unitM2(unit) * 10_000) / 10_000) }, label = { ChipText(t("Use all of it")) })
                 InputField(name, { name = it.take(60) }, label = { Text(t("Plot name (optional)")) }, placeholder = { Text(t("e.g. North field, Kitchen garden")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (!bare) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { plotStatuses.filter { it.first != "fallow" }.forEach { (k, l) -> PickChip(status == k, { status = k }, label = { ChipText(t(l)) }) } }
+                    ChipRow { plotStatuses.filter { it.first != "fallow" }.forEach { (k, l) -> PickChip(status == k, { status = k }, label = { ChipText(t(l)) }) } }
                     if (status == "growing") DateField(t("Sown or planted on"), sown, { sown = it })
                 }
                 Text(t("Watering"), fontWeight = FontWeight.Bold)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { waterings.forEach { (k, l) -> PickChip(watering == k, { watering = k }, label = { ChipText(t(l)) }) } }
+                ChipRow { waterings.forEach { (k, l) -> PickChip(watering == k, { watering = k }, label = { ChipText(t(l)) }) } }
                 Text(t("Fertilizer approach"), fontWeight = FontWeight.Bold)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { methods.forEach { (k, l) -> PickChip(method == k, { method = k }, label = { ChipText(t(l)) }) } }
+                ChipRow { methods.forEach { (k, l) -> PickChip(method == k, { method = k }, label = { ChipText(t(l)) }) } }
                 Text(t("Drippers, sprinkler rate and notes can be added on the plot's page afterwards."), fontSize = 12.sp, color = Muted)
             }
         },
@@ -386,19 +386,19 @@ fun StockDialog(m: AppModel, kind: String = "feed", item: JSONObject? = null, fo
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 InputField(name, { name = it.take(60) }, label = { Text(t("Name")) }, placeholder = { Text(t("e.g. Layer mash, Cattle feed, Fish pellets 2mm")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChipRow {
                     listOf("feed" to "🌾 Feed", "medicine" to "💊 Medicine", "bedding" to "🛏️ Bedding", "other" to "📦 Other").forEach { (k, l) -> PickChip(type == k, { type = k }, label = { ChipText(t(l)) }) }
                 }
                 if (type == "feed") {
                     Text(t("Which animals eat it"), fontWeight = FontWeight.Bold)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ChipRow {
                         PickChip(species.isEmpty(), { species = "" }, label = { ChipText(t("all animals")) })
                         kinds.forEach { k -> PickChip(species == k.s("id"), { species = k.s("id") }, label = { ChipText("${speciesIcon(k.s("id"))} ${t(speciesName(k.s("id")))}") }) }
                     }
                     Text(t("The app counts these animals and takes their usual daily amount off the stock, even on days you log nothing."), fontSize = 12.sp, color = Muted)
                 }
                 Text(t("Unit"), fontWeight = FontWeight.Bold)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChipRow {
                     listOf("kg", "bag", "litre", "dose", "bale").forEach { u -> PickChip(unit == u, { unit = u }, label = { ChipText(t(u)) }) }
                 }
                 if (type == "feed" && unit != "kg") InputField(each, { each = it.take(8) }, label = { Text(t("Kg in one %s").format(t(unit))) }, singleLine = true, isError = each.isNotEmpty() && weight == null,
@@ -433,7 +433,7 @@ fun PlaceDialog(m: AppModel, kind: String = "shed", species: String? = null, clo
         title = { Text("📍 " + t("Add a place")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChipRow {
                     placeKinds.filter { livesIn(species, it.first) }.forEach { (k, l) -> PickChip(type == k, { type = k }, label = { ChipText(t(l)) }) }
                 }
                 InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, placeholder = { Text(t("e.g. Cow shed, Nursery pond")) }, singleLine = true, modifier = Modifier.fillMaxWidth())

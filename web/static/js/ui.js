@@ -40,21 +40,37 @@ export function toast(msg, kind = "") {
 }
 
 // ---------- Modal ----------
+const openModals = [];
+// formTouched says whether an open form holds something that isn't saved yet.
+export const formTouched = () => openModals.some((m) => m.touched);
+export const closeModals = () => [...openModals].reverse().forEach((m) => m.close());
+export const confirmLeave = () => confirmBox("Close without saving?", "What you filled in here will be lost.", "Close", "Keep editing");
+window.addEventListener("beforeunload", (e) => { if (formTouched()) e.preventDefault(); });
+
 export function modal({ title, icon = "", body, wide = false, onClose }) {
   const root = document.getElementById("modal-root");
+  const me = { touched: false };
   const close = () => {
+    const at = openModals.indexOf(me);
+    if (at < 0) return;
+    openModals.splice(at, 1);
     back.remove();
     document.removeEventListener("keydown", onKey);
     onClose && onClose();
   };
-  const onKey = (e) => { if (e.key === "Escape") close(); };
+  me.close = close;
+  // A half-filled form asks before a tap outside, Escape or the ✕ closes it.
+  const leave = async () => { if (!me.touched || await confirmLeave()) close(); };
+  const onKey = (e) => { if (e.key === "Escape" && openModals.at(-1) === me) { e.stopImmediatePropagation(); leave(); } };
   const box = h("div", { class: "modal" + (wide ? " wide" : ""), role: "dialog", "aria-modal": "true", "aria-label": title },
     h("div", { class: "modal-head" },
       icon ? h("span", { style: { fontSize: "1.6rem" } }, icon) : null,
       h("h2", null, title),
-      h("button", { class: "btn ghost icon x", "aria-label": "Close", onclick: close }, "✕")),
+      h("button", { class: "btn ghost icon x", type: "button", "aria-label": "Close", onclick: leave }, "✕")),
     body);
-  const back = h("div", { class: "modal-back", onclick: (e) => { if (e.target === back) close(); } }, box);
+  const back = h("div", { class: "modal-back", onclick: (e) => { if (e.target === back) leave(); } }, box);
+  for (const ev of ["input", "change"]) box.addEventListener(ev, () => { me.touched = true; });
+  openModals.push(me);
   root.appendChild(back);
   document.addEventListener("keydown", onKey);
   const first = box.querySelector("input, select, textarea");
@@ -62,13 +78,13 @@ export function modal({ title, icon = "", body, wide = false, onClose }) {
   return { close, box };
 }
 
-export function confirmBox(title, text, okLabel = "Yes") {
+export function confirmBox(title, text, okLabel = "Yes", noLabel = "Cancel") {
   return new Promise((resolve) => {
     let done = false;
     const m = modal({
       title, icon: "❓",
       body: h("div", null, h("p", null, text), h("div", { class: "modal-foot" },
-        h("button", { class: "btn", onclick: () => { done = true; m.close(); resolve(false); } }, "Cancel"),
+        h("button", { class: "btn", onclick: () => { done = true; m.close(); resolve(false); } }, noLabel),
         h("button", { class: "btn primary", onclick: () => { done = true; m.close(); resolve(true); } }, okLabel))),
       onClose: () => { if (!done) resolve(false); },
     });
@@ -91,6 +107,11 @@ export function promptBox(title, label, placeholder = "") {
     });
   });
 }
+
+// ---------- Names ----------
+// What the farmer calls a record, or its number until it has a name; and the name with the number after it.
+export const callName = (o) => o.nickname || o.name || o.tag || o.code || "";
+export const nameAndCode = (o) => [...new Set([o.nickname || o.name, o.tag || o.code])].filter(Boolean).join(" · ");
 
 // ---------- Formatting ----------
 const digitsCache = {};

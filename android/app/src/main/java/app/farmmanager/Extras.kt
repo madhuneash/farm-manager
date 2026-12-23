@@ -208,7 +208,7 @@ fun QuickAdd(m: AppModel, c: QuickContext, start: Quick? = null, close: () -> Un
                         GhostButton({ kind = q }, modifier = Modifier.fillMaxWidth()) { ButtonText("${q.icon}  ${t(q.label)}", fontSize = 16.sp) }
                     } else quickGroups(options).forEach { (head, list) ->
                         Text(t(head).uppercase(), style = MaterialTheme.typography.labelMedium, color = Muted, modifier = Modifier.padding(top = 8.dp))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ButtonRow {
                             list.forEach { q -> GhostButton({ kind = q }) { ButtonText("${q.icon} ${t(q.label)}") } }
                         }
                     }
@@ -249,7 +249,7 @@ fun QuickAdd(m: AppModel, c: QuickContext, start: Quick? = null, close: () -> Un
             val flocks = batches.filter { it.s("species_id") in poultry }
             PickAndQty(m, "🥚 " + t("Eggs collected"), flocks.map { it.getString("id") to batchLabel(it) },
                 t("No laying flock yet."), t("Number of eggs"), close, pre, t("Add a flock") to { kind = Quick.NewBatch }) { id, qty, day ->
-                m.logProduction("batch", id, "eggs", qty, flocks.first { it.getString("id") == id }.s("tag"), day)
+                m.logProduction("batch", id, "eggs", qty, callName(flocks.first { it.getString("id") == id }), day)
             }
         }
         Quick.Milk -> {
@@ -257,7 +257,7 @@ fun QuickAdd(m: AppModel, c: QuickContext, start: Quick? = null, close: () -> Un
                 .sortedBy { if (it.s("status") == "lactating") 0 else 1 }
             PickAndQty(m, "🥛 " + t("Milk"), cows.map { it.getString("id") to animalLabel(it) },
                 t("No milking animals yet."), t("Litres"), close, pre, t("Add an animal") to { kind = Quick.NewAnimal }) { id, qty, day ->
-                m.logProduction("animal", id, "milk", qty, cows.first { it.getString("id") == id }.s("tag"), day)
+                m.logProduction("animal", id, "milk", qty, callName(cows.first { it.getString("id") == id }), day)
             }
         }
         Quick.Death -> DeathForm(m, animals, batches, c, close)
@@ -301,8 +301,16 @@ fun QuickAdd(m: AppModel, c: QuickContext, start: Quick? = null, close: () -> Un
     }
 }
 
-internal fun animalLabel(a: JSONObject) = listOf(a.s("tag"), a.s("nickname")).filter { it.isNotEmpty() }.joinToString(" · ")
-internal fun batchLabel(b: JSONObject) = listOf(b.s("tag"), b.s("name")).filter { it.isNotEmpty() }.joinToString(" · ")
+/** What the farmer calls it: its own name, or its number until it has one. */
+internal fun callName(o: JSONObject) = o.s("nickname").ifEmpty { o.s("name").ifEmpty { o.s("tag").ifEmpty { o.s("code") } } }
+
+/** A plot's own name; the engine keeps its number there until it has one. */
+internal fun plotOwn(p: JSONObject) = p.s("name").takeIf { it != p.s("code") }.orEmpty()
+internal fun plotCall(p: JSONObject) = plotOwn(p).ifEmpty { t(p.s("crop_name")).ifEmpty { p.s("code") } }
+internal fun plotLabel(p: JSONObject) = listOf(plotCall(p), p.s("code")).distinct().joinToString(" · ")
+
+internal fun animalLabel(a: JSONObject) = listOf(a.s("nickname"), a.s("tag")).filter { it.isNotEmpty() }.joinToString(" · ")
+internal fun batchLabel(b: JSONObject) = listOf(b.s("name"), b.s("tag")).filter { it.isNotEmpty() }.joinToString(" · ")
 
 /** Choices as buttons; past 8, a search box narrows them. */
 @Composable
@@ -310,7 +318,7 @@ internal fun Picker(items: List<Pair<String, String>>, selected: String?, pick: 
     var needle by remember { mutableStateOf("") }
     if (items.size > 8) InputField(needle, { needle = it }, label = { Text(t("Search")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     val shown = items.filter { needle.isBlank() || it.second.contains(needle.trim(), ignoreCase = true) }.take(40)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    ChipRow {
         shown.forEach { (id, label) -> PickChip(selected = id == selected, onClick = { pick(id) }, label = { ChipText(label) }) }
     }
 }
@@ -349,7 +357,7 @@ private fun onlyOne(list: List<JSONObject>): String? = list.singleOrNull()?.getS
 @Composable
 private fun AnimalOrBatch(animals: List<JSONObject>, batches: List<JSONObject>, group: Boolean, sel: String?, count: String,
                           setGroup: (Boolean) -> Unit, pick: (String) -> Unit, setCount: (String) -> Unit) {
-    if (animals.isNotEmpty() && batches.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    if (animals.isNotEmpty() && batches.isNotEmpty()) ChipRow {
         PickChip(selected = !group, onClick = { setGroup(false) }, label = { ChipText(t("An animal")) })
         PickChip(selected = group, onClick = { setGroup(true) }, label = { ChipText(t("From a flock or batch")) })
     }
@@ -383,8 +391,8 @@ private fun DeathForm(m: AppModel, animals: List<JSONObject>, batches: List<JSON
         confirmButton = {
             PopButton({
                 val id = sel!!
-                if (group) m.recordDeath("batch", id, n, cause, batches.first { it.getString("id") == id }.s("tag"), date)
-                else m.recordDeath("animal", id, null, cause, animals.first { it.getString("id") == id }.s("tag"), date)
+                if (group) m.recordDeath("batch", id, n, cause, callName(batches.first { it.getString("id") == id }), date)
+                else m.recordDeath("animal", id, null, cause, callName(animals.first { it.getString("id") == id }), date)
                 close()
             }, enabled = sel != null && (!group || (n != null && n > 0))) { ButtonText(t("Save")) }
         },
@@ -436,10 +444,10 @@ private fun SaleForm(m: AppModel, animals: List<JSONObject>, batches: List<JSONO
                 if (group) {
                     data.put("count", n)
                     val b = batches.first { it.getString("id") == id }
-                    m.recordEvent(if (isFish) "harvest" else "sale", "batch", id, data, "💰 " + t("Sale recorded for %s").format(b.s("tag")), date)
+                    m.recordEvent(if (isFish) "harvest" else "sale", "batch", id, data, "💰 " + t("Sale recorded for %s").format(callName(b)), date)
                 } else {
                     val a = animals.first { it.getString("id") == id }
-                    m.recordEvent("sale", "animal", id, data, "💰 " + t("Sale recorded for %s").format(a.s("tag")), date)
+                    m.recordEvent("sale", "animal", id, data, "💰 " + t("Sale recorded for %s").format(callName(a)), date)
                 }
                 close()
             }, enabled = sel != null && contactOk && (!group || (n != null && n > 0)) && (price.isBlank() || (minor != null && minor >= 0))) { ButtonText(t("Save")) }
@@ -479,7 +487,7 @@ private fun BirthForm(m: AppModel, mothers: List<JSONObject>, pre: String?, clos
         confirmButton = {
             PopButton({
                 val a = mothers.first { it.getString("id") == sel }
-                m.recordEvent("birth", "animal", sel!!, JSONObject().put("alive", nAlive).put("dead", nDead), "🍼 " + t("Birth recorded for %s").format(a.s("tag")), date)
+                m.recordEvent("birth", "animal", sel!!, JSONObject().put("alive", nAlive).put("dead", nDead), "🍼 " + t("Birth recorded for %s").format(callName(a)), date)
                 close()
             }, enabled = sel != null && nAlive != null && nDead != null && nAlive + nDead > 0) { ButtonText(t("Save")) }
         },
@@ -523,7 +531,7 @@ private fun MatingForm(m: AppModel, animals: List<JSONObject>, pre: String?, clo
                 val data = JSONObject()
                 sire?.let { data.put("sire_id", it) }
                 if (note.isNotBlank()) data.put("sire_note", note.trim())
-                m.recordEvent("service", "animal", sel!!, data, "💞 " + t("Mating recorded for %s").format(dam!!.s("tag")), date)
+                m.recordEvent("service", "animal", sel!!, data, "💞 " + t("Mating recorded for %s").format(callName(dam!!)), date)
                 close()
             }, enabled = sel != null) { ButtonText(t("Save")) }
         },
@@ -557,10 +565,10 @@ private fun NewAnimalForm(m: AppModel, q: QuickData, preset: String?, birds: Boo
         title = { Text(if (birds) "🐓 " + t("New breeding bird") else "➕ " + t("New animal")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChipRow {
                     kinds.forEach { k -> PickChip(selected = sp == k, onClick = { sp = k; mother = null; father = null }, label = { ChipText("${speciesIcon(k)} ${t(speciesName(k))}") }) }
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChipRow {
                     listOf("female", "male", "unknown").forEach { v -> PickChip(selected = sex == v, onClick = { sex = v }, label = { ChipText(sexWord(sp ?: "", v)) }) }
                 }
                 if (bird) Text(t("For breeders you follow one by one. Keep the rest as a flock."), fontSize = 12.sp, color = Muted)
@@ -570,7 +578,7 @@ private fun NewAnimalForm(m: AppModel, q: QuickData, preset: String?, birds: Boo
                 AutoField(breed, { breed = it.take(60) }, breeds, Modifier.fillMaxWidth(), label = { Text(t("Breed (optional)")) })
                 DateField(t(if (bird) "Hatched on, if known" else "Born on, if known"), dob, { dob = it }, optional = true)
                 Text(t("The date of birth sets its vaccination schedule."), fontSize = 12.sp, color = Muted)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChipRow {
                     listOf("purchased" to "Bought", "born" to "Born here", "gift" to "Gift").forEach { (v, l) ->
                         PickChip(selected = source == v, onClick = { source = v }, label = { ChipText(t(l)) })
                     }
@@ -630,12 +638,12 @@ private fun NewBatchForm(m: AppModel, q: QuickData, preset: String?, close: () -
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Picker(kinds.map { it.s("id") to "${it.s("icon").ifEmpty { speciesIcon(it.s("id")) }} ${t(it.s("name"))}" }, sp) { sp = it }
-                if (purposes.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (purposes.isNotEmpty()) ChipRow {
                     purposes.forEach { v -> PickChip(selected = purpose == v, onClick = { purpose = v }, label = { ChipText(t(v)) }) }
                 }
                 if (stages.isNotEmpty()) {
                     Text(t("Stage now"), fontSize = 13.sp, color = Muted)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ChipRow {
                         stages.forEach { v -> PickChip(selected = stage == v, onClick = { stage = v }, label = { ChipText(t(v.replace('_', ' '))) }) }
                     }
                 }
@@ -851,7 +859,7 @@ fun PhotosPanel(m: AppModel, type: String, id: String) {
             }
         }
         Spacer(Modifier.height(6.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ButtonRow {
             PopButton({ camera() }, enabled = !m.busy) { ButtonText("📷 " + t("Take a photo")) }
             GhostButton({ gallery() }, enabled = !m.busy) { ButtonText("🖼️ " + t("Choose")) }
         }
@@ -976,14 +984,14 @@ private fun NewFishForm(m: AppModel, q: QuickData, preset: String?, close: () ->
         title = { Text("🐟 " + t("New fish batch")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (presetCat == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (presetCat == null) ChipRow {
                     PickChip(selected = cat == "fish_edible", onClick = { cat = "fish_edible" }, label = { ChipText("🐟 " + t("Edible")) })
                     PickChip(selected = cat == "fish_ornamental", onClick = { cat = "fish_ornamental" }, label = { ChipText("🐠 " + t("Ornamental")) })
                 }
                 Picker(kinds.map { it.s("id") to t(it.s("name")) }, sp) { sp = it }
                 if (stages.isNotEmpty()) {
                     Text(t("Stage now"), fontSize = 13.sp, color = Muted)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ChipRow {
                         stages.forEach { v -> PickChip(selected = stage == v, onClick = { stage = v }, label = { ChipText(t(v.replace('_', ' '))) }) }
                     }
                 }
@@ -992,7 +1000,7 @@ private fun NewFishForm(m: AppModel, q: QuickData, preset: String?, close: () ->
                 DateField(t("Stocked on"), date, { date = it })
                 Text(t("Pond or tank"), fontSize = 13.sp, color = Muted)
                 if (ponds.isEmpty()) Text(t("No pond or tank yet. You can add one now, or leave it and move the batch later."), fontSize = 12.sp, color = Muted)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChipRow {
                     ponds.forEach { p -> PickChip(selected = pond == p.s("id"), onClick = { pond = if (pond == p.s("id")) null else p.s("id") },
                         label = { ChipText(p.s("code") + " · " + p.s("name")) }) }
                     if (canSetUp(m)) PickChip(false, { addPond = true }, label = { ChipText("＋ " + t("Pond or tank")) })

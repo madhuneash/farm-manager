@@ -2,14 +2,14 @@
 // flock keep that flock's parents; and every possible mate is checked against the family tree.
 
 import { api } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, label } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, label, callName, nameAndCode } from "../ui.js";
 import { farmPath, isManager, species, state } from "../state.js";
 import { rerender } from "../app.js";
 import { eventModal } from "./events.js";
 
 const SEX = { "chicken female": "Hen", "chicken male": "Rooster", "duck female": "Duck (female)", "duck male": "Drake" };
 export const sexWord = (sp, sex) => SEX[`${sp} ${sex}`] || label(sex);
-const nameOf = (x) => [x.tag, x.nickname || x.name].filter(Boolean).join(" · ");
+const nameOf = nameAndCode;
 const link = (type, id, text) => h("a", { href: `#/${type}/${id}` }, text);
 
 // parentsFields asks for the father, the mothers and the flock it was bred from, and warns when they are related.
@@ -55,7 +55,7 @@ async function parentsModal(type, r) {
   const save = h("button", { class: "btn primary", onclick: async () => {
     try { await busy(save, () => api.patch(farmPath(`/${flock ? "batches" : "animals"}/${r.id}`), p.read())); m.close(); toast("Saved"); rerender(); } catch (ex) { err.textContent = ex.message; }
   } }, "Save");
-  const m = modal({ title: `Parents of ${r.tag}`, icon: "👪", body: h("div", null, p.el, err, h("div", { class: "modal-foot" }, h("button", { class: "btn", onclick: () => m.close() }, "Cancel"), save)) });
+  const m = modal({ title: `Parents of ${callName(r)}`, icon: "👪", body: h("div", null, p.el, err, h("div", { class: "modal-foot" }, h("button", { class: "btn", onclick: () => m.close() }, "Cancel"), save)) });
 }
 
 function kinRow(k, sp, checked) {

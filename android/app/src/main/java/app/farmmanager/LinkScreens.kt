@@ -172,7 +172,7 @@ fun SyncSection(m: AppModel) {
                             placeholder = { Text("e.g. 100.101.102.103") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
                         m.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ButtonRow {
                             GhostButton({ moving = false; m.error = null }) { ButtonText(t("Cancel")) }
                             PopButton({ m.moveLaptop(newAddress) { moving = false; newAddress = "" } }, enabled = !m.busy && newAddress.isNotBlank()) {
                                 ButtonText(if (m.busy) t("Looking…") else t("Switch"))
@@ -183,7 +183,7 @@ fun SyncSection(m: AppModel) {
                         TextButton({ confirm = true }) { ButtonText(t("Unpair this phone")) }
                     } else {
                         Text(t("Stop syncing? The farm stays on this phone and on the laptop."), fontSize = 13.sp)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ButtonRow {
                             GhostButton({ confirm = false }) { ButtonText(t("Keep")) }
                             PopButton({ confirm = false; m.unpair() }) { ButtonText(t("Unpair")) }
                         }
