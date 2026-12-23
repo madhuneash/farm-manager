@@ -102,6 +102,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var latestPhotos by mutableStateOf<Map<String, String>>(emptyMap()) // "animal|id" to its newest photo: the profile picture in lists
     var detailPhotos by mutableStateOf<List<JSONObject>>(emptyList()) // the newest page's photos, newest first
     var detailNotes by mutableStateOf<List<JSONObject>>(emptyList()) // the newest page's reminders (all of them on the Reminders page)
+    var written by mutableStateOf<List<JSONObject>>(emptyList()) // the notes on the newest page's record
     var openNotes by mutableStateOf(0) // open reminders on the farm, for Today's button
     private val photoCache = object : LinkedHashMap<String, ImageBitmap>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?) = size > 40
@@ -436,6 +437,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         detailMoney = null
         detailPhotos = emptyList()
         detailNotes = emptyList()
+        written = emptyList()
         if (p is Page.Identify) idRun = null
         if (p is Page.Help) { helpList = null; helpPhotos = emptyList(); helpError = null }
         work { a -> loadDetail(a) }
@@ -448,6 +450,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         detail = null
         detailMoney = null
         detailPhotos = emptyList()
+        written = emptyList()
         work { a -> loadDetail(a); refreshNow(a) }
     }
 
@@ -470,6 +473,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             else -> {}
         }
         noteSubject(page)?.let { (type, id) -> detailNotes = notesFor(a, type, id, "open") }
+        loadWritten(a)
+    }
+
+    private suspend fun loadWritten(a: Api) {
+        val (type, id) = noteSubject(page) ?: (page as? Page.FeedItem)?.let { "stock" to it.id } ?: return
+        written = runCatching { a.getArray("/api/farms/${farm!!.id}/written-notes?subject_type=$type&subject_id=$id").list { getJSONObject(it) } }.getOrDefault(emptyList())
     }
 
     /** The subject type and id the reminders on this page are about. */
@@ -550,6 +559,22 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (id == null) a.post("/api/farms/$f/notes", body) else a.put("/api/farms/$f/notes/$id", body)
         message = saved("🔔 " + if (id == null) t("Reminder saved") else t("Reminder changed"))
         afterNoteChange(a)
+    }
+
+    /** Saves a new note on [s] ([id] null) or changes one. */
+    fun saveWritten(id: String?, s: NoteSubject, text: String) = work { a ->
+        val at = "/api/farms/${farm!!.id}/written-notes"
+        if (id != null) a.put("$at/$id", JSONObject().put("text", text))
+        else a.post(at, JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("subject_type", s.type).put("subject_id", s.id).put("text", text))
+        message = saved("📝 " + if (id == null) t("Note saved") else t("Note changed"))
+        loadWritten(a)
+        if (link != null) syncNow(quiet = true)
+    }
+
+    fun removeWritten(id: String) = work { a ->
+        a.delete("/api/farms/${farm!!.id}/written-notes/$id")
+        loadWritten(a)
+        if (link != null) syncNow(quiet = true)
     }
 
     fun noteDone(n: JSONObject) = work { a ->

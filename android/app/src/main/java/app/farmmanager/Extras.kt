@@ -105,7 +105,7 @@ fun OfflineBadge(m: AppModel) {
 /** Everything the + can add. [group] is its heading in a long menu; [manager] ones are for owners and managers. */
 enum class Quick(val icon: String, val label: String, val group: String, val manager: Boolean = false) {
     Eggs("🥚", "Eggs collected", "Every day"), Milk("🥛", "Milk", "Every day"), Feed("🌾", "Feed used", "Every day"), Work("📝", "Log work", "Every day"), Trees("🌳", "Trees died or replaced", "Every day"),
-    Water("💧", "Water test", "Every day"), Note("🗒️", "A note in its history", "Every day"), Reminder("🔔", "A reminder", "Every day"),
+    Water("💧", "Water test", "Every day"), Note("📝", "A note", "Every day"), Reminder("🔔", "A reminder", "Every day"),
     Help("🩺", "Ask for help", "Health"), Treatment("💊", "Medicine or deworming", "Health"), Vaccines("💉", "Vaccines", "Health"), Weigh("⚖️", "Weight", "Health"), Condition("🏷️", "Sick or well", "Health"),
     Heat("💗", "Heat seen", "Breeding"), Mating("💞", "Mating / AI", "Breeding"), PregCheck("🩺", "Pregnancy check", "Breeding"), Birth("🍼", "A birth", "Breeding"),
     LostPregnancy("💔", "Lost pregnancy", "Breeding"), DryOff("🥛", "Stopped milking", "Breeding"), Candling("🔦", "Eggs checked by light", "Breeding"), Hatch("🐣", "Eggs hatched", "Breeding"),
@@ -153,8 +153,8 @@ private fun baseOptions(c: QuickContext): List<Quick> {
     val dam = c.female && sp in mammals
     val expecting = c.status == "served" || c.status == "pregnant"
     return when {
-        c.subjectType == "plot" -> listOfNotNull(Quick.Work, Quick.Trees.takeIf { c.trees }, Quick.Expense, Quick.Income)
-        c.subjectType == "houseplant" -> listOf(Quick.Expense, Quick.Income)
+        c.subjectType == "plot" -> listOfNotNull(Quick.Work, Quick.Note, Quick.Trees.takeIf { c.trees }, Quick.Expense, Quick.Income)
+        c.subjectType == "houseplant" -> listOf(Quick.Note, Quick.Expense, Quick.Income)
         c.plants -> listOf(Quick.Identify, Quick.NewPlant, Quick.Expense)
         c.feed -> listOf(Quick.Feed, Quick.FeedBought, Quick.NewStock)
         c.crops -> listOf(Quick.NewPlot, Quick.Expense, Quick.Income)
@@ -233,6 +233,7 @@ fun QuickAdd(m: AppModel, c: QuickContext, start: Quick? = null, close: () -> Un
     if (k == Quick.NewPlant) return NewPlantForm(m, close)
     if (k == Quick.NewCompost || k == Quick.NewFodder) return NewStoreForm(m, if (k == Quick.NewCompost) "compost" else "fodder", close = close)
     if (k == Quick.Reminder) return NoteForm(m, c.noteSubject(), null, close)
+    if (k == Quick.Note) return WrittenForm(m, c.noteSubject(), null, close)
     val q = m.quick
     if (q == null) {
         FormSheet(onDismissRequest = close, title = { Text("${k.icon} ${t(k.label)}") }, text = { Text(t("Loading…")) }, confirmButton = {})

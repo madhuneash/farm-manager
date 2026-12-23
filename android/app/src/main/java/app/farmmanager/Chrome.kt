@@ -25,7 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Agriculture
+import androidx.compose.material.icons.rounded.Forest
 import androidx.compose.material.icons.rounded.Grass
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LocalFlorist
@@ -73,7 +73,7 @@ private val Tab.vector: ImageVector get() = when (this) {
     Tab.Animals -> Icons.Rounded.Pets
     Tab.Feed -> Icons.Rounded.Grass
     Tab.Plants -> Icons.Rounded.LocalFlorist
-    Tab.Crops -> Icons.Rounded.Agriculture
+    Tab.Crops -> Icons.Rounded.Forest
 }
 
 /** [sharing] is true when the title has moved up beside these. The sync pill, the privacy eye, the bell and the settings gear, on the right of every page's top bar. */

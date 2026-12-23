@@ -5,6 +5,7 @@ import { h, clear, modal, field, formData, busy, toast, today, label, money, toM
 import { state, farmPath, species, enabledSpecies, isManager, locationOptions, locationLabel, conv, cur } from "../state.js";
 import { go, query, rerender } from "../app.js";
 import { notesCard } from "./notes.js";
+import { writtenCard } from "./written.js";
 import { helpCard, helpLink } from "./help.js";
 import { eventModal, animalEvents, batchEvents, eventIcon, eventName, eventSummary } from "./events.js";
 import { growthCard } from "./growth.js";
@@ -396,7 +397,7 @@ async function animalProfileBody(el, id) {
     }
   }
 
-  const types = onFarm ? animalEvents(a, sp) : ["note"];
+  const types = onFarm ? animalEvents(a, sp) : [];
   const editBtn = h("button", { class: "btn small", onclick: () => editAnimal(a, reload) }, "✏️ Edit");
 
   el.append(
@@ -421,9 +422,10 @@ async function animalProfileBody(el, id) {
     h("div", { class: "stack", style: { marginTop: "16px" } },
       withdrawalBanner(d.withdrawals),
       photosCard("animal", a.id),
+      writtenCard({ type: "animal", id: a.id, label: [a.tag, a.nickname].filter(Boolean).join(" · ") }),
       onFarm ? helpCard("animal", a.id, [a.tag, a.nickname].filter(Boolean).join(" · ")) : null,
       onFarm ? notesCard({ type: "animal", id: a.id, label: [a.tag, a.nickname].filter(Boolean).join(" · ") }) : null,
-      h("div", { class: "card" }, h("h2", null, "⚡ Record"), h("div", { class: "actions" },
+      !types.length ? null : h("div", { class: "card" }, h("h2", null, "⚡ Record"), h("div", { class: "actions" },
         types.map((t) => h("button", { class: "btn small" + (["birth", "service"].includes(t) ? " primary" : ""), onclick: () => eventModal("animal", a, t, reload) }, `${eventIcon(t)} ${eventName(t)}`)))),
       preg,
       h("div", { class: "grid cols-2" },
@@ -479,7 +481,7 @@ async function batchProfileBody(el, id) {
   const b = d.batch, sp = d.species;
   const reload = () => rerender();
   const fish = (sp.category || "").startsWith("fish");
-  const types = b.status === "active" ? batchEvents(b, sp) : ["note"];
+  const types = b.status === "active" ? batchEvents(b, sp) : [];
   const lastSample = d.events.find((e) => (e.type === "sample" || e.type === "weigh") && !e.voided_at);
   const eggs = d.events.filter((e) => e.type === "production" && !e.voided_at && e.data.product === "eggs");
   const eggsWeek = eggs.filter((e) => daysFromToday(e.date) > -7).reduce((s, e) => s + Number(e.data.qty || 0), 0);
@@ -523,9 +525,10 @@ async function batchProfileBody(el, id) {
       withdrawalBanner(d.withdrawals),
       fish ? fishTargets(sp, lastSample) : null,
       photosCard("batch", b.id),
+      writtenCard({ type: "batch", id: b.id, label: [b.tag, b.name].filter(Boolean).join(" · ") }),
       b.status === "active" ? helpCard("batch", b.id, [b.tag, b.name].filter(Boolean).join(" · ")) : null,
       b.status === "active" ? notesCard({ type: "batch", id: b.id, label: [b.tag, b.name].filter(Boolean).join(" · ") }) : null,
-      h("div", { class: "card" }, h("h2", null, "⚡ Record"), h("div", { class: "actions" },
+      !types.length ? null : h("div", { class: "card" }, h("h2", null, "⚡ Record"), h("div", { class: "actions" },
         types.map((t) => h("button", { class: "btn small", onclick: () => eventModal("batch", b, t, reload) }, `${eventIcon(t)} ${eventName(t)}`)))),
       h("div", { class: "grid cols-2" },
         h("div", { class: "card" }, h("h2", null, "🕘 History"), timeline(d.events)),

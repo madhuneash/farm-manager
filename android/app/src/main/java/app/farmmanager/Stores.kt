@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,6 +99,7 @@ fun StoreDetail(m: AppModel) {
     val compost = x.s("group") == "compost"
     val open = x.s("stage") != "closed"
     val currency = m.farm?.currency ?: "INR"
+    var section by rememberSaveable(x.s("id")) { mutableStateOf("Overview") }
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Header(x.s("icon"), listOf(x.s("code"), x.s("name")).filter { it.isNotEmpty() }.joinToString(" · "),
@@ -116,6 +118,14 @@ fun StoreDetail(m: AppModel) {
                 GhostButton({ log = if (compost) "use" else "add" }, contentPadding = pad) { ButtonText("📝 " + t("Log")) }
             }
             if (open) NotesPanel(m, NoteSubject("store", x.s("id"), listOf(x.s("code"), x.s("name")).filter { it.isNotEmpty() }.joinToString(" · ")))
+            val names = listOf("Overview", notesTab(m))
+            Sections(names, names.first { it.startsWith(section) }) { section = it.substringBefore(" (") }
+        }
+        if (section == "Notes") {
+            writtenSection(m, NoteSubject("store", x.s("id"), listOf(x.s("code"), x.s("name")).filter { it.isNotEmpty() }.joinToString(" · ")), x.s("notes"))
+            return@LazyColumn
+        }
+        item {
             Panel(t("Details")) {
                 Field(t(if (compost) "Started" else "Made or brought in"), shortDay(x.s("started_on")) + " · " + t("%d days ago").format(x.optInt("age_days")))
                 Field(t("Ready"), x.s("ready_on").ifEmpty { null }?.let { shortDay(it) } ?: t("at once"))

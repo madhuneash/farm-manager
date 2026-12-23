@@ -84,6 +84,17 @@ var tools = map[string]tool{
 			"farm":   farmArg(),
 		},
 	},
+	"notes": {
+		desc: "What the farmer and the team wrote down about one animal, flock, hive, plot, house plant, compost bed, fodder store or feed item: habits, " +
+			"where something is kept, what the vet said, who it was bought from and so on. Newest first, each with what it is on, the day and who wrote it. " +
+			"Use it whenever the owner asks what was noted or written, or for a detail the records don't have. Reminders and history entries have their own tools.",
+		args: map[string]arg{
+			"about":  {kind: "string", max: 80, desc: "Only notes on things whose tag, code, name or crop contains this, e.g. COW-26-0001, Lakshmi, HIV-01, tomato."},
+			"search": {kind: "string", max: 80, desc: "Only notes with all of these words. Use one or two plain words, or leave it out and read them all."},
+			"limit":  {kind: "int", min: 1, max: 200, desc: "Default 50."},
+			"farm":   farmArg(),
+		},
+	},
 	"add_reminder": {
 		desc: "Add a task or reminder to the farm, when the owner asks for one, such as \"remind me to add fertilizer to the tomato plot tomorrow\". " +
 			"It shows under Today's tasks on the day it is due, and the phone reminds them. Only use it when the owner asked for a reminder or task. " +
@@ -488,6 +499,8 @@ func (s *Server) answer(ctx context.Context, name string, args map[string]any) (
 			kept = append(kept, n)
 		}
 		out["reminders"] = firstN(kept, 100)
+	case "notes":
+		err = s.notes(ctx, f, args, out)
 	case "money":
 		err = s.profit(ctx, f, args, out)
 	case "money_entries":

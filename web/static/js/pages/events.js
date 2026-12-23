@@ -40,7 +40,7 @@ export function animalEvents(a, sp) {
   }
   list.push("treatment", "vaccination", "deworming", "weigh");
   if (female && (sp.products || []).includes("milk")) list.push("production");
-  list.push("move", "status", "note", "sale", "slaughter", "death", "given_away");
+  list.push("move", "status", "sale", "slaughter", "death", "given_away");
   if (isManager()) list.push("removed");
   return list;
 }
@@ -55,7 +55,7 @@ export function batchEvents(b, sp) {
   else list.push("weigh");
   list.push("stage", "stock", "death", "cull", fish ? "harvest" : "sale", "treatment", "vaccination", "move", "split");
   if (!fish) list.push("promote");
-  list.push("note", "close");
+  list.push("close");
   if (isManager()) list.push("removed");
   return list;
 }

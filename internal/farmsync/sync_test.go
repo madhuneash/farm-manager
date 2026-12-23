@@ -619,3 +619,28 @@ func TestABatchsVaccinesTravel(t *testing.T) {
 		t.Fatal("the animal's schedule did not reach the laptop")
 	}
 }
+
+func TestWrittenNotesTravel(t *testing.T) {
+	ctx := context.Background()
+	p := pairUp(t, nil)
+	cow, err := p.laptop.farms.CreateAnimal(ctx, p.farmID, p.user.ID, "INR", farm.NewAnimal{Animal: farm.Animal{SpeciesID: "cow", Sex: "female"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.syncOK(t)
+	n, err := p.phone.farms.AddWrittenNote(ctx, p.farmID, p.user.ID, farm.WrittenNote{SubjectType: "animal", SubjectID: cow.ID, Text: "Shy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.syncOK(t)
+	if l, _ := p.laptop.farms.WrittenNotes(ctx, p.farmID, "animal", cow.ID); len(l) != 1 || l[0].Text != "Shy" {
+		t.Fatalf("on the laptop: %+v", l)
+	}
+	if err := p.laptop.farms.RemoveWrittenNote(ctx, p.farmID, p.user.ID, n.ID); err != nil {
+		t.Fatal(err)
+	}
+	p.syncOK(t)
+	if l, _ := p.phone.farms.WrittenNotes(ctx, p.farmID, "animal", cow.ID); len(l) != 0 {
+		t.Fatalf("still on the phone: %+v", l)
+	}
+}

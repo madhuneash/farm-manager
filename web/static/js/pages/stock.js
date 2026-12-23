@@ -5,6 +5,7 @@ import { h, modal, field, formData, busy, toast, today, toMinor, empty, label, m
 import { farmPath, species, enabledSpecies, isManager, cur } from "../state.js";
 import { rerender } from "../app.js";
 import { feedSuggestions } from "./feed.js";
+import { writtenCard } from "./written.js";
 import { holdable, minorText } from "./correct.js";
 import { upcomingSwitches, diyFeeds } from "./growth.js";
 
@@ -43,11 +44,13 @@ export async function stockPage(el) {
       h("p", { class: "muted small" }, it.avg_daily_use ? `Using about ${it.avg_daily_use} ${it.unit}/day · ${days != null ? `${Math.floor(days)} days left` : ""}` : "No use recorded in the last 30 days"),
       h("div", { class: "actions" },
         h("button", { class: "btn small", onclick: () => moveModal(it, "out") }, "➖ Use"),
-        h("button", { class: "btn small primary", onclick: () => moveModal(it, "in") }, "➕ Bought / received"), editButton(it)));
+        h("button", { class: "btn small primary", onclick: () => moveModal(it, "in") }, "➕ Bought / received"), notesButton(it), editButton(it)));
   })));
   await feedSuggestions(el);
   await diyFeeds(el);
 }
+
+const notesButton = (it) => h("button", { class: "btn small", onclick: () => modal({ title: it.name, icon: "📝", body: writtenCard({ type: "stock", id: it.id, label: it.name }) }) }, "📝 Notes");
 
 // itemModal adds something to the stock, or changes it.
 export function itemModal(it = null) {
@@ -144,7 +147,7 @@ function feedCard(t) {
     h("p", { class: "faint small", style: { margin: "4px 0" } }, `Last 30 days: bought ${n1(t.bought_last_30_days)} ${t.unit}, used ${n1(t.used_last_30_days)} ${t.unit} (logged).`),
     h("div", { class: "actions" },
       h("button", { class: "btn small", onclick: () => moveModal(t, "out") }, "➖ Used"),
-      h("button", { class: "btn small primary", onclick: () => moveModal(t, "in") }, "➕ Bought / received"), editButton(t)),
+      h("button", { class: "btn small primary", onclick: () => moveModal(t, "in") }, "➕ Bought / received"), notesButton(t), editButton(t)),
     recentMoves(t));
 }
 

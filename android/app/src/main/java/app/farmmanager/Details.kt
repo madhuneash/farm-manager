@@ -186,10 +186,11 @@ fun AnimalDetail(m: AppModel) {
             if (wd.isNotEmpty() && !left) Panel(t("⚠️ Withdrawal periods")) { wd.forEach { Text("No ${it.s("product")} until ${shortDay(it.s("until"))} (${it.s("reason")})") } }
             if (!left) NotesPanel(m, NoteSubject("animal", a.s("id"), listOf(a.s("tag"), a.s("nickname")).filter { it.isNotEmpty() }.joinToString(" · "), a.s("species_id")))
             if (!left) HelpPanel(m, "animal", a.s("id"), listOf(a.s("tag"), a.s("nickname")).filter { it.isNotEmpty() }.joinToString(" · "))
-            val names = listOf("Overview", "Family", "Vaccines", "Money", "Offspring (${kids.size})", "History (${events.size})", "Health", "Photos (${m.detailPhotos.size})")
+            val names = listOf("Overview", notesTab(m), "Family", "Vaccines", "Money", "Offspring (${kids.size})", "History (${events.size})", "Health", "Photos (${m.detailPhotos.size})")
             Sections(names, names.first { it.startsWith(section) }) { section = it.substringBefore(" (") }
         }
         when (section) {
+            "Notes" -> writtenSection(m, NoteSubject("animal", a.s("id"), listOf(a.s("tag"), a.s("nickname")).filter { it.isNotEmpty() }.joinToString(" · "), a.s("species_id")), a.s("notes"))
             "Family" -> familySection(m, "animal", a, d.optJSONObject("family"))
             "Vaccines" -> vaccineSection(m, "animal", a)
             "Money" -> moneySection(m, d.optJSONObject("money"), m.detailMoney)
@@ -272,10 +273,11 @@ fun BatchDetail(m: AppModel) {
             Header(speciesIcon(b.s("species_id")), b.s("tag"), listOf(b.s("name"), t("%d alive").format(b.optInt("live_count")) + " · " + t(b.s("stage").replace('_', ' '))), { edit = true }, m, "batch" to b.s("id"))
             if (b.s("status") != "active") PastBanner(m, b.s("status"), events, b.s("tag")) else NotesPanel(m, NoteSubject("batch", b.s("id"), listOf(b.s("tag"), b.s("name")).filter { it.isNotEmpty() }.joinToString(" · "), b.s("species_id")))
             if (b.s("status") == "active") HelpPanel(m, "batch", b.s("id"), listOf(b.s("tag"), b.s("name")).filter { it.isNotEmpty() }.joinToString(" · "))
-            val names = listOf("Overview", "Family", "Vaccines", "Money", "History (${events.size})", "Health", "Photos (${m.detailPhotos.size})").filter { it != "Vaccines" || !isFish(b.s("species_id")) }
+            val names = listOf("Overview", notesTab(m), "Family", "Vaccines", "Money", "History (${events.size})", "Health", "Photos (${m.detailPhotos.size})").filter { it != "Vaccines" || !isFish(b.s("species_id")) }
             Sections(names, names.first { it.startsWith(section) }) { section = it.substringBefore(" (") }
         }
         when (section) {
+            "Notes" -> writtenSection(m, NoteSubject("batch", b.s("id"), listOf(b.s("tag"), b.s("name")).filter { it.isNotEmpty() }.joinToString(" · "), b.s("species_id")), b.s("notes"))
             "Family" -> familySection(m, "batch", b, d.optJSONObject("family"))
             "Vaccines" -> vaccineSection(m, "batch", b)
             "Money" -> moneySection(m, d.optJSONObject("money"), m.detailMoney)
@@ -344,10 +346,11 @@ fun PlantDetail(m: AppModel) {
                     GhostButton({ m.plantLog(p.getString("id"), "feed", "🧪 $name fed") }) { ButtonText(t("🧪 Fed")) }
                 }
             }
-            val names = listOf("Care", "Schedule", "History (${logs.size})", "Details", "Photos (${m.detailPhotos.size})")
+            val names = listOf("Care", notesTab(m), "Schedule", "History (${logs.size})", "Details", "Photos (${m.detailPhotos.size})")
             Sections(names, names.first { it.startsWith(section) }) { section = it.substringBefore(" (") }
         }
         when (section) {
+            "Notes" -> writtenSection(m, NoteSubject("houseplant", p.s("id"), name), p.s("notes"))
             "Photos" -> item { PhotosPanel(m, "houseplant", p.getString("id")) }
             "Schedule" -> item {
                 Panel(t("Schedule")) {
@@ -454,11 +457,12 @@ fun PlotDetail(m: AppModel) {
                 if (manager) ({ edit = true }) else null)
             NotesPanel(m, NoteSubject("plot", p.s("id"), "${p.s("code")} · ${p.s("name").ifEmpty { t(p.s("crop_name")) }}"))
             HelpPanel(m, "plot", p.s("id"), "${p.s("code")} · ${p.s("name").ifEmpty { t(p.s("crop_name")) }}")
-            val names = listOf("Overview", "Crops (${1 + p.optJSONArray("crops").list { it }.size})") + (if (treeCrops(p).isEmpty()) emptyList() else listOf("Trees" + (treesIn(p)?.let { " ($it)" } ?: ""))) +
+            val names = listOf("Overview", notesTab(m), "Crops (${1 + p.optJSONArray("crops").list { it }.size})") + (if (treeCrops(p).isEmpty()) emptyList() else listOf("Trees" + (treesIn(p)?.let { " ($it)" } ?: ""))) +
                 listOf("Watering", "Fertilizer", "Work log (${logs.size})", "Money")
             Sections(names, names.firstOrNull { it.startsWith(section) } ?: names[0]) { section = it.substringBefore(" (") }
         }
         when (section) {
+            "Notes" -> writtenSection(m, NoteSubject("plot", p.s("id"), "${p.s("code")} · ${p.s("name").ifEmpty { t(p.s("crop_name")) }}"), p.s("notes"))
             "Crops" -> cropsSection(m, d, p)
             "Trees" -> treesSection(m, d, p)
             "Watering" -> {

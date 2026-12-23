@@ -245,7 +245,9 @@ class FitsEveryScreenTest {
                 on { m.openSpecies("chicken") }
                 add("New breeding bird", "new breeder")
                 on { m.open(Page.Batch(ids.s("batch"))) }
-                tab("Family"); at("family"); down("family", 4)
+                tab("Notes"); at("notes"); row("Bought from the neighbour."); at("notes list"); top(); row(t("Add a note")); tap("Add a note"); at("new note"); compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Two hens limp"); at("new note typed"); shut()
+                row("Bought from the neighbour.").performClick(); compose.waitForIdle(); Thread.sleep(300); at("edit note"); shut()
+                top(); tab("Family"); at("family"); down("family", 4)
                 assertTrue("a relative is marked", compose.onAllNodesWithText("⛔", substring = true).fetchSemanticsNodes().isNotEmpty())
                 top(); tap("Set the parents"); at("parents"); down("parents", 2); shut()
                 tab("Vaccines"); at("chart"); down("chart", 2)
@@ -289,6 +291,7 @@ class FitsEveryScreenTest {
                 on { m.back() }
                 on { m.back() }
                 on { m.openTab(Tab.Feed) }; on { m.open(Page.FeedItem(m.feedTracks.first().s("id"))) }; tap("Edit"); at("edit feed"); down("edit feed", 1); shut(); down("feed page", 2)
+                top(); row(t("Notes") + " ("); tap("Notes"); row("Bought from the neighbour."); at("feed notes")
                 on { m.back() }; on { m.openSpecies("chicken") }
                 on { Ui.quickAdd = true }; tap("A death"); tap("Choose a day"); at("calendar")
                 return

@@ -40,7 +40,7 @@ internal data class Ask(val key: String, val label: String, val kind: In, val mu
 internal fun eventType(q: Quick, fish: Boolean = false): String = when (q) {
     Quick.Weigh -> if (fish) "sample" else "weigh"
     Quick.Heat -> "heat"; Quick.PregCheck -> "preg_check"; Quick.LostPregnancy -> "abortion"; Quick.DryOff -> "dry_off"
-    Quick.Condition -> "status"; Quick.Move -> "move"; Quick.Note -> "note"; Quick.Slaughter -> "slaughter"; Quick.GivenAway -> "given_away"
+    Quick.Condition -> "status"; Quick.Move -> "move"; Quick.Slaughter -> "slaughter"; Quick.GivenAway -> "given_away"
     Quick.Candling -> "candling"; Quick.Hatch -> "hatch"; Quick.AddMore -> "stock"; Quick.Stage -> "stage"; Quick.Split -> "split"
     Quick.KeepBreeder -> "promote"; Quick.Cull -> "cull"
     else -> ""
@@ -59,7 +59,6 @@ internal fun asks(q: Quick, group: Boolean, fish: Boolean, stages: List<String> 
     Quick.PregCheck -> listOf(Ask("result", "Result", In.Choice, true, listOf("positive" to "✅ Pregnant", "negative" to "❌ Not pregnant")))
     Quick.Condition -> listOf(Ask("status", "How is it now?", In.Choice, true, listOf("active" to "💚 Healthy", "sick" to "🤒 Sick", "quarantine" to "🚧 Kept apart")))
     Quick.Move -> listOf(Ask("location_id", "New place", In.Place, true))
-    Quick.Note -> listOf(Ask("text", "Note", In.Words, true))
     Quick.Slaughter -> listOf(Ask("weight_kg", "Meat weight (kg, optional)", In.Number), Ask("price_minor", "Price received", In.Price))
     Quick.Candling -> listOf(Ask("eggs_set", "Eggs checked", In.Count, true), Ask("fertile", "Fertile eggs", In.Count, true))
     Quick.Hatch -> listOf(Ask("count", "How many hatched", In.Count, true))
@@ -69,7 +68,7 @@ internal fun asks(q: Quick, group: Boolean, fish: Boolean, stages: List<String> 
     Quick.KeepBreeder -> listOf(Ask("sex", "Sex", In.Choice, true, listOf("female" to "Female", "male" to "Male", "unknown" to "Not sure")), Ask("nickname", "Name (optional)", In.Words))
     Quick.Cull -> listOf(Ask("count", "How many", In.Count, true), Ask("cause", "Reason", In.Words))
     else -> emptyList()
-} + (if (q in setOf(Quick.Note, Quick.Move, Quick.KeepBreeder, Quick.Split, Quick.Stage, Quick.Candling, Quick.Cull)) emptyList() else listOf(Ask("notes", "Notes (optional)", In.Words)))
+} + (if (q in setOf(Quick.Move, Quick.KeepBreeder, Quick.Split, Quick.Stage, Quick.Candling, Quick.Cull)) emptyList() else listOf(Ask("notes", "Notes (optional)", In.Words)))
 
 /** The entry's data from what was typed, or null while an answer is missing or isn't a number. */
 internal fun eventData(asks: List<Ask>, said: Map<String, String>, currency: String): JSONObject? {

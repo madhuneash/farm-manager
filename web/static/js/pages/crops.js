@@ -5,6 +5,7 @@ import { api, newId, postQueued } from "../api.js";
 import { h, clear, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor } from "../ui.js";
 import { state, farmPath, isManager, conv, species } from "../state.js";
 import { notesCard } from "./notes.js";
+import { writtenCard } from "./written.js";
 import { helpCard, helpLink } from "./help.js";
 import { correctable, holdHint } from "./correct.js";
 import { cropsCard, cropPicker, cropNames, extraCrops } from "./plotcrops.js";
@@ -253,6 +254,7 @@ export async function plotProfile(el, id, method = "") {
       isManager() && (p.status === "harvested" || p.status === "fallow" || p.status === "planned" || plan.stage.index === 4) ?
         h("button", { class: "btn primary", onclick: () => plotModal(p, land, { newSeason: true }) }, "🌱 New season") : null)));
 
+  el.append(writtenCard({ type: "plot", id: p.id, label: `${p.code} · ${p.name || p.crop_name}` }));
   el.append(helpCard("plot", p.id, `${p.code} · ${p.name || p.crop_name}`));
   el.append(notesCard({ type: "plot", id: p.id, label: `${p.code} · ${p.crop_name}` }));
   el.append(cropsCard(p, data, () => plotModal(p, land)));

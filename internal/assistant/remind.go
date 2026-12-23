@@ -2,6 +2,7 @@ package assistant
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"strings"
 
@@ -160,4 +161,21 @@ func (s *Server) subject(ctx context.Context, f account.Farm, about string) (sub
 	}
 	sort.Strings(labels)
 	return subject{}, refuse("%q fits several: %s. Ask the owner which one", about, strings.Join(firstN(labels, 8), "; "))
+}
+
+// notes finds what people wrote about things on the farm. When nothing fits, it says whether other words would.
+func (s *Server) notes(ctx context.Context, f account.Farm, args map[string]any, out map[string]any) error {
+	found, onIt, err := s.Farms.SearchNotes(ctx, f.ID, str(args, "about"), str(args, "search"))
+	if err != nil {
+		return err
+	}
+	kept := firstN(found, num(args, "limit", 50))
+	out["notes"], out["found"] = kept, len(found)
+	if len(found) == 0 {
+		out["note"] = "No notes fit."
+		if onIt > 0 {
+			out["note"] = fmt.Sprintf("No note has all those words, but there are %d without them: call again without search and read those.", onIt)
+		}
+	}
+	return nil
 }

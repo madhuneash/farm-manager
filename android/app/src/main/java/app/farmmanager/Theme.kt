@@ -123,9 +123,8 @@ val FarmShapes = Shapes(
 private const val TNUM = "tnum"
 
 /**
- * The app's own animal and crop stickers, drawn like the tab icons (see android/stickers). They are a font holding
- * only those pictures, so every label with a 🐄 or a 🌾 in it shows them in its own colour; letters still come from
- * the phone's font. One entry a weight, or bold text would lose its weight.
+ * The app's own animal and crop stickers, in full colour (see android/stickers). They are a font holding
+ * only those pictures, so every label with a 🐄 or a 🌾 in it shows them; letters still come from the phone's font. One entry a weight, or bold text would lose its weight.
  */
 private val Stickers = FontFamily(listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { Font(R.font.stickers, it) })
 

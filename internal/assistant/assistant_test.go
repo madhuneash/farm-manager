@@ -313,3 +313,23 @@ func TestRemindersTool(t *testing.T) {
 		t.Fatalf("today's tasks miss the reminder: %v", ans["tasks"])
 	}
 }
+
+func TestNotesTool(t *testing.T) {
+	s, _ := setup(t)
+	ctx := context.Background()
+	cows, err := s.Farms.ListAnimals(ctx, "f1", farm.AnimalFilter{Query: "Lakshmi"})
+	if err != nil || len(cows) != 1 {
+		t.Fatal(cows, err)
+	}
+	if _, err := s.Farms.AddWrittenNote(ctx, "f1", "u1", farm.WrittenNote{SubjectType: "animal", SubjectID: cows[0].ID, Text: "Vet said to rest the left hind leg"}); err != nil {
+		t.Fatal(err)
+	}
+	ans, errText := call(t, s, "notes", map[string]any{"about": "lakshmi", "search": "vet leg"})
+	if errText != "" || !strings.Contains(fmt.Sprint(ans["notes"]), "left hind leg") || !strings.Contains(fmt.Sprint(ans["notes"]), cows[0].Tag) {
+		t.Fatalf("her note: %v %s", ans, errText)
+	}
+	ans, _ = call(t, s, "notes", map[string]any{"about": "lakshmi", "search": "horns"})
+	if len(ans["notes"].([]any)) != 0 || !strings.Contains(fmt.Sprint(ans["note"]), "without search") {
+		t.Fatalf("other words: %v", ans)
+	}
+}

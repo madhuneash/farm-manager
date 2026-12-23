@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -235,6 +236,7 @@ fun FeedItemDetail(m: AppModel, id: String) {
     val f = m.feedTracks.firstOrNull { it.s("id") == id }
     var move by remember { mutableStateOf<String?>(null) }
     var edit by remember { mutableStateOf(false) }
+    var section by rememberSaveable(id) { mutableStateOf("Overview") }
     LazyColumn(Modifier.fillMaxSize()) {
         if (f == null) {
             item { Panel { Text(t("Loading…")) } }
@@ -253,6 +255,15 @@ fun FeedItemDetail(m: AppModel, id: String) {
                     if (canSetUp(m)) GhostButton({ edit = true }) { ButtonText("✏️ " + t("Edit")) }
                 }
             }
+        }
+        item {
+            val names = listOf("Overview", notesTab(m))
+            Sections(names, names.first { it.startsWith(section) }) { section = it.substringBefore(" (") }
+        }
+        if (section == "Notes") {
+            writtenSection(m, NoteSubject("stock", f.s("id"), f.s("name")))
+            item { Spacer(Modifier.height(90.dp)) }
+            return@LazyColumn
         }
         item {
             Panel("📊 " + t("The numbers")) {

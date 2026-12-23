@@ -26,6 +26,7 @@ to research crops and identify plants. This one is called *by your assistant* to
 | `breeding` | Served and pregnant females with due dates |
 | `tasks` | Today's tasks: reminders the team wrote (due within 3 days or overdue), births, checks, vaccines, low feed, water problems, crop and plant care |
 | `reminders` | Reminders the farmer or team wrote ("replace the queen" on a hive, "deworm" on a goat), with what each is on, when it is due, how it repeats and who it is for; filter by thing (`about`), by days ahead, or ask for the finished ones |
+| `notes` | What the team wrote in the Notes of an animal, flock, hive, plot, house plant, compost bed, store or feed item, with the day and who wrote it; filter by thing (`about`) or by words (`search`) |
 | `money` | Profit report per species, crop and house plants, by category and month, with payback |
 | `money_entries` | Individual setup, running and income entries |
 | `events` | Births, treatments, sales, milk, eggs, harvests and other records |

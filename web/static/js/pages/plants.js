@@ -6,6 +6,7 @@ import { api, newId, postQueued } from "../api.js";
 import { h, clear, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor } from "../ui.js";
 import { state, farmPath, isManager, cur, enabledSpecies } from "../state.js";
 import { notesCard } from "./notes.js";
+import { writtenCard } from "./written.js";
 import { helpCard } from "./help.js";
 import { rerender, go, query } from "../app.js";
 import { correctable, holdHint } from "./correct.js";
@@ -168,6 +169,7 @@ export async function houseplantProfile(el, id) {
       p.status === "active" ? h("button", { class: "btn", onclick: () => logModal(p) }, "📝 Log care") : null,
       isManager() && p.status === "active" ? h("button", { class: "btn", onclick: () => propModal(null, book, p) }, "🌱 Take cuttings") : null,
       isManager() ? h("button", { class: "btn", onclick: () => plantModal(p, book) }, "✏️ Edit") : null)));
+  el.append(writtenCard({ type: "houseplant", id: p.id, label: p.nickname || p.name }));
   if (p.status === "active") el.append(helpCard("houseplant", p.id, p.nickname || p.name));
   if (p.status === "active") el.append(notesCard({ type: "houseplant", id: p.id, label: p.nickname || p.name }));
 

@@ -47,12 +47,17 @@ or batch. A batch split off another, or a bird kept from it as a breeder, starts
   money received. *Leaving the farm*: a sale, a death. *New on the farm*: an animal, flock, breeding bird, fish batch, bee box, crop plot, house
   plant, feed or other stock, shed, pen or pond, compost bed, fodder store.
 - **Animals with one species chosen**: the ones that fit that species. **Fish** also get the water test, and are weighed by a sample.
-- **An animal's or flock's page**: entries for that one, already chosen, also a note, a move to another place, slaughtered or given away; for a
+- **An animal's or flock's page**: entries for that one, already chosen, also a move to another place, slaughtered or given away; for a
   flock more added, a new stage, splitting it, or keeping one as a breeder. The **Health** and **Money** tabs have their buttons on the page too.
 - **Plants**: identify a plant from a photo, or add one by typing its name. **Crops**: a new plot, an expense or money received; on a plot's page **log work**.
 - **A hive's or a compost bed's page**: **Edit** changes its details, and **Split** makes a new hive from a strong one.
 - What only owners and managers may add (new plots, places, hives, stock, income) is left out of a worker's menu.
+- **On any animal, flock, hive, plot, house plant, compost bed or store**: **📝 a note**.
 - **Everywhere**: **🔔 a reminder**, on the animal, flock, hive, plot or plant whose page you are on, or on the farm.
+
+**Notes**: every animal, flock, hive, plot, house plant, compost bed, store and feed item has a **Notes** tab for anything worth
+remembering, such as habits or what the vet said. Tap a note to change or remove it. The team shares them, they sync with the laptop,
+and your assistant can look things up in them.
 
 **Reminders** are notes with a day and an optional time, like "Replace the queen tomorrow at 7". Each animal,
 flock, hive, plot, house plant and compost or fodder store has a **🔔 Reminders** box at the top of its page, with
@@ -132,8 +137,8 @@ sync between the phone and the laptop like everything else.
 were written. The Tamil and Hindi are a first version: corrections from native speakers are welcome
 (`Words.kt` and `WordsMore.kt` in `android/app/src/main/java/app/farmmanager/`).
 
-**Animal and crop stickers** are the app's own, drawn in `android/stickers/draw.py` and packed as a small font by `build.py`
-in the same folder. `logo.py` there draws the logo for the phone and the web app.
+**Animal and crop stickers** are the app's own, in colour, drawn in `android/stickers/colour.py` and packed as a small font by `build.py`
+in the same folder. `draw.py` has the one-colour shapes a very old device falls back to. `logo.py` there draws the logo for the phone and the web app.
 
 Plant identification needs the laptop: the phone sends the photo (shrunk, with its location data removed)
 over the paired link, the laptop hands it to its local agent, and the answer comes back at the next sync.
