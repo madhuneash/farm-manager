@@ -222,7 +222,7 @@ fun QuickAdd(m: AppModel, c: QuickContext, start: Quick? = null, close: () -> Un
     if (addFeed) return StockDialog(m, "feed", forSpecies = c.species ?: "") { addFeed = false }
     if (k == Quick.Identify) { LaunchedEffect(Unit) { close(); m.open(Page.Identify) }; return }
     if (k == Quick.Help) { LaunchedEffect(Unit) { close(); m.open(c.helpPage()) }; return }
-    if (k == Quick.Vaccines) { LaunchedEffect(Unit) { close(); m.open(Page.Vaccines(c.species, c.subjectId?.let { "${c.subjectType}|$it" })) }; return }
+    if (k == Quick.Vaccines) { LaunchedEffect(Unit) { close(); m.open(Page.Vaccines(c.species, c.subjectId?.let { "${c.subjectType}|$it" }, c.label)) }; return }
     if (k == Quick.NewHive) return NewHiveForm(m, close = close)
     if (k == Quick.Work) return PlotWorkForm(m, close)
     if (k == Quick.Trees) return TreeForm(m, "died", close = close)

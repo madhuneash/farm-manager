@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/madhuneash/farm-manager/internal/account"
+	"github.com/madhuneash/farm-manager/internal/catalog"
 	"github.com/madhuneash/farm-manager/internal/db"
 	"github.com/madhuneash/farm-manager/internal/farm"
 )
@@ -574,5 +575,34 @@ func TestRemindersTravel(t *testing.T) {
 	p.syncOK(t)
 	if got, _ := p.phone.farms.GetNote(ctx, p.farmID, n.ID); got.Status != "done" {
 		t.Fatalf("on the phone: %+v", got)
+	}
+}
+
+func TestABatchsVaccinesTravel(t *testing.T) {
+	ctx := context.Background()
+	p := pairUp(t, nil)
+	b, err := p.laptop.farms.CreateBatch(ctx, p.farmID, p.user.ID, "INR", farm.NewBatch{Batch: farm.Batch{SpeciesID: "chicken", LiveCount: 20, StartDate: "2026-01-01"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := p.laptop.farms.AddBatchVaccine(ctx, p.farmID, p.user.ID, b.ID, catalog.Vaccine{Name: "Only here", Disease: "E", FirstAge: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.syncOK(t)
+	if err := p.phone.farms.SetBatchVaccine(ctx, p.farmID, p.user.ID, b.ID, v.ID, false); err != nil {
+		t.Fatalf("on the phone: %v", err)
+	}
+	p.syncOK(t)
+	_, list, _ := p.laptop.farms.BatchVaccines(ctx, p.farmID, b.ID)
+	if last := list[len(list)-1]; last.ID != v.ID || last.Enabled {
+		t.Fatalf("on the laptop: %+v", last)
+	}
+	if err := p.laptop.farms.ResetBatchVaccine(ctx, p.farmID, p.user.ID, b.ID, v.ID); err != nil {
+		t.Fatal(err)
+	}
+	p.syncOK(t)
+	if count(t, p.phone, `SELECT COUNT(*) FROM batch_vaccines`) != 0 {
+		t.Fatal("removal did not reach the phone")
 	}
 }

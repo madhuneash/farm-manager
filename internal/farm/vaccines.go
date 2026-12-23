@@ -23,6 +23,7 @@ type FarmVaccine struct {
 	Edited  bool   `json:"edited,omitempty"` // a built-in one the farm changed
 	Origin  string `json:"origin"`           // builtin | custom | agent
 	Status  string `json:"status"`           // active | suggested (from the agent, waiting for a manager)
+	Batch   string `json:"batch,omitempty"`  // in a batch's schedule: "changed" for this batch, or "only" in this batch
 }
 
 // VaccineDose is the next dose of one vaccine for one animal or batch.
@@ -57,11 +58,13 @@ type SubjectVaccines struct {
 
 // VaccinePlan is the whole farm's plan.
 type VaccinePlan struct {
-	Schedule    catalog.Schedule  `json:"schedule"`
-	Vaccines    []FarmVaccine     `json:"vaccines"`
-	Subjects    []SubjectVaccines `json:"subjects"`
-	NoBirthDate []string          `json:"no_birth_date"` // animals with no date of birth: they can't be planned
-	Today       string            `json:"today"`
+	Schedule catalog.Schedule  `json:"schedule"`
+	Vaccines []FarmVaccine     `json:"vaccines"`
+	Subjects []SubjectVaccines `json:"subjects"`
+	// Batches holds, for each batch with a schedule of its own, only the vaccines that differ from the farm's list.
+	Batches     map[string][]FarmVaccine `json:"batches"`
+	NoBirthDate []string                 `json:"no_birth_date"` // animals with no date of birth: they can't be planned
+	Today       string                   `json:"today"`
 }
 
 // recentGiven is how long a one-off dose may go unrecorded before the plan stops calling it overdue and
@@ -302,7 +305,7 @@ func (s *Store) VaccinePlan(ctx context.Context, farmID string) (VaccinePlan, er
 	if err != nil {
 		return VaccinePlan{}, err
 	}
-	plan := VaccinePlan{Schedule: sched, Vaccines: vaccines, Subjects: []SubjectVaccines{}, NoBirthDate: []string{}, Today: today}
+	plan := VaccinePlan{Schedule: sched, Vaccines: vaccines, Subjects: []SubjectVaccines{}, Batches: map[string][]FarmVaccine{}, NoBirthDate: []string{}, Today: today}
 
 	given, err := s.givenDoses(ctx, farmID)
 	if err != nil {
@@ -329,8 +332,18 @@ func (s *Store) VaccinePlan(ctx context.Context, farmID string) (VaccinePlan, er
 	if err != nil {
 		return plan, err
 	}
+	changes, err := s.batchChanges(ctx, farmID)
+	if err != nil {
+		return plan, err
+	}
 	for _, b := range batches {
-		if !hasVaccines(vaccines, b.SpeciesID) || b.LiveCount == 0 {
+		list := batchList(vaccines, b.SpeciesID, changes[b.ID])
+		for _, v := range list {
+			if v.Batch != "" {
+				plan.Batches[b.ID] = append(plan.Batches[b.ID], v)
+			}
+		}
+		if !hasVaccines(list, b.SpeciesID) || b.LiveCount == 0 {
 			continue
 		}
 		sv := SubjectVaccines{SubjectType: "batch", SubjectID: b.ID, Tag: b.Tag, Name: b.Name, SpeciesID: b.SpeciesID, Count: b.LiveCount, Born: b.StartDate, BornAssumed: true}
@@ -338,7 +351,7 @@ func (s *Store) VaccinePlan(ctx context.Context, farmID string) (VaccinePlan, er
 			sv.Born, sv.BornAssumed = *b.BornOn, false
 		}
 		sv.AgeDays = daysBetween(sv.Born, today)
-		sv.Doses = dosesFor(vaccines, b.SpeciesID, "", sv.Born, today, given["batch|"+b.ID])
+		sv.Doses = dosesFor(list, b.SpeciesID, "", sv.Born, today, given["batch|"+b.ID])
 		plan.Subjects = append(plan.Subjects, sv)
 	}
 	return plan, nil
@@ -503,7 +516,8 @@ func (p VaccinePlan) DueVaccines(days int) []VaccineGroup {
 			if d.Due == "" || d.DaysLeft > days || (d.Status != "overdue" && d.Status != "due" && d.Status != "soon" && d.Status != "upcoming") {
 				continue
 			}
-			k := d.VaccineID + "|" + s.SpeciesID + "|" + fmt.Sprint(d.Status == "overdue")
+			k := d.VaccineID + "|" + d.Name + "|" + s.SpeciesID + "|" // a batch may have renamed its own
+			k += fmt.Sprint(d.Status == "overdue")
 			i, ok := idx[k]
 			if !ok {
 				i = len(out)
@@ -598,23 +612,40 @@ func (s *Store) RecordVaccination(ctx context.Context, farmID, userID, currency,
 	if err != nil {
 		return 0, err
 	}
-	var v *FarmVaccine
-	for i := range list {
-		if list[i].ID == vaccineID {
-			v = &list[i]
-		}
-	}
-	if v == nil {
-		return 0, Invalid("unknown vaccine")
-	}
 	if len(subjects) == 0 || len(subjects) > 2000 {
 		return 0, Invalid("choose the animals or batches that were vaccinated")
 	}
-	n := 0
+	changes, err := s.batchChanges(ctx, farmID)
+	if err != nil {
+		return 0, err
+	}
+	// Every subject is checked before anything is written.
+	find := func(list []FarmVaccine) *FarmVaccine {
+		for i := range list {
+			if list[i].ID == vaccineID {
+				return &list[i]
+			}
+		}
+		return nil
+	}
+	var events []Event
 	for _, sub := range subjects {
 		typ, id, ok := strings.Cut(sub, "|")
 		if !ok || (typ != "animal" && typ != "batch") {
-			return n, Invalid("bad subject %q", sub)
+			return 0, Invalid("bad subject %q", sub)
+		}
+		v := find(list)
+		if typ == "batch" && len(changes[id]) > 0 {
+			b, err := s.GetBatch(ctx, farmID, id)
+			if err != nil {
+				return 0, err
+			}
+			if own := find(batchList(list, b.SpeciesID, changes[id])); own != nil {
+				v = own
+			}
+		}
+		if v == nil {
+			return 0, Invalid("unknown vaccine")
 		}
 		data := map[string]any{"vaccine_id": v.ID, "vaccine_name": v.Name, "disease": v.Disease}
 		if productID != "" {
@@ -623,12 +654,14 @@ func (s *Store) RecordVaccination(ctx context.Context, farmID, userID, currency,
 		if notes != "" {
 			data["notes"] = clipRunes(notes, 500)
 		}
-		if _, err := s.RecordEvent(ctx, farmID, userID, currency, Event{SubjectType: typ, SubjectID: id, Type: "vaccination", Date: date, Data: data}); err != nil {
+		events = append(events, Event{SubjectType: typ, SubjectID: id, Type: "vaccination", Date: date, Data: data})
+	}
+	for n, e := range events {
+		if _, err := s.RecordEvent(ctx, farmID, userID, currency, e); err != nil {
 			return n, err
 		}
-		n++
 	}
-	return n, nil
+	return len(events), nil
 }
 
 func checkBornOn(born, notAfter string) error {

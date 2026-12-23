@@ -66,6 +66,43 @@ func (s *Server) removeVaccine(w http.ResponseWriter, r *http.Request, u account
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
+// One batch's own schedule.
+
+func (s *Server) addBatchVaccine(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	var in catalog.Vaccine
+	if !decode(w, r, &in) {
+		return
+	}
+	v, err := s.Farms.AddBatchVaccine(r.Context(), f.ID, u.ID, r.PathValue("id"), in)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, v)
+}
+
+func (s *Server) setBatchVaccine(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	var in struct {
+		Enabled bool `json:"enabled"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	s.done(w, r, s.Farms.SetBatchVaccine(r.Context(), f.ID, u.ID, r.PathValue("id"), r.PathValue("vaccine"), in.Enabled))
+}
+
+func (s *Server) editBatchVaccine(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	var in catalog.Vaccine
+	if !decode(w, r, &in) {
+		return
+	}
+	s.done(w, r, s.Farms.UpdateBatchVaccine(r.Context(), f.ID, u.ID, r.PathValue("id"), r.PathValue("vaccine"), in))
+}
+
+func (s *Server) resetBatchVaccine(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	s.done(w, r, s.Farms.ResetBatchVaccine(r.Context(), f.ID, u.ID, r.PathValue("id"), r.PathValue("vaccine")))
+}
+
 func (s *Server) vaccinate(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
 	var in struct {
 		VaccineID string   `json:"vaccine_id"`

@@ -73,3 +73,14 @@ internal fun concerns(page: Page?, task: JSONObject): Boolean = when (page) {
     is Page.Help -> page.id.takeIf { page.type.isNotEmpty() }
     else -> null
 }?.let { it == task.s("subject_id") && it.isNotEmpty() } ?: true
+
+/**
+ * The vaccines for one kind of animal ([species] null: every kind). With a [batch], its own schedule: the farm's vaccines
+ * for its kind, with what was changed for that batch in their place and what only it gets at the end.
+ */
+internal fun vaccineList(plan: JSONObject, species: String?, batch: String? = null): List<JSONObject> {
+    val farms = plan.optJSONArray("vaccines").list { getJSONObject(it) }.filter { v -> species == null || species in v.optJSONArray("species").list { getString(it) } }
+    val own = batch?.let { plan.optJSONObject("batches")?.optJSONArray(it) }.list { getJSONObject(it) }.associateBy { it.s("id") }
+    val ids = farms.map { it.s("id") }.toSet()
+    return farms.map { own[it.s("id")] ?: it } + own.values.filter { it.s("id") !in ids }
+}

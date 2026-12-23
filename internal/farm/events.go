@@ -576,6 +576,9 @@ func (a *applier) batch() error {
 		if err != nil {
 			return err
 		}
+		if err := a.s.copyBatchVaccines(a.ctx, a.tx, a.farmID, a.userID, b.ID, nb.ID); err != nil {
+			return err
+		}
 		a.res.Created = append(a.res.Created, nb.Tag)
 		a.e.Data["created"] = a.res.Created
 		return a.changeCount(b, -n)

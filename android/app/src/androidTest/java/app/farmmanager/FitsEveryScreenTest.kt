@@ -165,7 +165,7 @@ class FitsEveryScreenTest {
         /** The row with [text], after scrolling its list until all of it shows. */
         fun row(text: String): androidx.compose.ui.test.SemanticsNodeInteraction {
             val found = compose.onAllNodes(hasText(text, substring = true) or hasContentDescription(text, substring = true))
-            repeat(12) {
+            repeat(30) { // a long list at twice the text size
                 val n = found.fetchSemanticsNodes().firstOrNull()
                 if (n != null && n.boundsInRoot.height >= n.size.height && found.onFirst().isDisplayed()) return found.onFirst()
                 val lists = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
@@ -257,8 +257,9 @@ class FitsEveryScreenTest {
                 rows.onFirst().performTouchInput { longClick() }; compose.waitForIdle(); Thread.sleep(400); at("correct")
                 tap("Delete this entry"); at("delete entry"); shut(); shut()
                 on { m.back() }
-                on { m.open(Page.Vaccines("chicken", "batch|" + ids.s("batch"))) }; at("own vaccines"); down("own vaccines", 2)
+                on { m.open(Page.Vaccines("chicken", "batch|" + ids.s("batch"), "CHK-26-B001")) }; at("own vaccines"); down("own vaccines", 2)
                 assertTrue("only this flock's kind of vaccines", compose.onAllNodesWithText("🐄", substring = true).fetchSemanticsNodes().isEmpty())
+                top(); row("Hatchery vaccine").performTouchInput { longClick() }; compose.waitForIdle(); Thread.sleep(300); at("batch vaccine"); down("batch vaccine", 2); shut()
                 assertTrue("no other record's urgent task above it", compose.onAllNodesWithText("Replace the queen", substring = true).fetchSemanticsNodes().isEmpty())
                 on { m.back() }
                 on { m.open(Page.Vaccines()) }; at("vaccines"); 
@@ -266,6 +267,7 @@ class FitsEveryScreenTest {
                 cows.onFirst().performClick(); compose.waitForIdle(); at("vaccines cow")
                 assertTrue("the kinds stay in view after one is picked", cows.onFirst().isDisplayed())
                 cows.onFirst().performClick(); compose.waitForIdle(); down("vaccines", 1)
+                assertTrue("a batch's own vaccine stays out of the farm's list", compose.onAllNodesWithText("Hatchery vaccine", substring = true).fetchSemanticsNodes().isEmpty())
                 top(); row(t("Add a vaccine")); tap("Add a vaccine"); at("add vaccine"); down("add vaccine", 2); shut()
                 on { m.back() }
                 on { m.open(Page.Plot(ids.s("plot"))) }; tab("Crops"); at("plot crops"); down("plot crops", 3)

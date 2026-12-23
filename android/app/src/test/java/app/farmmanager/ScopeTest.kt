@@ -52,4 +52,14 @@ class ScopeTest {
         assertTrue(Quick.Vaccines in quickOptions(hens)); assertTrue(Quick.Vaccines in quickOptions(cow))
         assertFalse(Quick.Vaccines in quickOptions(QuickContext("rohu", "batch", "1", status = "growing")))
     }
+
+    @Test fun aBatchHasItsOwnScheduleAndTheOthersKeepTheirs() {
+        val plan = JSONObject("""{"vaccines":[{"id":"nd","species":["chicken"],"first_age_days":5},{"id":"fmd","species":["cow"]},{"id":"pox","species":["chicken"]}],
+            "batches":{"b1":[{"id":"nd","species":["chicken"],"first_age_days":9,"batch":"changed"},{"id":"own_1","species":["chicken"],"batch":"only"}]}}""")
+        assertEquals(listOf("nd", "pox", "own_1"), vaccineList(plan, "chicken", "b1").map { it.getString("id") })
+        assertEquals(9, vaccineList(plan, "chicken", "b1").first().getInt("first_age_days"))
+        assertEquals(5, vaccineList(plan, "chicken", "b2").first().getInt("first_age_days"))
+        assertEquals(listOf("nd", "pox"), vaccineList(plan, "chicken").map { it.getString("id") })
+        assertEquals("b1", Page.Vaccines("chicken", "batch|b1").batch); assertEquals(null, Page.Vaccines("cow", "animal|a1").batch)
+    }
 }

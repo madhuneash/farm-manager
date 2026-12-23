@@ -382,7 +382,7 @@ private fun PageTitle(m: AppModel) {
         is Page.Settings -> t("Settings")
         is Page.Reminders -> t("Reminders")
         is Page.Feed -> t("Feed prices")
-        is Page.Vaccines -> t("Vaccines") + p.species?.let { " · " + t(speciesName(it)) }.orEmpty()
+        is Page.Vaccines -> t("Vaccines") + (p.label.takeIf { p.batch != null && it.isNotEmpty() } ?: p.species?.let { t(speciesName(it)) })?.let { " · $it" }.orEmpty()
         is Page.PastTrees -> t("Past trees") + (if (p.label.isEmpty()) "" else " · " + p.label)
         is Page.Help -> t("Ask for help")
         is Page.Alerts -> t("Alerts")
