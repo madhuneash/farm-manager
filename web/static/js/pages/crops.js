@@ -52,6 +52,7 @@ export async function cropsPage(el) {
     stat("🟩", land.total_area_m2 ? fmtArea(free, unit) : "—", "Free land", land.total_area_m2 ? `${Math.round(free / land.total_area_m2 * 100)}% unused` : ""),
     stat("🌱", String(growing.length), "Growing now", [...new Set(growing.map(cropNames))].slice(0, 3).join(", ")));
   el.append(stats);
+  if (land.full) el.append(h("div", { class: "card", style: { marginTop: "14px", padding: "12px 16px" } }, "✅ The total land area is exhausted: every part is in a plot."));
 
   if (land.latitude == null) {
     el.append(h("div", { class: "banner", style: { marginTop: "14px" } }, "📍 Add your land's location in Land settings to get watering advice from your local weather forecast.",
@@ -160,8 +161,18 @@ export function landModal(land) {
 
 // ---------- Add / edit plot ----------
 
+/** In place of the new-plot form once plots cover all the land. */
+function landFullModal(land) {
+  const m = modal({ title: "Total land area is exhausted", icon: "🗺️", body: h("div", null,
+    h("p", null, `All ${fmtArea(land.total_area_m2, land.area_unit)} of your land are in plots, so there is no room for another one.`),
+    h("p", { class: "muted" }, "If you have more land, change the total in Land settings. Or make one of the plots smaller. You can still add more crops inside a plot: open it and use Add another crop."),
+    h("div", { class: "modal-foot" }, h("button", { class: "btn", onclick: () => m.close() }, "Close"),
+      h("button", { class: "btn primary", onclick: () => { m.close(); landModal(land); } }, "Change my land"))) });
+}
+
 export function plotModal(plot, land, opts = {}) {
   const editing = !!plot;
+  if (!editing && land.full) return landFullModal(land);
   const unit = land.area_unit || "acre";
   const p = plot || { crop_id: "", status: "planned", method: "organic", irrigation: "manual", soil: "" };
   const err = h("p", { class: "error-text" });
@@ -184,13 +195,14 @@ export function plotModal(plot, land, opts = {}) {
       field("variety", "Variety (optional)", { value: opts.newSeason ? "" : p.variety, placeholder: "e.g. PKM-1, Arka Rakshak" })),
     h("div", { class: "two" },
       field("area", `Area (${UNIT_LABEL[unit]})`, { type: "number", step: "any", min: 0, required: true, value: editing ? +(p.area_m2 / unitM2(unit)).toFixed(4) : "",
-        hint: land.total_area_m2 ? `${fmtArea(Math.max(0, freeM2), unit)} of your land is free` : "Set your total land in Land settings to keep plots within it" }),
+        hint: land.total_area_m2 ? (editing ? `This plot can be up to ${fmtArea(Math.max(0, freeM2), unit)}` : `${fmtArea(Math.max(0, freeM2), unit)} of your land is free`) : "Set your total land in Land settings to keep plots within it" }),
       h("div", null, h("div", { class: "label" }, "Crop"), cropPicker(crop, (c) => { crop = c; syncCrop(); }), cropInfo)),
     h("div", { class: "two" }, status, field("planted_on", "Sown / planted on", { type: "date", value: opts.newSeason ? today() : p.planted_on || "", hint: "Leave empty if not sown yet" })),
     h("div", { class: "three" }, field("method", "Fertilizer approach", { options: METHODS, value: p.method }),
       field("irrigation", "Watering", { options: IRRIGATION, value: p.irrigation }),
       field("soil", "Soil (if different)", { options: [["", `Same as farm${land.soil ? " (" + land.soil + ")" : ""}`], ...SOILS.slice(1)], value: p.soil })),
     kit,
+    !editing && freeM2 > 0 ? h("button", { type: "button", class: "btn small", onclick: () => { form.querySelector("[name=area]").value = Math.floor(freeM2 / unitM2(unit) * 1e4) / 1e4; } }, `Use all ${fmtArea(freeM2, unit)} left`) : null,
     field("notes", "Notes", { type: "textarea", value: opts.newSeason ? "" : p.notes }),
     err,
     h("div", { class: "modal-foot" }, h("button", { class: "btn primary" }, opts.newSeason ? "Start new season" : editing ? "Save plot" : "Add plot")));

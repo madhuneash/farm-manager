@@ -8,18 +8,18 @@ import { authPage, onboardingPage } from "./pages/auth.js";
 import { dashboardPage } from "./pages/dashboard.js";
 import { animalsPage, animalProfile, batchProfile, addAnimalModal, addBatchModal } from "./pages/animals.js";
 import { breedingPage } from "./pages/breeding.js";
-import { healthPage, vaccineModal } from "./pages/health.js";
+import { healthPage, vaccineModal, addProductModal } from "./pages/health.js";
 import { moneyPage, addMoneyModal } from "./pages/money.js";
-import { stockPage } from "./pages/stock.js";
+import { stockPage, itemModal } from "./pages/stock.js";
 import { fishPage, waterModal } from "./pages/fish.js";
-import { farmPage } from "./pages/farm.js";
+import { farmPage, addLocationModal } from "./pages/farm.js";
 import { scanPage, findTag } from "./pages/scan.js";
 import { quickEventModal } from "./pages/events.js";
 import { cropsPage, plotProfile, plotModal } from "./pages/crops.js";
 import { plantsPage, houseplantProfile, guidePage, plantModal, plantBook } from "./pages/plants.js";
 import { apiaryPage, hiveProfile, hiveModal } from "./pages/apiary.js";
 import { remindersPage, noteModal } from "./pages/notes.js";
-import { storesPage, storeProfile } from "./pages/stores.js";
+import { storesPage, storeProfile, storeModal } from "./pages/stores.js";
 
 const app = document.getElementById("app");
 
@@ -256,7 +256,13 @@ function fab() {
       ...farmItems,
       item("💸 Add expense" + (isManager() ? " / income" : ""), () => addMoneyModal()),
       homeMode() ? null : item("💧 Water test", () => waterModal()),
-      isManager() && !homeMode() ? item("🌱 Add crop plot", async () => plotModal(null, await api.get(farmPath("/land")))) : null);
+      isManager() && !homeMode() ? item("🌱 Add crop plot", async () => plotModal(null, await api.get(farmPath("/land")))) : null,
+      ...(isManager() && !homeMode() ? [
+        item("🌾 Add feed or other stock", () => itemModal()),
+        item("💊 Add a medicine", () => addProductModal()),
+        item("📍 Add shed, pen or pond", () => addLocationModal()),
+        item("🪱 Add compost bed", async () => storeModal(null, (await api.get(farmPath("/stores"))).stores, "compost")),
+        item("🌿 Add fodder store", async () => storeModal(null, (await api.get(farmPath("/stores"))).stores, "fodder"))] : []));
     document.body.append(menu);
   } }, "＋");
   return btn;

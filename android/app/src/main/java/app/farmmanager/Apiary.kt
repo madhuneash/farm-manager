@@ -123,12 +123,14 @@ fun HiveDetail(m: AppModel) {
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Header(h.s("bee_icon").ifEmpty { "🐝" }, listOf(h.s("code"), h.s("name")).filter { it.isNotEmpty() }.joinToString(" · "),
-                listOf(listOf(h.s("bee_name"), h.s("site")).filter { it.isNotEmpty() }.joinToString(" · "), t(hiveStatus[h.s("status")] ?: h.s("status"))), null)
+                listOf(listOf(h.s("bee_name"), h.s("site")).filter { it.isNotEmpty() }.joinToString(" · "), t(hiveStatus[h.s("status")] ?: h.s("status"))),
+                if (canSetUp(m)) ({ Ui.sheet = { close -> NewHiveForm(m, h, close) } }) else null)
             if (h.optBoolean("kept")) FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val pad = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                 PopButton({ log = "inspection" }, contentPadding = pad) { ButtonText("🔍 " + t("Inspect")) }
                 GhostButton({ log = "harvest" }, contentPadding = pad) { ButtonText("🍯 " + t("Harvest")) }
                 GhostButton({ log = "feed" }, contentPadding = pad) { ButtonText("📝 " + t("Log")) }
+                if (canSetUp(m)) GhostButton({ Ui.sheet = { close -> SplitHiveForm(m, h, close) } }, contentPadding = pad) { ButtonText("✂️ " + t("Split")) }
             }
             val warn = listOfNotNull(
                 if (h.s("status") == "queenless") "🔴 " + t("No queen: give a queen or a frame with eggs, or join this colony to another hive.") else null,
@@ -316,23 +318,28 @@ internal fun HiveLogDialog(m: AppModel, hive: JSONObject?, start: String, close:
     )
 }
 
-/** Add a hive: its bee, box, site, and when the colony and queen started. */
+/** Add a hive, or change [h]: its bee, box, site, and when the colony and queen started. */
 @Composable
-internal fun NewHiveForm(m: AppModel, close: () -> Unit) {
+internal fun NewHiveForm(m: AppModel, h: JSONObject? = null, close: () -> Unit) {
     val a = m.apiary?.optJSONObject("apiary")
     val bees = a?.optJSONArray("bees").list { getJSONObject(it) }
     val boxes = a?.optJSONObject("boxes")
-    var bee by remember { mutableStateOf("apis_cerana") }
-    var box by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
-    var site by remember { mutableStateOf("") }
-    var colony by remember { mutableStateOf("") }
-    var queen by remember { mutableStateOf("") }
-    var source by remember { mutableStateOf("") }
+    var bee by remember { mutableStateOf(h?.s("bee") ?: "apis_cerana") }
+    var box by remember { mutableStateOf(h?.s("box_type") ?: "") }
+    var name by remember { mutableStateOf(h?.s("name") ?: "") }
+    var site by remember { mutableStateOf(h?.s("site") ?: "") }
+    var colony by remember { mutableStateOf(h?.s("colony_started_on") ?: "") }
+    var queen by remember { mutableStateOf(h?.s("queen_born_on") ?: "") }
+    var source by remember { mutableStateOf(h?.s("colony_source") ?: "") }
+    var frames by remember { mutableStateOf((h?.optInt("frames") ?: 8).toString()) }
+    var supers by remember { mutableStateOf((h?.optInt("supers") ?: 0).toString()) }
+    var mark by remember { mutableStateOf(h?.s("queen_mark") ?: "") }
+    var status by remember { mutableStateOf(h?.s("status") ?: "active") }
+    var notes by remember { mutableStateOf(h?.s("notes") ?: "") }
     val datesOk = listOf(colony, queen).all { it.isBlank() || isoDate.matches(it.trim()) }
     FormSheet(
         onDismissRequest = close,
-        title = { Text("🐝 " + t("Add a hive")) },
+        title = { Text("🐝 " + t(if (h == null) "Add a hive" else "Change this hive")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -354,17 +361,27 @@ internal fun NewHiveForm(m: AppModel, close: () -> Unit) {
                 }
                 DateField(t("Colony hived on"), colony, { colony = it }, optional = true)
                 DateField(t("Queen born or introduced"), queen, { queen = it }, optional = true)
-                Text(t("These dates give the colony's and the queen's age. It gets the next number, such as HIV-03."), fontSize = 12.sp, color = Muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    InputField(frames, { frames = it.filter(Char::isDigit).take(2) }, label = { Text(t("Frames")) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                    InputField(supers, { supers = it.filter(Char::isDigit).take(2) }, label = { Text(t("Supers")) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                }
+                if (h != null) {
+                    InputField(mark, { mark = it.take(40) }, label = { Text(t("Queen's mark (paint colour)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { hiveStatus.forEach { (k, l) -> PickChip(status == k, { status = k }, label = { ChipText(t(l)) }) } }
+                    InputField(notes, { notes = it.take(500) }, label = { Text(t("Notes (optional)")) }, modifier = Modifier.fillMaxWidth())
+                } else Text(t("These dates give the colony's and the queen's age. It gets the next number, such as HIV-03."), fontSize = 12.sp, color = Muted)
             }
         },
         confirmButton = {
             PopButton({
                 val b = JSONObject().put("bee", bee).put("box_type", box).put("name", name.trim()).put("site", site.trim()).put("colony_source", source)
+                    .put("frames", frames.toIntOrNull() ?: 0).put("supers", supers.toIntOrNull() ?: 0)
                 if (colony.isNotBlank()) b.put("colony_started_on", colony.trim())
                 if (queen.isNotBlank()) b.put("queen_born_on", queen.trim())
-                m.addHive(b)
+                if (h == null) m.addHive(b)
+                else m.saveHive(h.s("id"), b.put("queen_mark", mark.trim()).put("queen_source", h.s("queen_source")).put("status", status).put("notes", notes.trim()))
                 close()
-            }, enabled = datesOk) { ButtonText(t("Add")) }
+            }, enabled = datesOk) { ButtonText(t(if (h == null) "Add" else "Save")) }
         },
         dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
     )
@@ -390,7 +407,7 @@ internal fun BeeQuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
             confirmButton = {},
             dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
         )
-        "new" -> NewHiveForm(m, close)
+        "new" -> NewHiveForm(m, close = close)
         "reminder" -> NoteForm(m, c.noteSubject(), null, close)
         else -> HiveLogDialog(m, hive, p, close)
     }

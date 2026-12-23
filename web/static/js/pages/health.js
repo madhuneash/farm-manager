@@ -362,7 +362,7 @@ async function medsTab(el) {
         empty("🩺", "No treatments recorded yet."))));
 }
 
-function addProductModal() {
+export function addProductModal() {
   const err = h("p", { class: "error-text" });
   const form = h("form", { class: "form" },
     h("div", { class: "two" }, field("name", "Name", { required: true, placeholder: "e.g. FMD vaccine, Ivermectin" }),

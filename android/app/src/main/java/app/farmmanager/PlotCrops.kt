@@ -257,7 +257,7 @@ private fun CropRow(m: AppModel, icon: String, name: String, variety: String, st
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(listOf(t(name), variety).filter { it.isNotEmpty() }.joinToString(" · "), fontWeight = FontWeight.Bold)
-            Text(listOf(t(status), if (planted.isNotEmpty()) t("planted %s").format(dayText(planted)) else "", if (status != "harvested" && area > 0) "${"%,.0f".format(area)} m²" else "").filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 13.sp, color = Muted)
+            Text(listOf(t(status), if (planted.isNotEmpty()) t("planted %s").format(dayText(planted)) else "", if (status != "harvested" && area > 0) m.area(area) else "").filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 13.sp, color = Muted)
             if (status == "growing") {
                 plan?.optJSONObject("stage")?.s("name")?.ifEmpty { null }?.let { Text(t(it), fontSize = 13.sp) }
                 plan?.optJSONObject("harvest")?.let { hv -> harvestLine(hv)?.let { Text("🧺 $it", fontSize = 13.sp) } }
@@ -270,14 +270,18 @@ private fun CropRow(m: AppModel, icon: String, name: String, variety: String, st
 @Composable
 private fun PlotCropForm(m: AppModel, p: JSONObject, c: JSONObject?, main: Boolean = false, close: () -> Unit) {
     val empty = c == null || c.s("crop_id").isEmpty()
+    val unit = m.landInfo?.optString("area_unit")?.ifEmpty { null } ?: "m2"
     var crop by remember { mutableStateOf(if (empty) null else CropPick(c!!.s("crop_id"), c.s("crop_name"), c.s("icon"), c.optJSONObject("crop_info"))) }
     var date by remember { mutableStateOf(if (empty) LocalDate.now().toString() else c!!.s("planted_on")) }
     var status by remember { mutableStateOf(if (empty) "growing" else c!!.s("status")) }
     var variety by remember { mutableStateOf(if (empty) "" else c!!.s("variety")) }
-    var area by remember { mutableStateOf(c?.optDouble("area_m2", 0.0)?.takeIf { it > 0 && !main }?.let { plainNumber(it) } ?: "") }
+    var area by remember { mutableStateOf(c?.optDouble("area_m2", 0.0)?.takeIf { it > 0 && !main }?.let { areaInput(it, unit) } ?: "") }
     var mix by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var remove by remember { mutableStateOf(false) }
-    val m2 = area.replace(',', '.').toDoubleOrNull()
+    val m2 = area.replace(',', '.').toDoubleOrNull()?.times(unitM2(unit))
+    // Crops with their own part of the field, and this one, must leave some of it for the others.
+    val taken = p.optJSONArray("crops").list { getJSONObject(it) }.filter { it.s("id") != c?.s("id") && it.s("status") != "harvested" }.sumOf { it.optDouble("area_m2", 0.0) }
+    val tooBig = !main && status != "harvested" && m2 != null && m2 > 0 && taken + m2 >= p.optDouble("area_m2")
     LaunchedEffect(crop) { // before planting: does it suit what grows here already?
         val k = crop
         mix = if (k == null || c != null) emptyList() else m.ask { a, f -> a.post("$f/plots/${p.s("id")}/crops/check", k.put(JSONObject())) }.optJSONArray("mix").list { getJSONObject(it) }
@@ -303,8 +307,8 @@ private fun PlotCropForm(m: AppModel, p: JSONObject, c: JSONObject?, main: Boole
                 }
                 DateField(t(if (status == "planned") "To be planted on" else "Sown or planted on"), date, { date = it }, optional = status == "planned", future = status == "planned")
                 InputField(variety, { variety = it.take(60) }, label = { Text(t("Variety (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                if (!main) InputField(area, { area = it.take(10) }, label = { Text(t("Ground it takes (m², optional)")) }, singleLine = true, isError = area.isNotEmpty() && m2 == null,
-                    supportingText = { Text(t("Empty: the field is shared evenly.")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                if (!main) InputField(area, { area = it.take(10) }, label = { Text(t("Ground it takes (%s, optional)").format(t(unitName(unit)))) }, singleLine = true, isError = tooBig || (area.isNotEmpty() && m2 == null),
+                    supportingText = { Text(if (tooBig) t("This plot's area is exhausted: its crops can't cover more than %s.").format(m.area(p.optDouble("area_m2"))) else t("Empty: the field is shared evenly.")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 if (c != null && !main) TextButton({ remove = true }) { ButtonText("🗑️ " + t("Remove this crop"), color = Bad) }
             }
         },
@@ -318,7 +322,7 @@ private fun PlotCropForm(m: AppModel, p: JSONObject, c: JSONObject?, main: Boole
                 } else m.savePlotCrop(p.getString("id"), c?.s("id"), crop!!.put(JSONObject()).put("status", status).put("planted_on", planted).put("variety", variety.trim())
                     .put("area_m2", m2 ?: 0.0).put("notes", c?.s("notes") ?: ""))
                 close()
-            }, enabled = crop != null && (area.isEmpty() || m2 != null) && (status == "planned" || date.isNotEmpty())) { ButtonText(t("Save")) }
+            }, enabled = crop != null && !tooBig && (area.isEmpty() || m2 != null) && (status == "planned" || date.isNotEmpty())) { ButtonText(t("Save")) }
         },
         dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
     )

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -77,13 +78,78 @@ private val methods = listOf("organic" to "🍃 Organic", "inorganic" to "🧪 I
 private val plotStatuses = listOf("growing" to "🌱 Growing", "planned" to "📝 Planned", "fallow" to "🟫 Resting")
 internal val placeKinds = listOf("shed" to "🏠 Shed", "pen" to "🐐 Pen", "pond" to "🐟 Pond", "tank" to "🛢️ Tank", "cage" to "🐇 Cage", "incubator" to "🥚 Incubator", "field" to "🌾 Field", "store" to "📦 Store room")
 
+internal fun unitName(unit: String) = unitNames[unit] ?: unit
+
 fun unitM2(unit: String) = areaUnits.toMap()[unit] ?: 1.0
 
 /** "5 acres", "1 acre", "2.5 ha". */
 fun areaText(m2: Double, unit: String): String {
-    val v = m2 / unitM2(unit)
+    val v = Math.round(m2 / unitM2(unit) * 100) / 100.0
     val name = if (v == 1.0 && unit == "acre") "acre" else if (v == 1.0 && unit == "cent") "cent" else unitNames[unit] ?: unit
-    return fmtQty(v) + " " + t(name)
+    return (if (v >= 100) "%,.0f".format(v) else plainNumber(v)) + " " + t(name)
+}
+
+/** An area as it is typed in a form: exact enough that saving it again changes nothing. */
+fun areaInput(m2: Double, unit: String): String = plainNumber(Math.round(m2 / unitM2(unit) * 10_000) / 10_000.0)
+
+/** The land no plot covers yet, in m²; null while the farm's total isn't set. */
+fun landLeft(land: JSONObject?): Double? {
+    val total = land?.optDouble("total_area_m2", 0.0) ?: 0.0
+    return if (total > 0) (total - land!!.optDouble("used_area_m2", 0.0)).coerceAtLeast(0.0) else null
+}
+
+/** Every bit is in plots. Rounded sizes leave slivers, so under a thousandth of the land counts as nothing (the engine agrees). */
+fun landFull(land: JSONObject?): Boolean = landLeft(land)?.let { it < land!!.optDouble("total_area_m2") / 1000 } == true
+
+/** An area in the farm's own unit, once its land settings are known. */
+fun AppModel.area(m2: Double): String = landInfo?.optString("area_unit")?.ifEmpty { null }?.let { areaText(m2, it) } ?: "${"%,.0f".format(m2)} m²"
+
+/** The Crops tab's first card: how much land there is, how much is in plots and what is left for another plot. */
+@Composable
+fun LandCard(m: AppModel) {
+    val land = m.landInfo
+    var form by remember { mutableStateOf("") }
+    val total = land?.optDouble("total_area_m2", 0.0) ?: 0.0
+    Panel("🗺️ " + t("Your land")) {
+        val left = landLeft(land)
+        if (left == null) Text(t("Set how much land you have, and the app keeps count of what is left as you add plots."), color = Muted, fontSize = 14.sp)
+        else {
+            Field(t("Total land"), m.area(total))
+            Field(t("In plots"), m.area(total - left))
+            Field(t("Left to use"), m.area(left))
+            Spacer(Modifier.height(6.dp))
+            LinearProgressIndicator(progress = { ((total - left) / total).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+            if (landFull(land)) Text("✅ " + t("The total land area is exhausted: every part is in a plot."), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        if (!canSetUp(m)) return@Panel AskManager("land and plots")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            PopButton({ form = "plot" }) { ButtonText("＋ " + t("Add a plot")) }
+            GhostButton({ form = "land" }) { ButtonText("🗺️ " + t(if (left == null) "Set your land" else "Change your land")) }
+        }
+    }
+    if (form == "land") LandDialog(m) { form = "" }
+    if (form == "plot") PlotDialog(m) { form = "" }
+}
+
+/** In place of the new-plot form once plots cover all the land. */
+@Composable
+private fun LandFullSheet(m: AppModel, close: () -> Unit) {
+    var landForm by remember { mutableStateOf(false) }
+    FormSheet(
+        onDismissRequest = close,
+        title = { Text("🗺️ " + t("Total land area is exhausted")) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(t("All %s of your land are in plots, so there is no room for another one.").format(m.area(m.landInfo?.optDouble("total_area_m2") ?: 0.0)))
+                Text(t("If you have more land, change the total. Or make one of the plots smaller."), fontSize = 14.sp, color = Muted)
+                Text(t("You can still add more crops inside a plot: open it, then Crops."), fontSize = 14.sp, color = Muted)
+            }
+        },
+        confirmButton = { PopButton({ landForm = true }) { ButtonText(t("Change your land")) } },
+        dismissButton = { TextButton(close) { ButtonText(t("Close")) } },
+    )
+    if (landForm) LandDialog(m) { landForm = false }
 }
 
 /** Only owners and managers may add land, plots, stock and places; workers are told whom to ask. */
@@ -100,7 +166,7 @@ fun LandDialog(m: AppModel, close: () -> Unit) {
     }
     var unit by rememberSaveable { mutableStateOf(land.optString("area_unit").ifEmpty { "acre" }) }
     val total = land.optDouble("total_area_m2", 0.0)
-    var area by rememberSaveable { mutableStateOf(if (total > 0) fmtQty(total / unitM2(unit)).replace(",", "") else "") }
+    var area by rememberSaveable { mutableStateOf(if (total > 0) areaInput(total, unit) else "") }
     var soil by rememberSaveable { mutableStateOf(land.optString("soil")) }
     var water by rememberSaveable { mutableStateOf(land.optString("water_source")) }
     var district by rememberSaveable { mutableStateOf(land.optString("district")) }
@@ -157,7 +223,7 @@ fun LandDialog(m: AppModel, close: () -> Unit) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     areaUnits.forEach { (k, _) -> PickChip(unit == k, {
                         // Keep the same land when only the unit changes.
-                        value?.let { v -> area = fmtQty(v * unitM2(unit) / unitM2(k)).replace(",", "") }
+                        value?.let { v -> area = areaInput(v * unitM2(unit), k) }
                         unit = k
                     }, label = { ChipText(t(unitNames[k] ?: k)) }) }
                 }
@@ -235,9 +301,10 @@ fun PlotDialog(m: AppModel, close: () -> Unit) {
         FormSheet(onDismissRequest = close, title = { Text("🌱 " + t("Add a plot")) }, text = { Text(t("Loading…")) }, confirmButton = {}, dismissButton = { TextButton(close) { ButtonText(t("Close")) } })
         return
     }
+    if (landFull(land)) return LandFullSheet(m, close)
     val unit = land.optString("area_unit").ifEmpty { "acre" }
     val total = land.optDouble("total_area_m2", 0.0)
-    val free = (total - land.optDouble("used_area_m2", 0.0)).coerceAtLeast(0.0)
+    val free = landLeft(land) ?: 0.0
     var name by rememberSaveable { mutableStateOf("") }
     var area by rememberSaveable { mutableStateOf("") }
     var pick by remember { mutableStateOf<CropPick?>(null) }
@@ -267,6 +334,7 @@ fun PlotDialog(m: AppModel, close: () -> Unit) {
                 InputField(area, { area = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(12) }, label = { Text(t("Area (%s)").format(t(unitNames[unit] ?: unit))) },
                     singleLine = true, isError = area.isNotEmpty() && (value == null || value <= 0 || tooBig), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 if (total > 0) Text((if (tooBig) "⚠️ " else "") + t("%s of your land is free").format(areaText(free, unit)), fontSize = 12.sp, color = if (tooBig) Bad else Muted)
+                if (total > 0) PickChip(false, { area = plainNumber(kotlin.math.floor(free / unitM2(unit) * 10_000) / 10_000) }, label = { ChipText(t("Use all of it")) })
                 InputField(name, { name = it.take(60) }, label = { Text(t("Plot name (optional)")) }, placeholder = { Text(t("e.g. North field, Kitchen garden")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (!bare) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { plotStatuses.filter { it.first != "fallow" }.forEach { (k, l) -> PickChip(status == k, { status = k }, label = { ChipText(t(l)) }) } }
@@ -384,22 +452,6 @@ fun PlaceDialog(m: AppModel, kind: String = "shed", close: () -> Unit) {
 /** For a worker, in place of a setup button: who can add it. */
 @Composable
 fun AskManager(what: String) = Text(t("Ask the farm's owner or a manager to add %s.").format(t(what)), fontSize = 12.sp, color = Muted)
-
-/** Buttons under an empty crop list: set the land, add a plot. */
-@Composable
-fun CropSetupButtons(m: AppModel) {
-    var landForm by remember { mutableStateOf(false) }
-    var plotForm by remember { mutableStateOf(false) }
-    if (!canSetUp(m)) return AskManager("land and plots")
-    Spacer(Modifier.height(6.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        GhostButton({ landForm = true }) { ButtonText("🗺️ " + t("Your land")) }
-        PopButton({ plotForm = true }) { ButtonText("＋ " + t("Add a plot")) }
-    }
-    if (landForm) LandDialog(m) { landForm = false }
-    if (plotForm) PlotDialog(m) { plotForm = false }
-}
-
 
 /** The phone's current position, once, or its last known one; null when location is off. Needs location permission. */
 @android.annotation.SuppressLint("MissingPermission")

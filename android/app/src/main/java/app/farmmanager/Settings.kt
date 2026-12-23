@@ -82,7 +82,10 @@ private fun FarmSection(m: AppModel) {
         Field(t("Exact location"), if (placed) "%.3f, %.3f".format(land!!.optDouble("latitude"), land.optDouble("longitude")) else t("Not set"))
         Text(t("Used for the weather, the watering plan, and disease alerts and government schemes near you."), fontSize = 13.sp, color = Muted)
         Spacer(Modifier.height(6.dp))
-        GhostButton({ m.openFullApp("#/farm/settings") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText(if (placed) t("Change location") else t("Set the farm's location")) }
+        var landForm by remember { mutableStateOf(false) }
+        if (landForm) LandDialog(m) { landForm = false }
+        if (!canSetUp(m)) AskManager("land, places and stock")
+        else GhostButton({ landForm = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText(if (placed) t("Change location") else t("Set the farm's location")) }
     }
     Panel("🗺️ " + t("Land, places and stock")) {
         val land = m.landInfo

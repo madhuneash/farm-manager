@@ -300,10 +300,10 @@ fun quickContext(m: AppModel): QuickContext? = when (val p = m.page) {
         Tab.Feed -> QuickContext(feed = true)
     }
     is Page.Animal -> m.detail?.optJSONObject("animal")?.takeIf { it.s("id") == p.id && it.s("status") !in gone }?.let {
-        QuickContext(it.s("species_id"), "animal", p.id, listOf(it.s("tag"), it.s("nickname")).filter { s -> s.isNotEmpty() }.joinToString(" · "), female = it.s("sex") == "female")
+        QuickContext(it.s("species_id"), "animal", p.id, listOf(it.s("tag"), it.s("nickname")).filter { s -> s.isNotEmpty() }.joinToString(" · "), female = it.s("sex") == "female", status = it.s("status"))
     }
     is Page.Batch -> m.detail?.optJSONObject("batch")?.takeIf { it.s("id") == p.id && it.s("status") == "active" }?.let {
-        QuickContext(it.s("species_id"), "batch", p.id, it.s("tag"))
+        QuickContext(it.s("species_id"), "batch", p.id, it.s("tag"), status = it.s("stage"))
     }
     is Page.Store -> m.detail?.optJSONObject("store")?.takeIf { it.s("id") == p.id && it.s("stage") != "closed" }?.let {
         QuickContext(subjectType = "store", subjectId = p.id, label = it.s("code"), storeGroup = it.s("group"))
@@ -545,7 +545,7 @@ private fun CropTiles(m: AppModel) {
     Panel(t("Crops and land")) {
         if (plots.isEmpty() && compost == 0 && fodder == 0) {
             Text(t("No plots yet. Set how much land you have, then add a plot for each crop."), fontSize = 13.sp, color = Muted)
-            CropSetupButtons(m)
+            AddHere(m, Quick.NewPlot, "Add a plot")
             return@Panel
         }
         Text(t("Tap a plot for its watering, fertilizer and work log."), fontSize = 12.sp, color = Muted)
@@ -785,6 +785,7 @@ fun PlantsScreen(m: AppModel) {
                 Text(t("Take a photo of any plant to find out what it is and how to care for it, then add it to your list."), fontSize = 13.sp, color = Muted)
                 Spacer(Modifier.height(6.dp))
                 PopButton({ m.open(Page.Identify) }, modifier = Modifier.fillMaxWidth()) { ButtonText("📷 " + t("Identify a plant from a photo"), "📷 " + t("Identify a plant")) }
+                if (canSetUp(m)) GhostButton({ Ui.sheet = { close -> NewPlantForm(m, close) } }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText("＋ " + t("Add a plant by name")) }
             }
         }
         if (plants.isEmpty()) item { Empty(t("No house plants yet. Identify one from a photo, or tap + to add it."), "🪴", "📷 " + t("Identify a plant")) { m.open(Page.Identify) } }
@@ -897,7 +898,8 @@ fun CropsScreen(m: AppModel) {
         }
         if (m.cropsView != "plots") { storesList(m, m.cropsView); return@LazyColumn }
         item {
-            if (plots.isEmpty()) Panel(t("Crop plots")) { Text(t("No plots yet. Set how much land you have, then add a plot for each crop."), color = Muted); CropSetupButtons(m) }
+            LandCard(m)
+            if (plots.isEmpty()) Panel(t("Crop plots")) { Text(t("No plots yet. Set how much land you have, then add a plot for each crop."), color = Muted) }
             else SectionHead(t("Crop plots") + " (${plots.size})")
         }
         items(plots) { p ->
@@ -907,7 +909,7 @@ fun CropsScreen(m: AppModel) {
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text("${p.s("code")} · ${p.s("name").ifEmpty { t(p.s("crop_name")) }}", fontWeight = FontWeight.Bold)
-                        Text("${cropNames(p)} · ${"%,.0f".format(p.optDouble("area_m2"))} m² · ${t(p.s("status"))}", fontSize = 13.sp, color = Muted)
+                        Text("${cropNames(p)} · ${m.area(p.optDouble("area_m2"))} · ${t(p.s("status"))}", fontSize = 13.sp, color = Muted)
                         val stage = p.optJSONObject("stage")?.s("name").orEmpty()
                         if (p.optInt("day_of_crop") > 0) Text(t("Day %d").format(p.optInt("day_of_crop")) + if (stage.isNotEmpty()) " · ${t(stage)}" else "", fontSize = 13.sp)
                         p.optJSONObject("harvest")?.let { hv -> harvestLine(hv)?.let { Text("🧺 $it", fontSize = 13.sp) } }

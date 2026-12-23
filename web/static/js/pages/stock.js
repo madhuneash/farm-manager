@@ -50,7 +50,7 @@ export async function stockPage(el) {
 }
 
 // itemModal adds something to the stock, or changes it.
-function itemModal(it = null) {
+export function itemModal(it = null) {
   const err = h("p", { class: "error-text" });
   const kg = field("kg_per_unit", "Kg in one bag, bale or other unit", { type: "number", min: 0, step: "any", value: it?.kg_per_unit || "", hint: "Needed to work out how long it lasts." });
   const form = h("form", { class: "form" },

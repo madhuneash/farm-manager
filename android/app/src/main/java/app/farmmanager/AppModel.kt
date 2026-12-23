@@ -395,7 +395,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun pickFarm(f: Farm) {
         farm = f
         session.farmId = f.id
-        dashboard = null; animals = null; batches = null; plants = null; plots = null; stack = emptyList(); detail = null; species = null; past = false
+        dashboard = null; landInfo = null; animals = null; batches = null; plants = null; plots = null; stack = emptyList(); detail = null; species = null; past = false
         refresh()
     }
 
@@ -450,7 +450,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             is Page.Animal -> { detail = a.animal(f.id, p.id); loadVaccines(a); detailMoney = moneyFor(a, "animal", p.id); detailPhotos = photosFor(a, "animal", p.id); loadGrowth(a) }
             is Page.Batch -> { detail = a.batch(f.id, p.id); loadVaccines(a); detailMoney = moneyFor(a, "batch", p.id); detailPhotos = photosFor(a, "batch", p.id); loadGrowth(a) }
             is Page.Plant -> { detail = a.housePlant(f.id, p.id); detailPhotos = photosFor(a, "houseplant", p.id) }
-            is Page.Plot -> detail = a.plot(f.id, p.id)
+            is Page.Plot -> { detail = a.plot(f.id, p.id); landInfo = runCatching { a.getObject("/api/farms/${f.id}/land") }.getOrDefault(landInfo) }
             is Page.Hive -> detail = a.getObject("/api/farms/${f.id}/hives/${p.id}")
             is Page.Store -> detail = a.getObject("/api/farms/${f.id}/stores/${p.id}")
             is Page.Reminders -> detailNotes = notesFor(a, "", "", "all")
@@ -602,6 +602,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             Tab.Plants -> { plants = a.housePlants(f.id); loadIdList(a) }
             Tab.Crops -> {
                 plots = a.plots(f.id)
+                landInfo = runCatching { a.getObject("/api/farms/${f.id}/land") }.getOrDefault(landInfo)
                 stores = runCatching { a.getObject("/api/farms/${f.id}/stores") }.getOrDefault(stores)
             }
         }
@@ -687,6 +688,42 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         refreshNow(a)
     }
 
+    /** Medicine given. A new one with waiting days joins the farm's medicine list first, so its milk, meat and eggs are held back. */
+    fun recordTreatment(type: String, subjectType: String, id: String, data: JSONObject, newProduct: JSONObject?, tag: String, date: String) = work { a ->
+        if (newProduct != null) data.put("product_id", a.post("/api/farms/${farm!!.id}/health-products", newProduct).getString("id"))
+        a.post("/api/farms/${farm!!.id}/events", JSONObject().put("subject_type", subjectType).put("subject_id", id).put("type", type).put("date", date).put("data", data))
+        message = saved("💊 " + t("Saved for %s").format(tag))
+        refreshNow(a)
+    }
+
+    fun addPlant(body: JSONObject) = work { a ->
+        val p = a.post("/api/farms/${farm!!.id}/houseplants", body)
+        message = saved("🪴 " + t("Added %s").format(p.s("code")))
+        plants = a.housePlants(farm!!.id)
+        open(Page.Plant(p.getString("id")))
+    }
+
+    fun saveHive(id: String, body: JSONObject) = work { a ->
+        a.put("/api/farms/${farm!!.id}/hives/$id", body)
+        message = saved("✅ " + t("Saved"))
+        apiary = runCatching { a.getObject("/api/farms/${farm!!.id}/apiary") }.getOrDefault(apiary)
+        loadDetail(a)
+    }
+
+    fun splitHive(id: String, body: JSONObject) = work { a ->
+        val n = a.post("/api/farms/${farm!!.id}/hives/$id/split", body)
+        message = saved("✅ " + t("Added %s").format(n.s("code")))
+        apiary = runCatching { a.getObject("/api/farms/${farm!!.id}/apiary") }.getOrDefault(apiary)
+        open(Page.Hive(n.getString("id")))
+    }
+
+    fun saveStore(id: String, body: JSONObject) = work { a ->
+        a.put("/api/farms/${farm!!.id}/stores/$id", body)
+        message = saved("✅ " + t("Saved"))
+        stores = runCatching { a.getObject("/api/farms/${farm!!.id}/stores") }.getOrDefault(stores)
+        loadDetail(a)
+    }
+
     /** A new animal or flock; its page opens so a photo or more details can be added. */
     fun addAnimal(body: JSONObject) = work { a ->
         val n = a.post("/api/farms/${farm!!.id}/animals", body)
@@ -762,7 +799,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun addPlot(body: JSONObject) = work { a ->
         val p = a.post("/api/farms/${farm!!.id}/plots", body)
         landInfo = runCatching { a.getObject("/api/farms/${farm!!.id}/land") }.getOrDefault(landInfo)
-        message = saved("🌱 " + t("%s added").format(p.optString("code")))
+        message = saved("🌱 " + t("%s added").format(p.optString("code")) + if (landFull(landInfo)) " · " + t("Your land is now fully used") else "")
         plots = runCatching { a.plots(farm!!.id) }.getOrDefault(plots)
         refreshNow(a)
     }
@@ -815,10 +852,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         refreshNow(a)
     }
 
-    fun addExpense(category: String, amountMinor: Long, note: String, date: String = today()) = work { a ->
-        a.post("/api/farms/${farm!!.id}/money", JSONObject().put("kind", "running").put("category", category).put("amount_minor", amountMinor)
-            .put("date", date).put("description", note.trim()))
-        message = saved("💸 " + t("Expense saved: %s").format(money(amountMinor, farm!!.currency)))
+    /** A cost ("running" or "setup") or income, for the whole farm or one animal, flock, plot, hive or plant. */
+    fun addMoney(kind: String, category: String, amountMinor: Long, note: String, date: String, linkType: String?, linkId: String?) = work { a ->
+        a.post("/api/farms/${farm!!.id}/money", JSONObject().put("kind", kind).put("category", category).put("amount_minor", amountMinor)
+            .put("date", date).put("description", note.trim()).put("link_type", linkType ?: "farm").put("link_id", linkId.takeIf { linkType != null } ?: ""))
+        message = saved((if (kind == "income") "💵 " + t("Income saved: %s") else "💸 " + t("Expense saved: %s")).format(money(amountMinor, farm!!.currency)))
         refreshNow(a)
     }
 

@@ -82,6 +82,13 @@ class FitsEveryScreenTest {
     @Test(timeout = 170_000) fun formsTamil() = fits(Shape("forms-tamil", 360, 800, mode = "light", lang = "ta"), forms = true)
     @Test(timeout = 170_000) fun formsHindi() = fits(Shape("forms-hindi", 320, 568, lang = "hi"), forms = true)
 
+    // The land card, a new plot, and the entries behind the + and on their pages.
+    @Test(timeout = 170_000) fun moreFormsNarrow() = fits(Shape("more", 360, 800), forms = true, more = true)
+    @Test(timeout = 170_000) fun moreFormsHugeText() = fits(Shape("more-huge-text", 320, 640, 2f, mode = "light"), forms = true, more = true)
+    @Test(timeout = 170_000) fun moreFormsSideways() = fits(Shape("more-sideways", 800, 360), forms = true, more = true)
+    @Test(timeout = 170_000) fun moreFormsTamil() = fits(Shape("more-tamil", 360, 800, mode = "light", lang = "ta"), forms = true, more = true)
+    @Test(timeout = 170_000) fun moreFormsHindi() = fits(Shape("more-hindi", 320, 568, lang = "hi"), forms = true, more = true)
+
     private fun shell(command: String) =
         ParcelFileDescriptor.AutoCloseInputStream(tools.uiAutomation.executeShellCommand(command)).use { it.readBytes().decodeToString().trim() }
 
@@ -113,14 +120,14 @@ class FitsEveryScreenTest {
         }
     }
 
-    private fun fits(s: Shape, forms: Boolean = false) {
+    private fun fits(s: Shape, forms: Boolean = false, more: Boolean = false) {
         assumeTrue("emulator only", Build.HARDWARE in listOf("ranchu", "goldfish"))
         val farm = JSONObject(tools.context.assets.open("farm.json").use { it.readBytes().decodeToString() })
         val engine = FakeEngine(farm.getJSONObject("replies"))
         try {
             shell("wm size ${s.wide * 2}x${s.high * 2}"); shell("wm density 320"); shell("settings put system font_scale ${s.text}")
             Thread.sleep(1200)
-            walk(s, engine, farm.getJSONObject("ids"), forms)
+            walk(s, engine, farm.getJSONObject("ids"), forms, more)
         } finally {
             shell("wm size reset"); shell("wm density reset"); shell("settings put system font_scale 1.0")
             engine.close()
@@ -129,7 +136,7 @@ class FitsEveryScreenTest {
         assertTrue(problems.distinct().joinToString("\n", prefix = "\n"), problems.isEmpty())
     }
 
-    private fun walk(s: Shape, engine: FakeEngine, ids: JSONObject, forms: Boolean) {
+    private fun walk(s: Shape, engine: FakeEngine, ids: JSONObject, forms: Boolean, more: Boolean) {
         lateinit var m: AppModel
         tools.runOnMainSync { m = AppModel(context.applicationContext as Application) }
         compose.waitUntil(20_000) { m.phase != Phase.Starting } // its real engine is not built for the emulator
@@ -204,6 +211,26 @@ class FitsEveryScreenTest {
                 fun add(words: String, name: String, scroll: Int = 2) {
                     on { Ui.quickAdd = true }; compose.waitUntil(10_000) { m.quick != null }; compose.waitForIdle(); Thread.sleep(400)
                     tap(words); at(name); down(name, scroll); shut(); tools.runOnMainSync { Ui.quickAdd = false }; compose.waitForIdle()
+                }
+                if (more) {
+                    on { Ui.quickAdd = true }; compose.waitUntil(10_000) { m.quick != null }; Thread.sleep(400); at("menu"); down("menu", 6)
+                    tools.runOnMainSync { Ui.quickAdd = false }; compose.waitForIdle()
+                    add("Medicine or deworming", "treatment"); add("Water test", "water"); add("Weight", "weight", 1); add("Heat seen", "heat", 0); add("Pregnancy check", "preg check", 0)
+                    add("Move to another place", "move", 0); add("Money received", "income", 1); add("New house plant", "new plant", 1); add("New shed, pen or pond", "place", 0)
+                    on { m.openCrops("plots") }; at("land card")
+                    tap("Add a plot"); compose.waitUntil(5_000) { compose.onAllNodesWithText(t("Use all of it")).fetchSemanticsNodes().isNotEmpty() }
+                    tap("Use all of it"); at("new plot"); down("new plot", 2); shut()
+                    on { m.open(Page.Plot(ids.s("plot"))) }; tap("Edit"); at("edit plot"); down("edit plot", 1); shut(); on { m.back() }
+                    on { m.open(Page.Animal(ids.s("animal"))) }; tab("Health"); at("health"); tab("Money"); at("money"); on { m.back() }
+                    on { m.open(Page.Hive(ids.s("hive"))) }; at("hive"); tap("Split"); at("split hive"); shut(); top(); tap("Edit"); at("edit hive"); down("edit hive", 2); shut(); on { m.back() }
+                    on { m.open(Page.Store(ids.s("store"))) }; tap("Edit"); at("edit store"); down("edit store", 2); shut(); on { m.back() }
+                    // Every bit of land in plots: the card says so, and a new plot gets the notice instead of the form.
+                    engine.replies.getJSONObject("/api/farms/${ids.s("farm")}/land").let { l -> l.put("used_area_m2", l.getDouble("total_area_m2")).put("free_area_m2", 0).put("full", true) }
+                    on { m.openTab(Tab.Today) }; on { m.openCrops("plots") }; on { m.refresh() }; compose.waitUntil(10_000) { landFull(m.landInfo) }
+                    top(); at("land full")
+                    tap("Add a plot"); compose.waitUntil(5_000) { compose.onAllNodesWithText(t("Total land area is exhausted"), substring = true).fetchSemanticsNodes().isNotEmpty() }
+                    at("exhausted"); shut()
+                    return
                 }
                 add("New bee box", "new hive"); add("New flock or batch", "new flock", 3); add("A death", "death")
                 on { m.openSpecies("chicken") }

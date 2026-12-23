@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,6 +31,8 @@ type Land struct {
 	WaterSource string   `json:"water_source"`
 	District    string   `json:"district"` // for local disease alerts; the state is the farm's region
 	UsedAreaM2  float64  `json:"used_area_m2"`
+	FreeAreaM2  float64  `json:"free_area_m2"` // what no plot covers yet; 0 when the total isn't set
+	Full        bool     `json:"full"`         // the total is set and plots cover all of it
 	PlotCount   int      `json:"plot_count"`
 }
 
@@ -44,7 +47,26 @@ func (s *Store) GetLand(ctx context.Context, farmID string) (Land, error) {
 		return l, err
 	}
 	err = s.DB.QueryRowContext(ctx, `SELECT COALESCE(SUM(area_m2),0), COUNT(*) FROM plots WHERE farm_id=?`, farmID).Scan(&l.UsedAreaM2, &l.PlotCount)
+	if l.TotalAreaM2 > 0 {
+		l.FreeAreaM2 = math.Max(0, l.TotalAreaM2-l.UsedAreaM2)
+		// Areas typed as "0.33 acres" leave slivers: under a thousandth of the land is nothing to plant.
+		l.Full = l.FreeAreaM2 < l.TotalAreaM2/1000
+	}
 	return l, err
+}
+
+// AreaText is an area as the farm reads it: "1.5 acres".
+func AreaText(m2 float64, unit string) string {
+	names := map[string]string{"m2": "m²", "sqft": "sq ft", "cent": "cents", "guntha": "guntha", "acre": "acres", "hectare": "hectares"}
+	per, name := AreaUnits[unit], names[unit]
+	if per == 0 {
+		per, name = 1, "m²"
+	}
+	v := math.Round(m2/per*100) / 100
+	if v == 1 && (unit == "acre" || unit == "cent" || unit == "hectare") {
+		name = unit
+	}
+	return strconv.FormatFloat(v, 'f', -1, 64) + " " + name
 }
 
 // SetLand saves the land settings.
@@ -216,12 +238,21 @@ func (s *Store) validatePlot(ctx context.Context, farmID, selfID string, p *Plot
 		return err
 	}
 	if land.TotalAreaM2 > 0 {
-		var others float64
-		if err := s.DB.QueryRowContext(ctx, `SELECT COALESCE(SUM(area_m2),0) FROM plots WHERE farm_id=? AND id<>?`, farmID, selfID).Scan(&others); err != nil {
+		var others, before float64
+		if err := s.DB.QueryRowContext(ctx, `SELECT COALESCE(SUM(CASE WHEN id<>? THEN area_m2 END),0), COALESCE(SUM(CASE WHEN id=? THEN area_m2 END),0) FROM plots WHERE farm_id=?`,
+			selfID, selfID, farmID).Scan(&others, &before); err != nil {
 			return err
 		}
-		if others+p.AreaM2 > land.TotalAreaM2*1.0001 {
-			return Invalid("only %.0f m² of land is free; the plots can't add up to more than the farm's land", math.Max(0, land.TotalAreaM2-others))
+		// A plot that doesn't grow can always be saved, even if two devices together planned more than the land.
+		if p.AreaM2 > before && others+p.AreaM2 > land.TotalAreaM2*1.0001 {
+			free := math.Max(0, land.TotalAreaM2-others)
+			if free-before < land.TotalAreaM2/1000 {
+				return Invalid("the total land area is exhausted: all %s are in plots. Make the land bigger, or shrink a plot first", AreaText(land.TotalAreaM2, land.AreaUnit))
+			}
+			if before > 0 {
+				return Invalid("this plot can be at most %s: the rest of the farm's %s is in other plots", AreaText(free, land.AreaUnit), AreaText(land.TotalAreaM2, land.AreaUnit))
+			}
+			return Invalid("only %s of land is free; the plots can't add up to more than the farm's %s", AreaText(free, land.AreaUnit), AreaText(land.TotalAreaM2, land.AreaUnit))
 		}
 	}
 	return nil

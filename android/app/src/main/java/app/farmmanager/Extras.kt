@@ -102,10 +102,22 @@ fun OfflineBadge(m: AppModel) {
 
 // ---------------------------------------------------------------- quick add
 
-enum class Quick(val icon: String, val label: String) {
-    NewAnimal("➕", "New animal"), NewBatch("🐣", "New flock or batch"), NewFish("🐟", "New fish batch"), Birth("🍼", "A birth"), Mating("💞", "Mating / AI"),
-    Eggs("🥚", "Eggs collected"), Milk("🥛", "Milk"), Death("🕊️", "A death"), Sale("💰", "A sale"),
-    Feed("🌾", "Feed used"), FeedBought("🛒", "Feed bought"), Expense("💸", "An expense"), NewHive("🐝", "New bee box"), Breeder("🐓", "New breeding bird"), Vaccines("💉", "Vaccines"), Work("📝", "Log work"), Identify("📷", "Identify and add a plant"), Reminder("🔔", "A reminder"),
+/** Everything the + can add. [group] is its heading in a long menu; [manager] ones are for owners and managers. */
+enum class Quick(val icon: String, val label: String, val group: String, val manager: Boolean = false) {
+    Eggs("🥚", "Eggs collected", "Every day"), Milk("🥛", "Milk", "Every day"), Feed("🌾", "Feed used", "Every day"), Work("📝", "Log work", "Every day"),
+    Water("💧", "Water test", "Every day"), Note("🗒️", "A note in its history", "Every day"), Reminder("🔔", "A reminder", "Every day"),
+    Treatment("💊", "Medicine or deworming", "Health"), Vaccines("💉", "Vaccines", "Health"), Weigh("⚖️", "Weight", "Health"), Condition("🏷️", "Sick or well", "Health"),
+    Heat("💗", "Heat seen", "Breeding"), Mating("💞", "Mating / AI", "Breeding"), PregCheck("🩺", "Pregnancy check", "Breeding"), Birth("🍼", "A birth", "Breeding"),
+    LostPregnancy("💔", "Lost pregnancy", "Breeding"), DryOff("🥛", "Stopped milking", "Breeding"), Candling("🔦", "Eggs checked by light", "Breeding"), Hatch("🐣", "Eggs hatched", "Breeding"),
+    KeepBreeder("⭐", "Keep one as a breeder", "Breeding"),
+    AddMore("➕", "More added", "Changes"), Stage("📈", "New stage", "Changes"), Move("🚚", "Move to another place", "Changes"), Split("➗", "Split the batch", "Changes"),
+    FeedBought("🛒", "Feed bought", "Money"), Expense("💸", "An expense", "Money"), Income("💵", "Money received", "Money", true),
+    Sale("💰", "A sale", "Leaving the farm"), Death("🕊️", "A death", "Leaving the farm"), Cull("✂️", "Culled", "Leaving the farm"),
+    Slaughter("🔪", "Slaughtered", "Leaving the farm"), GivenAway("🎁", "Given away", "Leaving the farm"),
+    NewAnimal("➕", "New animal", "New on the farm"), NewBatch("🐣", "New flock or batch", "New on the farm"), Breeder("🐓", "New breeding bird", "New on the farm"),
+    NewFish("🐟", "New fish batch", "New on the farm"), NewHive("🐝", "New bee box", "New on the farm", true), NewPlot("🌱", "New crop plot", "New on the farm", true),
+    Identify("📷", "Identify and add a plant", "New on the farm"), NewPlant("🪴", "New house plant", "New on the farm", true), NewStock("🌾", "New feed or other stock", "New on the farm", true),
+    NewPlace("📍", "New shed, pen or pond", "New on the farm", true), NewCompost("🪱", "New compost bed", "New on the farm", true), NewFodder("🌿", "New fodder store", "New on the farm", true),
 }
 
 /** What a reminder added from this + is on: the page's animal, hive, plot or plant, or the farm. */
@@ -117,42 +129,57 @@ data class QuickContext(
     val species: String? = null, val subjectType: String? = null, val subjectId: String? = null,
     val label: String = "", val female: Boolean = false, val plants: Boolean = false, val crops: Boolean = false,
     val bees: Boolean = false, val storeGroup: String? = null, val feed: Boolean = false,
+    val status: String = "", // the animal's status, or the batch's stage
 )
 
 internal val mammals = setOf("cow", "buffalo", "goat", "sheep", "pig", "horse", "rabbit", "dog")
 private val litters = setOf("rabbit") // young kept as a litter; breeders have their own IDs
 
-/** The entries that fit where the + was pressed, most likely first. Every place offers a reminder last. */
+/** The entries that fit where the + was pressed. Every place offers a reminder. */
 fun quickOptions(c: QuickContext): List<Quick> = baseOptions(c) + Quick.Reminder
 
 private fun baseOptions(c: QuickContext): List<Quick> {
     val sp = c.species
+    val dam = c.female && sp in mammals
+    val expecting = c.status == "served" || c.status == "pregnant"
     return when {
-        c.subjectType == "plot" -> listOf(Quick.Work, Quick.Expense)
-        c.subjectType == "houseplant" -> listOf(Quick.Expense)
-        c.plants -> listOf(Quick.Identify, Quick.Expense)
-        c.feed -> listOf(Quick.Feed, Quick.FeedBought)
-        c.crops -> listOf(Quick.Expense)
+        c.subjectType == "plot" -> listOf(Quick.Work, Quick.Expense, Quick.Income)
+        c.subjectType == "houseplant" -> listOf(Quick.Expense, Quick.Income)
+        c.plants -> listOf(Quick.Identify, Quick.NewPlant, Quick.Expense)
+        c.feed -> listOf(Quick.Feed, Quick.FeedBought, Quick.NewStock)
+        c.crops -> listOf(Quick.NewPlot, Quick.Expense, Quick.Income)
         c.subjectType == "animal" -> listOfNotNull(
-            Quick.Milk.takeIf { c.female && sp in dairy }, Quick.Birth.takeIf { c.female }, Quick.Mating.takeIf { c.female },
-            Quick.Death, Quick.Sale,
+            Quick.Milk.takeIf { c.female && sp in dairy }, Quick.Note, Quick.Treatment, Quick.Weigh, Quick.Condition,
+            Quick.Heat.takeIf { dam && sp !in litters && c.status != "pregnant" }, Quick.Mating.takeIf { dam && c.status != "pregnant" }, Quick.PregCheck.takeIf { dam && expecting },
+            Quick.Birth.takeIf { dam }, Quick.LostPregnancy.takeIf { dam && expecting }, Quick.DryOff.takeIf { dam && c.status == "lactating" },
+            Quick.Move, Quick.Expense, Quick.Income, Quick.Sale, Quick.Death, Quick.Slaughter, Quick.GivenAway,
         )
-        c.subjectType == "batch" -> listOfNotNull(Quick.Eggs.takeIf { sp in poultry }, Quick.Death, Quick.Sale, Quick.Feed)
-        sp == null -> listOf(Quick.NewAnimal, Quick.NewBatch, Quick.NewHive, Quick.NewFish, Quick.Birth, Quick.Death, Quick.Eggs, Quick.Milk, Quick.Sale, Quick.Feed, Quick.FeedBought, Quick.Vaccines, Quick.Expense)
-        sp in poultry -> listOf(Quick.Eggs, Quick.Death, Quick.Sale, Quick.NewBatch, Quick.Breeder, Quick.Feed, Quick.Vaccines)
-        sp in litters -> listOf(Quick.NewAnimal, Quick.Birth, Quick.Mating, Quick.Death, Quick.Sale, Quick.NewBatch, Quick.Feed)
-        sp in mammals -> listOfNotNull(Quick.Milk.takeIf { sp in dairy }, Quick.NewAnimal, Quick.Birth, Quick.Mating, Quick.Death, Quick.Sale, Quick.Feed, Quick.Vaccines)
-        else -> listOf(Quick.NewFish, Quick.Death, Quick.Sale, Quick.Feed) // fish
+        c.subjectType == "batch" -> {
+            val fish = sp !in poultry && sp !in mammals
+            val eggs = c.status == "incubating"
+            listOfNotNull(Quick.Eggs.takeIf { sp in poultry && !eggs }, Quick.Candling.takeIf { eggs }, Quick.Hatch.takeIf { eggs }, Quick.Feed.takeIf { !eggs }, Quick.Water.takeIf { fish }, Quick.Note,
+                Quick.Treatment, Quick.Weigh.takeIf { !eggs }, Quick.KeepBreeder.takeIf { !fish && !eggs }, Quick.AddMore, Quick.Stage, Quick.Move, Quick.Split, Quick.Expense, Quick.Income, Quick.Sale, Quick.Death, Quick.Cull)
+        }
+        sp == null -> listOf(Quick.Eggs, Quick.Milk, Quick.Feed, Quick.Water, Quick.Treatment, Quick.Vaccines, Quick.Weigh, Quick.Condition,
+            Quick.Heat, Quick.Mating, Quick.PregCheck, Quick.Birth, Quick.Hatch, Quick.Move, Quick.FeedBought, Quick.Expense, Quick.Income, Quick.Sale, Quick.Death,
+            Quick.NewAnimal, Quick.NewBatch, Quick.Breeder, Quick.NewFish, Quick.NewHive, Quick.NewPlot, Quick.NewPlant, Quick.NewStock, Quick.NewPlace, Quick.NewCompost, Quick.NewFodder)
+        sp in poultry -> listOf(Quick.Eggs, Quick.Feed, Quick.Treatment, Quick.Vaccines, Quick.Weigh, Quick.Hatch, Quick.Move, Quick.Sale, Quick.Death, Quick.Cull, Quick.NewBatch, Quick.Breeder, Quick.NewPlace)
+        sp in mammals -> listOfNotNull(Quick.Milk.takeIf { sp in dairy }, Quick.Feed, Quick.Treatment, Quick.Vaccines.takeIf { sp !in litters }, Quick.Weigh, Quick.Condition,
+            Quick.Heat.takeIf { sp !in litters }, Quick.Mating, Quick.PregCheck, Quick.Birth, Quick.Move, Quick.Sale, Quick.Death, Quick.NewAnimal, Quick.NewBatch.takeIf { sp in litters }, Quick.NewPlace)
+        else -> listOf(Quick.Water, Quick.Feed, Quick.Treatment, Quick.Weigh, Quick.Move, Quick.Sale, Quick.Death, Quick.NewFish, Quick.NewPlace) // fish
     }
 }
 
+/** A long menu under its headings, in the order the headings first come. */
+fun quickGroups(options: List<Quick>): List<Pair<String, List<Quick>>> = options.distinct().groupBy { it.group }.toList()
+
 /** The + button's menu, then the form for the entry chosen. */
 @Composable
-fun QuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
+fun QuickAdd(m: AppModel, c: QuickContext, start: Quick? = null, close: () -> Unit) {
     if (c.bees) return BeeQuickAdd(m, c, close)
     if (c.storeGroup != null) return StoreQuickAdd(m, c, close)
-    val options = quickOptions(c)
-    var kind by remember { mutableStateOf(options.singleOrNull()) }
+    val options = quickOptions(c).filter { !it.manager || canSetUp(m) }
+    var kind by remember { mutableStateOf(start ?: options.singleOrNull()) }
     var addFeed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { m.loadQuick() }
     val k = kind
@@ -167,8 +194,13 @@ fun QuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
             title = { Text(title) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    options.forEach { q ->
+                    if (options.size <= 6) options.forEach { q ->
                         GhostButton({ kind = q }, modifier = Modifier.fillMaxWidth()) { ButtonText("${q.icon}  ${t(q.label)}", fontSize = 16.sp) }
+                    } else quickGroups(options).forEach { (head, list) ->
+                        Text(t(head).uppercase(), style = MaterialTheme.typography.labelMedium, color = Muted, modifier = Modifier.padding(top = 8.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            list.forEach { q -> GhostButton({ kind = q }) { ButtonText("${q.icon} ${t(q.label)}") } }
+                        }
                     }
                 }
             },
@@ -180,9 +212,14 @@ fun QuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
     if (addFeed) return StockDialog(m, "feed") { addFeed = false }
     if (k == Quick.Identify) { LaunchedEffect(Unit) { close(); m.open(Page.Identify) }; return }
     if (k == Quick.Vaccines) { LaunchedEffect(Unit) { close(); m.open(Page.Vaccines) }; return }
-    if (k == Quick.NewHive) return NewHiveForm(m, close)
+    if (k == Quick.NewHive) return NewHiveForm(m, close = close)
     if (k == Quick.Work) return PlotWorkForm(m, close)
-    if (k == Quick.Expense) return ExpenseForm(m, close)
+    if (k == Quick.Expense || k == Quick.Income) return MoneyForm(m, c, k == Quick.Income, close)
+    if (k == Quick.NewPlot) return PlotDialog(m, close)
+    if (k == Quick.NewPlace) return PlaceDialog(m, if (c.species != null && c.species !in mammals && c.species !in poultry) "pond" else "shed", close)
+    if (k == Quick.NewStock) return StockDialog(m, "feed", close = close)
+    if (k == Quick.NewPlant) return NewPlantForm(m, close)
+    if (k == Quick.NewCompost || k == Quick.NewFodder) return NewStoreForm(m, if (k == Quick.NewCompost) "compost" else "fodder", close = close)
     if (k == Quick.Reminder) return NoteForm(m, c.noteSubject(), null, close)
     val q = m.quick
     if (q == null) {
@@ -245,7 +282,9 @@ fun QuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
                 dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
             )
         }
-        else -> {}
+        Quick.Treatment -> TreatmentForm(m, animals, batches, c, close)
+        Quick.Water -> WaterTestForm(m, q.locations, close)
+        else -> EventForm(m, k, q, animals, batches, c, close)
     }
 }
 
@@ -619,33 +658,6 @@ fun toMinor(text: String, currency: String): Long? {
     val v = text.replace(",", "").trim().toDoubleOrNull() ?: return null
     val digits = runCatching { Currency.getInstance(currency).defaultFractionDigits }.getOrDefault(2).coerceAtLeast(0)
     return (v * Math.pow(10.0, digits.toDouble())).roundToLong()
-}
-
-@Composable
-private fun ExpenseForm(m: AppModel, close: () -> Unit) {
-    var cat by remember { mutableStateOf("feed") }
-    var amount by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf(LocalDate.now().toString()) }
-    val currency = m.farm?.currency ?: "INR"
-    val minor = toMinor(amount, currency)
-    FormSheet(
-        onDismissRequest = close,
-        title = { Text("💸 " + t("An expense")) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    expenseCategories.forEach { c -> PickChip(selected = cat == c, onClick = { cat = c }, label = { ChipText(t(c.replace('_', ' ').replaceFirstChar { it.uppercase() })) }) }
-                }
-                InputField(amount, { amount = it.take(12) }, label = { Text(t("Amount") + " ($currency)") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
-                DateField(t("Day"), date, { date = it })
-                InputField(note, { note = it.take(200) }, label = { Text(t("What for (optional)")) }, modifier = Modifier.fillMaxWidth())
-            }
-        },
-        confirmButton = { PopButton({ m.addExpense(cat, minor!!, note, date); close() }, enabled = minor != null && minor > 0) { ButtonText(t("Save")) } },
-        dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
-    )
 }
 
 // ---------------------------------------------------------------- QR labels and scanning

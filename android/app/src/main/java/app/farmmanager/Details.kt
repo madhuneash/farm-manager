@@ -102,6 +102,7 @@ private fun LazyListScope.moneySection(m: AppModel, totals: JSONObject?, entries
                 MoneyField(t("Net"), money(mo.optLong("net"), currency))
                 Text("Shared costs (feed for the whole shed, electricity) are split by head count.", fontSize = 12.sp, color = Muted)
             }
+            MoneyButtons(m)
         }
     }
     if (entries == null) {
@@ -124,6 +125,21 @@ private fun LazyListScope.moneySection(m: AppModel, totals: JSONObject?, entries
             }
         }
     }
+}
+
+@Composable
+private fun MoneyButtons(m: AppModel) = FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    AddHere(m, Quick.Expense); AddHere(m, Quick.Income)
+}
+
+/** The Health tab: medicine, weight and how it is, with their buttons above the record. */
+private fun LazyListScope.healthSection(m: AppModel, events: List<JSONObject>, group: Boolean) {
+    if (quickContext(m) != null) item {
+        FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            AddHere(m, Quick.Treatment); AddHere(m, Quick.Weigh); if (!group) AddHere(m, Quick.Condition)
+        }
+    }
+    historySection(m, events.filter { it.s("type") in healthTypes }, t("No treatments or vaccinations recorded."))
 }
 
 /** History: each event, tap to see all of it. */
@@ -193,7 +209,7 @@ fun AnimalDetail(m: AppModel) {
                 }
             }
             "History" -> historySection(m, events, t("Nothing recorded yet."))
-            "Health" -> historySection(m, events.filter { it.s("type") in healthTypes }, t("No treatments or vaccinations recorded."))
+            "Health" -> healthSection(m, events, false)
             "Photos" -> item { PhotosPanel(m, "animal", a.getString("id")) }
             else -> item {
                 if (a.s("status") !in gone) GrowthPanel(m, a.s("id"))
@@ -262,7 +278,7 @@ fun BatchDetail(m: AppModel) {
             "Vaccines" -> vaccineSection(m, "batch", b)
             "Money" -> moneySection(m, d.optJSONObject("money"), m.detailMoney)
             "History" -> historySection(m, events, t("Nothing recorded yet."))
-            "Health" -> historySection(m, events.filter { it.s("type") in healthTypes }, t("No treatments or vaccinations recorded."))
+            "Health" -> healthSection(m, events, true)
             "Photos" -> item { PhotosPanel(m, "batch", b.getString("id")) }
             else -> item {
                 if (b.s("status") == "active") GrowthPanel(m, b.s("id"))
@@ -431,7 +447,7 @@ fun PlotDetail(m: AppModel) {
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Header(p.s("icon").ifEmpty { "🌱" }, "${p.s("code")} · ${p.s("name").ifEmpty { t(p.s("crop_name")) }}",
-                listOf(cropNames(p), "${"%,.0f".format(p.optDouble("area_m2"))} m² · ${t(p.s("status"))}"),
+                listOf(cropNames(p), "${m.area(p.optDouble("area_m2"))} · ${t(p.s("status"))}"),
                 if (manager) ({ edit = true }) else null)
             NotesPanel(m, NoteSubject("plot", p.s("id"), "${p.s("code")} · ${p.s("name").ifEmpty { t(p.s("crop_name")) }}"))
             val names = listOf("Overview", "Crops (${1 + p.optJSONArray("crops").list { it }.size})", "Watering", "Fertilizer", "Work log (${logs.size})", "Money")
@@ -511,6 +527,7 @@ fun PlotDetail(m: AppModel) {
                         MoneyField(t("Earned"), money(it.optLong("income"), currency))
                         MoneyField(t("Net"), money(it.optLong("net"), currency))
                     }
+                    MoneyButtons(m)
                 }
             }
             else -> item {
@@ -538,15 +555,27 @@ fun PlotDetail(m: AppModel) {
             }
         }
     }
+    val unit = m.landInfo?.optString("area_unit")?.ifEmpty { null } ?: "m2"
+    val room = landLeft(m.landInfo)?.let { it + p.optDouble("area_m2") } // what this plot could grow to
+    fun m2Of(v: String) = v.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }?.times(unitM2(unit))
     if (edit) EditDialog("Edit ${p.s("code")}", listOf(
         EditField("name", "Name", p.s("name")),
+        EditField("area_m2", t("Area (%s)").format(t(unitName(unit))), areaInput(p.optDouble("area_m2"), unit), number = true),
         EditField("variety", "Variety", p.s("variety")),
         EditField("emitters", "Number of drippers", if (p.optInt("emitters") > 0) p.optInt("emitters").toString() else "", number = true),
         EditField("notes", "Notes", p.s("notes"), lines = 3),
-    ), { edit = false }) { changed ->
+    ), { edit = false }, problem = { k, v ->
+        val m2 = if (k == "area_m2") m2Of(v) else null
+        when {
+            k != "area_m2" -> null
+            m2 == null -> t("Enter an area more than zero.")
+            room != null && m2 > room * 1.0001 -> (if (landFull(m.landInfo)) t("Total land area is exhausted") + ". " else "") + t("This plot can be at most %s.").format(m.area(room))
+            else -> null
+        }
+    }) { changed ->
         val whole = JSONObject(p.toString())
         listOf("icon", "category", "crops", "share_m2").forEach { whole.remove(it) }
-        changed.keys().forEach { k -> whole.put(k, if (k == "emitters") changed.optString(k).toIntOrNull() ?: 0 else changed.get(k)) }
+        changed.keys().forEach { k -> whole.put(k, when (k) { "emitters" -> changed.optString(k).toIntOrNull() ?: 0; "area_m2" -> m2Of(changed.optString(k)); else -> changed.get(k) }) }
         m.savePlot(p.getString("id"), whole)
     }
     if (work) PlotWorkForm(m) { work = false }
@@ -578,8 +607,9 @@ data class EditField(val key: String, val label: String, val value: String, val 
 
 /** Edits some fields and saves only the ones that changed. */
 @Composable
-fun EditDialog(title: String, fields: List<EditField>, dismiss: () -> Unit, save: (JSONObject) -> Unit) {
+fun EditDialog(title: String, fields: List<EditField>, dismiss: () -> Unit, problem: (String, String) -> String? = { _, _ -> null }, save: (JSONObject) -> Unit) {
     val values = remember { fields.associate { it.key to mutableStateOf(it.value) } }
+    val wrong = fields.associate { f -> f.key to values.getValue(f.key).value.trim().let { v -> if (v == f.value) null else problem(f.key, v) } }
     FormSheet(
         onDismissRequest = dismiss,
         title = { Text(title) },
@@ -594,7 +624,8 @@ fun EditDialog(title: String, fields: List<EditField>, dismiss: () -> Unit, save
                             f.choices.forEach { c -> PickChip(selected = v.value == c, onClick = { v.value = c }, label = { ChipText(t(c.replace('_', ' '))) }) }
                         }
                     } else {
-                        InputField(v.value, { v.value = it }, label = { Text(t(f.label)) }, singleLine = f.lines == 1, minLines = f.lines,
+                        InputField(v.value, { v.value = it }, label = { Text(t(f.label)) }, singleLine = f.lines == 1, minLines = f.lines, isError = wrong[f.key] != null,
+                            supportingText = wrong[f.key]?.let { w -> { Text(w) } },
                             keyboardOptions = KeyboardOptions(keyboardType = if (f.number) KeyboardType.Decimal else KeyboardType.Text), modifier = Modifier.fillMaxWidth())
                     }
                 }
@@ -606,7 +637,7 @@ fun EditDialog(title: String, fields: List<EditField>, dismiss: () -> Unit, save
                 fields.forEach { f -> val v = values.getValue(f.key).value.trim(); if (v != f.value) changed.put(f.key, v) }
                 if (changed.length() > 0) save(changed)
                 dismiss()
-            }) { ButtonText(t("Save")) }
+            }, enabled = wrong.values.all { it == null }) { ButtonText(t("Save")) }
         },
         dismissButton = { TextButton(dismiss) { ButtonText(t("Cancel")) } },
     )

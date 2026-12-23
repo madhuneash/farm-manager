@@ -36,10 +36,16 @@ change its day, numbers or notes, or to delete it. Head counts, stock and money 
 
 The **+ Add** button offers what fits the page you are on:
 
-- **Today** (or Animals with **All**): **new animal**, **new flock or batch**, **new bee box**, **a birth**, **a death**, then eggs, milk, a sale, feed used and an expense.
-- **Animals with one species chosen**: entries for that species only. Chickens, ducks and quail: eggs, a death, a sale (some birds from a flock), a new flock, a new breeding bird, feed, vaccines. Cows, buffalo, goats and sheep: milk, a new animal, a birth, mating / AI, a death, a sale. Pigs, horses and dogs: the same without milk. Rabbits: also new litters. Fish: a death, a harvest, a new batch, feed.
-- **An animal's or flock's page**: entries for that one, already chosen (milk, birth and mating only for females).
-- **Plants**: identify and add a plant, or an expense. **Crops**: an expense, and on a plot's page **log work** (harvest, watering, fertilizer, spraying…).
+- **Today** (or Animals with **All**): everything, under headings. *Every day*: eggs, milk, feed used, a water test. *Health*: medicine or
+  deworming, vaccines, weight, sick or well. *Breeding*: heat, mating, pregnancy check, a birth, eggs hatched. *Money*: feed bought, an expense,
+  money received. *Leaving the farm*: a sale, a death. *New on the farm*: an animal, flock, breeding bird, fish batch, bee box, crop plot, house
+  plant, feed or other stock, shed, pen or pond, compost bed, fodder store.
+- **Animals with one species chosen**: the ones that fit that species. **Fish** also get the water test, and are weighed by a sample.
+- **An animal's or flock's page**: entries for that one, already chosen, also a note, a move to another place, slaughtered or given away; for a
+  flock more added, a new stage, splitting it, or keeping one as a breeder. The **Health** and **Money** tabs have their buttons on the page too.
+- **Plants**: identify a plant from a photo, or add one by typing its name. **Crops**: a new plot, an expense or money received; on a plot's page **log work**.
+- **A hive's or a compost bed's page**: **Edit** changes its details, and **Split** makes a new hive from a strong one.
+- What only owners and managers may add (new plots, places, hives, stock, income) is left out of a worker's menu.
 - **Everywhere**: **🔔 a reminder**, on the animal, flock, hive, plot or plant whose page you are on, or on the farm.
 
 **Reminders** are notes with a day and an optional time, like "Replace the queen tomorrow at 7". Each animal,
@@ -62,6 +68,10 @@ siblings, grandparents, aunts and uncles, cousins) are marked in red, and choosi
 **Vaccines.** Each animal and flock has a **Vaccines** page: what was given and when, and what is due. **Given** records a dose
 on the day it was given. **Vaccine list** (also under **+ Add**) holds the farm's vaccines by kind of animal: add your own, hold
 one to change its ages and repeats, or switch it off. Check dates with your vet.
+
+**Your land and its plots.** The **Crops** tab starts with your land: the total, how much is in plots and what is left. **＋ Add a plot** takes
+some of what is left (or **Use all of it**) until every part is in a plot. After that the app says **Total land area is exhausted** and offers to
+change the total. A plot's **Edit** changes its area, within the same limit. More crops inside a plot share its ground, so they need no free land.
 
 **Several crops in one field.** A plot's **Crops** page adds more crops, each with its own planting day, stage and harvest, and
 says whether each pair suits the other and why: shade, water, plant family, nitrogen, harvest times, and the intercrops that Tamil Nadu

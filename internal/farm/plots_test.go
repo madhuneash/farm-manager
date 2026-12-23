@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -186,5 +187,65 @@ func TestIrrigationKitAndWaterings(t *testing.T) {
 	}
 	if plan.Water.Status != "watered" || plan.Water.Kit.Emitters != 250 || len(plan.Water.Schedule) == 0 || plan.Water.Schedule[0].Minutes == 0 {
 		t.Errorf("plan should know today's watering and give drip run times: %+v", plan.Water)
+	}
+}
+
+// A farm of 3 acres takes plots until every bit is used, then says the land is exhausted.
+func TestPlotsFillTheLand(t *testing.T) {
+	s, f, u := setup(t)
+	ctx := context.Background()
+	acre := AreaUnits["acre"]
+	add := func(acres float64, crop string) (Plot, error) {
+		return s.CreatePlot(ctx, f, u, Plot{AreaM2: acres * acre, CropID: crop})
+	}
+	if l, _ := s.GetLand(ctx, f); l.Full || l.FreeAreaM2 != 0 {
+		t.Errorf("no total set yet: %+v", l)
+	}
+	if _, err := s.SetLand(ctx, f, u, Land{TotalAreaM2: 3 * acre, AreaUnit: "acre"}); err != nil {
+		t.Fatal(err)
+	}
+	first, err := add(1.5, "tomato")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := s.GetLand(ctx, f); l.Full || AreaText(l.FreeAreaM2, "acre") != "1.5 acres" {
+		t.Errorf("after one plot: %+v", l)
+	}
+	if _, err := add(2, "okra"); err == nil || !strings.Contains(err.Error(), "only 1.5 acres of land is free") {
+		t.Errorf("too big a plot: %v", err)
+	}
+	first.AreaM2 = 3.5 * acre
+	if _, err := s.UpdatePlot(ctx, f, u, first.ID, first); err == nil || !strings.Contains(err.Error(), "this plot can be at most 3 acres") {
+		t.Errorf("growing a plot past the land: %v", err)
+	}
+	if _, err := add(1, "okra"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := add(0.5, "maize"); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := s.GetLand(ctx, f); !l.Full || l.PlotCount != 3 {
+		t.Errorf("all used: %+v", l)
+	}
+	if _, err := add(0.1, "maize"); err == nil || !strings.Contains(err.Error(), "total land area is exhausted: all 3 acres") {
+		t.Errorf("no land left: %v", err)
+	}
+	first.AreaM2 = 1.6 * acre
+	if _, err := s.UpdatePlot(ctx, f, u, first.ID, first); err == nil || !strings.Contains(err.Error(), "exhausted") {
+		t.Errorf("growing a plot on full land: %v", err)
+	}
+	first.AreaM2, first.Name = 1.5*acre, "North field"
+	if _, err := s.UpdatePlot(ctx, f, u, first.ID, first); err != nil {
+		t.Errorf("renaming a plot on full land: %v", err)
+	}
+	// Sharing a plot takes no more land.
+	if _, err := s.AddPlotCrop(ctx, f, u, first.ID, PlotCrop{CropID: "okra"}); err != nil {
+		t.Errorf("a second crop in a plot on full land: %v", err)
+	}
+	if _, err := s.SetLand(ctx, f, u, Land{TotalAreaM2: 4 * acre, AreaUnit: "acre"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := add(1, "maize"); err != nil {
+		t.Errorf("after buying land: %v", err)
 	}
 }

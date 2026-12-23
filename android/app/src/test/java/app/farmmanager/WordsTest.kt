@@ -37,6 +37,35 @@ class WordsTest {
         }
     }
 
+    /** Menu entries, form questions and money categories reach t() from lists, so the first test can't see them. */
+    @Test fun formsAreTranslated() {
+        val questions = Quick.entries.flatMap { q -> listOf(true, false).flatMap { g -> asks(q, g, false) + asks(q, g, true) } }
+        val said = Quick.entries.flatMap { listOf(it.label, it.group) } + questions.flatMap { a -> listOf(a.label) + a.options.map { it.second } } +
+            (expenseCategories + incomeCategories + setupCategories).map { it.replace('_', ' ').replaceFirstChar { c -> c.uppercase() } } + waterFields.map { it.second }
+        for (lang in listOf("ta", "hi")) {
+            L.lang = lang
+            assertEquals("still in English in $lang", emptyList<String>(), said.filter { it.any(Char::isLetter) && it != "pH" && t(it) == it }.distinct().sorted())
+        }
+    }
+
+    /** Phrases picked inside t(if … else …) or t(when …), and labels kept in lists of "key" to "Label". */
+    @Test fun phrasesChosenInCodeAreTranslated() {
+        val sources = File("src/main/java/app/farmmanager").listFiles { f -> f.extension == "kt" && !f.name.startsWith("Words") }!!
+        val literal = Regex(""""((?:[^"\\$]|\\.)*)"""")
+        val said = sources.flatMap { f -> val text = f.readText()
+            Regex("""\bt\((?:if|when)\b""").findAll(text).flatMap { m ->
+                var depth = 0; var end = m.range.first + 1
+                do { if (text[end] == '(') depth++ else if (text[end] == ')') depth--; end++ } while (depth > 0)
+                literal.findAll(text.substring(m.range.first, end)).map { it.groupValues[1] }
+            }.toList() + (if (f.name in setOf("MoreForms.kt", "Apiary.kt", "Stores.kt")) Regex(""" to "((?:[^"\\$]|\\.)*)"""").findAll(text).map { it.groupValues[1] }.toList() else emptyList())
+        }.filter { Regex("[A-Z][a-z]").containsMatchIn(it) }.distinct()
+        assertTrue("found the phrases", said.size > 40)
+        for (lang in listOf("ta", "hi")) {
+            L.lang = lang
+            assertEquals("still in English in $lang", emptyList<String>(), said.filter { t(it) == it }.sorted())
+        }
+    }
+
     @Test fun translationsKeepTheirBlanks() {
         val blank = Regex("""%(?:(\d+)\$)?([sd])""")
         /** The kinds of blank in the order the values are given. */

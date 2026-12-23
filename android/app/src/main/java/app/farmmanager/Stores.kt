@@ -101,7 +101,8 @@ fun StoreDetail(m: AppModel) {
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Header(x.s("icon"), listOf(x.s("code"), x.s("name")).filter { it.isNotEmpty() }.joinToString(" · "),
-                listOf(listOf(t(x.s("kind_name")), x.s("crop")).filter { it.isNotEmpty() }.joinToString(" · "), t(stageLabel[x.s("stage")] ?: x.s("stage"))), null)
+                listOf(listOf(t(x.s("kind_name")), x.s("crop")).filter { it.isNotEmpty() }.joinToString(" · "), t(stageLabel[x.s("stage")] ?: x.s("stage"))),
+                if (canSetUp(m)) ({ Ui.sheet = { close -> NewStoreForm(m, x.s("group"), x, close) } }) else null)
             if (open) FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val pad = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                 val (first, label) = when {
@@ -207,45 +208,56 @@ internal fun StoreLogDialog(m: AppModel, store: JSONObject?, start: String, grou
     )
 }
 
-/** Add a compost bed or a fodder store. */
+/** Add a compost bed or a fodder store, or change [x]. */
 @Composable
-internal fun NewStoreForm(m: AppModel, group: String, close: () -> Unit) {
+internal fun NewStoreForm(m: AppModel, group: String, x: JSONObject? = null, close: () -> Unit) {
     val kinds = m.stores?.optJSONObject("stores")?.optJSONArray("kinds").list { getJSONObject(it) }.filter { it.s("group") == group }
-    var kind by remember { mutableStateOf(kinds.firstOrNull()?.s("id") ?: if (group == "compost") "vermicompost" else "silage") }
-    var name by remember { mutableStateOf("") }
-    var crop by remember { mutableStateOf("") }
-    var started by remember { mutableStateOf("") }
-    var amount by remember { mutableStateOf("") }
-    var worms by remember { mutableStateOf("") }
+    var kind by remember { mutableStateOf(x?.s("kind") ?: kinds.firstOrNull()?.s("id") ?: if (group == "compost") "vermicompost" else "silage") }
+    var name by remember { mutableStateOf(x?.s("name") ?: "") }
+    var site by remember { mutableStateOf(x?.s("site") ?: "") }
+    var crop by remember { mutableStateOf(x?.s("crop") ?: "") }
+    var ready by remember { mutableStateOf(x?.s("ready_on") ?: "") }
+    var open by remember { mutableStateOf(x?.s("status") != "closed") }
+    var notes by remember { mutableStateOf(x?.s("notes") ?: "") }
+    var started by remember { mutableStateOf(x?.s("started_on") ?: "") }
+    var amount by remember { mutableStateOf(x?.optDouble("input_kg", 0.0)?.takeIf { it > 0 }?.let { plainNumber(it) } ?: "") }
+    var worms by remember { mutableStateOf(x?.optDouble("worms_kg", 0.0)?.takeIf { it > 0 }?.let { plainNumber(it) } ?: "") }
     val compost = group == "compost"
     val numOk = listOf(amount, worms).all { it.isBlank() || (it.replace(',', '.').toDoubleOrNull() ?: -1.0) >= 0 }
     val dateOk = started.isBlank() || storeDate.matches(started.trim())
     FormSheet(
         onDismissRequest = close,
-        title = { Text(if (compost) "🪱 " + t("Add a compost bed") else "🌾 " + t("Add a fodder store")) },
+        title = { Text(if (x != null) "✏️ " + t("Change %s").format(x.s("code")) else if (compost) "🪱 " + t("Add a compost bed") else "🌾 " + t("Add a fodder store")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (x == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     kinds.forEach { k -> PickChip(selected = kind == k.s("id"), onClick = { kind = k.s("id") }, label = { ChipText("${k.s("icon")} ${t(k.s("name"))}") }) }
                 }
                 kinds.firstOrNull { it.s("id") == kind }?.let { Text(t(it.s("note")), fontSize = 12.sp, color = Muted) }
                 InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                InputField(site, { site = it.take(80) }, label = { Text(t("Where it stands")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 InputField(crop, { crop = it.take(80) }, label = { Text(t(if (compost) "Made from" else "Fodder crop")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 DateField(t(if (compost) "Started on" else "Made or brought in"), started.ifEmpty { java.time.LocalDate.now().toString() }, { started = it })
+                DateField(t("Ready on (empty for the usual)"), ready, { ready = it }, optional = true, future = true)
                 InputField(amount, { amount = it.take(10) }, label = { Text(t(if (compost) "Material put in (kg)" else "Amount (kg)")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 if (kind == "vermicompost") InputField(worms, { worms = it.take(8) }, label = { Text(t("Worms added (kg)")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                if (x != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PickChip(open, { open = true }, label = { ChipText(t("In use")) }); PickChip(!open, { open = false }, label = { ChipText(t("Finished")) })
+                }
+                InputField(notes, { notes = it.take(500) }, label = { Text(t("Notes (optional)")) }, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = {
             PopButton({
-                val b = JSONObject().put("kind", kind).put("name", name.trim()).put("crop", crop.trim())
+                val b = JSONObject().put("kind", kind).put("name", name.trim()).put("site", site.trim()).put("notes", notes.trim()).put("crop", crop.trim())
                     .put("input_kg", amount.replace(',', '.').toDoubleOrNull() ?: 0.0).put("worms_kg", worms.replace(',', '.').toDoubleOrNull() ?: 0.0)
                 if (started.isNotBlank()) b.put("started_on", started.trim())
-                m.addStore(b)
+                if (ready.isNotEmpty()) b.put("ready_on", ready)
+                if (x == null) m.addStore(b) else m.saveStore(x.s("id"), b.put("status", if (open) "active" else "closed"))
                 close()
-            }, enabled = numOk && dateOk) { ButtonText(t("Add")) }
+            }, enabled = numOk && dateOk) { ButtonText(t(if (x == null) "Add" else "Save")) }
         },
         dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
     )
@@ -272,7 +284,7 @@ internal fun StoreQuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
             confirmButton = {},
             dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
         )
-        "new" -> NewStoreForm(m, group, close)
+        "new" -> NewStoreForm(m, group, close = close)
         "reminder" -> NoteForm(m, c.noteSubject(), null, close)
         else -> StoreLogDialog(m, store, p, group, close)
     }

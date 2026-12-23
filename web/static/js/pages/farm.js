@@ -43,7 +43,7 @@ async function locations(el) {
       empty("📍", "No locations yet. Add your sheds, pens, ponds and tanks.")));
 }
 
-function addLocationModal() {
+export function addLocationModal() {
   const err = h("p", { class: "error-text" });
   const form = h("form", { class: "form" },
     h("div", { class: "two" }, field("kind", "Type", { options: Object.keys(state.meta.location_kinds).map((k) => [k, `${KIND_ICON[k] || ""} ${label(k)}`]) }),
