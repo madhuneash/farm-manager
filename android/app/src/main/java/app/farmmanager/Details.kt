@@ -272,7 +272,7 @@ fun BatchDetail(m: AppModel) {
             Header(speciesIcon(b.s("species_id")), b.s("tag"), listOf(b.s("name"), t("%d alive").format(b.optInt("live_count")) + " · " + t(b.s("stage").replace('_', ' '))), { edit = true }, m, "batch" to b.s("id"))
             if (b.s("status") != "active") PastBanner(m, b.s("status"), events, b.s("tag")) else NotesPanel(m, NoteSubject("batch", b.s("id"), listOf(b.s("tag"), b.s("name")).filter { it.isNotEmpty() }.joinToString(" · "), b.s("species_id")))
             if (b.s("status") == "active") HelpPanel(m, "batch", b.s("id"), listOf(b.s("tag"), b.s("name")).filter { it.isNotEmpty() }.joinToString(" · "))
-            val names = listOf("Overview", "Family", "Vaccines", "Money", "History (${events.size})", "Health", "Photos (${m.detailPhotos.size})")
+            val names = listOf("Overview", "Family", "Vaccines", "Money", "History (${events.size})", "Health", "Photos (${m.detailPhotos.size})").filter { it != "Vaccines" || !isFish(b.s("species_id")) }
             Sections(names, names.first { it.startsWith(section) }) { section = it.substringBefore(" (") }
         }
         when (section) {

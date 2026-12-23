@@ -2,7 +2,7 @@
 
 import { api, postQueued } from "../api.js";
 import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate, empty, promptBox, countUp } from "../ui.js";
-import { state, farmPath, species, enabledSpecies, isManager, cur } from "../state.js";
+import { state, farmPath, species, enabledSpecies, isManager, moneyFor, cur } from "../state.js";
 import { rerender } from "../app.js";
 
 const KIND_ICON = { setup: "🏗️", running: "🔁", income: "💵" };
@@ -159,7 +159,7 @@ export async function addMoneyModal(preset = {}) {
 
   const draw = () => {
     clear(tabs).append(...kinds.map(([v, l]) => h("button", { type: "button", class: kind === v ? "on" : "", onclick: () => { kind = v; draw(); } }, l)));
-    clear(catWrap).append(field("category", "Category", { options: state.meta.money_categories[kind].map((x) => [x, label(x)]) }));
+    clear(catWrap).append(field("category", "Category", { options: moneyFor(kind, preset.species, preset.sex).map((x) => [x, label(x)]) }));
     clear(lifeWrap).append(kind === "setup" ? field("useful_life_years", "How many years will it last? (optional)", { type: "number", min: 1, max: 50,
       hint: "Used to spread the cost over its life (depreciation), so yearly profit is fair. Leave empty to skip." }) : h("span"));
   };
@@ -168,8 +168,8 @@ export async function addMoneyModal(preset = {}) {
 
   const form = h("form", { class: "form" }, tabs,
     h("div", { class: "two" }, catWrap, field("amount", `Amount (${c})`, { required: true, inputmode: "decimal", placeholder: "0" })),
-    h("div", { class: "two" }, field("date", "Date", { type: "date", value: today(), max: today(), required: true }), h("label", null, "For", linkSel)),
-    linkTarget,
+    h("div", { class: "two" }, field("date", "Date", { type: "date", value: today(), max: today(), required: true }), preset.link_id ? h("label", null, "For", h("b", { style: { display: "block", padding: "9px 0" } }, preset.name), h("span", { hidden: true }, linkSel, linkTarget)) : h("label", null, "For", linkSel)),
+    preset.link_id ? null : linkTarget,
     field("description", "Description", { placeholder: "e.g. 10 bags cattle feed, cow shed roof, milk to dairy" }),
     lifeWrap, err,
     h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"), h("button", { class: "btn primary" }, "Save")));

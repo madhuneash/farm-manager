@@ -40,8 +40,10 @@ sealed class Page {
     data class Alerts(val part: AlertPart) : Page()
     data object Feed : Page()
     data class FeedItem(val id: String) : Page()
-    data object Vaccines : Page()
-    data object PastTrees : Page()
+    /** The farm's vaccines; opened from a kind of animal, only that kind's, and from one animal or flock ("batch|id"), only what it is due. */
+    data class Vaccines(val species: String? = null, val subject: String? = null) : Page()
+    /** Trees that died or were taken out: of one plot, or with an empty id of the whole farm. */
+    data class PastTrees(val plot: String = "", val label: String = "") : Page()
 
     /** Questions about an animal, a flock, a kind of animal, a plot, the crops, a hive or a plant; with an empty [type], all of them. */
     data class Help(val type: String, val id: String, val label: String) : Page()
@@ -853,8 +855,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         refreshNow(a)
     }
 
-    fun useStock(itemId: String, qty: Double, label: String, date: String = today()) = work { a ->
-        a.post("/api/farms/${farm!!.id}/stock/$itemId/moves", JSONObject().put("direction", "out").put("qty", qty).put("date", date))
+    /** Feed used; [linkType] and [linkId] say which flock or kind of animal ate it. */
+    fun useStock(itemId: String, qty: Double, label: String, date: String = today(), linkType: String = "", linkId: String = "") = work { a ->
+        a.post("/api/farms/${farm!!.id}/stock/$itemId/moves", JSONObject().put("direction", "out").put("qty", qty).put("date", date).put("link_type", linkType).put("link_id", linkId))
         message = saved("🌾 " + t("Used: %s").format(label))
         refreshNow(a)
     }

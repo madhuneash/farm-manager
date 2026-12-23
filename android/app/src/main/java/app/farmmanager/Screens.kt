@@ -242,8 +242,8 @@ fun MainScreen(m: AppModel) {
                                     is Page.Hive -> HiveDetail(m)
                                     is Page.Store -> StoreDetail(m)
                                     is Page.FeedItem -> FeedItemDetail(m, page.id)
-                                    is Page.Vaccines -> VaccinesScreen(m)
-                                    is Page.PastTrees -> PastTreesScreen(m)
+                                    is Page.Vaccines -> VaccinesScreen(m, page)
+                                    is Page.PastTrees -> PastTreesScreen(m, page)
                                     is Page.Help -> HelpScreen(m, page)
                                     is Page.Alerts -> AlertsScreen(m, page.part)
                                 }
@@ -362,7 +362,7 @@ private fun TopBar(m: AppModel, bar: TopAppBarScrollBehavior, short: Boolean, on
         }
         Column(Modifier.padding(horizontal = 16.dp)) {
             OfflineBadge(m)
-            val urgent = urgentTasks(m.dashboard)
+            val urgent = urgentTasks(m.dashboard).filter { concerns(m.page, it) }
             if (urgent.isNotEmpty() && !short) { // sideways there is no height to spare, and the bell has them too
                 val text = urgent.joinToString("        ") { (if (it.s("level") == "alert") "🔴 " else "🟠 ") + it.s("title") }
                 Text(text, maxLines = 1, fontSize = 13.sp, color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -378,12 +378,12 @@ private fun TopBar(m: AppModel, bar: TopAppBarScrollBehavior, short: Boolean, on
 /** The farm's name (tap it to switch farms), or the page's own name. */
 @Composable
 private fun PageTitle(m: AppModel) {
-    val name = when (m.page) {
+    val name = when (val p = m.page) {
         is Page.Settings -> t("Settings")
         is Page.Reminders -> t("Reminders")
         is Page.Feed -> t("Feed prices")
-        is Page.Vaccines -> t("Vaccines")
-        is Page.PastTrees -> t("Past trees")
+        is Page.Vaccines -> t("Vaccines") + p.species?.let { " · " + t(speciesName(it)) }.orEmpty()
+        is Page.PastTrees -> t("Past trees") + (if (p.label.isEmpty()) "" else " · " + p.label)
         is Page.Help -> t("Ask for help")
         is Page.Alerts -> t("Alerts")
         is Page.Identify -> t("Identify a plant")
@@ -908,7 +908,7 @@ fun CropsScreen(m: AppModel) {
             else {
                 FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     GhostButton({ m.open(Page.Help("crops", "", t("Crops"))) }) { ButtonText("🩺 " + t("Ask for help")) }
-                    GhostButton({ m.open(Page.PastTrees) }) { ButtonText("🗂️ " + t("Past trees")) }
+                    GhostButton({ m.open(Page.PastTrees()) }) { ButtonText("🗂️ " + t("Past trees")) }
                 }
                 SectionHead(t("Crop plots") + " (${plots.size})")
             }

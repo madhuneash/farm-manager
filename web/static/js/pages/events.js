@@ -2,7 +2,7 @@
 
 import { api, postQueued } from "../api.js";
 import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate } from "../ui.js";
-import { state, farmPath, species, isManager, locationOptions, conv, cur } from "../state.js";
+import { state, farmPath, species, isManager, locationOptions, fits, conv, cur } from "../state.js";
 import { rerender } from "../app.js";
 
 const ICONS = {
@@ -146,10 +146,10 @@ async function fieldsFor(type, subjectType, subject, sp) {
       f.push(notes());
       break;
     }
-    case "move": f.push(field("location_id", "New location", { options: locationOptions(), required: true })); break;
+    case "move": f.push(field("location_id", "New location", { options: locationOptions(subject.species_id), required: true })); break;
     case "treatment": case "vaccination": case "deworming": {
       const kinds = { treatment: ["medicine", "supplement"], vaccination: ["vaccine"], deworming: ["dewormer"] }[type];
-      const products = state.healthProducts.filter((p) => kinds.includes(p.kind));
+      const products = state.healthProducts.filter((p) => kinds.includes(p.kind) && fits(p, subject.species_id));
       f.push(field("product_id", "Medicine / vaccine", {
         options: [["", "— type a name below —"], ...products.map((p) => [p.id, `${p.name}${p.withdrawal_milk_days || p.withdrawal_meat_days || p.withdrawal_eggs_days ? " ⏳" : ""}`])],
         hint: "Products with ⏳ have a withdrawal period: the app will warn you not to sell milk, eggs or meat until it ends. Add products under Health › 🧴 Medicines." }),
@@ -171,7 +171,8 @@ async function fieldsFor(type, subjectType, subject, sp) {
           product === "eggs" ? field("broken", "Broken / cracked", { type: "number", min: 0, step: 1 }) : field("unit", "Unit", { options: units(["litre", "kg"]) })));
       break;
     }
-    case "status": f.push(field("status", "Status", { options: [["active", "Healthy / active"], ["sick", "Sick"], ["quarantine", "Quarantine"], ["dry", "Dry"], ["lactating", "Lactating"], ["pregnant", "Pregnant"]] }), notes()); break;
+    case "status": f.push(field("status", "Status", { options: [["active", "Healthy / active"], ["sick", "Sick"], ["quarantine", "Quarantine"],
+      ...(subject.sex !== "male" && sp.category === "livestock" ? [["pregnant", "Pregnant"], ...((sp.products || []).includes("milk") ? [["lactating", "Lactating"], ["dry", "Dry"]] : [])] : [])] }), notes()); break;
     case "death": f.push(subjectType === "batch" ? count("How many died") : null, field("cause", "Cause (if known)", { placeholder: "e.g. disease, predator, heat" }), notes()); break;
     case "cull": f.push(count("How many culled"), field("cause", "Reason")); break;
     case "sale": f.push(subjectType === "batch" ? count("How many sold") : null, subjectType === "batch" ? field("weight_kg", "Total weight (kg, optional)", { type: "number", step: "0.1" }) : null,
@@ -186,7 +187,7 @@ async function fieldsFor(type, subjectType, subject, sp) {
     case "sample": f.push(h("div", { class: "two" }, field("sample_count", "Fish weighed", { type: "number", min: 1, step: 1, required: true }),
       field("sample_weight_g", "Their total weight (g)", { type: "number", min: 1, step: "1", required: true })),
       h("p", { class: "hint" }, "The app works out the average weight and the total weight in the pond.")); break;
-    case "split": f.push(count("How many move to the new batch"), field("location_id", "Where to", { options: locationOptions() })); break;
+    case "split": f.push(count("How many move to the new batch"), field("location_id", "Where to", { options: locationOptions(subject.species_id) })); break;
     case "promote": f.push(field("sex", "Sex", { options: [["female", "Female"], ["male", "Male"], ["unknown", "Not sure"]] }), field("nickname", "Name (optional)"),
       h("p", { class: "hint" }, "Takes one out of this batch and gives it its own ID, so you can track its breeding.")); break;
     case "note": f.push(field("text", "Note", { type: "textarea", required: true })); break;

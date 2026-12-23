@@ -66,6 +66,26 @@ func TestHelpSaysWhenThePhotoWasNotSeen(t *testing.T) {
 	}
 }
 
+func TestACropPhotoThatWasDescribedCountsAsSeen(t *testing.T) {
+	for seen, unread := range map[string]bool{"Dark streaks on a palm trunk.": false, "": true} {
+		second := ""
+		client, _ := testChat(t, modelReplying(t, nil, func(user string) string {
+			if strings.Contains(user, "The farmer says it is: a crop plot, Coconut") {
+				return `{"seen": "` + seen + `"}`
+			}
+			second = user
+			return `{"summary": "Stem bleeding.", "causes": [], "photo_seen": false}`
+		}))
+		got, err := client.Help(context.Background(), HelpRequest{Language: "English", Images: []HelpImage{{"image/jpeg", "QUJD"}}, Subject: HelpSubject{Kind: "a crop plot", Name: "Coconut"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.PhotoUnread != unread || seen != "" && !strings.Contains(second, seen) {
+			t.Errorf("%q: unread %v, asked %s", seen, got.PhotoUnread, second)
+		}
+	}
+}
+
 func TestSmallSlipsInAnAnswerAreMended(t *testing.T) {
 	type answer struct {
 		A []map[string]string `json:"a"`
@@ -117,7 +137,7 @@ func TestAContagiousDiseaseInThePhotoIsKept(t *testing.T) {
 		{"played down", "Fits", `, {"name": "LSD", "english": "Lumpy skin disease (LSD)", "likelihood": "low", "kind": "disease"}`, "Cow", "now", "Mange", "high", 4},
 		{"only possible", "possible", "", "Cow", "soon", "Mange", "high", 4},
 		{"no sign", "no sign", "", "Cow", "watch", "Mange", "high", 4},
-		{"no such list", "fits", "", "Rohu", "watch", "Mange", "high", 1},
+		{"no such list", "fits", "", "Rohu", "watch", "Mange", "high", 2},
 	} {
 		calls, second := 0, ""
 		client, _ := testChat(t, modelReplying(t, nil, func(user string) string {

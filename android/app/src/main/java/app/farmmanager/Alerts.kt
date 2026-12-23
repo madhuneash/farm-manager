@@ -192,7 +192,7 @@ fun AlertsScreen(m: AppModel, first: AlertPart) {
                     Panel(t("Due for your animals")) {
                         due.forEach { r -> CareLine(m, r) }
                         Spacer(Modifier.height(6.dp))
-                        GhostButton({ m.open(Page.Vaccines) }) { ButtonText("📋 " + t("Vaccine list")) }
+                        GhostButton({ m.open(Page.Vaccines()) }) { ButtonText("📋 " + t("Vaccine list")) }
                     }
                 }
                 if (camps.isNotEmpty()) item { SectionHead(t("Free camps")) }
@@ -213,7 +213,7 @@ fun AlertsScreen(m: AppModel, first: AlertPart) {
 
 @Composable
 private fun CareLine(m: AppModel, r: JSONObject) {
-    val target = taskPage(r) ?: if (r.s("kind") == "vaccine_due") Page.Vaccines else null
+    val target = taskPage(r) ?: if (r.s("kind") == "vaccine_due") Page.Vaccines() else null
     Row(Modifier.fillMaxWidth().then(if (target != null) Modifier.clickable { m.open(target) } else Modifier).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(when (r.s("level")) { "alert" -> "🔴"; "warn" -> "🟠"; else -> "🟢" })
         Spacer(Modifier.width(8.dp))

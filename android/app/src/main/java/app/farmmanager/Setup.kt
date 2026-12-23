@@ -368,13 +368,13 @@ fun PlotDialog(m: AppModel, close: () -> Unit) {
 
 /** A new stock item, such as a feed, with how much there is now; or changes to [item]. */
 @Composable
-fun StockDialog(m: AppModel, kind: String = "feed", item: JSONObject? = null, close: () -> Unit) {
+fun StockDialog(m: AppModel, kind: String = "feed", item: JSONObject? = null, forSpecies: String = "", close: () -> Unit) {
     LaunchedEffect(Unit) { if (m.quick == null) m.loadQuick() }
     var name by rememberSaveable { mutableStateOf(item?.s("name") ?: "") }
     var type by rememberSaveable { mutableStateOf(item?.s("kind") ?: kind) }
     var unit by rememberSaveable { mutableStateOf(item?.s("unit") ?: "kg") }
     var each by rememberSaveable { mutableStateOf(item?.optDouble("kg_per_unit", 0.0)?.takeIf { it > 0 }?.let { plainNumber(it) } ?: "") }
-    var species by rememberSaveable { mutableStateOf(item?.s("species_id") ?: "") }
+    var species by rememberSaveable { mutableStateOf(item?.s("species_id") ?: forSpecies) }
     var qty by rememberSaveable { mutableStateOf("") }
     var warn by rememberSaveable { mutableStateOf((item?.optInt("low_days_threshold") ?: 7).toString()) }
     val amount = qty.replace(',', '.').toDoubleOrNull()
@@ -424,7 +424,7 @@ fun StockDialog(m: AppModel, kind: String = "feed", item: JSONObject? = null, cl
 
 /** A new place: a shed, pen, pond, tank, cage, incubator, field or store room. */
 @Composable
-fun PlaceDialog(m: AppModel, kind: String = "shed", close: () -> Unit) {
+fun PlaceDialog(m: AppModel, kind: String = "shed", species: String? = null, close: () -> Unit) {
     var type by rememberSaveable { mutableStateOf(kind) }
     var name by rememberSaveable { mutableStateOf("") }
     var capacity by rememberSaveable { mutableStateOf("") }
@@ -434,7 +434,7 @@ fun PlaceDialog(m: AppModel, kind: String = "shed", close: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    placeKinds.forEach { (k, l) -> PickChip(type == k, { type = k }, label = { ChipText(t(l)) }) }
+                    placeKinds.filter { livesIn(species, it.first) }.forEach { (k, l) -> PickChip(type == k, { type = k }, label = { ChipText(t(l)) }) }
                 }
                 InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, placeholder = { Text(t("e.g. Cow shed, Nursery pond")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 InputField(capacity, { capacity = it.filter(Char::isDigit).take(7) }, label = { Text(t("Capacity (optional)")) }, singleLine = true,

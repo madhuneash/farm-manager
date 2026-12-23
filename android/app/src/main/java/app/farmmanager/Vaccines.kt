@@ -82,7 +82,7 @@ fun LazyListScope.vaccineSection(m: AppModel, type: String, r: JSONObject) {
             Spacer(Modifier.height(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (doses.isNotEmpty()) PopButton({ Ui.sheet = { close -> GiveSheet(m, "$type|${r.s("id")}", r.s("tag"), doses, null, close) } }) { ButtonText("💉 " + t("Record a vaccination"), "💉 " + t("Record")) }
-                GhostButton({ m.open(Page.Vaccines) }) { ButtonText("📋 " + t("Vaccine list")) }
+                GhostButton({ m.open(Page.Vaccines(r.s("species_id"), "$type|${r.s("id")}")) }) { ButtonText("📋 " + t("Vaccines for %s").format(t(speciesName(r.s("species_id")))), "📋 " + t("Vaccine list")) }
             }
         }
     }
@@ -133,18 +133,24 @@ private fun GiveSheet(m: AppModel, subject: String, tag: String, doses: List<JSO
     )
 }
 
-/** The farm's vaccines: what is due across the farm, then every vaccine by kind of animal. */
+/** What is due, then the vaccines: the whole farm's by kind of animal, or only one kind's when opened from that animal, flock or kind. */
 @Composable
-fun VaccinesScreen(m: AppModel) {
+fun VaccinesScreen(m: AppModel, page: Page.Vaccines) {
     val plan = m.vaccines ?: return Loading()
     var edit by remember { mutableStateOf<JSONObject?>(null) }
-    var kind by remember { mutableStateOf<String?>(null) }
+    var kind by remember(page) { mutableStateOf(page.species) }
     val list = plan.optJSONArray("vaccines").list { getJSONObject(it) }
     val kinds = list.flatMap { v -> v.optJSONArray("species").list { getString(it) } }.distinct()
-    val due = plan.optJSONArray("subjects").list { getJSONObject(it) }.flatMap { s ->
+    val due = plan.optJSONArray("subjects").list { getJSONObject(it) }.filter { s ->
+        if (page.subject != null) "${s.s("subject_type")}|${s.s("subject_id")}" == page.subject else kind == null || s.s("species_id") == kind
+    }.flatMap { s ->
         s.optJSONArray("doses").list { getJSONObject(it) }.filter { it.s("status") in setOf("overdue", "due", "soon") }.map { s to it }
     }.sortedBy { it.second.s("due") }
     LazyColumn(Modifier.fillMaxSize()) {
+        // On top, as it narrows both lists below: under the first one, the page would jump when that list gets shorter.
+        if (page.species == null) item(key = "kinds") { FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                kinds.forEach { k -> PickChip(kind == k, { kind = if (kind == k) null else k }, label = { ChipText("${speciesIcon(k)} ${t(speciesName(k))}") }) }
+            } }
         item {
             Panel("💉 " + t("Due in the next 30 days")) {
                 if (due.isEmpty()) Text(t("Nothing is due."), color = Muted)
@@ -155,23 +161,22 @@ fun VaccinesScreen(m: AppModel) {
                         Text(status, fontSize = 13.sp, color = color)
                     }
                 }
-                val missing = plan.optJSONArray("no_birth_date").list { getString(it) }
+                val missing = plan.optJSONArray("no_birth_date").list { getString(it) }.filter { tag -> kind == null || m.quick?.animals.orEmpty().any { it.s("tag") == tag && it.s("species_id") == kind && (page.subject == null || "animal|${it.s("id")}" == page.subject) } }
                 if (missing.isNotEmpty()) Text(t("No date of birth, so no chart: %s").format(missing.take(8).joinToString(", ")), fontSize = 13.sp, color = Muted)
             }
-            SectionHead(t("The farm's vaccines"))
-            FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                kinds.forEach { k -> PickChip(kind == k, { kind = if (kind == k) null else k }, label = { ChipText("${speciesIcon(k)} ${t(speciesName(k))}") }) }
-            }
+            SectionHead(page.species?.let { "${speciesIcon(it)} " + t("Vaccines for %s").format(t(speciesName(it))) } ?: t("The farm's vaccines"))
             if (canSetUp(m)) Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                 PopButton({ edit = JSONObject() }) { ButtonText("＋ " + t("Add a vaccine")) }
                 Text(t("Hold a vaccine to change it."), fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
             }
         }
-        items(list.filter { v -> kind == null || v.optJSONArray("species").list { getString(it) }.contains(kind) }, key = { it.s("id") }) { v ->
+        val shown = list.filter { v -> kind == null || v.optJSONArray("species").list { getString(it) }.contains(kind) }
+        if (shown.isEmpty()) item { Panel { Text(t("No vaccines for this animal yet."), color = Muted) } }
+        items(shown, key = { it.s("id") }) { v ->
             Panel {
                 Row(Modifier.fillMaxWidth().correctable(m) { edit = v }, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(v.optJSONArray("species").list { getString(it) }.joinToString("") { speciesIcon(it) } + " " + v.s("name"), fontWeight = FontWeight.Bold)
+                        Text((page.species?.let { speciesIcon(it) } ?: v.optJSONArray("species").list { getString(it) }.joinToString("") { speciesIcon(it) }) + " " + v.s("name"), fontWeight = FontWeight.Bold)
                         if (v.s("disease") != v.s("name")) Text(v.s("disease"), fontSize = 13.sp, color = Muted)
                         Text(scheduleLine(v), fontSize = 13.sp)
                         val mark = if (v.optBoolean("custom")) t("Added by you") else if (v.optBoolean("edited")) t("Changed by you") else ""
@@ -183,7 +188,8 @@ fun VaccinesScreen(m: AppModel) {
         }
         item { Spacer(Modifier.height(90.dp)) }
     }
-    edit?.let { v -> VaccineForm(m, v, m.quick?.species.orEmpty().filter { it.optBoolean("enabled") && !it.s("category").startsWith("fish") }.map { it.s("id") }.ifEmpty { kinds }, kind) { edit = null } }
+    // From one kind's page, a new vaccine is for that kind.
+    edit?.let { v -> VaccineForm(m, v, page.species?.let { listOf(it) } ?: m.quick?.species.orEmpty().filter { it.optBoolean("enabled") && !it.s("category").startsWith("fish") }.map { it.s("id") }.ifEmpty { kinds }, kind) { edit = null } }
 }
 
 /** "First at 42 days (6 weeks) · booster after 28 days · then every 180 days (6 months)" */
@@ -222,6 +228,7 @@ private fun VaccineForm(m: AppModel, v: JSONObject, kinds: List<String>, preset:
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     (kinds + species).distinct().forEach { k -> PickChip(k in species, { species = if (k in species) species - k else species + k }, label = { ChipText("${speciesIcon(k)} ${t(speciesName(k))}") }) }
                 }
+                if (id != null && species.size > 1) Text(t("The change counts for every animal chosen here."), fontSize = 12.sp, color = Muted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("" to t("Both sexes"), "female" to t("Females only"), "male" to t("Males only")).forEach { (k, l) -> PickChip(sex == k, { sex = k }, label = { ChipText(l) }) }
                 }

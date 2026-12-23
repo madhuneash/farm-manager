@@ -257,7 +257,15 @@ class FitsEveryScreenTest {
                 rows.onFirst().performTouchInput { longClick() }; compose.waitForIdle(); Thread.sleep(400); at("correct")
                 tap("Delete this entry"); at("delete entry"); shut(); shut()
                 on { m.back() }
-                on { m.open(Page.Vaccines) }; at("vaccines"); down("vaccines", 1)
+                on { m.open(Page.Vaccines("chicken", "batch|" + ids.s("batch"))) }; at("own vaccines"); down("own vaccines", 2)
+                assertTrue("only this flock's kind of vaccines", compose.onAllNodesWithText("🐄", substring = true).fetchSemanticsNodes().isEmpty())
+                assertTrue("no other record's urgent task above it", compose.onAllNodesWithText("Replace the queen", substring = true).fetchSemanticsNodes().isEmpty())
+                on { m.back() }
+                on { m.open(Page.Vaccines()) }; at("vaccines"); 
+                val cows = compose.onAllNodes(hasText(t(speciesName("cow")), substring = true) and hasAnyAncestor(hasTestTag("page")) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+                cows.onFirst().performClick(); compose.waitForIdle(); at("vaccines cow")
+                assertTrue("the kinds stay in view after one is picked", cows.onFirst().isDisplayed())
+                cows.onFirst().performClick(); compose.waitForIdle(); down("vaccines", 1)
                 top(); row(t("Add a vaccine")); tap("Add a vaccine"); at("add vaccine"); down("add vaccine", 2); shut()
                 on { m.back() }
                 on { m.open(Page.Plot(ids.s("plot"))) }; tab("Crops"); at("plot crops"); down("plot crops", 3)
@@ -271,7 +279,7 @@ class FitsEveryScreenTest {
                 on { Ui.quickAdd = true }; tap("Log work"); at("log work"); down("log work", 1); shut(); tools.runOnMainSync { Ui.quickAdd = false }
                 top(); tab("Trees"); at("trees"); down("trees", 4)
                 on { Ui.quickAdd = true }; tap("Trees died or replaced"); at("trees died"); tap("Another plant"); down("trees died", 3); shut(); tools.runOnMainSync { Ui.quickAdd = false }
-                on { m.open(Page.PastTrees) }; at("past trees"); down("past trees", 2)
+                on { m.open(Page.PastTrees()) }; at("past trees"); down("past trees", 2)
                 assertTrue("lost trees keep their cause", compose.onAllNodesWithText("Stem borer", substring = true).fetchSemanticsNodes().isNotEmpty())
                 on { m.back() }
                 on { m.back() }
@@ -302,7 +310,7 @@ class FitsEveryScreenTest {
             val feed = m.feedTracks.first().s("id")
             for ((name, page) in listOf("animal" to Page.Animal(ids.s("animal")), "batch" to Page.Batch(ids.s("batch")), "plant" to Page.Plant(ids.s("plant")),
                 "plot" to Page.Plot(ids.s("plot")), "hive" to Page.Hive(ids.s("hive")), "store" to Page.Store(ids.s("store")), "feed item" to Page.FeedItem(feed),
-                "reminders" to Page.Reminders, "feed prices" to Page.Feed, "identify" to Page.Identify, "vaccine list" to Page.Vaccines, "past trees" to Page.PastTrees, "help list" to Page.Help("crops", "", "Crops"), "disease alerts" to Page.Alerts(AlertPart.Disease),
+                "reminders" to Page.Reminders, "feed prices" to Page.Feed, "identify" to Page.Identify, "vaccine list" to Page.Vaccines(), "past trees" to Page.PastTrees(), "help list" to Page.Help("crops", "", "Crops"), "disease alerts" to Page.Alerts(AlertPart.Disease),
                 "vaccination alerts" to Page.Alerts(AlertPart.Vaccination), "schemes" to Page.Alerts(AlertPart.Schemes), "farm care" to Page.Alerts(AlertPart.Care))) {
                 on { m.open(page) }; at(name)
                 val tabs = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasAnyAncestor(hasTestTag("page")))

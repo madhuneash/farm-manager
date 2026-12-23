@@ -116,7 +116,8 @@ internal fun EventForm(m: AppModel, q: Quick, data: QuickData, animals: List<JSO
     var addPlace by remember { mutableStateOf(false) }
     val currency = m.farm?.currency ?: "INR"
     val entry = eventData(asks, said, currency)
-    if (addPlace) return PlaceDialog(m) { addPlace = false }
+    val sp = kind?.s("id") ?: c.species
+    if (addPlace) return PlaceDialog(m, if (isFish(sp)) "pond" else "shed", sp) { addPlace = false }
     FormSheet(
         onDismissRequest = close,
         title = { Text("${q.icon} " + t(q.label)) },
@@ -138,7 +139,7 @@ internal fun EventForm(m: AppModel, q: Quick, data: QuickData, animals: List<JSO
                             }
                             In.Place -> {
                                 Text(t(a.label), fontSize = 13.sp, color = Muted)
-                                Picker(data.locations.map { it.s("id") to placeLabel(it) }, v) { said[a.key] = it }
+                                Picker(data.locations.filter { livesIn(sp, it.s("kind")) }.map { it.s("id") to placeLabel(it) }, v) { said[a.key] = it }
                                 if (canSetUp(m)) TextButton({ addPlace = true }) { ButtonText("＋ " + t("Add a place")) }
                             }
                             else -> InputField(v, { said[a.key] = if (a.kind == In.Count) it.filter(Char::isDigit).take(6) else it.take(if (a.kind == In.Words) 300 else 12) },
@@ -189,13 +190,14 @@ internal fun TreatmentForm(m: AppModel, animals: List<JSONObject>, batches: List
     var notes by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(LocalDate.now().toString()) }
     LaunchedEffect(Unit) { known = m.ask { a, f -> JSONObject().put("list", a.getArray("$f/health-products")) }.optJSONArray("list").list { getJSONObject(it) } }
-    val offered = known.filter { it.s("kind") in if (worms) listOf("dewormer") else listOf("medicine", "supplement") }
+    val sp = (if (group) batches else animals).firstOrNull { it.s("id") == sel }?.s("species_id") ?: c.species
+    val offered = known.filter { fits(it, sp) && it.s("kind") in if (worms) listOf("dewormer") else listOf("medicine", "supplement") }
     FormSheet(
         onDismissRequest = close,
         title = { Text("💊 " + t(Quick.Treatment.label)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                WhichOne(animals, batches, group, sel, c) { g, id -> group = g; sel = id }
+                WhichOne(animals, batches, group, sel, c) { g, id -> group = g; sel = id; product = null }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     PickChip(!worms, { worms = false; product = null }, label = { ChipText("💊 " + t("Medicine")) })
                     PickChip(worms, { worms = true; product = null }, label = { ChipText("🪱 " + t("Deworming")) })
@@ -205,7 +207,7 @@ internal fun TreatmentForm(m: AppModel, animals: List<JSONObject>, batches: List
                     InputField(name, { name = it.take(80) }, label = { Text(t("Name of the medicine")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     if (canSetUp(m)) {
                         Text(t("Days to wait before using its milk, meat or eggs (from the label)"), fontSize = 13.sp, color = Muted)
-                        listOf("milk" to "Milk (days)", "meat" to "Meat (days)", "eggs" to "Eggs (days)").forEach { (k, l) ->
+                        listOf("milk" to "Milk (days)", "meat" to "Meat (days)", "eggs" to "Eggs (days)").filter { it.first in waitsFor(sp) }.forEach { (k, l) ->
                             InputField(wait[k] ?: "", { wait[k] = it.filter(Char::isDigit).take(3) }, label = { Text(t(l)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                         }
                         Text(t("With days filled in, it joins your medicine list and the app warns you until they are over."), fontSize = 12.sp, color = Muted)
@@ -224,8 +226,8 @@ internal fun TreatmentForm(m: AppModel, animals: List<JSONObject>, batches: List
                 if (dose.isNotBlank()) data.put("dose", dose.trim())
                 if (next.isNotEmpty()) data.put("next_due", next)
                 if (notes.isNotBlank()) data.put("notes", notes.trim())
-                val days = wait.mapValues { it.value.toIntOrNull() ?: 0 }.filterValues { it > 0 }
-                val list = if (product == null && days.isNotEmpty()) JSONObject().put("name", name.trim()).put("kind", if (worms) "dewormer" else "medicine").put("notes", "").also { p ->
+                val days = wait.filterKeys { it in waitsFor(sp) }.mapValues { it.value.toIntOrNull() ?: 0 }.filterValues { it > 0 }
+                val list = if (product == null && days.isNotEmpty()) JSONObject().put("name", name.trim()).put("kind", if (worms) "dewormer" else "medicine").put("notes", "").put("species_id", sp ?: "").also { p ->
                     listOf("milk", "meat", "eggs").forEach { p.put("withdrawal_${it}_days", days[it] ?: 0) } } else null
                 val tag = (if (group) batches else animals).firstOrNull { it.s("id") == sel }?.s("tag") ?: c.label
                 m.recordTreatment(if (worms) "deworming" else "treatment", if (group) "batch" else "animal", sel!!, data, list, tag, date)
@@ -242,8 +244,9 @@ internal val waterFields = listOf("temp_c" to "Temperature (°C)", "ph" to "pH",
 
 /** A water test in a pond or tank; what is out of range for the fish there is said at once. */
 @Composable
-internal fun WaterTestForm(m: AppModel, places: List<JSONObject>, close: () -> Unit) {
-    val waters = places.filter { it.s("kind") in setOf("pond", "tank") }
+internal fun WaterTestForm(m: AppModel, places: List<JSONObject>, own: String? = null, close: () -> Unit) {
+    // From a fish batch, only its own pond; one with no pond yet chooses from all.
+    val waters = places.filter { it.s("kind") in setOf("pond", "tank") }.let { all -> all.filter { it.s("id") == own }.ifEmpty { all } }
     var pond by remember { mutableStateOf(waters.singleOrNull()?.s("id")) }
     val said = remember { mutableStateMapOf<String, String>() }
     var date by remember { mutableStateOf(LocalDate.now().toString()) }
@@ -308,8 +311,8 @@ internal val setupCategories = listOf("land_preparation", "housing", "ponds_tank
 @Composable
 internal fun MoneyForm(m: AppModel, c: QuickContext, income: Boolean, close: () -> Unit) {
     var kind by remember { mutableStateOf(if (income) "income" else "running") }
-    val cats = when (kind) { "income" -> incomeCategories; "setup" -> setupCategories; else -> expenseCategories }
-    var cat by remember(kind) { mutableStateOf(when { kind == "income" -> firstIncome(c); kind == "running" && c.subjectType == "plot" -> "seeds"; else -> cats.first() }) }
+    val cats = moneyCategories(kind, c)
+    var cat by remember(kind) { mutableStateOf(when { kind == "income" -> firstIncome(c).takeIf { it in cats } ?: cats.first(); kind == "running" && c.subjectType == "plot" -> "seeds"; else -> cats.first() }) }
     var amount by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(LocalDate.now().toString()) }

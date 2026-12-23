@@ -67,8 +67,38 @@ export function locationLabel(id) {
   return l ? (l.name && l.name !== l.code ? `${l.code} · ${l.name}` : l.code) : "—";
 }
 
-export function locationOptions(kinds) {
-  const list = state.locations.filter((l) => !kinds || kinds.includes(l.kind));
+// What belongs to which animal: anything opened from one animal, flock or kind of animal offers only its own places,
+// medicines and money; without a kind (from the main pages) it offers everything.
+export const isFish = (id) => !!id && String(species(id).category || "").startsWith("fish");
+const isBird = (id) => species(id).category === "poultry";
+const gives = (id, product) => (species(id).products || []).includes(product);
+const WATERS = ["pond", "tank", "aquarium", "hatchery"];
+
+function livesIn(sp, place) {
+  if (!sp) return true;
+  if (isFish(sp)) return WATERS.includes(place) || place === "cage";
+  if (place === "store") return false;
+  if (place === "incubator") return isBird(sp);
+  return !WATERS.includes(place) || sp === "duck";
+}
+
+export const fits = (item, sp) => !sp || !item.species_id || item.species_id === sp;
+
+// moneyFor gives the categories that make sense for one animal, flock or kind of animal; sex is an animal's own.
+export function moneyFor(kind, sp, sex = "") {
+  const all = state.meta.money_categories[kind];
+  if (!sp) return all;
+  const fish = isFish(sp), bird = isBird(sp), male = sex === "male";
+  const own = kind === "setup" ? [fish ? "ponds_tanks" : "housing", "equipment", "utilities", "livestock_purchase", "fencing", "vehicle"]
+    : kind === "running" ? ["feed", "medicine", "vet", "labour", "electricity", "water", "transport", "repairs", "insurance", "livestock_purchase", "breeding", "rent", ...(fish ? [] : ["bedding", "fodder"])]
+      : fish ? ["fish_sale", "subsidy"]
+        : [bird ? "bird_sale" : "animal_sale", "manure", "subsidy", ...(bird ? [] : ["breeding_fee"]), ...(gives(sp, "meat") ? ["meat_sale"] : []),
+          ...(gives(sp, "milk") && !male ? ["milk"] : []), ...(gives(sp, "eggs") && !male ? ["eggs"] : [])];
+  return all.filter((c) => c === "other" || own.includes(c));
+}
+
+export function locationOptions(sp = "", keep = "") {
+  const list = state.locations.filter((l) => livesIn(sp, l.kind) || l.id === keep);
   return [["", "— none —"], ...list.map((l) => [l.id, l.name && l.name !== l.code ? `${l.code} · ${l.name}` : l.code])];
 }
 

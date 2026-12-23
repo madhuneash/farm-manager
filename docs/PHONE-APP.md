@@ -36,6 +36,10 @@ change its day, numbers or notes, or to delete it. Head counts, stock and money 
 
 The **+ Add** button offers what fits the page you are on:
 
+**Each animal, flock, plot and hive shows only its own details.** Opened from a chicken flock, Vaccines lists only chicken vaccines and
+what that flock is due; medicines, waiting days, feed, places and money categories are narrowed the same way, and a new medicine or
+vaccine is saved for that kind of animal. **Past trees** opened from a plot lists only that plot's. The home page and the main tabs show everything.
+
 - **Today** (or Animals with **All**): everything, under headings. *Every day*: eggs, milk, feed used, a water test. *Health*: medicine or
   deworming, vaccines, weight, sick or well. *Breeding*: heat, mating, pregnancy check, a birth, eggs hatched. *Money*: feed bought, an expense,
   money received. *Leaving the farm*: a sale, a death. *New on the farm*: an animal, flock, breeding bird, fish batch, bee box, crop plot, house

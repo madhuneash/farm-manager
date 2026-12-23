@@ -113,7 +113,7 @@ fun LazyListScope.treesSection(m: AppModel, d: JSONObject, p: JSONObject) {
         Panel(t("What happened to the trees")) {
             if (logs.isEmpty()) Text(t("Nothing logged yet."), color = Muted) else HoldHint(m)
             Spacer(Modifier.height(6.dp))
-            GhostButton({ m.open(Page.PastTrees) }) { ButtonText("🗂️ " + t("Past trees of the whole farm"), "🗂️ " + t("Past trees")) }
+            GhostButton({ m.open(Page.PastTrees(p.s("id"), p.s("code"))) }) { ButtonText("🗂️ " + t("Past trees")) }
         }
     }
     items(logs, key = { "tree " + it.s("id") }) { TreeRow(m, it) }
@@ -131,11 +131,11 @@ private fun TreeRow(m: AppModel, l: JSONObject, plot: String = "") {
     }
 }
 
-/** Every tree of the farm that died or was taken out, latest first: which kind, when, where, and what replaced it. */
+/** Every tree that died or was taken out, on the farm or in one plot, latest first: which kind, when, where, and what replaced it. */
 @Composable
-fun PastTreesScreen(m: AppModel) {
+fun PastTreesScreen(m: AppModel, page: Page.PastTrees) {
     val lost = m.detail?.optJSONArray("lost") ?: return Loading()
-    val all = lost.list { getJSONObject(it) }
+    val all = lost.list { getJSONObject(it) }.filter { page.plot.isEmpty() || it.s("plot_id") == page.plot }
     fun kind(l: JSONObject) = l.optJSONObject("data")?.optString("crop_name").orEmpty()
     fun n(l: JSONObject, k: String) = l.optJSONObject("data")?.optInt(k) ?: 0
     val kinds = all.groupBy(::kind)
@@ -156,7 +156,7 @@ fun PastTreesScreen(m: AppModel) {
                 HoldHint(m)
             }
         }
-        items(shown, key = { it.s("id") }) { l -> TreeRow(m, l, listOf(l.s("plot_code"), l.s("plot_name")).filter { it.isNotEmpty() }.distinct().joinToString(" ")) }
+        items(shown, key = { it.s("id") }) { l -> TreeRow(m, l, if (page.plot.isNotEmpty()) "" else listOf(l.s("plot_code"), l.s("plot_name")).filter { it.isNotEmpty() }.distinct().joinToString(" ")) }
     }
 }
 

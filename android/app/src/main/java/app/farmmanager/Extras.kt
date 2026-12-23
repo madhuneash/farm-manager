@@ -159,7 +159,7 @@ private fun baseOptions(c: QuickContext): List<Quick> {
         c.feed -> listOf(Quick.Feed, Quick.FeedBought, Quick.NewStock)
         c.crops -> listOf(Quick.NewPlot, Quick.Expense, Quick.Income)
         c.subjectType == "animal" -> listOfNotNull(
-            Quick.Milk.takeIf { c.female && sp in dairy }, Quick.Note, Quick.Treatment, Quick.Weigh, Quick.Condition,
+            Quick.Milk.takeIf { c.female && sp in dairy }, Quick.Note, Quick.Treatment, Quick.Vaccines.takeIf { sp !in litters }, Quick.Weigh, Quick.Condition,
             Quick.Heat.takeIf { dam && sp !in litters && c.status != "pregnant" }, Quick.Mating.takeIf { dam && c.status != "pregnant" }, Quick.PregCheck.takeIf { dam && expecting },
             Quick.Birth.takeIf { dam }, Quick.LostPregnancy.takeIf { dam && expecting }, Quick.DryOff.takeIf { dam && c.status == "lactating" },
             Quick.Move, Quick.Expense, Quick.Income, Quick.Sale, Quick.Death, Quick.Slaughter, Quick.GivenAway,
@@ -168,7 +168,7 @@ private fun baseOptions(c: QuickContext): List<Quick> {
             val fish = sp !in poultry && sp !in mammals
             val eggs = c.status == "incubating"
             listOfNotNull(Quick.Eggs.takeIf { sp in poultry && !eggs }, Quick.Candling.takeIf { eggs }, Quick.Hatch.takeIf { eggs }, Quick.Feed.takeIf { !eggs }, Quick.Water.takeIf { fish }, Quick.Note,
-                Quick.Treatment, Quick.Weigh.takeIf { !eggs }, Quick.KeepBreeder.takeIf { !fish && !eggs }, Quick.AddMore, Quick.Stage, Quick.Move, Quick.Split, Quick.Expense, Quick.Income, Quick.Sale, Quick.Death, Quick.Cull)
+                Quick.Treatment, Quick.Vaccines.takeIf { !fish && !eggs && sp !in litters }, Quick.Weigh.takeIf { !eggs }, Quick.KeepBreeder.takeIf { !fish && !eggs }, Quick.AddMore, Quick.Stage, Quick.Move, Quick.Split, Quick.Expense, Quick.Income, Quick.Sale, Quick.Death, Quick.Cull)
         }
         sp == null -> listOf(Quick.Eggs, Quick.Milk, Quick.Feed, Quick.Water, Quick.Treatment, Quick.Vaccines, Quick.Weigh, Quick.Condition,
             Quick.Heat, Quick.Mating, Quick.PregCheck, Quick.Birth, Quick.Hatch, Quick.Move, Quick.FeedBought, Quick.Expense, Quick.Income, Quick.Sale, Quick.Death,
@@ -219,16 +219,16 @@ fun QuickAdd(m: AppModel, c: QuickContext, start: Quick? = null, close: () -> Un
         )
         return
     }
-    if (addFeed) return StockDialog(m, "feed") { addFeed = false }
+    if (addFeed) return StockDialog(m, "feed", forSpecies = c.species ?: "") { addFeed = false }
     if (k == Quick.Identify) { LaunchedEffect(Unit) { close(); m.open(Page.Identify) }; return }
     if (k == Quick.Help) { LaunchedEffect(Unit) { close(); m.open(c.helpPage()) }; return }
-    if (k == Quick.Vaccines) { LaunchedEffect(Unit) { close(); m.open(Page.Vaccines) }; return }
+    if (k == Quick.Vaccines) { LaunchedEffect(Unit) { close(); m.open(Page.Vaccines(c.species, c.subjectId?.let { "${c.subjectType}|$it" })) }; return }
     if (k == Quick.NewHive) return NewHiveForm(m, close = close)
     if (k == Quick.Work) return PlotWorkForm(m, close)
     if (k == Quick.Trees) return TreeForm(m, "died", close = close)
     if (k == Quick.Expense || k == Quick.Income) return MoneyForm(m, c, k == Quick.Income, close)
     if (k == Quick.NewPlot) return PlotDialog(m, close)
-    if (k == Quick.NewPlace) return PlaceDialog(m, if (c.species != null && c.species !in mammals && c.species !in poultry) "pond" else "shed", close)
+    if (k == Quick.NewPlace) return PlaceDialog(m, if (c.species != null && c.species !in mammals && c.species !in poultry) "pond" else "shed", c.species, close)
     if (k == Quick.NewStock) return StockDialog(m, "feed", close = close)
     if (k == Quick.NewPlant) return NewPlantForm(m, close)
     if (k == Quick.NewCompost || k == Quick.NewFodder) return NewStoreForm(m, if (k == Quick.NewCompost) "compost" else "fodder", close = close)
@@ -268,11 +268,11 @@ fun QuickAdd(m: AppModel, c: QuickContext, start: Quick? = null, close: () -> Un
         Quick.NewBatch -> NewBatchForm(m, q, sp, close)
         Quick.NewFish -> NewFishForm(m, q, sp, close)
         Quick.Feed -> {
-            val feed = q.stock.filter { it.s("kind") == "feed" }.ifEmpty { q.stock }
+            val feed = q.stock.filter { it.s("kind") == "feed" && fits(it, sp) }.sortedBy { if (sp != null && it.s("species_id") == sp) 0 else 1 }
             PickAndQty(m, "🌾 " + t("Feed used"), feed.map { it.getString("id") to "${it.s("name")} (${fmtQty(it.optDouble("on_hand"))} ${it.s("unit")})" },
-                t("No feed in stock yet."), t("How much"), close, null, if (canSetUp(m)) t("Add a feed") to { addFeed = true } else null) { id, qty, day ->
+                t(if (sp == null) "No feed in stock yet." else "No feed for this animal in stock yet."), t("How much"), close, null, if (canSetUp(m)) t("Add a feed") to { addFeed = true } else null) { id, qty, day ->
                 val item = feed.first { it.getString("id") == id }
-                m.useStock(id, qty, "${fmtQty(qty)} ${item.s("unit")} ${item.s("name")}", day)
+                m.useStock(id, qty, "${fmtQty(qty)} ${item.s("unit")} ${item.s("name")}", day, if (pre != null) "batch" else if (sp != null) "species" else "", pre ?: sp ?: "")
             }
         }
         Quick.FeedBought -> {
@@ -295,7 +295,7 @@ fun QuickAdd(m: AppModel, c: QuickContext, start: Quick? = null, close: () -> Un
             )
         }
         Quick.Treatment -> TreatmentForm(m, animals, batches, c, close)
-        Quick.Water -> WaterTestForm(m, q.locations, close)
+        Quick.Water -> WaterTestForm(m, q.locations, batches.firstOrNull { it.s("id") == pre }?.s("location_id"), close)
         else -> EventForm(m, k, q, animals, batches, c, close)
     }
 }
@@ -534,7 +534,7 @@ private fun MatingForm(m: AppModel, animals: List<JSONObject>, pre: String?, clo
 private fun NewAnimalForm(m: AppModel, q: QuickData, preset: String?, birds: Boolean = false, close: () -> Unit) {
     // Animals and breeding birds with an ID of their own: the farm's own kinds first, then the rest of the catalog.
     val kinds = q.species.filter { it.s("category") == "poultry" || (!birds && it.s("mode") == "individual" && it.s("category") == "livestock") }
-        .sortedBy { if (it.optBoolean("enabled")) 0 else 1 }.map { it.s("id") }.ifEmpty { mammals.toList() }
+        .sortedBy { if (it.optBoolean("enabled")) 0 else 1 }.map { it.s("id") }.ifEmpty { mammals.toList() }.let { all -> if (preset in all) listOf(preset!!) else all }
     var sp by remember { mutableStateOf(preset?.takeIf { it in kinds } ?: kinds.firstOrNull()) }
     var sex by remember { mutableStateOf("female") }
     var name by remember { mutableStateOf("") }
@@ -606,7 +606,7 @@ private fun NewAnimalForm(m: AppModel, q: QuickData, preset: String?, birds: Boo
 private fun NewBatchForm(m: AppModel, q: QuickData, preset: String?, close: () -> Unit) {
     // Kept in groups: poultry and rabbit litters. Fish have their own form.
     val kinds = q.species.filter { (it.s("mode") == "batch" || it.s("id") in litters) && !it.s("category").startsWith("fish") }
-        .sortedBy { if (it.optBoolean("enabled")) 0 else 1 }
+        .sortedBy { if (it.optBoolean("enabled")) 0 else 1 }.let { all -> all.filter { it.s("id") == preset }.ifEmpty { all } } // from one kind's page, only that kind
     var sp by remember { mutableStateOf(preset?.takeIf { p -> kinds.any { it.s("id") == p } } ?: kinds.firstOrNull { it.optBoolean("enabled") }?.s("id")) }
     val cfg = kinds.firstOrNull { it.s("id") == sp }
     val purposes = cfg?.optJSONArray("purposes").list { getString(it) }
@@ -952,7 +952,7 @@ internal fun emailOk(e: String): Boolean = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$
 /** A new lot of fish: edible or ornamental, the kind, its stage, how many and which pond or tank. */
 @Composable
 private fun NewFishForm(m: AppModel, q: QuickData, preset: String?, close: () -> Unit) {
-    val fish = q.species.filter { it.s("category").startsWith("fish") }.sortedBy { if (it.optBoolean("enabled")) 0 else 1 }
+    val fish = q.species.filter { it.s("category").startsWith("fish") }.sortedBy { if (it.optBoolean("enabled")) 0 else 1 }.let { all -> all.filter { it.s("id") == preset }.ifEmpty { all } }
     val presetCat = fish.firstOrNull { it.s("id") == preset }?.s("category")
     var cat by remember { mutableStateOf(presetCat ?: "fish_edible") }
     val kinds = fish.filter { it.s("category") == cat }
@@ -975,7 +975,7 @@ private fun NewFishForm(m: AppModel, q: QuickData, preset: String?, close: () ->
         title = { Text("🐟 " + t("New fish batch")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (presetCat == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PickChip(selected = cat == "fish_edible", onClick = { cat = "fish_edible" }, label = { ChipText("🐟 " + t("Edible")) })
                     PickChip(selected = cat == "fish_ornamental", onClick = { cat = "fish_ornamental" }, label = { ChipText("🐠 " + t("Ornamental")) })
                 }
@@ -996,7 +996,7 @@ private fun NewFishForm(m: AppModel, q: QuickData, preset: String?, close: () ->
                         label = { ChipText(p.s("code") + " · " + p.s("name")) }) }
                     if (canSetUp(m)) PickChip(false, { addPond = true }, label = { ChipText("＋ " + t("Pond or tank")) })
                 }
-                if (addPond) PlaceDialog(m, "pond") { addPond = false }
+                if (addPond) PlaceDialog(m, "pond", sp) { addPond = false }
                 InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (m.farm?.role != "worker") InputField(cost, { cost = it.take(12) }, label = { Text(t("Price paid (optional)") + " ($currency)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())

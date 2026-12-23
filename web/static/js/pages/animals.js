@@ -11,6 +11,7 @@ import { growthCard } from "./growth.js";
 import { correctable, holdHint } from "./correct.js";
 import { familyCard, parentsFields } from "./family.js";
 import { vaccineChart } from "./health.js";
+import { addMoneyModal } from "./money.js";
 
 // The growth card goes right under the profile's first card.
 async function withGrowth(el, id, body) {
@@ -121,14 +122,20 @@ function speciesOptions(filter) {
 
 // birds asks for a breeding bird with its own ID: a rooster, hen, drake…
 export function addAnimalModal(preset = "", birds = false) {
-  const opts = speciesOptions((s) => birds ? s.category === "poultry" : s.mode === "individual" || s.id === preset);
+  // Opened from one kind's list, the new one is of that kind.
+  const all = speciesOptions((s) => birds ? s.category === "poultry" : s.mode === "individual" || s.id === preset);
+  const mine = all.filter((o) => o[0] === preset), opts = mine.length ? mine : all;
   const err = h("p", { class: "error-text" });
   const def = opts.find((o) => o[0] === preset) ? preset : (opts.find((o) => species(o[0]).mode === "individual") || opts[0])[0];
+  const speciesSel = field("species_id", "Species", { options: opts, value: def, required: true }), placeWrap = h("div");
+  const drawPlace = () => clear(placeWrap).append(field("location_id", "Location", { options: locationOptions(speciesSel.querySelector("select").value) }));
+  speciesSel.querySelector("select").addEventListener("change", drawPlace);
+  drawPlace();
   const form = h("form", { class: "form" },
-    h("div", { class: "two" }, field("species_id", "Species", { options: opts, value: def, required: true }),
+    h("div", { class: "two" }, speciesSel,
       field("sex", "Sex", { options: [["female", "Female ♀"], ["male", "Male ♂"], ["unknown", "Not sure"]] })),
     h("div", { class: "two" }, field("nickname", "Name (optional)", { placeholder: "e.g. Lakshmi" }), field("own_tag", "Your ear tag / govt ID (optional)")),
-    h("div", { class: "two" }, field("breed", "Breed", { placeholder: "e.g. Gir, Murrah, Boer" }), field("location_id", "Location", { options: locationOptions() })),
+    h("div", { class: "two" }, field("breed", "Breed", { placeholder: "e.g. Gir, Murrah, Boer" }), placeWrap),
     h("div", { class: "two" }, field("dob", "Date of birth", { type: "date", max: today() }), h("label", { style: { alignSelf: "end" } }, h("input", { type: "checkbox", name: "dob_estimated" }), " Date of birth is a guess")),
     h("div", { class: "two" },
       field("source", "How it came", { options: [["purchased", "Bought"], ["born", "Born here"], ["gift", "Gift"]] }),
@@ -164,13 +171,14 @@ export function addBatchModal(preset = "") {
   const err = h("p", { class: "error-text" });
   const def = opts.find((o) => o[0] === preset) ? preset : (opts.find((o) => species(o[0]).mode === "batch") || opts[0])[0];
   const stageWrap = h("div");
-  const purposeWrap = h("div");
+  const purposeWrap = h("div"), placeWrap = h("div");
   const parentsWrap = h("div");
   let parents = null;
   const info = h("div", { class: "hint" });
   const speciesSel = field("species_id", "Species", { options: opts, value: def, required: true });
   const drawSpecies = () => {
     const s = species(speciesSel.querySelector("select").value);
+    clear(placeWrap).append(field("location_id", s.category.startsWith("fish") ? "Pond / tank" : "Shed / pen", { options: locationOptions(s.id) }));
     clear(stageWrap).append(field("stage", "Starting stage", { options: s.stages?.length ? s.stages : ["growing"] }));
     clear(purposeWrap).append(s.purposes ? field("purpose", "Purpose", { options: s.purposes }) : field("purpose", "Purpose (optional)", { placeholder: "e.g. grow-out, breeding, sale" }));
     const bits = [];
@@ -192,7 +200,7 @@ export function addBatchModal(preset = "") {
     h("div", { class: "two" }, speciesSel, field("live_count", "How many (or eggs set)", { type: "number", min: 0, step: 1, required: true, inputmode: "numeric" })),
     info,
     h("div", { class: "two" }, stageWrap, purposeWrap),
-    h("div", { class: "two" }, field("name", "Name (optional)", { placeholder: "e.g. March layers, Pond 2 tilapia" }), field("location_id", "Shed / pond / tank", { options: locationOptions() })),
+    h("div", { class: "two" }, field("name", "Name (optional)", { placeholder: "e.g. March layers, Pond 2 tilapia" }), placeWrap),
     h("div", { class: "two" }, field("start_date", "Start date", { type: "date", value: today(), max: today() }),
       isManager() ? field("cost", `Cost of chicks / fingerlings / eggs (${cur()})`, { inputmode: "decimal", placeholder: "0" }) : h("span")),
     isManager() ? field("cost_kind", "Count cost as", { options: [["running", "Running cost"], ["setup", "Setup cost (starting stock)"]] }) : null,
@@ -316,10 +324,11 @@ function withdrawalBanner(ws) {
       h("div", { class: "small", style: { fontWeight: 400 } }, `Withdrawal period after ${[...new Set(ws.map((w) => w.reason))].join(", ")}`)));
 }
 
-function moneyBlock(m) {
+// moneyBlock is one animal's or flock's money, with the form that adds to it.
+function moneyBlock(m, type, r) {
   if (!m) return null;
   const c = cur();
-  return h("div", { class: "card" }, h("h2", null, "💰 Money"),
+  return h("div", { class: "card" }, h("h2", null, "💰 Money", h("span", { class: "spacer" }), h("button", { class: "btn small", onclick: () => addMoneyModal({ link_type: type, link_id: r.id, species: r.species_id, sex: r.sex, name: r.tag }) }, "＋ Add")),
     h("div", { class: "facts" },
       fact("Spent directly", money(m.direct_cost, c)),
       fact("Share of shared costs", money(m.shared_cost, c)),
@@ -420,7 +429,7 @@ async function animalProfileBody(el, id) {
       h("div", { class: "grid cols-2" },
         h("div", { class: "card" }, h("h2", null, "🕘 History"), timeline(events)),
         h("div", { class: "stack" },
-          moneyBlock(d.money),
+          moneyBlock(d.money, "animal", a),
           familyTree(d.tree, d.offspring),
           familyCard("animal", a, d.family),
           vaccineChart(d.vaccines, "animal", a.id),
@@ -520,7 +529,7 @@ async function batchProfileBody(el, id) {
         types.map((t) => h("button", { class: "btn small", onclick: () => eventModal("batch", b, t, reload) }, `${eventIcon(t)} ${eventName(t)}`)))),
       h("div", { class: "grid cols-2" },
         h("div", { class: "card" }, h("h2", null, "🕘 History"), timeline(d.events)),
-        h("div", { class: "stack" }, familyCard("batch", b, d.family), vaccineChart(d.vaccines, "batch", b.id), moneyBlock(d.money)))));
+        h("div", { class: "stack" }, familyCard("batch", b, d.family), fish ? null : vaccineChart(d.vaccines, "batch", b.id), moneyBlock(d.money, "batch", b)))));
 }
 
 function fishTargets(sp, sample) {

@@ -4,7 +4,7 @@
 import { api, newId, postQueued } from "../api.js";
 import { h, clear, modal, field, formData, busy, toast, today, fmtDate, empty } from "../ui.js";
 import { state, farmPath } from "../state.js";
-import { rerender } from "../app.js";
+import { rerender, query } from "../app.js";
 import { correctable, holdHint } from "./correct.js";
 
 // treeCrops lists a plot's tree crops; the field's own crop has an empty id.
@@ -55,7 +55,7 @@ export function treesCard(p, logs = []) {
   if (!crops.length && !logs.length) return null;
   const btn = (text, change, c, main) => h("button", { class: `btn small${main ? " primary" : ""}`, onclick: () => treeModal(p, change, c.id) }, text);
   return h("div", { class: "card", id: "trees", style: { marginTop: "16px" } },
-    h("div", { class: "row between" }, h("h2", null, "🌳 Trees"), h("a", { class: "btn small", href: "#/past-trees" }, "🗂️ Past trees")),
+    h("div", { class: "row between" }, h("h2", null, "🌳 Trees"), h("a", { class: "btn small", href: `#/past-trees?plot=${p.id}` }, "🗂️ Past trees")),
     h("div", { class: "list" }, crops.map((c) => h("div", { class: "item" }, h("span", { class: "ico" }, c.icon), h("div", { class: "main-text" },
       h("div", { class: "title" }, c.name, c.have == null ? "" : `: ${c.have.toLocaleString()} trees now`),
       h("div", { class: "meta" }, c.have == null ? "Enter how many trees stand here. Then record any that die or are replaced." : c.lost ? `Lost so far: ${c.lost} · Replaced: ${c.replaced}` : "None lost"),
@@ -116,8 +116,10 @@ function treeModal(p, start, first) {
 
 // pastTreesPage lists every tree of the farm that died or was taken out, latest first.
 export async function pastTreesPage(el) {
-  const { lost: all } = await api.get(farmPath("/lost-trees"));
-  el.append(h("div", { class: "page-head" }, h("div", null, h("a", { href: "#/crops", class: "small" }, "← Crops & land"), h("h1", null, "🗂️ Past trees"),
+  const plot = query().get("plot") || ""; // opened from a plot, only that plot's
+  const all = (await api.get(farmPath("/lost-trees"))).lost.filter((l) => !plot || l.plot_id === plot);
+  const of = plot && all.length ? all[0].plot_code : "";
+  el.append(h("div", { class: "page-head" }, h("div", null, plot ? h("a", { href: `#/plot/${plot}`, class: "small" }, "← Back to the plot") : h("a", { href: "#/crops", class: "small" }, "← Crops & land"), h("h1", null, "🗂️ Past trees" + (of ? ": " + of : "")),
     h("p", { class: "sub" }, "Trees that died or were taken out: which kind, when, where, and what replaced them."))));
   if (!all.length) { el.append(h("div", { class: "card" }, empty("🌳", "No trees lost so far. When one dies or is replaced, record it on its plot's page and it is kept here."))); return; }
   const kinds = [...new Set(all.map((l) => l.data.crop_name))], box = h("div");
@@ -127,7 +129,7 @@ export async function pastTreesPage(el) {
     const fact = (k, v) => h("div", { class: "fact" }, h("div", { class: "faint small" }, k), h("b", null, v));
     clear(box).append(kinds.length > 1 ? h("div", { class: "tabs" }, ["", ...kinds].map((k) => h("button", { class: k === kind ? "on" : "", onclick: () => draw(k) }, k || "All"))) : "",
       h("div", { class: "card" }, h("div", { class: "facts" }, fact("Died", sum((d) => d.change === "died" && d.count)), fact("Cut or taken out", sum((d) => d.change === "removed" && d.count)), fact("Replaced", sum((d) => d.replanted))),
-        holdHint(), h("div", { class: "list", style: { marginTop: "10px" } }, shown.map((l) => row(l, [...new Set([l.plot_code, l.plot_name])].filter(Boolean).join(" "))))));
+        holdHint(), h("div", { class: "list", style: { marginTop: "10px" } }, shown.map((l) => row(l, plot ? "" : [...new Set([l.plot_code, l.plot_name])].filter(Boolean).join(" "))))));
   };
   el.append(box);
   draw("");

@@ -265,6 +265,24 @@ func TestWithdrawalLock(t *testing.T) {
 	}
 }
 
+func TestAMedicineRemembersItsAnimal(t *testing.T) {
+	s, f, u := setup(t)
+	ctx := context.Background()
+	if _, err := s.AddHealthProduct(ctx, f, u, HealthProduct{Name: "Amprolium", Kind: "medicine", SpeciesID: "chicken"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddHealthProduct(ctx, f, u, HealthProduct{Name: "Salt lick", Kind: "supplement"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddHealthProduct(ctx, f, u, HealthProduct{Name: "Odd", Kind: "medicine", SpeciesID: "dragon"}); err == nil {
+		t.Error("an unknown kind of animal was accepted")
+	}
+	got, err := s.ListHealthProducts(ctx, f)
+	if err != nil || len(got) != 2 || got[0].SpeciesID != "chicken" || got[1].SpeciesID != "" {
+		t.Errorf("medicines: %+v %v", got, err)
+	}
+}
+
 func TestSplitAddsUpExactly(t *testing.T) {
 	parts := Split(1000, map[string]int{"cow": 1, "goat": 1, "chicken": 1})
 	var sum int64

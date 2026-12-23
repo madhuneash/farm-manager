@@ -22,6 +22,7 @@ type HealthProduct struct {
 	WithdrawalMeatDays int    `json:"withdrawal_meat_days"`
 	WithdrawalEggsDays int    `json:"withdrawal_eggs_days"`
 	Notes              string `json:"notes"`
+	SpeciesID          string `json:"species_id"` // the kind of animal it is for, or empty for any
 }
 
 // AddHealthProduct saves a medicine or vaccine.
@@ -38,9 +39,14 @@ func (s *Store) AddHealthProduct(ctx context.Context, farmID, userID string, p H
 	if p.WithdrawalMilkDays < 0 || p.WithdrawalMeatDays < 0 || p.WithdrawalEggsDays < 0 {
 		return p, Invalid("withdrawal days cannot be negative")
 	}
+	if p.SpeciesID != "" {
+		if _, err := s.SpeciesFor(ctx, s.DB, farmID, p.SpeciesID); err != nil {
+			return p, err
+		}
+	}
 	p.ID = NewID()
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO health_products(id,farm_id,name,kind,withdrawal_milk_days,withdrawal_meat_days,withdrawal_eggs_days,notes) VALUES (?,?,?,?,?,?,?,?)`,
-		p.ID, farmID, p.Name, p.Kind, p.WithdrawalMilkDays, p.WithdrawalMeatDays, p.WithdrawalEggsDays, p.Notes)
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO health_products(id,farm_id,name,kind,withdrawal_milk_days,withdrawal_meat_days,withdrawal_eggs_days,notes,species_id) VALUES (?,?,?,?,?,?,?,?,?)`,
+		p.ID, farmID, p.Name, p.Kind, p.WithdrawalMilkDays, p.WithdrawalMeatDays, p.WithdrawalEggsDays, p.Notes, p.SpeciesID)
 	if err != nil {
 		return p, err
 	}
@@ -49,7 +55,7 @@ func (s *Store) AddHealthProduct(ctx context.Context, farmID, userID string, p H
 
 // ListHealthProducts returns all medicines and vaccines.
 func (s *Store) ListHealthProducts(ctx context.Context, farmID string) ([]HealthProduct, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id,name,kind,withdrawal_milk_days,withdrawal_meat_days,withdrawal_eggs_days,notes FROM health_products WHERE farm_id=? ORDER BY name`, farmID)
+	rows, err := s.DB.QueryContext(ctx, `SELECT id,name,kind,withdrawal_milk_days,withdrawal_meat_days,withdrawal_eggs_days,notes,species_id FROM health_products WHERE farm_id=? ORDER BY name`, farmID)
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +63,7 @@ func (s *Store) ListHealthProducts(ctx context.Context, farmID string) ([]Health
 	out := []HealthProduct{}
 	for rows.Next() {
 		var p HealthProduct
-		if err := rows.Scan(&p.ID, &p.Name, &p.Kind, &p.WithdrawalMilkDays, &p.WithdrawalMeatDays, &p.WithdrawalEggsDays, &p.Notes); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Kind, &p.WithdrawalMilkDays, &p.WithdrawalMeatDays, &p.WithdrawalEggsDays, &p.Notes, &p.SpeciesID); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
