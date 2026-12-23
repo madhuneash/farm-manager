@@ -53,13 +53,14 @@ class ScopeTest {
         assertFalse(Quick.Vaccines in quickOptions(QuickContext("rohu", "batch", "1", status = "growing")))
     }
 
-    @Test fun aBatchHasItsOwnScheduleAndTheOthersKeepTheirs() {
-        val plan = JSONObject("""{"vaccines":[{"id":"nd","species":["chicken"],"first_age_days":5},{"id":"fmd","species":["cow"]},{"id":"pox","species":["chicken"]}],
-            "batches":{"b1":[{"id":"nd","species":["chicken"],"first_age_days":9,"batch":"changed"},{"id":"own_1","species":["chicken"],"batch":"only"}]}}""")
-        assertEquals(listOf("nd", "pox", "own_1"), vaccineList(plan, "chicken", "b1").map { it.getString("id") })
-        assertEquals(9, vaccineList(plan, "chicken", "b1").first().getInt("first_age_days"))
-        assertEquals(5, vaccineList(plan, "chicken", "b2").first().getInt("first_age_days"))
+    @Test fun aBatchOrAnimalHasItsOwnScheduleAndTheOthersKeepTheirs() {
+        val plan = JSONObject("""{"vaccines":[{"id":"nd","species":["chicken"],"first_age_days":5},{"id":"fmd","species":["cow"]},{"id":"bruc","species":["cow"],"sex":"female"},{"id":"pox","species":["chicken"]}],
+            "subjects":[{"subject_type":"animal","subject_id":"bull","sex":"male"}],"own":{"animal|bull":[{"id":"own_2","species":["cow"],"own":"only"}],"batch|b1":[{"id":"nd","species":["chicken"],"first_age_days":9,"own":"changed"},{"id":"own_1","species":["chicken"],"own":"only"}]}}""")
+        assertEquals(listOf("nd", "pox", "own_1"), vaccineList(plan, "chicken", "batch|b1").map { it.getString("id") })
+        assertEquals(9, vaccineList(plan, "chicken", "batch|b1").first().getInt("first_age_days"))
+        assertEquals(5, vaccineList(plan, "chicken", "batch|b2").first().getInt("first_age_days"))
         assertEquals(listOf("nd", "pox"), vaccineList(plan, "chicken").map { it.getString("id") })
-        assertEquals("b1", Page.Vaccines("chicken", "batch|b1").batch); assertEquals(null, Page.Vaccines("cow", "animal|a1").batch)
+        assertEquals("a bull has no use for a vaccine for cows", listOf("fmd", "own_2"), vaccineList(plan, "cow", "animal|bull").map { it.getString("id") })
+        assertEquals(listOf("fmd", "bruc"), vaccineList(plan, "cow", "animal|cow").map { it.getString("id") })
     }
 }

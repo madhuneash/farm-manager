@@ -40,6 +40,7 @@ var tables = []table{
 	{"animals", []string{"id"}, "farm_id"},
 	{"batches", []string{"id"}, "farm_id"},
 	{"batch_vaccines", []string{"batch_id", "vaccine_id"}, "farm_id"},
+	{"animal_vaccines", []string{"animal_id", "vaccine_id"}, "farm_id"},
 	{"events", []string{"id"}, "farm_id"},
 	{"money_entries", []string{"id"}, "farm_id"},
 	{"stock_moves", []string{"id"}, "farm_id"},
@@ -78,7 +79,7 @@ func tableByName(name string) (table, bool) {
 }
 
 // SchemaVersion is the newest migration both sides must have to sync.
-const SchemaVersion = "018_batch_vaccines.sql"
+const SchemaVersion = "019_animal_vaccines.sql"
 
 // Store is the sync state of one device's database.
 type Store struct {

@@ -40,10 +40,8 @@ sealed class Page {
     data class Alerts(val part: AlertPart) : Page()
     data object Feed : Page()
     data class FeedItem(val id: String) : Page()
-    /** The farm's vaccines; opened from a kind of animal, only that kind's, and from one animal or flock ("batch|id"), only what it is due; a batch has a schedule of its own. */
-    data class Vaccines(val species: String? = null, val subject: String? = null, val label: String = "") : Page() {
-        val batch: String? get() = subject?.takeIf { it.startsWith("batch|") }?.substringAfter('|')
-    }
+    /** The farm's vaccines; opened from a kind of animal, only that kind's, and from one animal or flock ("batch|id"), its own schedule. */
+    data class Vaccines(val species: String? = null, val subject: String? = null, val label: String = "") : Page()
     /** Trees that died or were taken out: of one plot, or with an empty id of the whole farm. */
     data class PastTrees(val plot: String = "", val label: String = "") : Page()
 
@@ -916,24 +914,28 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         loadVaccines(a)
     }
 
-    /** Where vaccines are changed: the farm's list, or one batch's own schedule. */
-    private fun vaccinesAt(batch: String?) = "/api/farms/${farm!!.id}/" + if (batch == null) "health/vaccines" else "batches/$batch/vaccines"
+    /** Where vaccines are changed: the farm's list, or the own schedule of one animal or batch ("animal|id", "batch|id"). */
+    private fun vaccinesAt(own: String?) = "/api/farms/${farm!!.id}/" + when {
+        own == null -> "health/vaccines"
+        own.startsWith("batch|") -> "batches/${own.substringAfter('|')}/vaccines"
+        else -> "animals/${own.substringAfter('|')}/vaccines"
+    }
 
-    /** Adds a vaccine, or changes the one with [id]; for one [batch] only, or in the farm's list. */
-    fun saveVaccine(id: String?, body: JSONObject, batch: String? = null) = work { a ->
-        if (id == null) a.post(vaccinesAt(batch), body) else a.put("${vaccinesAt(batch)}/$id/details", body)
+    /** Adds a vaccine, or changes the one with [id]; for one animal or batch ([own]) only, or in the farm's list. */
+    fun saveVaccine(id: String?, body: JSONObject, own: String? = null) = work { a ->
+        if (id == null) a.post(vaccinesAt(own), body) else a.put("${vaccinesAt(own)}/$id/details", body)
         message = saved("✅ " + t("Saved"))
         loadVaccines(a)
     }
 
-    fun switchVaccine(id: String, on: Boolean, batch: String? = null) = work { a ->
-        a.put("${vaccinesAt(batch)}/$id", JSONObject().put("enabled", on))
+    fun switchVaccine(id: String, on: Boolean, own: String? = null) = work { a ->
+        a.put("${vaccinesAt(own)}/$id", JSONObject().put("enabled", on))
         loadVaccines(a)
     }
 
-    /** Removes the farm's own vaccine, or puts a changed one back to the official schedule; a [batch]'s goes back to the farm's list. */
-    fun resetVaccine(id: String, batch: String? = null) = work { a ->
-        a.delete("${vaccinesAt(batch)}/$id")
+    /** Removes the farm's own vaccine, or puts a changed one back to the official schedule; an animal's or batch's [own] goes back to the farm's list. */
+    fun resetVaccine(id: String, own: String? = null) = work { a ->
+        a.delete("${vaccinesAt(own)}/$id")
         message = saved("✅ " + t("Saved"))
         loadVaccines(a)
     }

@@ -23,7 +23,7 @@ type FarmVaccine struct {
 	Edited  bool   `json:"edited,omitempty"` // a built-in one the farm changed
 	Origin  string `json:"origin"`           // builtin | custom | agent
 	Status  string `json:"status"`           // active | suggested (from the agent, waiting for a manager)
-	Batch   string `json:"batch,omitempty"`  // in a batch's schedule: "changed" for this batch, or "only" in this batch
+	Own     string `json:"own,omitempty"`    // in a batch's or animal's own schedule: "changed" for it, or "only" it gets it
 }
 
 // VaccineDose is the next dose of one vaccine for one animal or batch.
@@ -61,8 +61,8 @@ type VaccinePlan struct {
 	Schedule catalog.Schedule  `json:"schedule"`
 	Vaccines []FarmVaccine     `json:"vaccines"`
 	Subjects []SubjectVaccines `json:"subjects"`
-	// Batches holds, for each batch with a schedule of its own, only the vaccines that differ from the farm's list.
-	Batches     map[string][]FarmVaccine `json:"batches"`
+	// Own holds, for each batch and animal ("type|id") with a schedule of its own, only the vaccines that differ from the farm's list.
+	Own         map[string][]FarmVaccine `json:"own"`
 	NoBirthDate []string                 `json:"no_birth_date"` // animals with no date of birth: they can't be planned
 	Today       string                   `json:"today"`
 }
@@ -305,18 +305,34 @@ func (s *Store) VaccinePlan(ctx context.Context, farmID string) (VaccinePlan, er
 	if err != nil {
 		return VaccinePlan{}, err
 	}
-	plan := VaccinePlan{Schedule: sched, Vaccines: vaccines, Subjects: []SubjectVaccines{}, Batches: map[string][]FarmVaccine{}, NoBirthDate: []string{}, Today: today}
+	plan := VaccinePlan{Schedule: sched, Vaccines: vaccines, Subjects: []SubjectVaccines{}, Own: map[string][]FarmVaccine{}, NoBirthDate: []string{}, Today: today}
 
 	given, err := s.givenDoses(ctx, farmID)
 	if err != nil {
 		return plan, err
+	}
+	changes, err := s.ownChanges(ctx, farmID)
+	if err != nil {
+		return plan, err
+	}
+	// own is the schedule of one batch or animal, and whether it differs from the farm's. One that differs stays in
+	// the plan even with every vaccine off, so they can be found and turned on again.
+	own := func(subject, species string) ([]FarmVaccine, bool) {
+		list := ownList(vaccines, species, changes[subject])
+		for _, v := range list {
+			if v.Own != "" {
+				plan.Own[subject] = append(plan.Own[subject], v)
+			}
+		}
+		return list, len(plan.Own[subject]) > 0
 	}
 	animals, err := s.ListAnimals(ctx, farmID, AnimalFilter{})
 	if err != nil {
 		return plan, err
 	}
 	for _, a := range animals {
-		if !hasVaccines(vaccines, a.SpeciesID) {
+		list, differs := own("animal|"+a.ID, a.SpeciesID)
+		if !differs && !hasVaccines(list, a.SpeciesID) {
 			continue
 		}
 		if a.DOB == nil || *a.DOB == "" {
@@ -325,25 +341,16 @@ func (s *Store) VaccinePlan(ctx context.Context, farmID string) (VaccinePlan, er
 		}
 		sv := SubjectVaccines{SubjectType: "animal", SubjectID: a.ID, Tag: a.Tag, Name: a.Nickname, SpeciesID: a.SpeciesID, Sex: a.Sex, Count: 1, Born: *a.DOB}
 		sv.AgeDays = daysBetween(sv.Born, today)
-		sv.Doses = dosesFor(vaccines, a.SpeciesID, a.Sex, sv.Born, today, given["animal|"+a.ID])
+		sv.Doses = dosesFor(list, a.SpeciesID, a.Sex, sv.Born, today, given["animal|"+a.ID])
 		plan.Subjects = append(plan.Subjects, sv)
 	}
 	batches, err := s.ListBatches(ctx, farmID, "", "", "")
 	if err != nil {
 		return plan, err
 	}
-	changes, err := s.batchChanges(ctx, farmID)
-	if err != nil {
-		return plan, err
-	}
 	for _, b := range batches {
-		list := batchList(vaccines, b.SpeciesID, changes[b.ID])
-		for _, v := range list {
-			if v.Batch != "" {
-				plan.Batches[b.ID] = append(plan.Batches[b.ID], v)
-			}
-		}
-		if !hasVaccines(list, b.SpeciesID) || b.LiveCount == 0 {
+		list, differs := own("batch|"+b.ID, b.SpeciesID)
+		if (!differs && !hasVaccines(list, b.SpeciesID)) || b.LiveCount == 0 {
 			continue
 		}
 		sv := SubjectVaccines{SubjectType: "batch", SubjectID: b.ID, Tag: b.Tag, Name: b.Name, SpeciesID: b.SpeciesID, Count: b.LiveCount, Born: b.StartDate, BornAssumed: true}
@@ -615,7 +622,7 @@ func (s *Store) RecordVaccination(ctx context.Context, farmID, userID, currency,
 	if len(subjects) == 0 || len(subjects) > 2000 {
 		return 0, Invalid("choose the animals or batches that were vaccinated")
 	}
-	changes, err := s.batchChanges(ctx, farmID)
+	changes, err := s.ownChanges(ctx, farmID)
 	if err != nil {
 		return 0, err
 	}
@@ -635,12 +642,12 @@ func (s *Store) RecordVaccination(ctx context.Context, farmID, userID, currency,
 			return 0, Invalid("bad subject %q", sub)
 		}
 		v := find(list)
-		if typ == "batch" && len(changes[id]) > 0 {
-			b, err := s.GetBatch(ctx, farmID, id)
+		if len(changes[sub]) > 0 {
+			b, err := s.ownSubject(ctx, farmID, typ, id)
 			if err != nil {
 				return 0, err
 			}
-			if own := find(batchList(list, b.SpeciesID, changes[id])); own != nil {
+			if own := find(ownList(list, b.SpeciesID, changes[sub])); own != nil {
 				v = own
 			}
 		}

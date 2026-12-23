@@ -153,10 +153,13 @@ func (s *Server) Handler() http.Handler {
 	f("PUT /api/farms/{farm}/health/vaccines/{id}", "manager", s.setVaccine)
 	f("PUT /api/farms/{farm}/health/vaccines/{id}/details", "manager", s.editVaccine)
 	f("DELETE /api/farms/{farm}/health/vaccines/{id}", "manager", s.removeVaccine)
-	f("POST /api/farms/{farm}/batches/{id}/vaccines", "manager", s.addBatchVaccine)
-	f("PUT /api/farms/{farm}/batches/{id}/vaccines/{vaccine}", "manager", s.setBatchVaccine)
-	f("PUT /api/farms/{farm}/batches/{id}/vaccines/{vaccine}/details", "manager", s.editBatchVaccine)
-	f("DELETE /api/farms/{farm}/batches/{id}/vaccines/{vaccine}", "manager", s.resetBatchVaccine)
+	for path, typ := range map[string]string{"batches": "batch", "animals": "animal"} { // a schedule of its own
+		at := "/api/farms/{farm}/" + path + "/{id}/vaccines"
+		f("POST "+at, "manager", s.addOwnVaccine(typ))
+		f("PUT "+at+"/{vaccine}", "manager", s.setOwnVaccine(typ))
+		f("PUT "+at+"/{vaccine}/details", "manager", s.editOwnVaccine(typ))
+		f("DELETE "+at+"/{vaccine}", "manager", s.resetOwnVaccine(typ))
+	}
 	f("POST /api/farms/{farm}/health/vaccinate", "worker", s.vaccinate)
 	f("GET /api/farms/{farm}/health/alerts", "worker", s.diseaseAlerts)
 	f("POST /api/farms/{farm}/health/alerts/dismiss", "manager", s.dismissAlert)

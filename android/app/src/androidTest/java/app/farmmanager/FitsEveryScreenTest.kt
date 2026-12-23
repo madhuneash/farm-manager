@@ -262,6 +262,9 @@ class FitsEveryScreenTest {
                 top(); row("Hatchery vaccine").performTouchInput { longClick() }; compose.waitForIdle(); Thread.sleep(300); at("batch vaccine"); down("batch vaccine", 2); shut()
                 assertTrue("no other record's urgent task above it", compose.onAllNodesWithText("Replace the queen", substring = true).fetchSemanticsNodes().isEmpty())
                 on { m.back() }
+                on { m.open(Page.Vaccines("cow", "animal|" + ids.s("animal"), "COW-26-0001")) }; at("animal schedule"); down("animal schedule", 1)
+                top(); row("Vet camp vaccine").performTouchInput { longClick() }; compose.waitForIdle(); Thread.sleep(300); at("animal vaccine"); down("animal vaccine", 2); shut()
+                on { m.back() }
                 on { m.open(Page.Vaccines()) }; at("vaccines"); 
                 val cows = compose.onAllNodes(hasText(t(speciesName("cow")), substring = true) and hasAnyAncestor(hasTestTag("page")) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
                 cows.onFirst().performClick(); compose.waitForIdle(); at("vaccines cow")

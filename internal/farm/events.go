@@ -576,7 +576,7 @@ func (a *applier) batch() error {
 		if err != nil {
 			return err
 		}
-		if err := a.s.copyBatchVaccines(a.ctx, a.tx, a.farmID, a.userID, b.ID, nb.ID); err != nil {
+		if err := a.s.copyOwnVaccines(a.ctx, a.tx, a.farmID, a.userID, b.ID, "batch", nb.ID); err != nil {
 			return err
 		}
 		a.res.Created = append(a.res.Created, nb.Tag)
@@ -601,6 +601,9 @@ func (a *applier) batch() error {
 			Date: a.e.Date,
 		})
 		if err != nil {
+			return err
+		}
+		if err := a.s.copyOwnVaccines(a.ctx, a.tx, a.farmID, a.userID, b.ID, "animal", child.ID); err != nil {
 			return err
 		}
 		a.res.Created = append(a.res.Created, child.Tag)

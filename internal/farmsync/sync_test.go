@@ -585,24 +585,37 @@ func TestABatchsVaccinesTravel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, err := p.laptop.farms.AddBatchVaccine(ctx, p.farmID, p.user.ID, b.ID, catalog.Vaccine{Name: "Only here", Disease: "E", FirstAge: 5})
+	v, err := p.laptop.farms.AddOwnVaccine(ctx, p.farmID, p.user.ID, "batch", b.ID, catalog.Vaccine{Name: "Only here", Disease: "E", FirstAge: 5})
 	if err != nil {
 		t.Fatal(err)
 	}
 	p.syncOK(t)
-	if err := p.phone.farms.SetBatchVaccine(ctx, p.farmID, p.user.ID, b.ID, v.ID, false); err != nil {
+	if err := p.phone.farms.SetOwnVaccine(ctx, p.farmID, p.user.ID, "batch", b.ID, v.ID, false); err != nil {
 		t.Fatalf("on the phone: %v", err)
 	}
 	p.syncOK(t)
-	_, list, _ := p.laptop.farms.BatchVaccines(ctx, p.farmID, b.ID)
+	_, list, _ := p.laptop.farms.OwnVaccines(ctx, p.farmID, "batch", b.ID)
 	if last := list[len(list)-1]; last.ID != v.ID || last.Enabled {
 		t.Fatalf("on the laptop: %+v", last)
 	}
-	if err := p.laptop.farms.ResetBatchVaccine(ctx, p.farmID, p.user.ID, b.ID, v.ID); err != nil {
+	if err := p.laptop.farms.ResetOwnVaccine(ctx, p.farmID, p.user.ID, "batch", b.ID, v.ID); err != nil {
 		t.Fatal(err)
 	}
 	p.syncOK(t)
 	if count(t, p.phone, `SELECT COUNT(*) FROM batch_vaccines`) != 0 {
 		t.Fatal("removal did not reach the phone")
+	}
+
+	// One animal's own schedule travels too.
+	cow, err := p.phone.farms.CreateAnimal(ctx, p.farmID, p.user.ID, "INR", farm.NewAnimal{Animal: farm.Animal{SpeciesID: "cow", Sex: "female"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.phone.farms.SetOwnVaccine(ctx, p.farmID, p.user.ID, "animal", cow.ID, "fmd", false); err != nil {
+		t.Fatal(err)
+	}
+	p.syncOK(t)
+	if count(t, p.laptop, `SELECT COUNT(*) FROM animal_vaccines WHERE animal_id=? AND enabled=0`, cow.ID) != 1 {
+		t.Fatal("the animal's schedule did not reach the laptop")
 	}
 }

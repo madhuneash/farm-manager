@@ -75,12 +75,14 @@ internal fun concerns(page: Page?, task: JSONObject): Boolean = when (page) {
 }?.let { it == task.s("subject_id") && it.isNotEmpty() } ?: true
 
 /**
- * The vaccines for one kind of animal ([species] null: every kind). With a [batch], its own schedule: the farm's vaccines
- * for its kind, with what was changed for that batch in their place and what only it gets at the end.
+ * The vaccines for one kind of animal ([species] null: every kind). With a [subject] ("animal|id" or "batch|id"), its own
+ * schedule: the farm's vaccines for its kind and sex, with what was changed for it in their place and what only it gets at the end.
  */
-internal fun vaccineList(plan: JSONObject, species: String?, batch: String? = null): List<JSONObject> {
-    val farms = plan.optJSONArray("vaccines").list { getJSONObject(it) }.filter { v -> species == null || species in v.optJSONArray("species").list { getString(it) } }
-    val own = batch?.let { plan.optJSONObject("batches")?.optJSONArray(it) }.list { getJSONObject(it) }.associateBy { it.s("id") }
+internal fun vaccineList(plan: JSONObject, species: String?, subject: String? = null): List<JSONObject> {
+    val sex = subject?.let { k -> plan.optJSONArray("subjects").list { getJSONObject(it) }.firstOrNull { "${it.s("subject_type")}|${it.s("subject_id")}" == k }?.s("sex") }.orEmpty()
+    val farms = plan.optJSONArray("vaccines").list { getJSONObject(it) }
+        .filter { v -> (species == null || species in v.optJSONArray("species").list { getString(it) }) && (sex.isEmpty() || v.s("sex").isEmpty() || v.s("sex") == sex) }
+    val own = subject?.let { plan.optJSONObject("own")?.optJSONArray(it) }.list { getJSONObject(it) }.associateBy { it.s("id") }
     val ids = farms.map { it.s("id") }.toSet()
     return farms.map { own[it.s("id")] ?: it } + own.values.filter { it.s("id") !in ids }
 }
