@@ -58,6 +58,7 @@ type Server struct {
 
 	limiter     *rateLimiter
 	adviceSlots chan struct{}
+	helpTurn    chan struct{} // questions with photos are answered one at a time: a local model works on one
 	shops       shopCache
 }
 
@@ -68,6 +69,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	s.limiter = newRateLimiter(10, time.Minute)
 	s.adviceSlots = make(chan struct{}, 2) // at most 2 agent calls at once
+	s.helpTurn = make(chan struct{}, 1)
 	mux := http.NewServeMux()
 
 	// Public

@@ -191,10 +191,64 @@ func jsonObject(text string, v any) error {
 	if start < 0 || end <= start {
 		return errors.New("the local model didn't answer in the expected format")
 	}
-	if err := json.Unmarshal([]byte(text[start:end+1]), v); err != nil {
+	err := json.Unmarshal([]byte(text[start:end+1]), v)
+	if err != nil && json.Unmarshal([]byte(closeBrackets(text[start:])), v) != nil {
 		return fmt.Errorf("the local model's answer wasn't valid JSON: %w", err)
 	}
 	return nil
+}
+
+// closeBrackets mends the slips local models make in long JSON: a bracket left open or closed with the wrong
+// one, and a comma before a closing bracket. Text after the first complete object is dropped.
+func closeBrackets(s string) string {
+	var out, open []byte
+	inText, escaped := false, false
+	for i := 0; i < len(s); i++ {
+		b := s[i]
+		if inText {
+			out = append(out, b)
+			switch {
+			case escaped:
+				escaped = false
+			case b == '\\':
+				escaped = true
+			case b == '"':
+				inText = false
+			}
+			continue
+		}
+		switch b {
+		case '"':
+			inText = true
+		case '{':
+			open = append(open, '}')
+		case '[':
+			open = append(open, ']')
+		case '}', ']':
+			at := bytes.LastIndexByte(open, b)
+			if at < 0 {
+				continue // closes nothing
+			}
+			out = bytes.TrimRight(out, ", \t\r\n")
+			for j := len(open) - 1; j > at; j-- {
+				out = append(out, open[j])
+			}
+			out, open = append(out, b), open[:at]
+			if len(open) == 0 {
+				return string(out)
+			}
+			continue
+		}
+		out = append(out, b)
+	}
+	if inText {
+		return s // cut off in the middle of a sentence: not to be guessed at
+	}
+	out = bytes.TrimRight(out, ", \t\r\n")
+	for j := len(open) - 1; j >= 0; j-- {
+		out = append(out, open[j])
+	}
+	return string(out)
 }
 
 // verify keeps the sources that open and, when words are given, mention one of them.

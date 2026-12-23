@@ -20,4 +20,6 @@ if (-not $env:FARM_ADDR) { $env:FARM_ADDR = '127.0.0.1:8080' }
 $exe = Join-Path $root 'farm-manager.exe'
 if (-not (Test-Path $exe)) { throw "farm-manager.exe not found: build it with  go build -o farm-manager.exe ./cmd/farm-manager" }
 $log = Join-Path $root 'data\server.log'
+# Under 'Stop', Windows PowerShell ends the server at the first warning it writes to its error stream.
+$ErrorActionPreference = 'Continue'
 & $exe -addr $env:FARM_ADDR -db $env:FARM_DB *>> $log

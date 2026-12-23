@@ -234,7 +234,15 @@ The answer's shape is `HelpResult` in `internal/agent/help.go`. The app opens th
 drops those that don't load or don't mention the cause. When none is left, the amounts of medicines and pesticides are left
 out and the answer is marked as unchecked. A model says with `photo_seen` whether it could look at the photos. Many local
 models can't read pictures (llama.cpp needs the model's `mmproj` file): the answer is then marked `photo_unread` and the app
-tells the farmer to describe what they see. With a Pl@ntNet key but no agent, a crop photo still gets Pl@ntNet's names.
+tells the farmer to describe what they see. For llama.cpp, start the
+server with `--mmproj <file>` from the same model repository, and `--no-mmproj-offload` if the graphics card is full.
+With a Pl@ntNet key but no agent, a crop photo still gets Pl@ntNet's names.
+
+**A first look.** With a local model, photos of cattle, buffalo, goats, sheep, pigs and poultry are first looked at on their
+own, with no searching, and compared with the serious contagious diseases of that animal. The model looks three times:
+a disease most looks agree on is always kept in the answer, marked urgent, and one seen less often is
+only something to check. Either way the first step is to keep the animal apart and have a vet check it. This is a prompt to call a vet, not a diagnosis, and it can raise a false alarm or miss a disease.
+Questions are answered one at a time, so two asked together don't slow each other.
 
 ## Disease outbreak watch: `POST /v1/disease-watch`
 

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -156,5 +157,46 @@ func TestHelpForAnimalsAndCrops(t *testing.T) {
 	body, _ := json.Marshal(animal)
 	if code, raw := s.LinkAsk(context.Background(), user, "help", body); code != 200 || !strings.Contains(string(raw), "Worms are likely") {
 		t.Errorf("phone: %d %s", code, raw)
+	}
+}
+
+// A local model works on one thing at a time: two questions take turns, so the first isn't slowed by the second.
+func TestQuestionsTakeTurns(t *testing.T) {
+	var now, most atomic.Int32
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := now.Add(1)
+		defer now.Add(-1)
+		if n > most.Load() {
+			most.Store(n)
+		}
+		time.Sleep(60 * time.Millisecond)
+		json.NewEncoder(w).Encode(map[string]any{"summary": "Fine."})
+	}))
+	defer fake.Close()
+	conn, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	ag, _ := agent.New(fake.URL, "")
+	s := &Server{Accounts: account.New(conn), Farms: farm.New(conn), Agent: ag}
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	c := newClient(t, ts)
+	c.do("POST", "/api/auth/register", map[string]string{"email": "a@x.com", "name": "Test Owner", "password": "longpassword"}, true)
+	_, f := c.do("POST", "/api/farms", map[string]any{"name": "F", "country": "IN", "species": []string{"goat"}}, true)
+	base := "/api/farms/" + f["id"].(string)
+	var asked []map[string]any
+	for range 2 {
+		_, h := c.do("POST", base+"/help", map[string]any{"subject_type": "crops", "question": "Yellow leaves"}, true)
+		asked = append(asked, h)
+	}
+	for _, h := range asked {
+		if h = c.waitHelp(t, base, h); h["status"] != "done" {
+			t.Errorf("%v", h)
+		}
+	}
+	if most.Load() != 1 {
+		t.Errorf("%d questions at once", most.Load())
 	}
 }

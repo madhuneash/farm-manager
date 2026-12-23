@@ -396,12 +396,14 @@ func (s *Server) runHelp(farmID string, h farm.HelpRequest, req agent.HelpReques
 		}
 		res = plantNetOnly(req.Hints)
 	} else {
-		select {
-		case s.adviceSlots <- struct{}{}:
-			defer func() { <-s.adviceSlots }()
-		case <-ctx.Done():
-			fail("the AI helper was busy for too long; ask again")
-			return
+		for _, slot := range []chan struct{}{s.helpTurn, s.adviceSlots} {
+			select {
+			case slot <- struct{}{}:
+				defer func() { <-slot }()
+			case <-ctx.Done():
+				fail("the AI helper was busy for too long; ask again")
+				return
+			}
 		}
 		var err error
 		if res, err = s.Agent.Help(ctx, req); err != nil {
