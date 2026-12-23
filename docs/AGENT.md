@@ -154,6 +154,13 @@ What happens to a photo:
 - If Pl@ntNet can't be reached or refuses the key, the photo goes to your agent as before.
 - A paired phone sends its photos through the laptop, so the laptop's key covers both.
 
+## Recognising diseases in photos on your own computer (optional)
+
+Small models trained on photos of sick and healthy animals and crops can look at the photos in a question before the
+AI does. They know cattle and buffalo, chicken droppings, coconut, banana, chilli, groundnut, sugarcane, black gram and
+brinjal. How to set them up, how often they are right, and what they were trained on:
+[recogniser/README.md](../recogniser/README.md).
+
 ## Plant identification: `POST /v1/plant`
 
 The house plants page uses the same agent to identify a plant from a photo, or to look one up by name.

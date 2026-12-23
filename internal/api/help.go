@@ -17,6 +17,7 @@ import (
 	"github.com/madhuneash/farm-manager/internal/farm"
 	"github.com/madhuneash/farm-manager/internal/farmsync"
 	"github.com/madhuneash/farm-manager/internal/plantnet"
+	"github.com/madhuneash/farm-manager/internal/recognise"
 )
 
 // Help with a sick animal, a pest or a crop disease: a question with up to three photos about one animal,
@@ -384,6 +385,23 @@ func (s *Server) runHelp(farmID string, h farm.HelpRequest, req agent.HelpReques
 			}
 		}
 	}
+	if s.Recogniser != nil && s.Agent != nil && len(req.Images) > 0 {
+		names := []string{req.Subject.Name}
+		for _, c := range req.Subject.Crops {
+			names = append(names, c.Name)
+		}
+		photos := []string{}
+		for _, i := range req.Images {
+			photos = append(photos, i.Base64)
+		}
+		seen, err := s.Recogniser.Look(ctx, recognise.Kinds(names...), photos)
+		if err != nil {
+			s.Log.Warn("the photo recogniser failed", "id", h.ID, "err", err)
+		}
+		for _, m := range seen {
+			req.PhotoModel = append(req.PhotoModel, agent.HelpHint{Name: m.Name, Score: m.Score})
+		}
+	}
 	var res agent.HelpResult
 	if s.Agent == nil {
 		if len(req.Hints) == 0 {
@@ -414,8 +432,9 @@ func (s *Server) runHelp(farmID string, h farm.HelpRequest, req agent.HelpReques
 	}
 	raw, err := json.Marshal(struct {
 		agent.HelpResult
-		PlantNet []agent.HelpHint `json:"plantnet"`
-	}{res, req.Hints})
+		PlantNet   []agent.HelpHint `json:"plantnet"`
+		PhotoModel []agent.HelpHint `json:"photo_model,omitempty"`
+	}{res, req.Hints, req.PhotoModel})
 	if err != nil {
 		fail("couldn't store the answer")
 		return

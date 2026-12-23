@@ -28,6 +28,7 @@ import (
 	"github.com/madhuneash/farm-manager/internal/farmsync"
 	"github.com/madhuneash/farm-manager/internal/places"
 	"github.com/madhuneash/farm-manager/internal/plantnet"
+	"github.com/madhuneash/farm-manager/internal/recognise"
 	"github.com/madhuneash/farm-manager/internal/weather"
 	"github.com/madhuneash/farm-manager/web"
 )
@@ -132,6 +133,15 @@ func main() {
 		plantNet = plantnet.New(key, os.Getenv("FARM_PLANTNET_URL"))
 		log.Info("Pl@ntNet plant identification enabled")
 	}
+	var recogniser *recognise.Client
+	if python := os.Getenv("FARM_RECOGNISER_PYTHON"); python != "" {
+		// Small models trained on photos of sick and healthy animals and crops (recogniser/README.md).
+		if recogniser, err = recognise.New(python, filepath.Join("recogniser", "recognise.py"), filepath.Join(filepath.Dir(*dbPath), "recogniser", "dinov2-base")); err != nil {
+			log.Warn("photo recogniser off", "err", err)
+		} else {
+			log.Info("photo recogniser enabled")
+		}
+	}
 	var mapsShops *places.Client
 	if key := readSecret("FARM_GOOGLE_MAPS_KEY"); key != "" {
 		// A Google Maps key: feed shops near the farm with their ratings, for the page and the price check.
@@ -149,6 +159,7 @@ func main() {
 		Agent:         advisorAgent,
 		PlantNet:      plantNet,
 		Places:        mapsShops,
+		Recogniser:    recogniser,
 		WatchAt:       nightlyAt(*watchAt),
 		Static:        static,
 		SecureCookies: *secure,

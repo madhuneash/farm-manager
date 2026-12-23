@@ -22,6 +22,7 @@ import (
 	"github.com/madhuneash/farm-manager/internal/farmsync"
 	"github.com/madhuneash/farm-manager/internal/places"
 	"github.com/madhuneash/farm-manager/internal/plantnet"
+	"github.com/madhuneash/farm-manager/internal/recognise"
 )
 
 const sessionCookie = "fm_session"
@@ -38,6 +39,8 @@ type Server struct {
 	Agent *agent.Client
 	// PlantNet names plants from photos when the farmer has a Pl@ntNet key (nil otherwise).
 	PlantNet *plantnet.Client
+	// Recogniser names diseases from photos on this computer when it is set up (nil otherwise).
+	Recogniser *recognise.Client
 	// CropLookup finds crops by name on the web (nil: the public services).
 	CropLookup *croplookup.Client
 	// Places finds feed shops near the farm on Google Maps when the farmer has a key (nil otherwise).

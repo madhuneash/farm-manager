@@ -3,6 +3,8 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -118,6 +120,50 @@ func (c *chat) look(ctx context.Context, req HelpRequest, images []string) *Phot
 		out.Contagious = append(out.Contagious, m)
 	}
 	return &out
+}
+
+// onlyModel says that the recogniser saw signs which the first look did not, by language.
+var onlyModel = map[string]string{
+	"English": "The photo model found signs of this (%d%% sure), but the first look at the photo did not. Only a check by a vet can tell.",
+	"Tamil":   "புகைப்பட மாதிரி இதற்கான அறிகுறிகளைக் கண்டது (%d%% உறுதி), ஆனால் படத்தின் முதல் பார்வையில் தெரியவில்லை. கால்நடை மருத்துவர் பரிசோதித்தால்தான் உறுதியாகத் தெரியும்.",
+	"Hindi":   "फ़ोटो मॉडल को इसके लक्षण दिखे (%d%% पक्का), पर फ़ोटो की पहली जाँच में नहीं दिखे। पशु चिकित्सक की जाँच से ही पक्का पता चलेगा।",
+}
+
+// weigh adds the recogniser's opinion on the contagious diseases. When both see one, it fits; when only one of
+// them does, it is possible, and a vet must decide. Neither can clear what the other saw.
+func (l *PhotoLook) weigh(req HelpRequest) *PhotoLook {
+	for _, d := range contagiousFor(req.Subject) {
+		score := 0.0
+		for _, h := range req.PhotoModel {
+			if strings.EqualFold(h.Name, d) {
+				score = max(score, h.Score)
+			}
+		}
+		if score < 0.3 {
+			continue
+		}
+		if l == nil {
+			l = &PhotoLook{}
+		}
+		at := slices.IndexFunc(l.Contagious, func(m PhotoMatch) bool { return m.Name == d })
+		if at < 0 {
+			l.Contagious = append(l.Contagious, PhotoMatch{Name: d, Verdict: "no sign"})
+			at = len(l.Contagious) - 1
+		}
+		m := &l.Contagious[at]
+		if m.Verdict != "no sign" {
+			if score >= 0.5 {
+				m.Verdict = "fits"
+			}
+			continue
+		}
+		words, ok := onlyModel[req.Language]
+		if !ok {
+			words = onlyModel["English"]
+		}
+		m.Verdict, m.Why = "possible", fmt.Sprintf(words, int(score*100+0.5))
+	}
+	return l
 }
 
 func (l *PhotoLook) prompt() string {

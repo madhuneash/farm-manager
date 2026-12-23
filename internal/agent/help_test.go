@@ -192,3 +192,27 @@ func TestAPossibleContagiousDiseaseKeepsTheAnimalApart(t *testing.T) {
 		}
 	}
 }
+
+func TestTheRecogniserAndTheLookAreWeighed(t *testing.T) {
+	const lsd = "lumpy skin disease"
+	for _, c := range []struct {
+		look  string // "" when the model can't see pictures
+		score float64
+		want  string
+	}{
+		{"fits", 0.1, "fits"}, {"possible", 0.8, "fits"}, {"possible", 0.4, "possible"}, {"no sign", 0.95, "possible"},
+		{"no sign", 0.2, "no sign"}, {"", 0.9, "possible"}, {"", 0.1, ""},
+	} {
+		var l *PhotoLook
+		if c.look != "" {
+			l = &PhotoLook{Seen: "A cow.", Contagious: []PhotoMatch{{lsd, c.look, "x"}}}
+		}
+		got := l.weigh(HelpRequest{Language: "Tamil", Subject: HelpSubject{Kind: "one animal", Name: "Cow"}, PhotoModel: []HelpHint{{Name: "healthy", Score: 1 - c.score}, {Name: lsd, Score: c.score}}})
+		switch {
+		case c.want == "" && got != nil, c.want != "" && (got == nil || got.Contagious[0].Verdict != c.want):
+			t.Errorf("%+v: %+v", c, got)
+		case c.look == "no sign" && c.want == "possible" && !strings.Contains(got.Contagious[0].Why, "95%"):
+			t.Errorf("why: %s", got.Contagious[0].Why)
+		}
+	}
+}
