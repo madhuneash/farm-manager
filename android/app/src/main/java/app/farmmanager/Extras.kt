@@ -106,7 +106,7 @@ fun OfflineBadge(m: AppModel) {
 enum class Quick(val icon: String, val label: String, val group: String, val manager: Boolean = false) {
     Eggs("🥚", "Eggs collected", "Every day"), Milk("🥛", "Milk", "Every day"), Feed("🌾", "Feed used", "Every day"), Work("📝", "Log work", "Every day"), Trees("🌳", "Trees died or replaced", "Every day"),
     Water("💧", "Water test", "Every day"), Note("🗒️", "A note in its history", "Every day"), Reminder("🔔", "A reminder", "Every day"),
-    Treatment("💊", "Medicine or deworming", "Health"), Vaccines("💉", "Vaccines", "Health"), Weigh("⚖️", "Weight", "Health"), Condition("🏷️", "Sick or well", "Health"),
+    Help("🩺", "Ask for help", "Health"), Treatment("💊", "Medicine or deworming", "Health"), Vaccines("💉", "Vaccines", "Health"), Weigh("⚖️", "Weight", "Health"), Condition("🏷️", "Sick or well", "Health"),
     Heat("💗", "Heat seen", "Breeding"), Mating("💞", "Mating / AI", "Breeding"), PregCheck("🩺", "Pregnancy check", "Breeding"), Birth("🍼", "A birth", "Breeding"),
     LostPregnancy("💔", "Lost pregnancy", "Breeding"), DryOff("🥛", "Stopped milking", "Breeding"), Candling("🔦", "Eggs checked by light", "Breeding"), Hatch("🐣", "Eggs hatched", "Breeding"),
     KeepBreeder("⭐", "Keep one as a breeder", "Breeding"),
@@ -124,6 +124,15 @@ enum class Quick(val icon: String, val label: String, val group: String, val man
 fun QuickContext.noteSubject(): NoteSubject =
     if (subjectType != null && subjectId != null) NoteSubject(subjectType, subjectId, label, species ?: "") else NoteSubject("farm", "", t("The farm"))
 
+/** Where a question asked from this + goes: the record, the kind of animal, the crops, or a page that asks what it is about. */
+fun QuickContext.helpPage(): Page.Help = when {
+    subjectType != null && subjectId != null -> Page.Help(subjectType, subjectId, label)
+    bees -> Page.Help("species", "bees", t("Bees"))
+    species != null -> Page.Help("species", species, t(speciesName(species)))
+    crops -> Page.Help("crops", "", t("Crops"))
+    else -> Page.Help("", "", "")
+}
+
 /** Where the + was pressed: a tab, one species on the Animals tab, or one animal's or batch's page. */
 data class QuickContext(
     val species: String? = null, val subjectType: String? = null, val subjectId: String? = null,
@@ -137,7 +146,7 @@ internal val mammals = setOf("cow", "buffalo", "goat", "sheep", "pig", "horse", 
 private val litters = setOf("rabbit") // young kept as a litter; breeders have their own IDs
 
 /** The entries that fit where the + was pressed. Every place offers a reminder. */
-fun quickOptions(c: QuickContext): List<Quick> = baseOptions(c) + Quick.Reminder
+fun quickOptions(c: QuickContext): List<Quick> = baseOptions(c) + listOfNotNull(Quick.Help.takeIf { !c.feed && !(c.plants && c.subjectId == null) }, Quick.Reminder)
 
 private fun baseOptions(c: QuickContext): List<Quick> {
     val sp = c.species
@@ -212,6 +221,7 @@ fun QuickAdd(m: AppModel, c: QuickContext, start: Quick? = null, close: () -> Un
     }
     if (addFeed) return StockDialog(m, "feed") { addFeed = false }
     if (k == Quick.Identify) { LaunchedEffect(Unit) { close(); m.open(Page.Identify) }; return }
+    if (k == Quick.Help) { LaunchedEffect(Unit) { close(); m.open(c.helpPage()) }; return }
     if (k == Quick.Vaccines) { LaunchedEffect(Unit) { close(); m.open(Page.Vaccines) }; return }
     if (k == Quick.NewHive) return NewHiveForm(m, close = close)
     if (k == Quick.Work) return PlotWorkForm(m, close)

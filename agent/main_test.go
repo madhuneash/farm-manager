@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
 func TestParseResult(t *testing.T) {
 	res, err := parseResult("Here you go:\n```json\n{\"summary\":\"Water less\",\"care\":[\"mulch\"],\"sources\":[{\"title\":\"TNAU\",\"url\":\"https://agritech.tnau.ac.in\"}]}\n```")
@@ -45,5 +48,19 @@ func TestParseCrop(t *testing.T) {
 	}
 	if _, err := parseCrop("no idea", nil); err == nil {
 		t.Error("an answer without JSON was accepted")
+	}
+}
+
+func TestParseHelpKeepsRealLinks(t *testing.T) {
+	res, err := parseHelp(`Here: {"summary":"ok","sources":[{"title":"a","url":"https://a.org"},{"title":"b","url":"https://made-up.org"}]}`, map[string]string{"https://a.org": "A"})
+	if err != nil || len(res["sources"].([]source)) != 1 || res["summary"] != "ok" {
+		t.Fatalf("%v %v", res, err)
+	}
+	if _, err := parseHelp("sorry", nil); err == nil {
+		t.Error("no JSON accepted")
+	}
+	var r helpRequest
+	if err := json.Unmarshal([]byte(`{"question":"q","language":"Tamil","images":[{"media_type":"image/png","base64":"QQ=="}]}`), &r); err != nil || len(r.Images) != 1 || r.rest["question"] != "q" || r.rest["images"] != nil {
+		t.Errorf("%+v %v", r, err)
 	}
 }

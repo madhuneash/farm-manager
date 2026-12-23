@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 )
@@ -57,5 +58,42 @@ func TestIdentifyErrors(t *testing.T) {
 	_, err := New("secret-key", "http://127.0.0.1:1").Identify(context.Background(), []byte("x"), "image/jpeg", "")
 	if err == nil || strings.Contains(err.Error(), "secret-key") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestDiseases(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseMultipartForm(1 << 20); err != nil {
+			t.Error(err)
+		}
+		if r.URL.Path != "/v2/diseases/identify" || len(r.MultipartForm.File["images"]) != 2 || len(r.MultipartForm.Value["organs"]) != 2 {
+			t.Errorf("%s with %d photos", r.URL.Path, len(r.MultipartForm.File["images"]))
+		}
+		w.Write([]byte(`{"results":[{"name":"APHISP","score":0.91,"description":"Aphis sp."},{"name":"X","score":0.02,"description":""}]}`))
+	}))
+	defer ts.Close()
+	got, err := New("k", ts.URL).Diseases(context.Background(), []Photo{{[]byte("a"), "image/jpeg"}, {[]byte("b"), "image/png"}})
+	if err != nil || len(got) != 2 || got[0].Name != "Aphis sp." || got[0].Score != 0.91 || got[1].Name != "X" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if _, err := New("k", ts.URL).Diseases(context.Background(), []Photo{{[]byte("a"), "image/webp"}}); err == nil {
+		t.Error("WebP accepted")
+	}
+}
+
+// TestLiveDiseases sends one picture to the real service: LIVE_PHOTO=leaf.jpg with FARM_PLANTNET_KEY set.
+func TestLiveDiseases(t *testing.T) {
+	photo, key := os.Getenv("LIVE_PHOTO"), os.Getenv("FARM_PLANTNET_KEY")
+	if photo == "" || key == "" {
+		t.Skip("set LIVE_PHOTO and FARM_PLANTNET_KEY to ask Pl@ntNet")
+	}
+	raw, err := os.ReadFile(photo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := New(key, "").Diseases(context.Background(), []Photo{{raw, "image/jpeg"}})
+	t.Logf("%+v %v", got, err)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		t.Error("Pl@ntNet refused the request")
 	}
 }

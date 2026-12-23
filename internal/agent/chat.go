@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -113,21 +114,23 @@ func (c *chat) modelName(ctx context.Context) (string, error) {
 	return c.model, nil
 }
 
-// complete sends one system and user message (with an optional image) and returns the reply text.
-func (c *chat) complete(ctx context.Context, system, user, imageDataURL string) (string, string, error) {
+// complete sends one system and user message (with any images; empty ones are skipped) and returns the reply text.
+func (c *chat) complete(ctx context.Context, system, user string, imageDataURLs ...string) (string, string, error) {
+	images := slices.DeleteFunc(slices.Clone(imageDataURLs), func(s string) bool { return s == "" })
 	if c.claude != nil {
-		return c.claudeSend(ctx, system, user, imageDataURL, true)
+		return c.claudeSend(ctx, system, user, true, images...)
 	}
 	model, err := c.modelName(ctx)
 	if err != nil {
 		return "", "", err
 	}
 	var content any = user
-	if imageDataURL != "" {
-		content = []map[string]any{
-			{"type": "text", "text": user},
-			{"type": "image_url", "image_url": map[string]string{"url": imageDataURL}},
+	if len(images) > 0 {
+		parts := []map[string]any{{"type": "text", "text": user}}
+		for _, i := range images {
+			parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]string{"url": i}})
 		}
+		content = parts
 	}
 	body, err := json.Marshal(map[string]any{
 		"model": model, "stream": false,

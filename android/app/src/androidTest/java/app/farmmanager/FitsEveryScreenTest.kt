@@ -217,6 +217,15 @@ class FitsEveryScreenTest {
                     tools.runOnMainSync { Ui.quickAdd = false }; compose.waitForIdle()
                     add("Medicine or deworming", "treatment"); add("Water test", "water"); add("Weight", "weight", 1); add("Heat seen", "heat", 0); add("Pregnancy check", "preg check", 0)
                     add("Move to another place", "move", 0); add("Money received", "income", 1); add("New house plant", "new plant", 1); add("New shed, pen or pond", "place", 0)
+                    on { m.open(Page.Help("", "", "")) }; at("help anything"); on { m.back() }
+                    on { m.open(Page.Help("animal", ids.s("animal"), "COW-0001 · Lakshmi")) }
+                    tools.runOnMainSync { m.helpPhotos = List(2) { HelpPhoto(android.graphics.Bitmap.createBitmap(90, 90, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF557733.toInt()) }, "") } }
+                    compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription(t("Remove")).fetchSemanticsNodes().size == 2 }
+                    Thread.sleep(700); at("help"); down("help", 14)
+                    assertEquals("the photos stay until the question is sent", 2, m.helpPhotos.size)
+                    top(); assertEquals(2, compose.onAllNodesWithContentDescription(t("Remove")).fetchSemanticsNodes().size)
+                    top(); row(t("Delete this question")); tap("Delete this question"); at("delete question"); shut()
+                    row("White spots on the ear").performClick(); compose.waitForIdle(); at("help unread"); down("help unread", 4); on { m.back() }
                     on { m.openCrops("plots") }; at("land card")
                     tap("Add a plot"); compose.waitUntil(5_000) { compose.onAllNodesWithText(t("Use all of it")).fetchSemanticsNodes().isNotEmpty() }
                     tap("Use all of it"); at("new plot"); down("new plot", 2); shut()
@@ -293,7 +302,7 @@ class FitsEveryScreenTest {
             val feed = m.feedTracks.first().s("id")
             for ((name, page) in listOf("animal" to Page.Animal(ids.s("animal")), "batch" to Page.Batch(ids.s("batch")), "plant" to Page.Plant(ids.s("plant")),
                 "plot" to Page.Plot(ids.s("plot")), "hive" to Page.Hive(ids.s("hive")), "store" to Page.Store(ids.s("store")), "feed item" to Page.FeedItem(feed),
-                "reminders" to Page.Reminders, "feed prices" to Page.Feed, "identify" to Page.Identify, "vaccine list" to Page.Vaccines, "past trees" to Page.PastTrees, "disease alerts" to Page.Alerts(AlertPart.Disease),
+                "reminders" to Page.Reminders, "feed prices" to Page.Feed, "identify" to Page.Identify, "vaccine list" to Page.Vaccines, "past trees" to Page.PastTrees, "help list" to Page.Help("crops", "", "Crops"), "disease alerts" to Page.Alerts(AlertPart.Disease),
                 "vaccination alerts" to Page.Alerts(AlertPart.Vaccination), "schemes" to Page.Alerts(AlertPart.Schemes), "farm care" to Page.Alerts(AlertPart.Care))) {
                 on { m.open(page) }; at(name)
                 val tabs = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasAnyAncestor(hasTestTag("page")))

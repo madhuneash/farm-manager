@@ -138,6 +138,7 @@ fun HiveDetail(m: AppModel) {
                 h.s("harvest_lock_till").ifEmpty { null }?.let { "🔒 " + t("Treated: don't take honey until after %s.").format(shortDay(it)) })
             if (warn.isNotEmpty()) Panel { warn.forEach { Text(it, fontSize = 14.sp) } }
             if (h.optBoolean("kept")) NotesPanel(m, NoteSubject("hive", h.s("id"), listOf(h.s("code"), h.s("name")).filter { it.isNotEmpty() }.joinToString(" · ")))
+            if (h.optBoolean("kept")) HelpPanel(m, "hive", h.s("id"), listOf(h.s("code"), h.s("name")).filter { it.isNotEmpty() }.joinToString(" · "))
             Sections(listOf("Colony", "Harvests", "Record (${logs.size})"), section.let { s -> listOf("Colony", "Harvests", "Record (${logs.size})").first { it.startsWith(s) } }) { section = it.substringBefore(" (") }
         }
         when (section) {
@@ -401,6 +402,7 @@ internal fun BeeQuickAdd(m: AppModel, c: QuickContext, close: () -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     GhostButton({ pick = "new" }, modifier = Modifier.fillMaxWidth()) { ButtonText("➕  " + t("Add a hive"), fontSize = 16.sp) }
                     hiveLogTypes.take(4).forEach { (id, l) -> GhostButton({ pick = id }, modifier = Modifier.fillMaxWidth()) { ButtonText(t(l), fontSize = 16.sp) } }
+                    GhostButton({ close(); m.open(c.helpPage()) }, modifier = Modifier.fillMaxWidth()) { ButtonText("🩺  " + t("Ask for help"), fontSize = 16.sp) }
                     GhostButton({ pick = "reminder" }, modifier = Modifier.fillMaxWidth()) { ButtonText("🔔  " + t("A reminder"), fontSize = 16.sp) }
                 }
             },

@@ -49,12 +49,12 @@ func NewClaudeLimited(key, model, baseURL string, timeout time.Duration, usageFi
 	return &Client{URL: "claude:" + model, HTTP: hc, chat: c}, nil
 }
 
-// claudeSend asks Claude one question (with an optional image) and returns its reply text. With web set,
+// claudeSend asks Claude one question (with any images) and returns its reply text. With web set,
 // Claude may search the web and read pages; server tools can pause a long turn, which is resumed here.
-func (c *chat) claudeSend(ctx context.Context, system, user, imageDataURL string, web bool) (string, string, error) {
+func (c *chat) claudeSend(ctx context.Context, system, user string, web bool, imageDataURLs ...string) (string, string, error) {
 	var blocks []anthropic.BetaContentBlockParamUnion
-	if imageDataURL != "" {
-		mime, data, ok := splitDataURL(imageDataURL)
+	for _, i := range imageDataURLs {
+		mime, data, ok := splitDataURL(i)
 		if !ok {
 			return "", "", errors.New("the photo isn't in a format Claude reads (JPEG, PNG or WebP)")
 		}
@@ -175,7 +175,7 @@ func (c *Client) Head(ctx context.Context, mime, imageBase64, animal string) (He
 	var text string
 	var err error
 	if c.chat.claude != nil {
-		text, _, err = c.chat.claudeSend(ctx, headPrompt, user, img, false)
+		text, _, err = c.chat.claudeSend(ctx, headPrompt, user, false, img)
 	} else {
 		text, _, err = c.chat.complete(ctx, headPrompt, user, img)
 	}
@@ -207,7 +207,7 @@ func (c *Client) Test(ctx context.Context) (string, error) {
 	var text, model string
 	var err error
 	if c.chat.claude != nil {
-		text, model, err = c.chat.claudeSend(ctx, sys, "Connection test.", "", false)
+		text, model, err = c.chat.claudeSend(ctx, sys, "Connection test.", false)
 	} else {
 		text, model, err = c.chat.complete(ctx, sys, "Connection test.", "")
 	}

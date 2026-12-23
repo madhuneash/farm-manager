@@ -60,4 +60,15 @@ class FormsTest {
         assertEquals("crop_sale", firstIncome(QuickContext(crops = true))); assertEquals("eggs", firstIncome(QuickContext("chicken")))
         assertEquals("fish_sale", firstIncome(QuickContext("rohu"))); assertEquals("milk", firstIncome(QuickContext("cow")))
     }
+
+    @Test fun helpGoesToTheRightThing() {
+        assertEquals(Page.Help("animal", "7", "COW-7"), QuickContext("cow", "animal", "7", "COW-7").helpPage())
+        assertEquals("species" to "goat", QuickContext("goat").helpPage().let { it.type to it.id })
+        assertEquals("species" to "bees", QuickContext(bees = true).helpPage().let { it.type to it.id })
+        assertEquals("crops", QuickContext(crops = true).helpPage().type)
+        assertEquals("plot", QuickContext(subjectType = "plot", subjectId = "3", crops = true).helpPage().type)
+        assertEquals("", QuickContext().helpPage().type)
+        for (c in listOf(QuickContext(), QuickContext("cow"), QuickContext(crops = true), QuickContext("chicken", "batch", "1"), QuickContext(subjectType = "plot", subjectId = "3"))) assertTrue(Quick.Help in quickOptions(c))
+        assertFalse(Quick.Help in quickOptions(QuickContext(feed = true)))
+    }
 }

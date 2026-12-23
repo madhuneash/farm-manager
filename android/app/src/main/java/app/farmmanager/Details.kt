@@ -185,6 +185,7 @@ fun AnimalDetail(m: AppModel) {
             if (left) PastBanner(m, a.s("status"), events, a.s("tag"))
             if (wd.isNotEmpty() && !left) Panel(t("⚠️ Withdrawal periods")) { wd.forEach { Text("No ${it.s("product")} until ${shortDay(it.s("until"))} (${it.s("reason")})") } }
             if (!left) NotesPanel(m, NoteSubject("animal", a.s("id"), listOf(a.s("tag"), a.s("nickname")).filter { it.isNotEmpty() }.joinToString(" · "), a.s("species_id")))
+            if (!left) HelpPanel(m, "animal", a.s("id"), listOf(a.s("tag"), a.s("nickname")).filter { it.isNotEmpty() }.joinToString(" · "))
             val names = listOf("Overview", "Family", "Vaccines", "Money", "Offspring (${kids.size})", "History (${events.size})", "Health", "Photos (${m.detailPhotos.size})")
             Sections(names, names.first { it.startsWith(section) }) { section = it.substringBefore(" (") }
         }
@@ -270,6 +271,7 @@ fun BatchDetail(m: AppModel) {
         item {
             Header(speciesIcon(b.s("species_id")), b.s("tag"), listOf(b.s("name"), t("%d alive").format(b.optInt("live_count")) + " · " + t(b.s("stage").replace('_', ' '))), { edit = true }, m, "batch" to b.s("id"))
             if (b.s("status") != "active") PastBanner(m, b.s("status"), events, b.s("tag")) else NotesPanel(m, NoteSubject("batch", b.s("id"), listOf(b.s("tag"), b.s("name")).filter { it.isNotEmpty() }.joinToString(" · "), b.s("species_id")))
+            if (b.s("status") == "active") HelpPanel(m, "batch", b.s("id"), listOf(b.s("tag"), b.s("name")).filter { it.isNotEmpty() }.joinToString(" · "))
             val names = listOf("Overview", "Family", "Vaccines", "Money", "History (${events.size})", "Health", "Photos (${m.detailPhotos.size})")
             Sections(names, names.first { it.startsWith(section) }) { section = it.substringBefore(" (") }
         }
@@ -332,6 +334,7 @@ fun PlantDetail(m: AppModel) {
             Header(p.s("icon").ifEmpty { "🪴" }, name, listOf(if (p.s("nickname").isNotEmpty()) p.s("name") else "", p.s("scientific"), listOf(p.s("code"), p.s("room")).filter { it.isNotEmpty() }.joinToString(" · ")),
                 if (manager) ({ edit = true }) else null, m)
             NotesPanel(m, NoteSubject("houseplant", p.s("id"), name))
+            HelpPanel(m, "houseplant", p.s("id"), name)
             Panel {
                 Text(waterStatus(s), fontWeight = FontWeight.Bold)
                 if (s?.s("feed_status") == "due") Text(t("🧪 Feed due"))
@@ -450,6 +453,7 @@ fun PlotDetail(m: AppModel) {
                 listOf(cropNames(p), "${m.area(p.optDouble("area_m2"))} · ${t(p.s("status"))}"),
                 if (manager) ({ edit = true }) else null)
             NotesPanel(m, NoteSubject("plot", p.s("id"), "${p.s("code")} · ${p.s("name").ifEmpty { t(p.s("crop_name")) }}"))
+            HelpPanel(m, "plot", p.s("id"), "${p.s("code")} · ${p.s("name").ifEmpty { t(p.s("crop_name")) }}")
             val names = listOf("Overview", "Crops (${1 + p.optJSONArray("crops").list { it }.size})") + (if (treeCrops(p).isEmpty()) emptyList() else listOf("Trees" + (treesIn(p)?.let { " ($it)" } ?: ""))) +
                 listOf("Watering", "Fertilizer", "Work log (${logs.size})", "Money")
             Sections(names, names.firstOrNull { it.startsWith(section) } ?: names[0]) { section = it.substringBefore(" (") }

@@ -379,6 +379,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .hero .tag { font-size: 1.8rem; font-weight: 800; letter-spacing: .02em; }
 .hero .qr { margin-left: auto; text-align: center; }
 .photos { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.photos[hidden] { display: none; }
 .photos figure { margin: 0; text-align: center; }
 .photos img { width: 120px; height: 120px; object-fit: cover; border-radius: 12px; cursor: zoom-in; display: block; }
 .photos button.link { background: none; border: 0; color: inherit; cursor: pointer; }

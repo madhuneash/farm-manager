@@ -166,6 +166,26 @@ func main() {
 		}
 		writeJSON(w, http.StatusOK, res)
 	})
+	mux.HandleFunc("POST /v1/help", func(w http.ResponseWriter, r *http.Request) {
+		if token != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "wrong or missing agent token"})
+			return
+		}
+		var req helpRequest
+		if err := json.NewDecoder(io.LimitReader(r.Body, 6<<20)).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "the request is not valid JSON"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 8*time.Minute)
+		defer cancel()
+		res, err := a.help(ctx, req)
+		if err != nil {
+			log.Warn("a question failed", "err", err)
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	})
 	mux.HandleFunc("POST /v1/disease-watch", func(w http.ResponseWriter, r *http.Request) {
 		if token != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "wrong or missing agent token"})

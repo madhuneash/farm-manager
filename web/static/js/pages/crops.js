@@ -5,6 +5,7 @@ import { api, newId, postQueued } from "../api.js";
 import { h, clear, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor } from "../ui.js";
 import { state, farmPath, isManager, conv, species } from "../state.js";
 import { notesCard } from "./notes.js";
+import { helpCard, helpLink } from "./help.js";
 import { correctable, holdHint } from "./correct.js";
 import { cropsCard, cropPicker, cropNames, extraCrops } from "./plotcrops.js";
 import { treesCard, treesField, treesIn, treeLine, treeSwap } from "./trees.js";
@@ -64,7 +65,7 @@ export async function cropsPage(el) {
     h("p", { class: "muted small" }, "Each block is sized by its area. Tap a plot to open its care plan."),
     landMap(plots, land)));
 
-  el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("div", { class: "row between" }, h("h2", null, "📋 Plots"), h("a", { class: "btn small", href: "#/past-trees" }, "🗂️ Past trees")),
+  el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("div", { class: "row between" }, h("h2", null, "📋 Plots"), h("div", { class: "row" }, helpLink("crops", "", "Crops", "btn small"), h("a", { class: "btn small", href: "#/past-trees" }, "🗂️ Past trees"))),
     plots.length ? h("div", { class: "list" }, plots.map((p) => plotItem(p, unit))) : empty("🌱", "No plots yet.")));
 }
 
@@ -252,6 +253,7 @@ export async function plotProfile(el, id, method = "") {
       isManager() && (p.status === "harvested" || p.status === "fallow" || p.status === "planned" || plan.stage.index === 4) ?
         h("button", { class: "btn primary", onclick: () => plotModal(p, land, { newSeason: true }) }, "🌱 New season") : null)));
 
+  el.append(helpCard("plot", p.id, `${p.code} · ${p.name || p.crop_name}`));
   el.append(notesCard({ type: "plot", id: p.id, label: `${p.code} · ${p.crop_name}` }));
   el.append(cropsCard(p, data, () => plotModal(p, land)));
   const trees = treesCard(p, data.trees);
@@ -443,7 +445,7 @@ function fertilizerCard(plan, p, el, method) {
     method !== p.method ? h("p", { class: "hint" }, `Showing a ${label(method)} plan to compare. This plot is set to ${label(p.method)}; change it with Edit.`) : null,
     f.need_kg && (f.need_kg[0] || f.need_kg[1] || f.need_kg[2]) ? h("p", { class: "muted small" },
       `This plot needs about ${f.need_kg[0].toFixed(1)} kg nitrogen (N), ${f.need_kg[1].toFixed(1)} kg phosphate (P₂O₅) and ${f.need_kg[2].toFixed(1)} kg potash (K₂O)${plan.cycle > 0 ? " for this cut" : " for the season"}.`) : null,
-    f.doses.length ? h("div", { class: "doses" }, f.doses.map((d) => h("div", { class: `dose ${d.status}` },
+    f.doses?.length ? h("div", { class: "doses" }, f.doses.map((d) => h("div", { class: `dose ${d.status}` },
       h("div", { class: "dose-head" }, h("span", null, status[d.status]?.[0] || "📅"), h("b", null, d.label), h("span", { class: "faint" }, ` · ${fmtDate(d.date)}`),
         h("span", { class: "spacer" }), h("span", { class: "small" }, status[d.status]?.[1] || d.status),
         d.status !== "done" && plan.planted && method === p.method ? h("button", { class: "btn small", onclick: () => logModal(p, "fertilizer", d) }, "Mark applied") : null),

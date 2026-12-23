@@ -211,6 +211,31 @@ Answer `200` with:
 known: the server trims texts, clamps numbers and drops values it doesn't know, and marks the result as unchecked. The same
 details feed the check of whether crops in one field suit each other. `{"found": false}` means it isn't a plant people grow.
 
+## What is wrong with this animal or crop: `POST /v1/help`
+
+**Ask for help** on an animal, a flock or fish batch, every animal of a kind, a plot, all crops, a hive or a house plant takes
+a question and up to 3 photos. A crop or house plant photo goes to Pl@ntNet's disease service first when there is a key: it
+knows a limited list of crop problems, gives no remedies and doesn't cover animals. The agent then looks at the photos,
+searches the web, and answers with the likely causes and both organic and inorganic remedies. A paired phone without its own
+Claude key asks the laptop (`help` over the paired link).
+
+**What is sent:** the question and photos, the language to answer in, the country and region, today's date, and about the
+animal or crop: its kind, breed, sex, age, stage and number, the field's crops, soil and irrigation, and up to 15 recent
+records (treatments, weights, sprays and the notes written with them). No names of people, tags, prices or places are added,
+but whatever is typed in the question or in a note is sent as it is.
+
+```json
+{ "question": "Thin, with loose dung", "language": "Tamil", "today": "2026-12-23", "country": "IN", "region": "Tamil Nadu",
+  "subject": { "kind": "one animal", "name": "Goat", "sex": "female", "age_days": 300, "recent_records": [] },
+  "plantnet": [], "images": [{ "media_type": "image/jpeg", "base64": "…" }] }
+```
+
+The answer's shape is `HelpResult` in `internal/agent/help.go`. The app opens the sources of a local model or Claude and
+drops those that don't load or don't mention the cause. When none is left, the amounts of medicines and pesticides are left
+out and the answer is marked as unchecked. A model says with `photo_seen` whether it could look at the photos. Many local
+models can't read pictures (llama.cpp needs the model's `mmproj` file): the answer is then marked `photo_unread` and the app
+tells the farmer to describe what they see. With a Pl@ntNet key but no agent, a crop photo still gets Pl@ntNet's names.
+
 ## Disease outbreak watch: `POST /v1/disease-watch`
 
 Every night at `FARM_NIGHTLY_CHECK` (default `02:00`, the server computer's time; `off` for only when a manager presses **Check now**), the server checks each farm that has a country and some animals or crops. A computer that was asleep at that time runs the check when it wakes. Each farm's check is two agent requests, one after the other: free camps and schemes (`POST /v1/benefits`, below), then outbreaks (this one, skipped when the farm keeps no animals). With the reference agent each request is billed to the account it signs in with; with your own model it costs nothing. The findings are stored, reach the phone at its next sync and are told once, in a morning update from 6 am; the same finding is never told again.

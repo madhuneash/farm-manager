@@ -133,6 +133,17 @@ Plant identification needs the laptop: the phone sends the photo (shrunk, with i
 over the paired link, the laptop hands it to its local agent, and the answer comes back at the next sync.
 On a phone that isn't paired, the Identify screen says so.
 
+### Ask for help with a disease or pest
+
+**🩺 Ask for help** is on the page of every animal, flock or batch, plot, hive and house plant, on the Animals and Crops tabs
+(for every animal of a kind, or all crops), and under +. Describe what you see, add up to 3 photos, and tap **Find the cause
+and remedy**. The answer lists how fast to act, the likely causes and how to tell them apart, organic and home remedies,
+medicines and chemicals with amounts and waiting times, and the pages it comes from. It is in the app's language and stays on
+that page; a manager can delete it. Medicines that need a vet are marked.
+
+The phone's own Claude key answers if there is one, and otherwise the paired laptop's AI helper, which can take a few minutes.
+Pl@ntNet looks at crop photos first. A local model without picture support can't see photos: the answer says so. Laptop and phone need the same app version to sync.
+
 ### Photo slideshow and framing the head
 
 In the **My photos** look, the background is a slow slideshow of the farm's own animal photos, each zooming in on the

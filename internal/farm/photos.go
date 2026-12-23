@@ -73,6 +73,25 @@ func (s *Store) checkSubject(ctx context.Context, farmID, typ, id string) error 
 	return nil
 }
 
+// readPhoto decodes a base64 photo (a data URL or bare) and checks its size and kind.
+func readPhoto(data string) (raw []byte, mime string, err error) {
+	data = strings.TrimSpace(data)
+	if i := strings.Index(data, ","); strings.HasPrefix(data, "data:") && i > 0 {
+		data = data[i+1:]
+	}
+	raw, err = base64.StdEncoding.DecodeString(data)
+	if err != nil || len(raw) == 0 {
+		return nil, "", Invalid("the photo isn't readable")
+	}
+	if len(raw) > MaxPhotoBytes {
+		return nil, "", Invalid("the photo is too large (at most %d KB)", MaxPhotoBytes>>10)
+	}
+	if mime = photoMime(raw); mime == "" {
+		return nil, "", Invalid("the photo must be a JPEG, PNG or WebP")
+	}
+	return raw, mime, nil
+}
+
 // AddPhoto keeps a photo (base64) of an animal, batch or house plant and drops the oldest past MaxPhotosPer.
 func (s *Store) AddPhoto(ctx context.Context, farmID, userID string, p Photo, data string) (Photo, error) {
 	if len(p.ID) > 64 {
@@ -86,20 +105,11 @@ func (s *Store) AddPhoto(ctx context.Context, farmID, userID string, p Photo, da
 	if err := s.checkSubject(ctx, farmID, p.SubjectType, p.SubjectID); err != nil {
 		return p, err
 	}
-	data = strings.TrimSpace(data)
-	if i := strings.Index(data, ","); strings.HasPrefix(data, "data:") && i > 0 {
-		data = data[i+1:]
+	raw, mime, err := readPhoto(data)
+	if err != nil {
+		return p, err
 	}
-	raw, err := base64.StdEncoding.DecodeString(data)
-	if err != nil || len(raw) == 0 {
-		return p, Invalid("the photo isn't readable")
-	}
-	if len(raw) > MaxPhotoBytes {
-		return p, Invalid("the photo is too large (at most %d KB)", MaxPhotoBytes>>10)
-	}
-	if p.Mime = photoMime(raw); p.Mime == "" {
-		return p, Invalid("the photo must be a JPEG, PNG or WebP")
-	}
+	p.Mime = mime
 	if p.TakenOn == "" || p.TakenOn > s.today() {
 		p.TakenOn = s.today()
 	}
@@ -197,7 +207,7 @@ func (s *Store) DeletePhoto(ctx context.Context, farmID, userID, id string) erro
 
 // LatestPhotos maps "type|id" to the newest photo id, for showing a picture next to each animal in a list.
 func (s *Store) LatestPhotos(ctx context.Context, farmID string) (map[string]string, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT subject_type, subject_id, id FROM photos WHERE farm_id=? ORDER BY created_at, rowid`, farmID)
+	rows, err := s.DB.QueryContext(ctx, `SELECT subject_type, subject_id, id FROM photos WHERE farm_id=? AND subject_type<>'help' ORDER BY created_at, rowid`, farmID)
 	if err != nil {
 		return nil, err
 	}

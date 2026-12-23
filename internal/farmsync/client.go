@@ -223,7 +223,7 @@ var userColumns = [][2]string{
 	{"farm_members", "user_id"}, {"sessions", "user_id"}, {"audit_log", "user_id"},
 	{"events", "created_by"}, {"money_entries", "created_by"}, {"stock_moves", "created_by"},
 	{"water_logs", "created_by"}, {"plot_logs", "created_by"}, {"advice", "created_by"},
-	{"houseplant_logs", "created_by"}, {"plant_ids", "created_by"},
+	{"houseplant_logs", "created_by"}, {"plant_ids", "created_by"}, {"help_requests", "created_by"},
 }
 
 func (s *Store) link(ctx context.Context) (Link, error) {

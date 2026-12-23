@@ -42,6 +42,9 @@ sealed class Page {
     data class FeedItem(val id: String) : Page()
     data object Vaccines : Page()
     data object PastTrees : Page()
+
+    /** Questions about an animal, a flock, a kind of animal, a plot, the crops, a hive or a plant; with an empty [type], all of them. */
+    data class Help(val type: String, val id: String, val label: String) : Page()
 }
 
 /** What the quick-add forms choose from. */
@@ -432,6 +435,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         detailPhotos = emptyList()
         detailNotes = emptyList()
         if (p is Page.Identify) idRun = null
+        if (p is Page.Help) { helpList = null; helpPhotos = emptyList(); helpError = null }
         work { a -> loadDetail(a) }
     }
 
@@ -459,6 +463,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             is Page.Feed -> detail = a.getObject("/api/farms/${f.id}/feed")
             is Page.FeedItem -> loadFeedTracks(a)
             is Page.PastTrees -> detail = a.getObject("/api/farms/${f.id}/lost-trees")
+            is Page.Help -> { loadHelp(a, p); watchHelp(p) }
             is Page.Vaccines -> { loadVaccines(a); if (quick == null) loadQuickNow(a) }
             else -> {}
         }
@@ -962,6 +967,86 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         JSONObject().put("error", e.message)
     } catch (e: java.io.IOException) {
         JSONObject().put("error", t("No answer. Check the connection and try again."))
+    }
+
+    // ---------------------------------------------------------------- help with a disease or pest
+
+    /** The questions of the open Help page, newest first; null until loaded. */
+    var helpList by mutableStateOf<List<JSONObject>?>(null)
+    var helpPhotos by mutableStateOf<List<HelpPhoto>>(emptyList())
+    var helpBusy by mutableStateOf(false)
+    var helpError by mutableStateOf<String?>(null)
+    private var helpPoll: kotlinx.coroutines.Job? = null
+
+    private suspend fun loadHelp(a: Api, p: Page.Help) {
+        val list = a.getArray("/api/farms/${farm!!.id}/help?subject_type=${p.type}&subject_id=${p.id}").list { getJSONObject(it) }
+        if (page == p) helpList = list
+    }
+
+    /**
+     * Sends a question with its photos. The answer can take minutes, so this doesn't hold up the rest of the app: the
+     * farmer may leave the page, and is told when the answer is there.
+     */
+    fun askHelp(about: Page.Help, question: String, sent: () -> Unit) {
+        val a = api ?: return
+        val f = farm?.id ?: return
+        if (helpBusy) return
+        val body = JSONObject().put("subject_type", about.type).put("subject_id", about.id).put("question", question.trim()).put("language", L.lang)
+            .put("images", JSONArray(helpPhotos.map { it.base64 }))
+        val from = page
+        helpBusy = true
+        helpError = null
+        viewModelScope.launch {
+            try {
+                val h = a.postAndWait("/api/farms/$f/help", body)
+                if (page == from) { helpPhotos = emptyList(); sent() }
+                if (h.optString("status") != "pending") helpArrived(h)
+                (page as? Page.Help)?.let { p -> runCatching { loadHelp(a, p) }; watchHelp(p) }
+            } catch (e: ApiError) {
+                helpError = e.message
+            } catch (e: java.io.IOException) {
+                helpError = t("No answer. Check the connection and try again.")
+            } catch (e: org.json.JSONException) {
+                helpError = t("No answer came. Ask again.")
+            } finally {
+                helpBusy = false
+            }
+            if (page !is Page.Help) helpError?.let { error = it }
+        }
+    }
+
+    private fun helpArrived(h: JSONObject) {
+        if (page !is Page.Help) message = "🩺 " + (if (h.optString("status") == "done") t("The answer is ready: %s") else t("No answer came: %s")).format(t(h.optString("label")))
+    }
+
+    /** Looks again every few seconds while an answer is on its way, fetching it from the laptop with a sync. */
+    private fun watchHelp(p: Page.Help) {
+        val a = api ?: return
+        val waiting = helpList?.filter { it.optString("status") == "pending" }?.map { it.optString("id") }.orEmpty()
+        if (waiting.isEmpty()) return
+        val f = farm?.id ?: return
+        helpPoll?.cancel()
+        helpPoll = viewModelScope.launch {
+            var left = waiting
+            var tries = 0
+            while (left.isNotEmpty() && tries < 300) {
+                delay(8_000)
+                tries++
+                if (link != null && tries % 3 == 0) runCatching { a.sync() }
+                left = left.filter { id ->
+                    val h = runCatching { a.getJson("/api/farms/$f/help/$id") }.getOrNull() ?: return@filter true
+                    if (h.optString("status") != "pending") helpArrived(h)
+                    h.optString("status") == "pending"
+                }
+                if (page == p) runCatching { loadHelp(a, p) }
+            }
+        }
+    }
+
+    fun deleteHelp(id: String) = work { a ->
+        a.delete("/api/farms/${farm!!.id}/help/$id")
+        (page as? Page.Help)?.let { loadHelp(a, it) }
+        message = t("Deleted")
     }
 
     // ---------------------------------------------------------------- photos, QR labels and scanning

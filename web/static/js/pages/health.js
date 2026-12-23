@@ -1,6 +1,7 @@
 // Health and alerts, one kind at a time: disease news and signs of spread on the farm; vaccines due, charts and free
 // camps; government subsidies and schemes; what the farm's own records say; medicines and treatments.
 
+import { helpLink } from "./help.js";
 import { api } from "../api.js";
 import { h, modal, field, formData, busy, toast, fmtDate, empty, today, relDays, confirmBox } from "../ui.js";
 import { state, farmPath, isManager, refreshFarmData, species } from "../state.js";
@@ -17,7 +18,7 @@ export async function healthPage(el) {
   el.append(h("div", { class: "page-head" },
     h("div", null, h("h1", null, "💉 Health & alerts"),
       h("p", { class: "sub" }, "Each finding is kept once, under what it is about, with the day it was published.")),
-    tab === "meds" && isManager() ? h("button", { class: "btn primary", onclick: addProductModal }, "＋ Add medicine / vaccine") : null));
+    tab === "meds" && isManager() ? h("button", { class: "btn primary", onclick: addProductModal }, "＋ Add medicine / vaccine") : helpLink()));
   el.append(h("div", { class: "tabs", role: "tablist" }, TABS.map(([k, l]) =>
     h("button", { class: k === tab ? "on" : "", role: "tab", onclick: () => go("health?tab=" + k) }, l))));
   if (tab === "disease") return alertsTab(el);

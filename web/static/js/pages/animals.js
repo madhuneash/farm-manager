@@ -5,6 +5,7 @@ import { h, clear, modal, field, formData, busy, toast, today, label, money, toM
 import { state, farmPath, species, enabledSpecies, isManager, locationOptions, locationLabel, conv, cur } from "../state.js";
 import { go, query, rerender } from "../app.js";
 import { notesCard } from "./notes.js";
+import { helpCard, helpLink } from "./help.js";
 import { eventModal, animalEvents, batchEvents, eventIcon, eventName, eventSummary } from "./events.js";
 import { growthCard } from "./growth.js";
 import { correctable, holdHint } from "./correct.js";
@@ -35,6 +36,7 @@ export async function animalsPage(el) {
       h("button", { class: "btn primary", onclick: () => addAnimalModal(sp) }, "＋ Add animal")));
 
   const chips = h("div", { class: "chips", style: { marginBottom: "14px" } });
+  const help = h("span");
   const body = h("div", { class: "stack" });
   const search = h("input", { type: "search", placeholder: "Filter by ID, name or breed…", style: { maxWidth: "320px" } });
   const statusSel = h("select", { style: { maxWidth: "200px" } },
@@ -43,6 +45,7 @@ export async function animalsPage(el) {
   statusSel.value = status;
 
   const drawChips = () => {
+    clear(help).append(sp ? helpLink("species", sp, species(sp).name) : helpLink());
     clear(chips).append(h("button", { class: "chip" + (!sp ? " on" : ""), onclick: () => { sp = ""; drawChips(); load(); } }, "All"),
       ...enabled.map((s) => h("button", { class: "chip" + (sp === s.id ? " on" : ""), onclick: () => { sp = s.id; drawChips(); load(); } },
         s.icon, " ", s.name, h("span", { class: "count" }, counts[s.id]?.total || 0))));
@@ -102,7 +105,7 @@ export async function animalsPage(el) {
     }
   }
 
-  el.append(head, h("div", { class: "row", style: { marginBottom: "12px" } }, search, statusSel), chips, body);
+  el.append(head, h("div", { class: "row", style: { marginBottom: "12px" } }, search, statusSel, help), chips, body);
   drawChips();
   await load();
 }
@@ -409,6 +412,7 @@ async function animalProfileBody(el, id) {
     h("div", { class: "stack", style: { marginTop: "16px" } },
       withdrawalBanner(d.withdrawals),
       photosCard("animal", a.id),
+      onFarm ? helpCard("animal", a.id, [a.tag, a.nickname].filter(Boolean).join(" · ")) : null,
       onFarm ? notesCard({ type: "animal", id: a.id, label: [a.tag, a.nickname].filter(Boolean).join(" · ") }) : null,
       h("div", { class: "card" }, h("h2", null, "⚡ Record"), h("div", { class: "actions" },
         types.map((t) => h("button", { class: "btn small" + (["birth", "service"].includes(t) ? " primary" : ""), onclick: () => eventModal("animal", a, t, reload) }, `${eventIcon(t)} ${eventName(t)}`)))),
@@ -510,6 +514,7 @@ async function batchProfileBody(el, id) {
       withdrawalBanner(d.withdrawals),
       fish ? fishTargets(sp, lastSample) : null,
       photosCard("batch", b.id),
+      b.status === "active" ? helpCard("batch", b.id, [b.tag, b.name].filter(Boolean).join(" · ")) : null,
       b.status === "active" ? notesCard({ type: "batch", id: b.id, label: [b.tag, b.name].filter(Boolean).join(" · ") }) : null,
       h("div", { class: "card" }, h("h2", null, "⚡ Record"), h("div", { class: "actions" },
         types.map((t) => h("button", { class: "btn small", onclick: () => eventModal("batch", b, t, reload) }, `${eventIcon(t)} ${eventName(t)}`)))),

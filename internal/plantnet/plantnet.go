@@ -77,56 +77,12 @@ type apiResult struct {
 
 // Identify sends one JPEG or PNG photo and returns up to three likely species.
 func (c *Client) Identify(ctx context.Context, img []byte, mediaType, lang string) (Result, error) {
-	if mediaType != "image/jpeg" && mediaType != "image/png" {
-		return Result{}, fmt.Errorf("Pl@ntNet takes JPEG or PNG photos, not %s", mediaType)
-	}
-	var body bytes.Buffer
-	mw := multipart.NewWriter(&body)
-	h := textproto.MIMEHeader{}
-	ext := ".jpg"
-	if mediaType == "image/png" {
-		ext = ".png"
-	}
-	h.Set("Content-Disposition", `form-data; name="images"; filename="plant`+ext+`"`)
-	h.Set("Content-Type", mediaType)
-	part, err := mw.CreatePart(h)
-	if err != nil {
-		return Result{}, err
-	}
-	if _, err := part.Write(img); err != nil {
-		return Result{}, err
-	}
-	if err := mw.WriteField("organs", "auto"); err != nil {
-		return Result{}, err
-	}
-	if err := mw.Close(); err != nil {
-		return Result{}, err
-	}
 	if lang == "" {
 		lang = "en"
 	}
-	q := url.Values{"api-key": {c.key}, "lang": {lang}, "nb-results": {"3"}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/v2/identify/all?"+q.Encode(), &body)
+	raw, err := c.send(ctx, "/v2/identify/all", url.Values{"lang": {lang}, "nb-results": {"3"}}, []Photo{{img, mediaType}})
 	if err != nil {
 		return Result{}, err
-	}
-	req.Header.Set("Content-Type", mw.FormDataContentType())
-	resp, err := c.http.Do(req)
-	if err != nil {
-		// The URL carries the key: never pass the raw error (which includes it) on.
-		return Result{}, errors.New("couldn't reach Pl@ntNet; check the internet connection")
-	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
-	switch {
-	case resp.StatusCode == http.StatusNotFound:
-		return Result{}, ErrNotFound
-	case resp.StatusCode == http.StatusTooManyRequests:
-		return Result{}, ErrQuota
-	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return Result{}, ErrKey
-	case resp.StatusCode != http.StatusOK:
-		return Result{}, fmt.Errorf("Pl@ntNet answered %d", resp.StatusCode)
 	}
 	var a apiResult
 	if err := json.Unmarshal(raw, &a); err != nil {
@@ -183,6 +139,107 @@ func (c *Client) ByName(ctx context.Context, prefix string) ([]Species, error) {
 	var out []Species
 	for _, s := range list {
 		out = append(out, Species{s.Name, s.Common})
+	}
+	return out, nil
+}
+
+// Photo is one picture to send.
+type Photo struct {
+	Data []byte
+	Mime string
+}
+
+// send uploads photos of one plant and returns Pl@ntNet's raw answer.
+func (c *Client) send(ctx context.Context, path string, q url.Values, photos []Photo) ([]byte, error) {
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	for _, p := range photos {
+		ext := ".jpg"
+		switch p.Mime {
+		case "image/jpeg":
+		case "image/png":
+			ext = ".png"
+		default:
+			return nil, fmt.Errorf("Pl@ntNet takes JPEG or PNG photos, not %s", p.Mime)
+		}
+		h := textproto.MIMEHeader{}
+		h.Set("Content-Disposition", `form-data; name="images"; filename="plant`+ext+`"`)
+		h.Set("Content-Type", p.Mime)
+		part, err := mw.CreatePart(h)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := part.Write(p.Data); err != nil {
+			return nil, err
+		}
+		if err := mw.WriteField("organs", "auto"); err != nil {
+			return nil, err
+		}
+	}
+	if err := mw.Close(); err != nil {
+		return nil, err
+	}
+	q.Set("api-key", c.key)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path+"?"+q.Encode(), &body)
+	if err != nil {
+		return nil, errors.New("couldn't make the request to Pl@ntNet") // the raw error carries the key
+	}
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	resp, err := c.http.Do(req)
+	if err != nil {
+		// The URL carries the key: never pass the raw error (which includes it) on.
+		return nil, errors.New("couldn't reach Pl@ntNet; check the internet connection")
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	switch {
+	case resp.StatusCode == http.StatusNotFound:
+		return nil, ErrNotFound
+	case resp.StatusCode == http.StatusTooManyRequests:
+		return nil, ErrQuota
+	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
+		return nil, ErrKey
+	case resp.StatusCode != http.StatusOK:
+		return nil, fmt.Errorf("Pl@ntNet answered %d", resp.StatusCode)
+	}
+	return raw, nil
+}
+
+// Disease is one disease or pest Pl@ntNet thinks a photo shows.
+type Disease struct {
+	Code  string  // its EPPO code
+	Name  string  // e.g. "Aphis sp."
+	Score float64 // 0-1
+}
+
+// Diseases sends up to five photos of one plant and returns up to three likely diseases or pests, best
+// first. Pl@ntNet knows a limited list of crops and problems, and says nothing about treating them.
+func (c *Client) Diseases(ctx context.Context, photos []Photo) ([]Disease, error) {
+	raw, err := c.send(ctx, "/v2/diseases/identify", url.Values{"lang": {"en"}, "nb-results": {"3"}}, photos)
+	if err != nil {
+		return nil, err
+	}
+	var a struct {
+		Results []struct {
+			Name        string  `json:"name"`
+			Description string  `json:"description"`
+			Score       float64 `json:"score"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal(raw, &a); err != nil {
+		return nil, errors.New("Pl@ntNet's answer couldn't be read")
+	}
+	var out []Disease
+	for _, r := range a.Results {
+		if r.Description == "" {
+			r.Description = r.Name
+		}
+		if r.Description != "" && len(out) < 3 {
+			out = append(out, Disease{r.Name, r.Description, r.Score})
+		}
+	}
+	if len(out) == 0 {
+		return nil, ErrNotFound
 	}
 	return out, nil
 }

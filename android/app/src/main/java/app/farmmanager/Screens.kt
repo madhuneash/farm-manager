@@ -244,6 +244,7 @@ fun MainScreen(m: AppModel) {
                                     is Page.FeedItem -> FeedItemDetail(m, page.id)
                                     is Page.Vaccines -> VaccinesScreen(m)
                                     is Page.PastTrees -> PastTreesScreen(m)
+                                    is Page.Help -> HelpScreen(m, page)
                                     is Page.Alerts -> AlertsScreen(m, page.part)
                                 }
                             }
@@ -383,6 +384,7 @@ private fun PageTitle(m: AppModel) {
         is Page.Feed -> t("Feed prices")
         is Page.Vaccines -> t("Vaccines")
         is Page.PastTrees -> t("Past trees")
+        is Page.Help -> t("Ask for help")
         is Page.Alerts -> t("Alerts")
         is Page.Identify -> t("Identify a plant")
         else -> null
@@ -647,6 +649,7 @@ fun AnimalsScreen(m: AppModel) {
                 FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     PickChip(selected = !m.past, onClick = { m.showPast(false) }, label = { ChipText(t("On the farm")) })
                     PickChip(selected = m.past, onClick = { m.showPast(true) }, label = { ChipText("🗂️ " + t("Past animals")) })
+                    if (!m.past) GhostButton({ m.open(if (sel == null) Page.Help("", "", "") else Page.Help("species", sel, t(speciesName(sel)))) }) { ButtonText("🩺 " + t("Ask for help")) }
                 }
                 if (m.past) Text(t("Sold, died, given away or removed. Open one to see its full history: breeding, vaccinations, money and photos."),
                     fontSize = 12.sp, color = Muted, modifier = Modifier.padding(horizontal = 16.dp))
@@ -903,7 +906,10 @@ fun CropsScreen(m: AppModel) {
             LandCard(m)
             if (plots.isEmpty()) Panel(t("Crop plots")) { Text(t("No plots yet. Set how much land you have, then add a plot for each crop."), color = Muted) }
             else {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { GhostButton({ m.open(Page.PastTrees) }) { ButtonText("🗂️ " + t("Past trees")) } }
+                FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GhostButton({ m.open(Page.Help("crops", "", t("Crops"))) }) { ButtonText("🩺 " + t("Ask for help")) }
+                    GhostButton({ m.open(Page.PastTrees) }) { ButtonText("🗂️ " + t("Past trees")) }
+                }
                 SectionHead(t("Crop plots") + " (${plots.size})")
             }
         }

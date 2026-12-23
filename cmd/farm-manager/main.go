@@ -119,6 +119,9 @@ func main() {
 		if err := farms.FailStalePlantIDs(context.Background()); err != nil {
 			log.Error("clean up plant identifications", "err", err)
 		}
+		if err := farms.FailStaleHelp(context.Background()); err != nil {
+			log.Error("clean up questions", "err", err)
+		}
 		if err := farms.FailStaleFeedRuns(context.Background()); err != nil {
 			log.Error("clean up feed price checks", "err", err)
 		}
