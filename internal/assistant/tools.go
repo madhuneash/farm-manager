@@ -30,6 +30,7 @@ type tool struct {
 	desc string
 	args map[string]arg
 	req  []string
+	adds bool // the one kind of change allowed: it adds something, and never alters or removes a record
 }
 
 var dateRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
@@ -67,8 +68,9 @@ var tools = map[string]tool{
 		args: map[string]arg{"farm": farmArg()},
 	},
 	"tasks": {
-		desc: "Today's tasks and reminders: reminders the team wrote (due within 3 days or overdue), births due, pregnancy checks, heats, hatching, vaccines, weaning, withdrawal periods ending, " +
-			"low feed, pond water problems, crop watering and fertilizer doses, and house plants to water, feed or repot.",
+		desc: "tasks: what the farmer asked to be reminded of (due within 3 days or overdue; days_left 0 is today). care: what the farm's records say: births due, pregnancy checks, heats, hatching, vaccines, weaning, withdrawal periods ending, " +
+			"low feed, pond water problems, crop watering and fertilizer doses, and house plants to water, feed or repot. " +
+			"Disease news, vaccines and government help have their own tools. To add a task, use add_reminder.",
 		args: map[string]arg{"farm": farmArg()},
 	},
 	"reminders": {
@@ -81,6 +83,23 @@ var tools = map[string]tool{
 			"status": {kind: "string", max: 6, enum: []string{"open", "done"}, desc: "open (default) or done."},
 			"farm":   farmArg(),
 		},
+	},
+	"add_reminder": {
+		desc: "Add a task or reminder to the farm, when the owner asks for one, such as \"remind me to add fertilizer to the tomato plot tomorrow\". " +
+			"It shows under Today's tasks on the day it is due, and the phone reminds them. Only use it when the owner asked for a reminder or task. " +
+			"Afterwards tell them what was added, on what and for which day, from the answer.",
+		args: map[string]arg{
+			"title": {kind: "string", max: 120, desc: "What to do, short, in the owner's words and language, e.g. Add fertilizer. Leave out the day and the place."},
+			"day":   {kind: "string", max: 10, desc: "today, tomorrow, or a date as YYYY-MM-DD."},
+			"time":  {kind: "string", max: 5, desc: "Time of day as HH:MM (24 hours), only if the owner gave one."},
+			"about": {kind: "string", max: 80, desc: "The one thing it is about, if any: tag, code or name of an animal, flock, plot or its crop, hive, house plant or store, " +
+				"e.g. tomato, PLT-02, Lakshmi. Leave out for the whole farm."},
+			"note":    {kind: "string", max: 1000, desc: "More detail, only if the owner gave some."},
+			"repeats": {kind: "string", max: 7, enum: []string{"none", "daily", "weekly", "monthly", "yearly"}, desc: "Default none."},
+			"farm":    farmArg(),
+		},
+		req:  []string{"title", "day"},
+		adds: true,
 	},
 	"money": {
 		desc: "Profit report for a period: income, running costs, setup costs with depreciation, and profit for each species, crop and " +
@@ -230,7 +249,7 @@ func toolList() []any {
 			schema["required"] = t.req
 		}
 		out = append(out, map[string]any{"name": n, "description": t.desc, "inputSchema": schema,
-			"annotations": map[string]any{"readOnlyHint": true, "openWorldHint": false}})
+			"annotations": map[string]any{"readOnlyHint": !t.adds, "destructiveHint": false, "openWorldHint": false}})
 	}
 	return out
 }
@@ -449,7 +468,9 @@ func (s *Server) answer(ctx context.Context, name string, args map[string]any) (
 	case "tasks":
 		var r []farm.Reminder
 		r, err = s.Farms.Reminders(ctx, f.ID)
-		out["tasks"] = r
+		out["tasks"], out["care"] = inGroup(r, farm.GroupTask), inGroup(r, farm.GroupCare)
+	case "add_reminder":
+		err = s.addReminder(ctx, f, args, out)
 	case "reminders":
 		var notes []farm.Note
 		status := str(args, "status")
@@ -549,7 +570,8 @@ func (s *Server) overview(ctx context.Context, f account.Farm) (map[string]any, 
 	if err != nil && !errors.Is(err, sql.ErrNoRows) && !errors.Is(err, farm.ErrNotFound) {
 		return nil, err
 	}
-	o := map[string]any{"farm": farmHeader(f), "animals": herd, "tasks_today": len(rem), "tasks": firstN(rem, 10),
+	o := map[string]any{"farm": farmHeader(f), "animals": herd, "tasks": firstN(inGroup(rem, farm.GroupTask), 10), "care": firstN(inGroup(rem, farm.GroupCare), 10),
+		"alerts":      map[string]int{"disease": len(inGroup(rem, farm.GroupDisease)), "vaccination": len(inGroup(rem, farm.GroupVaccination)), "schemes": len(inGroup(rem, farm.GroupScheme))},
 		"pregnancies": len(preg), "crop_plots": len(plots), "house_plants": len(plants), "land": land}
 	if canSeeMoney(f) {
 		now := s.now()

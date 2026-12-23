@@ -8,7 +8,7 @@ import { authPage, onboardingPage } from "./pages/auth.js";
 import { dashboardPage } from "./pages/dashboard.js";
 import { animalsPage, animalProfile, batchProfile, addAnimalModal, addBatchModal } from "./pages/animals.js";
 import { breedingPage } from "./pages/breeding.js";
-import { healthPage } from "./pages/health.js";
+import { healthPage, vaccineModal } from "./pages/health.js";
 import { moneyPage, addMoneyModal } from "./pages/money.js";
 import { stockPage } from "./pages/stock.js";
 import { fishPage, waterModal } from "./pages/fish.js";
@@ -17,8 +17,8 @@ import { scanPage, findTag } from "./pages/scan.js";
 import { quickEventModal } from "./pages/events.js";
 import { cropsPage, plotProfile, plotModal } from "./pages/crops.js";
 import { plantsPage, houseplantProfile, guidePage, plantModal, plantBook } from "./pages/plants.js";
-import { apiaryPage, hiveProfile } from "./pages/apiary.js";
-import { remindersPage } from "./pages/notes.js";
+import { apiaryPage, hiveProfile, hiveModal } from "./pages/apiary.js";
+import { remindersPage, noteModal } from "./pages/notes.js";
 import { storesPage, storeProfile } from "./pages/stores.js";
 
 const app = document.getElementById("app");
@@ -27,7 +27,7 @@ const NAV = [
   { path: "dashboard", label: "Dashboard", ico: "🏡" },
   { path: "animals", label: "Animals", ico: "🐄" },
   { path: "breeding", label: "Breeding", ico: "💞" },
-  { path: "health", label: "Health", ico: "💉" },
+  { path: "health", label: "Health & alerts", ico: "💉" },
   { path: "money", label: "Money", ico: "💰", manager: true },
   { path: "stock", label: "Feed & stock", ico: "🌾" },
   { path: "fish", label: "Fish & water", ico: "🐟" },
@@ -245,8 +245,12 @@ function fab() {
     const farmItems = homeMode() ? [] : [
       item("🐄 Add animal", () => addAnimalModal()),
       item("👥 Add batch / flock / fish lot", () => addBatchModal()),
-      item("📝 Record an event", () => quickEventModal())];
+      item("🐓 Add breeding bird", () => addAnimalModal("", true)),
+      isManager() ? item("🐝 Add bee box", async () => hiveModal(null, (await api.get(farmPath("/apiary"))).apiary)) : null,
+      item("📝 Record an event", () => quickEventModal()),
+      isManager() ? item("💉 Add a vaccine", () => vaccineModal()) : null];
     menu = h("div", { class: "fab-menu" },
+      item("🔔 Add a task", () => noteModal({ type: "farm", id: "", label: "" }, null, rerender)),
       isManager() ? item("🪴 Add house plant", async () => plantModal(null, await plantBook())) : null,
       item("📷 Identify a plant", () => go("plants?tab=identify")),
       ...farmItems,

@@ -1,24 +1,28 @@
-// Health: the vaccination plan for every animal and batch (from the country's and state's schedule),
-// disease alerts (outbreaks near the farm and signs of spread on it), medicines and recent treatments.
+// Health and alerts, one kind at a time: disease news and signs of spread on the farm; vaccines due, charts and free
+// camps; government subsidies and schemes; what the farm's own records say; medicines and treatments.
 
 import { api } from "../api.js";
 import { h, modal, field, formData, busy, toast, fmtDate, empty, today, relDays, confirmBox } from "../ui.js";
 import { state, farmPath, isManager, refreshFarmData, species } from "../state.js";
 import { rerender, query, go } from "../app.js";
 import { eventIcon, eventName, eventSummary } from "./events.js";
+import { publishedLine, newestFirst, isCamp, careList } from "./alerts.js";
 
-const TABS = [["plan", "💉 Vaccines"], ["alerts", "🚨 Disease alerts"], ["help", "🎁 Schemes & camps"], ["meds", "🧴 Medicines"]];
+const TABS = [["disease", "🦠 Disease"], ["vaccination", "💉 Vaccination"], ["scheme", "🏛️ Subsidies and schemes"], ["care", "🚜 Farm care"], ["meds", "🧴 Medicines"]];
+const OLD_TABS = { plan: "vaccination", alerts: "disease", help: "scheme" };
 
 export async function healthPage(el) {
-  const tab = query().get("tab") || "plan";
+  const asked = query().get("tab") || "vaccination";
+  const tab = OLD_TABS[asked] || asked;
   el.append(h("div", { class: "page-head" },
-    h("div", null, h("h1", null, "💉 Health"),
-      h("p", { class: "sub" }, "Vaccines due for each animal and batch, disease alerts for your area, free camps and government schemes, medicines and treatments.")),
+    h("div", null, h("h1", null, "💉 Health & alerts"),
+      h("p", { class: "sub" }, "Each finding is kept once, under what it is about, with the day it was published.")),
     tab === "meds" && isManager() ? h("button", { class: "btn primary", onclick: addProductModal }, "＋ Add medicine / vaccine") : null));
   el.append(h("div", { class: "tabs", role: "tablist" }, TABS.map(([k, l]) =>
     h("button", { class: k === tab ? "on" : "", role: "tab", onclick: () => go("health?tab=" + k) }, l))));
-  if (tab === "alerts") return alertsTab(el);
-  if (tab === "help") return helpTab(el);
+  if (tab === "disease") return alertsTab(el);
+  if (tab === "scheme") return helpTab(el);
+  if (tab === "care") return careTab(el);
   if (tab === "meds") return medsTab(el);
   return planTab(el);
 }
@@ -30,8 +34,15 @@ const STATUS = {
   not_recorded: ["No record", ""], done: ["Done", "ok"], too_old: ["Past the age", ""],
 };
 
+async function careTab(el) {
+  const d = await api.get(farmPath("/dashboard"));
+  el.append(h("div", { class: "card" }, h("h2", null, "🚜 From your own records"),
+    h("p", { class: "muted small" }, "Births, feed, watering and harvests that your records say are near."), careList(d.reminders)));
+}
+
 async function planTab(el) {
-  const res = await api.get(farmPath("/health/plan"));
+  const [res, found] = await Promise.all([api.get(farmPath("/health/plan")), api.get(farmPath("/health/benefits")).catch(() => ({ benefits: [] }))]);
+  const camps = newestFirst(found.benefits.filter(isCamp));
   const { plan, due } = res;
   const sched = plan.schedule;
 
@@ -43,13 +54,15 @@ async function planTab(el) {
         sched.state_note ? h("p", { class: "muted" }, "📍 " + sched.state_note) : null,
         h("p", { class: "hint" }, `Source: ${sched.authority}. Doses follow each animal's date of birth (or a batch's hatch date). Ages and intervals differ between vaccine brands: your vet and the label decide.`))
       : h("div", null, h("h2", null, "📋 No built-in schedule for your country yet"),
-        h("p", { class: "muted" }, `Built-in schedules: ${res.countries.join(", ")}. Add the vaccines your vet or animal husbandry department uses under "Schedule settings", and the plan will follow them.`)),
-    isManager() ? h("button", { class: "btn small", onclick: () => scheduleModal(plan) }, "⚙️ Schedule settings") : null));
+        h("p", { class: "muted" }, `Built-in schedules: ${res.countries.join(", ")}. Add the vaccines your vet or animal husbandry department uses under "Vaccine list", and the plan will follow them.`)),
+    isManager() ? h("button", { class: "btn small", onclick: () => scheduleModal(plan) }, "⚙️ Vaccine list: add, change or turn off") : null));
 
   el.append(h("div", { class: "card", style: { marginBottom: "14px" } },
     h("h2", null, "⏰ Due in the next 30 days"),
     due.length ? h("div", { class: "list" }, due.map((g) => dueRow(g))) : empty("✅", "No vaccines due this month."),
     plan.no_birth_date.length ? h("p", { class: "hint" }, `⚠️ No date of birth for ${plan.no_birth_date.length} animal(s) (${plan.no_birth_date.slice(0, 5).join(", ")}${plan.no_birth_date.length > 5 ? "…" : ""}): add one, even estimated, to plan their vaccines.`) : null));
+
+  if (camps.length) el.append(h("h2", { class: "section-title" }, "🎪 Free vaccination and health camps"), h("div", { class: "stack", style: { marginBottom: "14px" } }, camps.map(benefitCard)));
 
   if (!plan.subjects.length) {
     el.append(h("div", { class: "card" }, empty("💉", "Add animals with their date of birth, or batches with their hatch date, to see their vaccines.")));
@@ -82,14 +95,28 @@ function ageText(days) {
 function subjectCard(s) {
   const sp = species(s.species_id);
   const next = s.doses.filter((d) => !["done", "too_old"].includes(d.status));
-  const rest = s.doses.filter((d) => ["done", "too_old"].includes(d.status));
   return h("details", { class: "vax-subject" },
     h("summary", null,
       h("span", null, sp?.icon || "🐾", " ", h("b", null, s.tag), s.name ? ` (${s.name})` : "", s.count > 1 ? ` · ${s.count} head` : ""),
       h("span", { class: "faint small" }, ` · ${ageText(s.age_days)}${s.born_assumed ? " (counted from the start date)" : ""}`),
       h("span", { class: "vax-pills" }, next.filter((d) => ["overdue", "due", "soon"].includes(d.status)).slice(0, 3).map((d) =>
         h("span", { class: "pill plain " + STATUS[d.status][1] }, d.name.replace(/ vaccine.*$/i, ""))))),
-    h("div", { class: "table-wrap" }, h("table", null,
+    doseTable(s));
+}
+
+// vaccineChart is the chart on one animal's or flock's own page.
+export function vaccineChart(plan, type, id) {
+  const s = plan?.subjects.find((x) => x.subject_type === type && x.subject_id === id);
+  if (!s) return null;
+  return h("div", { class: "card" }, h("h2", null, "💉 Vaccine chart", h("span", { class: "spacer" }), h("a", { class: "small", href: "#/health?tab=vaccination" }, "All vaccines →")),
+    s.doses.length ? doseTable(s) : h("p", { class: "muted" }, "No vaccines in your list for this kind of animal."),
+    h("p", { class: "hint" }, "Dates are a guide: your vet and the label decide."));
+}
+
+function doseTable(s) {
+  const next = s.doses.filter((d) => !["done", "too_old"].includes(d.status));
+  const rest = s.doses.filter((d) => ["done", "too_old"].includes(d.status));
+  return h("div", null, h("div", { class: "table-wrap" }, h("table", null,
       h("thead", null, h("tr", null, h("th", null, "Vaccine"), h("th", null, "Disease"), h("th", null, "Next"), h("th", null, "Status"), h("th", null, ""))),
       h("tbody", null, [...next, ...rest].map((d) => h("tr", null,
         h("td", null, h("b", null, d.name), d.verified ? null : h("span", { class: "faint small", title: "Sources differ on the exact age or interval: check with your vet" }, " ⓘ"),
@@ -146,12 +173,10 @@ function scheduleModal(plan) {
           v.sources?.length ? h("div", { class: "small" }, v.sources.slice(0, 2).map((u, i) => h("a", { href: u, target: "_blank", rel: "noopener noreferrer", style: { marginRight: "8px" } }, `source ${i + 1}`))) : null),
         h("td", null, v.species.map((s) => species(s)?.icon || s).join(" "), v.sex ? ` (${v.sex}s)` : ""),
         h("td", { class: "small" }, whenText(v)),
-        h("td", null, v.origin !== "builtin" ? h("button", { class: "btn small", "aria-label": "Remove " + v.name, onclick: async () => {
-          if (!(await confirmBox("Remove vaccine", `Remove ${v.name} from your schedule?`, "Remove"))) return;
-          await api.del(farmPath(`/health/vaccines/${encodeURIComponent(v.id)}`)); changed = true; m.close();
-        } }, "✕") : null)))))),
-    h("button", { class: "btn", onclick: () => { m.close(); addVaccineModal(); } }, "＋ Add a vaccine"));
-  const m = modal({ title: "Schedule settings", icon: "⚙️", body, wide: true, onClose: () => { if (changed) rerender(); } });
+        h("td", null, h("button", { class: "btn small", "aria-label": "Change " + v.name, onclick: () => { m.close(); vaccineModal(v); } }, "✏️ Change"),
+          v.edited ? h("div", { class: "faint small" }, "changed by you") : null)))))),
+    h("button", { class: "btn", onclick: () => { m.close(); vaccineModal(); } }, "＋ Add a vaccine"));
+  const m = modal({ title: "Vaccine list", icon: "💉", body, wide: true, onClose: () => { if (changed) rerender(); } });
 }
 
 function whenText(v) {
@@ -166,33 +191,43 @@ function whenText(v) {
   return parts.join(", ");
 }
 
-function addVaccineModal() {
-  const err = h("p", { class: "error-text" });
-  const animals = state.species.filter((s) => s.enabled && !String(s.category || "").startsWith("fish"));
-  const boxes = animals.map((s) => h("label", { class: "check" }, h("input", { type: "checkbox", value: s.id }), ` ${s.icon} ${s.name}`));
+// vaccineModal adds a vaccine, or changes, removes or resets one.
+export function vaccineModal(v = null) {
+  const err = h("p", { class: "error-text" }), has = v?.species || [];
+  const animals = state.species.filter((s) => (s.enabled || has.includes(s.id)) && !String(s.category || "").startsWith("fish"));
+  const boxes = animals.map((s) => h("label", { class: "check" }, h("input", { type: "checkbox", value: s.id, checked: has.includes(s.id) }), ` ${s.icon} ${s.name}`));
+  const own = v && v.origin !== "builtin";
+  const url = v ? farmPath(`/health/vaccines/${encodeURIComponent(v.id)}`) : farmPath("/health/vaccines");
+  const drop = async () => {
+    if (own && !(await confirmBox("Remove vaccine", `Remove ${v.name} from your list?`, "Remove"))) return;
+    try { await api.del(url); m.close(); toast(own ? "Removed" : "Back to the official schedule"); rerender(); } catch (ex) { err.textContent = ex.message; }
+  };
   const form = h("form", { class: "form" },
-    h("div", { class: "two" }, field("name", "Vaccine", { required: true, placeholder: "e.g. Theileria vaccine" }), field("disease", "Disease it prevents", { required: true })),
-    field("controls", "What the disease does", { placeholder: "e.g. high fever, anaemia, death in crossbred calves" }),
+    h("div", { class: "two" }, field("name", "Vaccine", { required: true, value: v?.name, placeholder: "e.g. Theileria vaccine" }), field("disease", "Disease it prevents", { required: true, value: v?.disease })),
+    field("controls", "What the disease does", { value: v?.controls, placeholder: "e.g. high fever, anaemia, death in crossbred calves" }),
     h("p", { class: "muted small" }, "Given to:"), h("div", { class: "check-list" }, boxes),
-    field("sex", "Only for", { options: [["", "Both sexes"], ["female", "Females"], ["male", "Males"]] }),
-    h("div", { class: "three" }, field("first_age_days", "First dose at age (days)", { type: "number", min: 1, required: true }),
-      field("booster_after_days", "Booster after (days, 0 = none)", { type: "number", min: 0, value: 0 }),
-      field("repeat_days", "Then every (days, 0 = never)", { type: "number", min: 0, value: 365 })),
-    field("note", "Notes", { placeholder: "e.g. from the district veterinary hospital" }),
-    field("source", "Source link (optional)", { type: "url", placeholder: "https://" }),
+    field("sex", "Only for", { options: [["", "Both sexes"], ["female", "Females"], ["male", "Males"]], value: v?.sex }),
+    h("div", { class: "three" }, field("first_age_days", "First dose at age (days)", { type: "number", min: 1, required: true, value: v?.first_age_days }),
+      field("booster_after_days", "Booster after (days, 0 = none)", { type: "number", min: 0, value: v?.booster_after_days ?? 0 }),
+      field("repeat_days", "Then every (days, 0 = never)", { type: "number", min: 0, value: v ? v.repeat_days : 365 })),
+    field("note", "Notes", { value: v?.note, placeholder: "e.g. from the district veterinary hospital" }),
+    v ? null : field("source", "Source link (optional)", { type: "url", placeholder: "https://" }),
+    h("p", { class: "hint" }, "Ask your vet for the right ages where you live."),
     err,
-    h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"), h("button", { class: "btn primary" }, "Add")));
-  const m = modal({ title: "Add a vaccine", icon: "💉", body: form });
+    h("div", { class: "modal-foot" }, own ? h("button", { type: "button", class: "btn danger", onclick: drop }, "🗑️ Remove") : v?.edited ? h("button", { type: "button", class: "btn", onclick: drop }, "↩️ Official schedule") : null,
+      h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"), h("button", { class: "btn primary" }, v ? "Save" : "Add")));
+  const m = modal({ title: v ? "Change this vaccine" : "Add a vaccine", icon: "💉", body: form });
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const d = formData(form);
     const sp = boxes.map((b) => b.querySelector("input")).filter((i) => i.checked).map((i) => i.value);
+    if (!sp.length) { err.textContent = "Choose at least one kind of animal."; return; }
+    const first = Number(d.first_age_days), until = v?.until_age_days || 0;
+    const body = { name: d.name, disease: d.disease, controls: d.controls, species: sp, sex: d.sex, note: d.note, sources: v ? v.sources || [] : d.source ? [d.source] : [],
+      first_age_days: first, booster_after_days: Number(d.booster_after_days || 0), repeat_days: Number(d.repeat_days || 0), until_age_days: until && until < first ? 0 : until, months: v?.months || [] };
     try {
-      await busy(form.querySelector("button.primary"), () => api.post(farmPath("/health/vaccines"), {
-        name: d.name, disease: d.disease, controls: d.controls, species: sp, sex: d.sex, note: d.note, sources: d.source ? [d.source] : [],
-        first_age_days: Number(d.first_age_days), booster_after_days: Number(d.booster_after_days || 0), repeat_days: Number(d.repeat_days || 0),
-      }));
-      m.close(); toast("💉 Added to your schedule"); rerender();
+      await busy(form.querySelector("button.primary"), () => v ? api.put(url + "/details", body) : api.post(url, body));
+      m.close(); toast(v ? "💉 Saved" : "💉 Added to your list"); rerender();
     } catch (ex) { err.textContent = ex.message; }
   });
 }
@@ -224,13 +259,13 @@ async function alertsTab(el) {
       try { await busy(e.target, () => api.post(farmPath("/health/watch"), {})); toast("🔎 Checking official sources…"); setTimeout(rerender, 400); }
       catch (ex) { toast(ex.message, "error"); }
     } }, "Check now") : null));
-  if (pending) setTimeout(() => { if (location.hash.includes("tab=alerts")) rerender(); }, 15000);
+  if (pending) setTimeout(() => { if (location.hash.includes("tab=disease")) rerender(); }, 15000);
 
   if (!alerts.length) {
     el.append(h("div", { class: "card" }, empty("✅", "No disease alerts. Deaths and treatments you record are watched for signs of spread.")));
     return;
   }
-  el.append(h("div", { class: "stack" }, alerts.map((a) => alertCard(a))));
+  el.append(h("div", { class: "stack" }, newestFirst(alerts).map((a) => alertCard(a))));
 }
 
 function alertCard(a) {
@@ -240,15 +275,15 @@ function alertCard(a) {
     h("div", { class: "alert-head" },
       h("span", { class: "pill plain " + tone }, a.level === "alert" ? "Act now" : a.level === "warn" ? "Be ready" : "For information"),
       h("h3", null, `${icons} ${a.origin === "farm" ? a.summary : `${a.disease} · ${a.place || "your area"}`}`),
-      a.reported_on && a.origin !== "farm" ? h("span", { class: "faint small" }, `reported ${fmtDate(a.reported_on)}`) : null),
+      a.origin !== "farm" ? h("span", { class: "pill plain published" }, publishedLine(a)) : null),
     a.origin !== "farm" && a.summary ? h("p", null, a.summary) : null,
-    a.unprotected?.length ? h("p", { class: "warn-text" }, `💉 Not vaccinated against it: ${a.unprotected.join(", ")}. `, h("a", { href: "#/health?tab=plan" }, "See the vaccination plan")) : null,
+    a.unprotected?.length ? h("p", { class: "warn-text" }, `💉 Not vaccinated against it: ${a.unprotected.join(", ")}. `, h("a", { href: "#/health?tab=vaccination" }, "See the vaccination plan")) : null,
     a.advice ? h("p", null, h("b", null, "What to do: "), a.advice) : null,
     a.sources?.length ? h("p", { class: "small" }, "Sources: ", a.sources.map((s, i) => [i ? " · " : "", h("a", { href: s.url, target: "_blank", rel: "noopener noreferrer" }, s.title || "link")])) : null,
     a.origin === "watch" ? h("p", { class: "hint" }, "Found by the local agent in public reports. Confirm with your veterinary dispensary before acting on it.") : null,
     isManager() ? h("button", { class: "btn small", onclick: async () => {
-      await api.post(farmPath("/health/alerts/dismiss"), { key: a.key }); toast("Dismissed"); rerender();
-    } }, "Dismiss") : null);
+      await api.post(farmPath("/health/alerts/dismiss"), { key: a.key }); toast("Hidden. It won't be shown again."); rerender();
+    } }, "Hide this") : null);
 }
 
 // ---------- Free camps and government schemes ----------
@@ -261,10 +296,11 @@ async function helpTab(el) {
   const res = await api.get(farmPath("/health/benefits"));
   const last = res.last_check;
   const pending = last && last.status === "pending";
+  const list = newestFirst(res.benefits.filter((b) => !isCamp(b)));
   el.append(h("div", { class: "card", style: { marginBottom: "14px" } },
-    h("h2", null, "🎁 Free camps and government schemes"),
+    h("h2", null, "🏛️ Subsidies and government schemes"),
     res.agent_enabled
-      ? h("p", { class: "muted" }, "The local agent looks for free vaccination and health camps in your district, and government schemes, subsidies, insurance, loans and training that fit your animals and crops" + everyText(res.watch_at))
+      ? h("p", { class: "muted" }, "The local agent looks for government schemes, subsidies, insurance, loans and training that fit your animals and crops" + everyText(res.watch_at))
       : h("p", { class: "muted" }, "This needs the local agent (see docs/AGENT.md)."),
     last ? h("p", { class: "small" }, pending ? "⏳ Checking now… this can take 15–40 minutes on a local model." :
       last.benefits_error ? `⚠️ The last look failed (${fmtDate(last.started_at.slice(0, 10))}): ${last.benefits_error}` :
@@ -273,12 +309,12 @@ async function helpTab(el) {
       try { await busy(e.target, () => api.post(farmPath("/health/watch"), {})); toast("🔎 Checking…"); setTimeout(rerender, 400); }
       catch (ex) { toast(ex.message, "error"); }
     } }, "Check now") : null));
-  if (pending) setTimeout(() => { if (location.hash.includes("tab=help")) rerender(); }, 15000);
-  if (!res.benefits.length) {
-    el.append(h("div", { class: "card" }, empty("🎁", "Nothing found yet. The nightly check adds camps and schemes here when it finds them.")));
+  if (pending) setTimeout(() => { if (location.hash.includes("tab=scheme")) rerender(); }, 15000);
+  if (!list.length) {
+    el.append(h("div", { class: "card" }, empty("🏛️", "No subsidies or schemes found yet. The nightly check adds them here when it finds them.")));
     return;
   }
-  el.append(h("div", { class: "stack" }, res.benefits.map(benefitCard)));
+  el.append(h("div", { class: "stack" }, list.map(benefitCard)));
 }
 
 function benefitCard(b) {
@@ -289,7 +325,7 @@ function benefitCard(b) {
   ].filter(Boolean).join(" · ");
   return h("div", { class: "card alert-card info" },
     h("div", { class: "alert-head" },
-      h("span", { class: "pill plain info" }, KIND_NAMES[b.kind] || "Help on offer"),
+      h("span", { class: "pill plain info" }, KIND_NAMES[b.kind] || "Help on offer"), h("span", { class: "pill plain published" }, publishedLine(b)),
       h("h3", null, `${KIND_ICONS[b.kind] || "🎁"} ${b.title} ${icons}`),
       b.place && !b.title.toLowerCase().includes(b.place.split(/[,(]/)[0].trim().toLowerCase()) ? h("span", { class: "small" }, "📍 " + b.place) : null,
       when ? h("span", { class: "small" }, "📅 " + when) : null),
@@ -299,8 +335,8 @@ function benefitCard(b) {
     b.sources?.length ? h("p", { class: "small" }, "Sources: ", b.sources.map((s, i) => [i ? " · " : "", h("a", { href: s.url, target: "_blank", rel: "noopener noreferrer" }, s.title || "link")])) : null,
     h("p", { class: "hint" }, "Found by the local agent in public pages. Check the dates and rules with the office named before you go or pay anything."),
     isManager() ? h("button", { class: "btn small", onclick: async () => {
-      await api.post(farmPath("/health/benefits/dismiss"), { key: b.key }); toast("Dismissed"); rerender();
-    } }, "Dismiss") : null);
+      await api.post(farmPath("/health/benefits/dismiss"), { key: b.key }); toast("Hidden. It won't be shown again."); rerender();
+    } }, "Hide this") : null);
 }
 
 // ---------- Medicines and treatments ----------

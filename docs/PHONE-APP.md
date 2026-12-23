@@ -45,8 +45,9 @@ The **+ Add** button offers what fits the page you are on:
 **Reminders** are notes with a day and an optional time, like "Replace the queen tomorrow at 7". Each animal,
 flock, hive, plot, house plant and compost or fodder store has a **🔔 Reminders** box at the top of its page, with
 ready-made titles for that kind of thing. They can repeat (every day, week, month, year or few days); marking a
-repeating one done brings back the next. Today has a **🔔 Reminders** button for the whole list and its history,
-and reminders due within 3 days appear among the tasks with **✔ Done** and **⏰ Tomorrow**. At its time the phone shows
+repeating one done brings back the next. **Today's tasks** on the Today page
+holds only these: what you or your assistant added ("remind me to add fertilizer to the tomato plot tomorrow"), with
+**✔ Done** and **⏰ Tomorrow**, and what is coming up. Tap its heading to fold it away. At its time the phone shows
 a notice with the same two buttons (Android may hold it back by a few minutes to save the battery; without a time it
 comes at 8 am). Reminders added on the laptop reach the phone at the next sync and get their notice too.
 
@@ -90,13 +91,14 @@ own page; the arrow at the top or the phone's back button returns.
 
 | Tab | |
 |---|---|
-| 🏡 Today | Head counts per species (tap one to see that species' animals), quick actions (find an animal, scan a tag, identify a plant, watering), today's tasks (tap one to open the animal, flock, plant or plot it is about) and, for owners and managers, money for the last 12 months |
+| 🏡 Today | Head counts per species (tap one to see that species' animals), quick actions (find an animal, scan a tag, identify a plant, watering), **Alerts** in four parts, **today's tasks** (only the ones you or your assistant added; tap the heading to fold them, tap one to open what it is about) and, for owners and managers, money for the last 12 months |
 | 🐄 Animals | Species down the left; tap one to list its animals, flocks and batches, or search by tag or name, or tap 📷 to scan a QR label. An animal's page has **Overview** (a chart of the last 30 days' milk, with a warning when the week falls 15 % or more; parents and offspring open their own pages, milk in one step, breeding record, and its **QR label** to print or share), **Money** (spent on it, its share of shared costs, earned, every entry), **Offspring**, **History**, **Health** and **Photos** (take or choose up to 6; the newest is shown at the top of the page). A flock's page has the same with an egg chart, and both have **Family** and **Vaccines**. **✏️ Edit** changes name, ear tag, breed, sex, birth date and notes |
 | 🪴 Plants | **📷 Identify a plant from a photo**: take a photo or pick one; the laptop's local agent names it and gives care for your climate, then **Add to my plants** puts it on your list. Each plant's page has one-tap **Watered** and **Fed**, **Care**, **Schedule**, **History**, **Details** and **Photos**, and **✏️ Edit**. Propagation batches |
 | 🌾 Crops | Plots with day of crop, stage, harvest window and today's irrigation with one-tap **Watered**. A plot's page has **Overview**, **Crops**, **Watering** (the 7-day plan, skipped days and why), **Fertilizer**, **Work log** and **Money**, and **✏️ Edit** for managers |
 | ⚙️ Settings | One page of cards: **Sync** (when it last synced, **Sync now**, pair or unpair), **Look**, **Language** (English, தமிழ் or हिन्दी), **Farm** (switch farm, **All features**: the full Farm Manager running on the phone), **Assistant**, **Notifications** and **About** |
 | 🔔 | Each morning from 5 am, a notice with the plots to water today, when and how much, and the ones to skip because rain is coming. The phone checks the forecast itself, so it works without the laptop (Android asks once for permission to show notifications) |
-| 🌅 | One farm update each morning from 6 am: disease alerts and free camps or schemes found by the laptop's nightly check, and vaccines due this week or overdue, with the disease each one prevents. New alerts or schemes found during the day (for example after **Check now**) are shown as soon as the phone sees them, but never between 10 pm and 6 am. The phone gets the night's findings at its first sync with the laptop |
+| 🚨 Alerts | **Disease** (outbreaks from government and official reports), **Vaccines** (doses due for your animals, and free vaccination camps), **Schemes** (subsidies, loans, insurance, training) and **Care** (what the app works out from your records). Each finding shows the day it was published, or the day it was found when the page gives none, newest first |
+| 🌅 | One farm update each morning from 6 am, only when there is something new: disease alerts and free camps or schemes found by the laptop's nightly check, and vaccines due this week or overdue, with the disease each one prevents. **Each is told once**; after that it stays under Alerts. New alerts or schemes found during the day (for example after **Check now**) are shown as soon as the phone sees them, but never between 10 pm and 6 am. The phone gets the night's findings at its first sync with the laptop |
 
 **QR labels:** a label made on the phone holds just the tag (`farm-manager:COW-26-0002`), so it works
 wherever it is scanned. The scanner is Google's, in Play services: the app needs no camera permission and

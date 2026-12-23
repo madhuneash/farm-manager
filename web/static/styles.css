@@ -1,8 +1,12 @@
 /* Farm Manager: living farm theme.
    The scene behind the app follows the time of day (day, dusk, night) or the user's choice. */
 
+/* The animal and crop stickers, drawn for this app (android/stickers) in the look of the tab icons. */
+@font-face { font-family: "Farm Stickers"; src: url("stickers.ttf"); font-display: block;
+  unicode-range: U+FE0F,U+2615,U+1F330,U+1F331,U+1F332,U+1F333,U+1F334,U+1F335,U+1F336,U+1F338,U+1F339,U+1F33A,U+1F33B,U+1F33C,U+1F33D,U+1F33E,U+1F33F,U+1F340,U+1F342,U+1F343,U+1F345,U+1F346,U+1F347,U+1F348,U+1F349,U+1F34A,U+1F34B,U+1F34C,U+1F34D,U+1F34E,U+1F34F,U+1F360,U+1F36B,U+1F383,U+1F38B,U+1F403,U+1F404,U+1F407,U+1F409,U+1F40E,U+1F410,U+1F411,U+1F413,U+1F414,U+1F415,U+1F416,U+1F41B,U+1F41D,U+1F41F,U+1F420,U+1F423,U+1F425,U+1F426,U+1F43E,U+1F577,U+1F952,U+1F954,U+1F955,U+1F95A,U+1F95B,U+1F95C,U+1F965,U+1F966,U+1F96C,U+1F96D,U+1F983,U+1F986,U+1F990,U+1F99A,U+1F9C4,U+1F9C5,U+1FAB0,U+1FAB1,U+1FAB4,U+1FAD8,U+1FADA; }
+
 :root {
-  --font: "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans", "Noto Sans Tamil", sans-serif;
+  --font: "Farm Stickers", "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans", "Noto Sans Tamil", sans-serif;
   --radius: 18px;
   --radius-sm: 10px;
   --shadow: 0 10px 30px rgba(20, 50, 30, .18);
@@ -151,7 +155,7 @@ html[data-time="night"] .barn-wall { fill: #6b1f18; }
 .sway.s2 { animation-duration: 7s; animation-delay: -2s; }
 .sway.s3 { animation-duration: 5.5s; animation-delay: -4s; }
 
-.emoji { font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
+.emoji { font-family: "Farm Stickers", "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
 .walker { animation: walk 70s linear infinite; }
 .w-goat { animation-duration: 90s; animation-delay: -45s; }
 .bob { animation: bob .7s ease-in-out infinite alternate; }
@@ -730,3 +734,28 @@ img.boot-logo { font-size: 0; }
 .btn.wide { width: 100%; justify-content: center; }
 details.more > summary { cursor: pointer; color: var(--text-soft); font-size: .9rem; padding: 4px 0; }
 details.more[open] > summary { margin-bottom: 8px; }
+
+/* Rows that open when held, right-clicked or chosen with Enter */
+.holdable { cursor: pointer; border-radius: 10px; transition: background .15s; touch-action: manipulation; -webkit-touch-callout: none; }
+.holdable:hover, .holdable:focus-visible { background: var(--primary-soft); }
+.holdable.holding { background: var(--primary-soft); user-select: none; -webkit-user-select: none; box-shadow: inset 3px 0 0 var(--primary); }
+
+/* Cards that fold away */
+.fold > summary { cursor: pointer; list-style: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary h2 { margin: 0; }
+.fold > summary h2::after { content: "▾"; margin-left: 10px; color: var(--text-faint); transition: transform .15s; }
+.fold:not([open]) > summary h2::after { transform: rotate(-90deg); }
+.fold[open] > summary { margin-bottom: 12px; }
+
+.pill.published { text-transform: none; }
+.crop-picker { display: grid; gap: 10px; }
+.crop-picker button.item { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.form .label { font-weight: 600; margin-bottom: 4px; }
+.card > .list + .actions, .card > .facts + .actions, .card > .hint + .actions { margin-top: 12px; }
+.crop-picker p { margin: 0; }
+.crop-picker p:empty { display: none; }
+.scene .emoji { font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
+.rem.task { flex-wrap: wrap; }
+.rem.task .grow { flex: 1 1 200px; min-width: 0; }
+.rem.task .grow a { color: inherit; }

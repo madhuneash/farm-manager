@@ -1,7 +1,7 @@
-// Package assistant serves read-only farm tools to a personal AI assistant over MCP (JSON-RPC over HTTP).
+// Package assistant serves farm tools to a personal AI assistant over MCP (JSON-RPC over HTTP).
 //
 // It is off unless a token file exists. Every request must carry that token, the tools act for one
-// account (and only see what that account's role on each farm allows), nothing can be changed, and
+// account (and only see what that account's role on each farm allows), no record can be changed, and
 // every call is written to an audit log without its arguments' words. See docs/ASSISTANT.md.
 package assistant
 
@@ -132,12 +132,13 @@ func result(id, v any) map[string]any {
 	return map[string]any{"jsonrpc": "2.0", "id": id, "result": v}
 }
 
-const instructions = "Read-only access to the owner's Farm Manager: animals (each with an ID tag such as COW-26-0001), " +
+const instructions = "Access to the owner's Farm Manager: animals (each with an ID tag such as COW-26-0001), " +
 	"breeding and due dates, health and withdrawal periods, feed stock, money (setup costs, running costs, income and profit per species and crop), " +
 	"crop plots with watering and fertilizer plans, house plants with watering and feeding schedules, and today's tasks. " +
 	"Use these tools for any question about the farm, the animals, the crops or the house plants. Start with farm_overview when unsure. " +
 	"Figures come from the tools; never estimate or add them up yourself. Money is in the farm's own currency, named in each answer. " +
-	"Nothing can be changed through these tools: to record something, the owner uses the Farm Manager app."
+	"When the owner asks to be reminded of a job on the farm, or to add a task, use add_reminder. " +
+	"Nothing else can be changed through these tools: to record something else, the owner uses the Farm Manager app."
 
 func (s *Server) rpc(r *http.Request, msg map[string]any) map[string]any {
 	t0 := s.now()

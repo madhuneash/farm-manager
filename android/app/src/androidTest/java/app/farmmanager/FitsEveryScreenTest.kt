@@ -239,7 +239,7 @@ class FitsEveryScreenTest {
                 on { Ui.quickAdd = true }; tap("A death"); tap("Choose a day"); at("calendar")
                 return
             }
-            compose.waitForIdle(); Thread.sleep(1500); at("today"); down("today", 3)
+            compose.waitForIdle(); Thread.sleep(1500); at("today"); down("today", 4)
             press(t("Notifications")); at("bell")
             on { }; tools.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK); compose.waitForIdle()
             press(t("Hide amounts")); at("amounts hidden")
@@ -261,7 +261,8 @@ class FitsEveryScreenTest {
             val feed = m.feedTracks.first().s("id")
             for ((name, page) in listOf("animal" to Page.Animal(ids.s("animal")), "batch" to Page.Batch(ids.s("batch")), "plant" to Page.Plant(ids.s("plant")),
                 "plot" to Page.Plot(ids.s("plot")), "hive" to Page.Hive(ids.s("hive")), "store" to Page.Store(ids.s("store")), "feed item" to Page.FeedItem(feed),
-                "reminders" to Page.Reminders, "feed prices" to Page.Feed, "identify" to Page.Identify, "vaccine list" to Page.Vaccines)) {
+                "reminders" to Page.Reminders, "feed prices" to Page.Feed, "identify" to Page.Identify, "vaccine list" to Page.Vaccines, "disease alerts" to Page.Alerts(AlertPart.Disease),
+                "vaccination alerts" to Page.Alerts(AlertPart.Vaccination), "schemes" to Page.Alerts(AlertPart.Schemes), "farm care" to Page.Alerts(AlertPart.Care))) {
                 on { m.open(page) }; at(name)
                 val tabs = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasAnyAncestor(hasTestTag("page")))
                 for (i in 1 until tabs.fetchSemanticsNodes().size) {

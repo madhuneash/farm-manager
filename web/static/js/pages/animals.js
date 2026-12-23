@@ -1,12 +1,15 @@
 // Animals: list by species, add animal / batch, and the profile page for one animal or batch.
 
 import { api } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate, age, relDays, daysFromToday, empty, confirmBox, promptBox } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate, age, relDays, daysFromToday, empty, confirmBox } from "../ui.js";
 import { state, farmPath, species, enabledSpecies, isManager, locationOptions, locationLabel, conv, cur } from "../state.js";
 import { go, query, rerender } from "../app.js";
 import { notesCard } from "./notes.js";
 import { eventModal, animalEvents, batchEvents, eventIcon, eventName, eventSummary } from "./events.js";
 import { growthCard } from "./growth.js";
+import { correctable, holdHint } from "./correct.js";
+import { familyCard, parentsFields } from "./family.js";
+import { vaccineChart } from "./health.js";
 
 // The growth card goes right under the profile's first card.
 async function withGrowth(el, id, body) {
@@ -113,8 +116,9 @@ function speciesOptions(filter) {
     .map((s) => [s.id, `${s.icon} ${s.name}${KIND[s.category] ? " · " + KIND[s.category] : ""}`]);
 }
 
-export function addAnimalModal(preset = "") {
-  const opts = speciesOptions((s) => s.mode === "individual");
+// birds asks for a breeding bird with its own ID: a rooster, hen, drake…
+export function addAnimalModal(preset = "", birds = false) {
+  const opts = speciesOptions((s) => birds ? s.category === "poultry" : s.mode === "individual" || s.id === preset);
   const err = h("p", { class: "error-text" });
   const def = opts.find((o) => o[0] === preset) ? preset : (opts.find((o) => species(o[0]).mode === "individual") || opts[0])[0];
   const form = h("form", { class: "form" },
@@ -133,7 +137,7 @@ export function addAnimalModal(preset = "") {
     h("p", { class: "hint" }, "The app gives it the next ID automatically, e.g. COW-26-0004."),
     err,
     h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"), h("button", { class: "btn primary" }, "Add animal")));
-  const m = modal({ title: "Add an animal", icon: "🐄", body: form });
+  const m = modal({ title: birds ? "Add a breeding bird" : "Add an animal", icon: birds ? "🐓" : "🐄", body: form });
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const d = formData(form);
@@ -158,6 +162,8 @@ export function addBatchModal(preset = "") {
   const def = opts.find((o) => o[0] === preset) ? preset : (opts.find((o) => species(o[0]).mode === "batch") || opts[0])[0];
   const stageWrap = h("div");
   const purposeWrap = h("div");
+  const parentsWrap = h("div");
+  let parents = null;
   const info = h("div", { class: "hint" });
   const speciesSel = field("species_id", "Species", { options: opts, value: def, required: true });
   const drawSpecies = () => {
@@ -170,6 +176,13 @@ export function addBatchModal(preset = "") {
     if (s.ph) bits.push(`pH ${s.ph.min}–${s.ph.max}`);
     if (s.target_harvest_g) bits.push(`harvest ${s.target_harvest_g.min}–${s.target_harvest_g.max} g`);
     info.textContent = bits.join(" · ");
+    parents = null;
+    clear(parentsWrap);
+    if (!s.category.startsWith("fish")) parentsWrap.append(h("details", { class: "more", ontoggle: async (e) => {
+      if (!e.target.open || parents) return;
+      const mine = await parentsFields(s.id);
+      if (e.target.isConnected) { parents = mine; e.target.append(mine.el); }
+    } }, h("summary", null, "👪 Parents (rooster, hens or the flock it was bred from)")));
   };
   speciesSel.querySelector("select").addEventListener("change", drawSpecies);
   const form = h("form", { class: "form" },
@@ -182,6 +195,7 @@ export function addBatchModal(preset = "") {
     isManager() ? field("cost_kind", "Count cost as", { options: [["running", "Running cost"], ["setup", "Setup cost (starting stock)"]] }) : null,
     field("born_on", "Hatched or born on (if older when they arrived)", { type: "date", max: today() }),
     h("p", { class: "hint" }, "Vaccines follow the age of the animals. Leave it empty if they were hatched or born on the start date."),
+    parentsWrap,
     err,
     h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"), h("button", { class: "btn primary" }, "Start batch")));
   drawSpecies();
@@ -195,7 +209,7 @@ export function addBatchModal(preset = "") {
       const b = await busy(form.querySelector("button.primary"), () => api.post(farmPath("/batches"), {
         species_id: d.species_id, live_count: Number(d.live_count), stage: d.stage, purpose: d.purpose, name: d.name,
         location_id: d.location_id || null, start_date: d.start_date, cost_minor: cost, cost_kind: d.cost_kind || "running",
-        born_on: d.born_on || null,
+        born_on: d.born_on || null, ...(parents ? parents.read() : {}),
       }));
       m.close();
       toast(`${species(b.species_id).icon} ${b.tag} started`);
@@ -281,22 +295,13 @@ function printLabel(tag, src) {
   img.onload = () => w.print();
 }
 
-function timeline(events, onVoid) {
+function timeline(events) {
   if (!events.length) return empty("📝", "No history yet.");
-  return h("div", { class: "timeline" }, events.map((e) =>
+  return h("div", { class: "timeline" }, holdHint(), events.map((e) => correctable(
     h("div", { class: "tl" + (e.voided_at ? " voided" : ""), "data-ico": eventIcon(e.type) },
-      h("div", { class: "row" }, h("span", { class: "what" }, eventName(e.type)), h("span", { class: "faint" }, fmtDate(e.date)),
-        isManager() && !e.voided_at && !e.data?.opening ? h("button", { class: "btn ghost small", title: "Void this entry", onclick: () => onVoid(e) }, "↩︎ Void") : null),
+      h("div", { class: "row" }, h("span", { class: "what" }, eventName(e.type)), h("span", { class: "faint" }, fmtDate(e.date))),
       h("div", { class: "detail" }, eventSummary(e)),
-      h("div", { class: "by" }, `by ${e.created_by_name}`))));
-}
-
-async function voidEvent(e) {
-  const reason = await promptBox("Void this entry?", "Reason (kept in the history)", "e.g. entered twice");
-  if (reason === null) return;
-  await api.post(farmPath(`/events/${e.id}/void`), { reason });
-  toast("↩︎ Entry voided");
-  rerender();
+      h("div", { class: "by" }, `by ${e.created_by_name}`)), "event", e, `${eventName(e.type)} · ${fmtDate(e.date)}`)));
 }
 
 function fact(k, v) { return h("div", { class: "fact" }, h("div", { class: "k" }, k), h("div", { class: "v" }, v ?? "—")); }
@@ -338,11 +343,17 @@ function familyTree(tree, kids) {
       h("p", { class: "faint" }, "None recorded."));
 }
 
+// withVaccines loads a profile together with the farm's vaccine plan, for its chart.
+async function withVaccines(path) {
+  const [d, health] = await Promise.all([api.get(farmPath(path)), api.get(farmPath("/health/plan")).catch(() => null)]);
+  return { ...d, vaccines: health?.plan };
+}
+
 // ---------- Animal profile ----------
 
 export async function animalProfile(el, id) { return withGrowth(el, id, animalProfileBody); }
 async function animalProfileBody(el, id) {
-  const d = await api.get(farmPath(`/animals/${id}`));
+  const d = await withVaccines(`/animals/${id}`);
   const a = d.animal, sp = d.species;
   const reload = () => rerender();
   const events = d.events;
@@ -403,10 +414,12 @@ async function animalProfileBody(el, id) {
         types.map((t) => h("button", { class: "btn small" + (["birth", "service"].includes(t) ? " primary" : ""), onclick: () => eventModal("animal", a, t, reload) }, `${eventIcon(t)} ${eventName(t)}`)))),
       preg,
       h("div", { class: "grid cols-2" },
-        h("div", { class: "card" }, h("h2", null, "🕘 History"), timeline(events, voidEvent)),
+        h("div", { class: "card" }, h("h2", null, "🕘 History"), timeline(events)),
         h("div", { class: "stack" },
           moneyBlock(d.money),
           familyTree(d.tree, d.offspring),
+          familyCard("animal", a, d.family),
+          vaccineChart(d.vaccines, "animal", a.id),
           a.sex === "female" && d.performance.births ? h("div", { class: "card" }, h("h2", null, "📊 Breeding record"),
             h("div", { class: "facts" },
               fact("Births", d.performance.births),
@@ -449,7 +462,7 @@ function editAnimal(a, done) {
 
 export async function batchProfile(el, id) { return withGrowth(el, id, batchProfileBody); }
 async function batchProfileBody(el, id) {
-  const d = await api.get(farmPath(`/batches/${id}`));
+  const d = await withVaccines(`/batches/${id}`);
   const b = d.batch, sp = d.species;
   const reload = () => rerender();
   const fish = (sp.category || "").startsWith("fish");
@@ -501,8 +514,8 @@ async function batchProfileBody(el, id) {
       h("div", { class: "card" }, h("h2", null, "⚡ Record"), h("div", { class: "actions" },
         types.map((t) => h("button", { class: "btn small", onclick: () => eventModal("batch", b, t, reload) }, `${eventIcon(t)} ${eventName(t)}`)))),
       h("div", { class: "grid cols-2" },
-        h("div", { class: "card" }, h("h2", null, "🕘 History"), timeline(d.events, voidEvent)),
-        h("div", { class: "stack" }, moneyBlock(d.money)))));
+        h("div", { class: "card" }, h("h2", null, "🕘 History"), timeline(d.events)),
+        h("div", { class: "stack" }, familyCard("batch", b, d.family), vaccineChart(d.vaccines, "batch", b.id), moneyBlock(d.money)))));
 }
 
 function fishTargets(sp, sample) {

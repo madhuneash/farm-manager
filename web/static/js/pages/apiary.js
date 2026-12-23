@@ -3,10 +3,11 @@
 // moves and losses. The apiary page adds up honey per box per year and the money.
 
 import { api, newId, postQueued } from "../api.js";
-import { h, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, promptBox, age } from "../ui.js";
+import { h, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, age } from "../ui.js";
 import { farmPath, isManager, cur } from "../state.js";
 import { notesCard } from "./notes.js";
 import { rerender, go } from "../app.js";
+import { correctable, holdHint } from "./correct.js";
 
 const LOG = {
   inspection: ["🔍", "Inspection"], harvest: ["🍯", "Harvest"], feed: ["🥣", "Feeding"], treatment: ["💊", "Treatment"],
@@ -168,18 +169,12 @@ function historyCard(logs) {
     return bits.filter(Boolean).join(" · ");
   };
   return h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, "🕘 Hive record"),
-    logs.length ? h("div", { class: "timeline" }, logs.slice(0, 60).map((l) =>
-      h("div", { class: "tl" + (l.voided_at ? " voided" : ""), "data-ico": (LOG[l.type] || LOG.note)[0] },
+    logs.length ? h("div", { class: "timeline" }, holdHint(), logs.slice(0, 60).map((l) =>
+      correctable(h("div", { class: "tl" + (l.voided_at ? " voided" : ""), "data-ico": (LOG[l.type] || LOG.note)[0] },
         h("div", { class: "what" }, (LOG[l.type] || LOG.note)[1]),
         detail(l) ? h("div", { class: "detail" }, detail(l)) : null,
         l.notes ? h("div", { class: "detail" }, l.notes) : null,
-        h("div", { class: "by" }, `${fmtDate(l.date)} · ${l.created_by_name}`, l.voided_at ? ` · void: ${l.void_reason}` : "",
-          !l.voided_at && isManager() && l.type !== "split" ? h("button", { class: "btn ghost small", onclick: async () => {
-            const reason = await promptBox("Void this entry", "Why is it wrong?");
-            if (!reason) return;
-            await api.post(farmPath(`/hive-logs/${l.id}/void`), { reason });
-            toast("Entry voided"); rerender();
-          } }, "Void") : null)))) : empty("🔍", "Nothing logged yet. Tap 🔍 Inspect after each look inside."));
+        h("div", { class: "by" }, `${fmtDate(l.date)} · ${l.created_by_name}`, l.voided_at ? ` · void: ${l.void_reason}` : "")), "hive", l, `${(LOG[l.type] || LOG.note)[1]} · ${fmtDate(l.date)}`))) : empty("🔍", "Nothing logged yet. Tap 🔍 Inspect after each look inside."));
 }
 
 // ---------- Forms ----------

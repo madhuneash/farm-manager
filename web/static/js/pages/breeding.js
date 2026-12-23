@@ -30,15 +30,16 @@ export async function breedingPage(el) {
 }
 
 async function pairingChecker() {
-  const animals = await api.get(farmPath("/animals"));
-  const females = animals.filter((a) => a.sex === "female" && species(a.species_id).category === "livestock");
+  const [animals, batches] = await Promise.all([api.get(farmPath("/animals")), api.get(farmPath("/batches"))]);
+  // A flock can be checked against a rooster as well as a single female.
+  const females = [...animals.filter((a) => a.sex === "female"), ...batches.filter((b) => !(species(b.species_id).category || "").startsWith("fish")).map((b) => ({ ...b, nickname: b.name }))];
   const result = h("div", { style: { marginTop: "10px" } });
-  const dam = h("select", null, h("option", { value: "" }, "Choose female…"), females.map((a) => h("option", { value: a.id }, `${species(a.species_id).icon} ${a.tag}${a.nickname ? " · " + a.nickname : ""}`)));
+  const dam = h("select", null, h("option", { value: "" }, "Choose female or flock…"), females.map((a) => h("option", { value: a.id }, `${species(a.species_id).icon} ${a.tag}${a.nickname ? " · " + a.nickname : ""}`)));
   const sire = h("select", null, h("option", { value: "" }, "Choose male…"));
   dam.addEventListener("change", () => {
-    const d = animals.find((a) => a.id === dam.value);
+    const d = females.find((a) => a.id === dam.value);
     clear(sire).append(h("option", { value: "" }, "Choose male…"),
-      animals.filter((a) => d && a.sex === "male" && a.species_id === d.species_id).map((a) => h("option", { value: a.id }, `${a.tag}${a.nickname ? " · " + a.nickname : ""}`)));
+      ...animals.filter((a) => d && a.sex === "male" && a.species_id === d.species_id).map((a) => h("option", { value: a.id }, `${a.tag}${a.nickname ? " · " + a.nickname : ""}`)));
     clear(result);
   });
   sire.addEventListener("change", async () => {
@@ -46,11 +47,11 @@ async function pairingChecker() {
     if (!dam.value || !sire.value) return;
     const r = await api.get(farmPath(`/breeding/check?dam=${dam.value}&sire=${sire.value}`));
     result.append(h("div", { class: "banner " + (r.related ? "alert" : "info") }, r.related ? "⚠️" : "✅",
-      r.related ? `Not recommended: they are ${r.relation}. Inbreeding raises the risk of weak or sick young.` : "No close relation found in your records (checked 2 generations)."));
+      r.related ? `Not recommended: they are ${r.relation}. Inbreeding raises the risk of weak or sick young.` : "No close relation found in your records."));
   });
   return h("div", { class: "card" }, h("h2", null, "🧬 Check a pairing"),
-    h("p", { class: "muted small" }, "Before mating, check that the two animals aren't closely related."),
-    h("div", { class: "form" }, h("label", null, "Female", dam), h("label", null, "Male", sire)), result);
+    h("p", { class: "muted small" }, "Before mating, check that the two aren't closely related. Works for hens and flocks too."),
+    h("div", { class: "form" }, h("label", null, "Female or flock", dam), h("label", null, "Male", sire)), result);
 }
 
 function cycleTable() {

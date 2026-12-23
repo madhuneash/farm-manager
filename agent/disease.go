@@ -27,7 +27,8 @@ type watchRequest struct {
 		ID      string `json:"id"`
 		Disease string `json:"disease"`
 	} `json:"vaccines"`
-	Known []string `json:"known"` // outbreaks already reported to this farm, to update rather than repeat
+	KnownHelp []string `json:"known_help"` // schemes and camps already reported
+	Known     []string `json:"known"`      // outbreaks already reported to this farm, to update rather than repeat
 }
 
 type watchAlert struct {
@@ -59,6 +60,8 @@ Use web search to find animal disease outbreaks reported in the last 60 days tha
 Prefer official and reliable sources, in this order: the national veterinary or animal husbandry department and its press releases, state animal husbandry departments and district administrations, WOAH (World Organisation for Animal Health) WAHIS reports, national disease forecasting bulletins (in India, ICAR-NIVEDI's NADRES district forewarnings), and established news outlets quoting officials. Ignore rumours, social media posts and undated pages. Never invent an outbreak: if you find nothing recent and credible, return an empty alerts list.
 
 For each outbreak give: the disease; the ids of the farm's species it affects; level "alert" (in the farm's district or next to it), "warn" (elsewhere in the state, or a forecast of high risk for the district) or "info" (elsewhere in the country); the place and scope (district, neighbouring, state or country); the date it was reported (YYYY-MM-DD); a short factual summary (cases, deaths, official action such as ring vaccination or movement bans); practical advice for this farm (vaccinate, keep animals in, stop buying animals, disinfect, who to call); the ids of the farm's vaccines that protect against it; and the sources you used.
+
+"known" lists outbreaks this farm already has. If one is still current, give it again with exactly the same disease and place; never reword it as something new.
 
 Answer with ONLY one JSON object, no other text:
 {"summary": "one or two sentences on what you checked and found",

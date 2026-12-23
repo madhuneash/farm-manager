@@ -54,7 +54,7 @@ export function batchEvents(b, sp) {
   if (fish) list.push("sample");
   else list.push("weigh");
   list.push("stage", "stock", "death", "cull", fish ? "harvest" : "sale", "treatment", "vaccination", "move", "split");
-  if (b.dam_id || sp.category === "livestock") list.push("promote");
+  if (!fish) list.push("promote");
   list.push("note", "close");
   if (isManager()) list.push("removed");
   return list;

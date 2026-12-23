@@ -482,7 +482,7 @@ func (s *Store) FinishWatch(ctx context.Context, farmID, runID, summary string, 
 		knownVaccine[v.ID] = true
 	}
 	return s.withTx(ctx, func(tx *sql.Tx) error {
-		if err := rekey(ctx, tx, "disease_alerts", "watch", "disease", farmID); err != nil {
+		if err := mergeFindings(ctx, tx, "disease_alerts", farmID); err != nil {
 			return err
 		}
 		for _, f := range found {
@@ -510,13 +510,16 @@ func (s *Store) FinishWatch(ctx context.Context, farmID, runID, summary string, 
 			}
 			spJSON, _ := json.Marshal(nonNil(sp))
 			srcJSON, _ := json.Marshal(map[string]any{"sources": nonNilSources(f.Sources), "vaccine_ids": nonNil(vids)})
-			key := findingKey("watch", f.Disease, f.Place)
-			_, err := tx.ExecContext(ctx, `INSERT INTO disease_alerts(id,farm_id,origin,key,disease,species,level,place,scope,reported_on,summary,advice,sources,found_at,updated_at)
+			have, err := findings(ctx, tx, "disease_alerts", farmID)
+			if err != nil {
+				return err
+			}
+			key := keyFor(have, "disease_alerts", "watch", stored{name: f.Disease, place: f.Place, reported: f.ReportedOn})
+			_, err = tx.ExecContext(ctx, `INSERT INTO disease_alerts(id,farm_id,origin,key,disease,species,level,place,scope,reported_on,summary,advice,sources,found_at,updated_at)
 				VALUES (?,?,'watch',?,?,?,?,?,?,?,?,?,?,?,?)
 				ON CONFLICT(farm_id,key) DO UPDATE SET species=excluded.species, level=excluded.level, scope=excluded.scope,
-				  reported_on=CASE WHEN excluded.reported_on > disease_alerts.reported_on THEN excluded.reported_on ELSE disease_alerts.reported_on END,
-				  summary=excluded.summary, advice=excluded.advice, sources=excluded.sources, updated_at=excluded.updated_at,
-				  dismissed_at=CASE WHEN excluded.reported_on > disease_alerts.reported_on THEN NULL ELSE disease_alerts.dismissed_at END`,
+				  reported_on=CASE WHEN disease_alerts.reported_on='' THEN excluded.reported_on ELSE disease_alerts.reported_on END,
+				  summary=excluded.summary, advice=excluded.advice, sources=excluded.sources, updated_at=excluded.updated_at`,
 				NewID(), farmID, clipRunes(key, 300), f.Disease, string(spJSON), f.Level, clipRunes(f.Place, 160), clipRunes(f.Scope, 40), f.ReportedOn,
 				clipRunes(f.Summary, 1200), clipRunes(f.Advice, 1200), string(srcJSON), now, now)
 			if err != nil {
@@ -556,46 +559,6 @@ func findingKey(prefix, name, place string) string {
 		return strings.Join(strings.Fields(b.String()), " ")
 	}
 	return clipRunes(prefix+"|"+norm(name)+"|"+norm(place), 300)
-}
-
-// rekey brings rows saved before findingKey under it, merging duplicates into the most recently updated one.
-func rekey(ctx context.Context, tx *sql.Tx, table, prefix, nameCol, farmID string) error {
-	rows, err := tx.QueryContext(ctx, "SELECT id, key, "+nameCol+", place FROM "+table+" WHERE farm_id=? AND key LIKE ? ORDER BY updated_at DESC", farmID, prefix+"|%")
-	if err != nil {
-		return err
-	}
-	type row struct{ id, key, want string }
-	var all []row
-	for rows.Next() {
-		var r row
-		var name, place string
-		if err := rows.Scan(&r.id, &r.key, &name, &place); err != nil {
-			rows.Close()
-			return err
-		}
-		r.want = findingKey(prefix, name, place)
-		all = append(all, r)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	kept := map[string]bool{}
-	for _, r := range all {
-		if kept[r.want] {
-			if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE id=?", r.id); err != nil {
-				return err
-			}
-			continue
-		}
-		kept[r.want] = true
-		if r.key != r.want {
-			if _, err := tx.ExecContext(ctx, "UPDATE "+table+" SET key=? WHERE id=?", r.want, r.id); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }
 
 // LastWatch returns the most recent check, or nil when there has been none.

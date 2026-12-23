@@ -243,6 +243,7 @@ fun MainScreen(m: AppModel) {
                                     is Page.Store -> StoreDetail(m)
                                     is Page.FeedItem -> FeedItemDetail(m, page.id)
                                     is Page.Vaccines -> VaccinesScreen(m)
+                                    is Page.Alerts -> AlertsScreen(m, page.part)
                                 }
                             }
                         }
@@ -319,10 +320,12 @@ fun quickContext(m: AppModel): QuickContext? = when (val p = m.page) {
     else -> null
 }
 
-/** The urgent tasks for the top bar's ticker: alerts first, then warnings. */
+/**
+ * What the ticker and the bell call for: the farmer's own tasks due today or overdue, then what can't wait on the
+ * farm itself. Disease news, vaccines and schemes stay on the Alerts page: they would say the same every day.
+ */
 fun urgentTasks(d: JSONObject?): List<JSONObject> =
-    d?.optJSONArray("reminders").list { getJSONObject(it) }.filter { it.s("level") == "alert" || it.s("level") == "warn" }
-        .sortedBy { if (it.s("level") == "alert") 0 else 1 }
+    ownTasks(d).filter { it.optInt("days_left") <= 0 } + inPart(d, AlertPart.Care).filter { it.s("level") == "alert" }
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -378,6 +381,7 @@ private fun PageTitle(m: AppModel) {
         is Page.Reminders -> t("Reminders")
         is Page.Feed -> t("Feed prices")
         is Page.Vaccines -> t("Vaccines")
+        is Page.Alerts -> t("Alerts")
         is Page.Identify -> t("Identify a plant")
         else -> null
     }
@@ -512,22 +516,8 @@ fun TodayScreen(m: AppModel) {
                 }
             }
         }
-        val tasks = d.optJSONArray("reminders").list { getJSONObject(it) }
-        item {
-            Panel {
-                Row(Modifier.fillMaxWidth().clickable { m.open(Page.Reminders) }, verticalAlignment = Alignment.CenterVertically) {
-                    Text("🔔", fontSize = 22.sp)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(t("Reminders"), fontWeight = FontWeight.Bold)
-                        Text(if (m.openNotes > 0) t("%d open").format(m.openNotes) else t("Add notes for yourself and the team, with a day and time."), fontSize = 12.sp, color = Muted)
-                    }
-                    Chevron()
-                }
-            }
-        }
-        item { ListHead(t("Today's tasks") + " (${tasks.size})", if (tasks.isEmpty()) t("Nothing due.") + " 🌤️" else null) }
-        items(tasks) { r -> TaskRow(m, r) }
+        item { AlertsPanel(m) }
+        item { TasksPanel(m) }
     }
 }
 
@@ -585,30 +575,6 @@ private fun PlantTiles(m: AppModel) {
             }
             if (plants.size > MOST_TILES) Tile("🪴", "${plants.size}", t("See all")) { m.openTab(Tab.Plants) }
             Tile("📷", t("Identify"), t("a new plant")) { m.open(Page.Identify) }
-        }
-    }
-}
-
-@Composable
-private fun TaskRow(m: AppModel, r: JSONObject) {
-    var open by remember { mutableStateOf(false) }
-    val target = taskPage(r)
-    val icon = if (r.s("kind") == "note" && r.s("level") != "alert") "🔔" else when (r.s("level")) { "alert" -> "🔴"; "warn" -> "🟠"; else -> "🟢" }
-    Panel {
-        Row(Modifier.fillMaxWidth().clickable { if (target != null) m.open(target) else open = !open }, verticalAlignment = Alignment.CenterVertically) {
-            Text(icon)
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text(r.s("title"), maxLines = if (open || target != null) 6 else 2, overflow = TextOverflow.Ellipsis)
-                if (r.s("detail").isNotEmpty()) Text("👉 " + r.s("detail"), fontSize = 13.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                Text(whenDue(r.optInt("days_left")), fontSize = 12.sp, color = Muted)
-            }
-            if (target != null) Chevron() else Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = Muted)
-        }
-        if (r.s("kind") == "note" && r.s("note_id").isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 26.dp)) {
-            val n = JSONObject().put("id", r.s("note_id")).put("title", r.s("title")).put("due_time", r.s("time"))
-            GhostButton({ m.noteDone(n) }) { ButtonText("✔ " + t("Done")) }
-            TextButton({ m.snoozeNote(n, java.time.LocalDate.now().plusDays(1).toString(), r.s("time")) }) { ButtonText("⏰ " + t("Tomorrow")) }
         }
     }
 }

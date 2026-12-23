@@ -175,7 +175,7 @@ func (s *Store) Benefits(ctx context.Context, farmID string, withDismissed bool)
 	return out, nil
 }
 
-// DismissBenefit hides an item until it is found again with a later date.
+// DismissBenefit hides an item. Finding it again does not bring it back.
 func (s *Store) DismissBenefit(ctx context.Context, farmID, userID, key string) error {
 	res, err := s.DB.ExecContext(ctx, `UPDATE farm_benefits SET dismissed_at=?, dismissed_by=? WHERE farm_id=? AND key=?`, s.stamp(), userID, farmID, key)
 	if err != nil {
@@ -202,7 +202,7 @@ func (s *Store) SaveBenefits(ctx context.Context, farmID, runID, summary string,
 		return err
 	}
 	return s.withTx(ctx, func(tx *sql.Tx) error {
-		if err := rekey(ctx, tx, "farm_benefits", "benefit", "title", farmID); err != nil {
+		if err := mergeFindings(ctx, tx, "farm_benefits", farmID); err != nil {
 			return err
 		}
 		for _, f := range found {
@@ -232,14 +232,17 @@ func (s *Store) SaveBenefits(ctx context.Context, farmID, runID, summary string,
 			if end != "" && start > end {
 				start, end = end, start
 			}
-			key := findingKey("benefit", f.Title, f.Place)
-			_, err := tx.ExecContext(ctx, `INSERT INTO farm_benefits(id,farm_id,key,title,kind,species,crops,place,scope,starts_on,ends_on,deadline,reported_on,summary,how_to,sources,found_at,updated_at)
+			have, err := findings(ctx, tx, "farm_benefits", farmID)
+			if err != nil {
+				return err
+			}
+			key := keyFor(have, "farm_benefits", "benefit", stored{name: f.Title, kind: f.Kind, place: f.Place, starts: start, reported: reported})
+			_, err = tx.ExecContext(ctx, `INSERT INTO farm_benefits(id,farm_id,key,title,kind,species,crops,place,scope,starts_on,ends_on,deadline,reported_on,summary,how_to,sources,found_at,updated_at)
 				VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 				ON CONFLICT(farm_id,key) DO UPDATE SET kind=excluded.kind, species=excluded.species, crops=excluded.crops, scope=excluded.scope,
 				  starts_on=excluded.starts_on, ends_on=excluded.ends_on, deadline=excluded.deadline,
-				  reported_on=CASE WHEN excluded.reported_on > farm_benefits.reported_on THEN excluded.reported_on ELSE farm_benefits.reported_on END,
-				  summary=excluded.summary, how_to=excluded.how_to, sources=excluded.sources, updated_at=excluded.updated_at,
-				  dismissed_at=CASE WHEN excluded.reported_on > farm_benefits.reported_on OR excluded.starts_on > farm_benefits.starts_on THEN NULL ELSE farm_benefits.dismissed_at END`,
+				  reported_on=CASE WHEN farm_benefits.reported_on='' THEN excluded.reported_on ELSE farm_benefits.reported_on END,
+				  summary=excluded.summary, how_to=excluded.how_to, sources=excluded.sources, updated_at=excluded.updated_at`,
 				NewID(), farmID, clipRunes(key, 300), f.Title, f.Kind, string(spJSON), string(crJSON), clipRunes(f.Place, 160), clipRunes(f.Scope, 40),
 				start, end, deadline, reported, clipRunes(f.Summary, 1200), clipRunes(f.HowTo, 1200), string(srcJSON), now, now)
 			if err != nil {

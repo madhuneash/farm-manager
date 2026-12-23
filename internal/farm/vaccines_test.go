@@ -331,13 +331,12 @@ func TestOutbreakWatchStore(t *testing.T) {
 	if !strings.Contains(a.Headline(), "PPR reported in Coimbatore district (25 May): 1 of your animals") {
 		t.Errorf("headline: %s", a.Headline())
 	}
-	// Found again: updated, not repeated. A newer report brings back a dismissed alert.
-	s.DismissAlert(ctx, f, u, a.Key)
+	// Found again: updated, not repeated, and it keeps the day it was first published.
 	run2, _ := s.StartWatch(ctx, f, u)
 	found[0].ReportedOn = "2026-05-30"
 	s.FinishWatch(ctx, f, run2.ID, "again", nil, found, "")
 	alerts, _ = s.DiseaseAlerts(ctx, f, false)
-	if len(alerts) != 1 || alerts[0].ReportedOn != "2026-05-30" {
+	if len(alerts) != 1 || alerts[0].ReportedOn != "2026-05-25" || alerts[0].UpdatedAt == "" || alerts[0].Key != a.Key {
 		t.Errorf("updated alert: %+v", alerts)
 	}
 	last, _ := s.LastWatch(ctx, f)
@@ -413,7 +412,7 @@ func TestBenefitsStore(t *testing.T) {
 	if n != 2 {
 		t.Errorf("both new items on the dashboard, got %d", n)
 	}
-	// Dismissed until found again with a newer date.
+	// Dismissed for good: finding the same camp again does not bring it back.
 	if err := s.DismissBenefit(ctx, f, u, camp.Key); err != nil {
 		t.Fatal(err)
 	}
@@ -422,8 +421,8 @@ func TestBenefitsStore(t *testing.T) {
 	}
 	found[0].ReportedOn = "2026-05-31"
 	s.SaveBenefits(ctx, f, run.ID, "again", found[:1], "")
-	if items, _ := s.Benefits(ctx, f, false); len(items) != 2 {
-		t.Errorf("newer report brings it back: %+v", items)
+	if items, _ := s.Benefits(ctx, f, false); len(items) != 1 {
+		t.Errorf("the same camp came back: %+v", items)
 	}
 	// A failure is kept on the run.
 	s.SaveBenefits(ctx, f, run.ID, "", nil, "agent down")

@@ -37,6 +37,7 @@ sealed class Page {
     data object Settings : Page()
     data object Identify : Page()
     data object Reminders : Page()
+    data class Alerts(val part: AlertPart) : Page()
     data object Feed : Page()
     data class FeedItem(val id: String) : Page()
     data object Vaccines : Page()
@@ -453,6 +454,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             is Page.Hive -> detail = a.getObject("/api/farms/${f.id}/hives/${p.id}")
             is Page.Store -> detail = a.getObject("/api/farms/${f.id}/stores/${p.id}")
             is Page.Reminders -> detailNotes = notesFor(a, "", "", "all")
+            is Page.Alerts -> detail = JSONObject().put("alerts", a.healthAlerts(f.id).getJSONArray("alerts")).put("benefits", a.healthBenefits(f.id).getJSONArray("benefits"))
             is Page.Feed -> detail = a.getObject("/api/farms/${f.id}/feed")
             is Page.FeedItem -> loadFeedTracks(a)
             is Page.Vaccines -> { loadVaccines(a); if (quick == null) loadQuickNow(a) }
@@ -526,6 +528,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------------------------------------------------------------- reminders
+
+    /** Hides one disease report ("alerts") or scheme ("benefits") for good. */
+    fun hideFinding(list: String, key: String) = work { a ->
+        a.post("/api/farms/${farm!!.id}/health/$list/dismiss", JSONObject().put("key", key))
+        refreshNow(a)
+    }
 
     /** Saves a new reminder ([id] null) or changes one. */
     fun saveNote(id: String?, body: JSONObject) = work { a ->

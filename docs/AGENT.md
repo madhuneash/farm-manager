@@ -213,9 +213,9 @@ details feed the check of whether crops in one field suit each other. `{"found":
 
 ## Disease outbreak watch: `POST /v1/disease-watch`
 
-Every night at `FARM_NIGHTLY_CHECK` (default `02:00`, the server computer's time; `off` for only when a manager presses **Check now**), the server checks each farm that has a country and some animals or crops. A computer that was asleep at that time runs the check when it wakes. Each farm's check is two agent requests, one after the other: free camps and schemes (`POST /v1/benefits`, below), then outbreaks (this one, skipped when the farm keeps no animals). With the reference agent each request is billed to the account it signs in with; with your own model it costs nothing. The findings reach the phone at its next sync and are shown in one morning update from 6 am.
+Every night at `FARM_NIGHTLY_CHECK` (default `02:00`, the server computer's time; `off` for only when a manager presses **Check now**), the server checks each farm that has a country and some animals or crops. A computer that was asleep at that time runs the check when it wakes. Each farm's check is two agent requests, one after the other: free camps and schemes (`POST /v1/benefits`, below), then outbreaks (this one, skipped when the farm keeps no animals). With the reference agent each request is billed to the account it signs in with; with your own model it costs nothing. The findings are stored, reach the phone at its next sync and are told once, in a morning update from 6 am; the same finding is never told again.
 
-**What is sent:** today's date, the farm's country, state (its region) and district; the species it keeps with head counts; the ids and diseases of its vaccines; and the outbreaks already reported to it. No names, emails, farm names, tags or coordinates.
+**What is sent:** today's date, the farm's country, state (its region) and district; the species it keeps with head counts; the ids and diseases of its vaccines; and the outbreaks (`known`) and the camps and schemes (`known_help`) already stored for it, so the agent repeats those in the same words instead of finding them "new". No names, emails, farm names, tags or coordinates.
 
 Request:
 
@@ -224,7 +224,8 @@ Request:
   "species": [ { "id": "cow", "name": "Cow", "head": 4 } ],
   "crops": [ "Tomato" ],
   "vaccines": [ { "id": "lsd", "disease": "Lumpy skin disease (LSD)" } ],
-  "known": [ "Lumpy skin disease in Coimbatore district" ] }
+  "known": [ "Lumpy skin disease in Coimbatore district" ],
+  "known_help": [ "Goat shed subsidy, all districts" ] }
 ```
 
 Answer `200` with:
@@ -236,7 +237,7 @@ Answer `200` with:
   "checked": [ { "title": "…", "url": "https://…" } ] }
 ```
 
-`level` is `alert` (in the district or next to it), `warn` (elsewhere in the state, or a high-risk forecast) or `info` (elsewhere in the country). The server keeps only known species and vaccine ids and http(s) links, and trims the text. The same disease in the same place updates its alert instead of adding another; a newer report brings back an alert that was dismissed. Alerts drop off 45 days after they were last reported.
+`reported_on` is the day the report was published; leave it empty when the page gives none, and the app shows the day it was found instead. `level` is `alert` (in the district or next to it), `warn` (elsewhere in the state, or a high-risk forecast) or `info` (elsewhere in the country). The server keeps only known species and vaccine ids and http(s) links, and trims the text. The same disease in the same place updates its alert instead of adding another, also when it is worded a little differently. A hidden alert stays hidden, unless a new outbreak is reported at least 21 days after the last one. Alerts drop off 45 days after they were last reported.
 
 The reference agent searches national and state animal husbandry departments, WOAH WAHIS reports, disease forecasts (in India, ICAR-NIVEDI's NADRES district bulletins) and news quoting officials, up to 8 searches. It keeps only sources the searches really returned, and drops any alert left without one, so an outbreak can't rest on a made-up link. The app tells farmers to confirm an alert with their veterinary dispensary before acting on it.
 

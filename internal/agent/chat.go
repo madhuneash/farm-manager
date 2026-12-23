@@ -289,6 +289,8 @@ Prefer official and reliable sources: the national veterinary or animal husbandr
 
 For each outbreak: level "alert" if in the farm's district or next to it, "warn" elsewhere in the state or a high-risk forecast for the district, "info" elsewhere in the country.
 
+"known" lists outbreaks this farm already has. If one is still current, give it again with exactly the same disease and place; never reword it as something new.
+
 Answer with ONLY one JSON object, no other text:
 {"summary": "one or two sentences on what you checked and found",
  "alerts": [{"disease": "", "species": ["ids from the farm's list"], "level": "alert|warn|info", "place": "", "scope": "district|neighbouring|state|country", "reported_on": "YYYY-MM-DD", "summary": "cases, deaths, official action", "advice": "practical steps for this farm", "vaccine_ids": ["ids from the farm's list"], "sources": [{"title": "", "url": ""}]}],
@@ -336,6 +338,8 @@ Search for:
 - free vaccination drives and animal health, deworming, fertility or artificial insemination camps in the farm's district, running now or announced for the coming weeks (in India: the state animal husbandry department, the district collector's press releases, NADCP and LHDCP campaigns);
 - government schemes that fit THESE animals and crops and are open now: subsidies for sheds, equipment, feed or fodder, livestock or crop insurance, credit (for example Kisan Credit Card for animal husbandry and fisheries), training, and free or subsidised inputs. Check the scheme is still open and say how to apply.
 Search in English and, where useful, the local language. Prefer official pages (government departments, district websites, national portals) and established news outlets quoting officials. Ignore ads, agents charging fees, rumours and undated pages. Never invent a scheme or camp: if you find nothing current and credible, return an empty list.
+
+"known_help" lists schemes and camps this farm already has. If one is still open, give it again with exactly the same title and place; never reword it as something new. reported_on is the day the page or notice was published, not today.
 
 Answer with ONLY one JSON object, no other text:
 {"summary": "one or two sentences on what you checked and found",

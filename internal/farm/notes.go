@@ -413,3 +413,11 @@ func (s *Store) noteReminders(ctx context.Context, farmID string, add func(Remin
 	}
 	return nil
 }
+
+// InvalidMessage returns the plain message of an input error made with Invalid.
+func InvalidMessage(err error) (string, bool) {
+	if err == nil || !errors.Is(err, ErrInvalid) {
+		return "", false
+	}
+	return strings.TrimPrefix(err.Error(), ErrInvalid.Error()+": "), true
+}

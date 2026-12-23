@@ -370,14 +370,15 @@ type WatchVaccine struct {
 
 // WatchRequest is where the farm is and what it keeps. No names, emails or exact location.
 type WatchRequest struct {
-	Today    string         `json:"today"`
-	Country  string         `json:"country"`
-	State    string         `json:"state"`
-	District string         `json:"district"`
-	Species  []WatchSpecies `json:"species"`
-	Crops    []string       `json:"crops"` // crops growing or planned, for schemes that help them
-	Vaccines []WatchVaccine `json:"vaccines"`
-	Known    []string       `json:"known"`
+	Today     string         `json:"today"`
+	Country   string         `json:"country"`
+	State     string         `json:"state"`
+	District  string         `json:"district"`
+	Species   []WatchSpecies `json:"species"`
+	Crops     []string       `json:"crops"` // crops growing or planned, for schemes that help them
+	Vaccines  []WatchVaccine `json:"vaccines"`
+	Known     []string       `json:"known"`      // outbreaks already stored
+	KnownHelp []string       `json:"known_help"` // schemes and camps already stored
 }
 
 // WatchAlert is one outbreak the agent found.

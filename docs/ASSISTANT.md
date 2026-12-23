@@ -1,13 +1,15 @@
 # Ask your own AI assistant about the farm
 
-Farm Manager can offer **read-only tools** to a personal AI assistant that supports MCP (Model Context
-Protocol). You can then ask, for example:
+Farm Manager can offer **tools** to a personal AI assistant that supports MCP (Model Context
+Protocol). They read the farm's records, and one of them adds a reminder. You can then ask, for example:
 
 - "How many goats do I have, and which are pregnant?"
 - "Tell me about COW-26-0003."
 - "What did I spend on feed last month, and is the poultry making a profit?"
 - "When should I water plot P-02, and how many litres?"
 - "Which house plants need watering today?"
+- "Remind me to add fertilizer to the tomato plot tomorrow." (added to **Today's tasks** for that day, on the
+  laptop at once and on the phone at its next sync)
 
 The figures come from Farm Manager itself, so the assistant never has to estimate or add anything up.
 
@@ -47,7 +49,8 @@ Money amounts are in the farm's own currency, as normal amounts (₹1,250.50, no
 - **Only this computer can reach them.** They listen on the private network between Windows and WSL
   (`FARM_ASSISTANT_LISTEN=wsl`, the default on Windows), or on 127.0.0.1 only (`local`, the default elsewhere). Never on Wi-Fi or the internet.
   Port 8432, or `FARM_ASSISTANT_PORT`. `off` switches them off even with a token.
-- **Read-only.** No tool can add, change or delete anything.
+- **Can only add reminders.** `add_reminder` adds a task with a day, and an optional time, repeat and subject. No tool
+  can change or delete anything, or add any other record.
 - **One account's view.** The tools act for one account (`FARM_ASSISTANT_USER`, its email; not needed when
   there is only one account) and see only that account's farms. A worker's view has no money, as in the app.
 - **Checked and limited.** Unknown arguments, wrong types and bad dates are refused. At most 120 requests a
@@ -107,5 +110,5 @@ The bridge needs only Python's standard library. Test it with `python3 personal-
 ## Changing the tools
 
 The tools are in `internal/assistant/tools.go`: the `tools` table (descriptions and allowed arguments) and
-`answer()`. Keep them read-only. `internal/assistant/assistant_test.go` checks the token, the argument
+`answer()`. Keep them read-only, except `add_reminder` (`remind.go`). `internal/assistant/assistant_test.go` checks the token, the argument
 checks, the worker view and the audit log.

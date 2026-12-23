@@ -115,7 +115,7 @@ func TestInitializeAndList(t *testing.T) {
 	s, _ := setup(t)
 	_, out := post(t, s, testToken, map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": map[string]any{"protocolVersion": "2025-06-18"}})
 	res := out["result"].(map[string]any)
-	if res["protocolVersion"] != "2025-06-18" || !strings.Contains(res["instructions"].(string), "Read-only") {
+	if res["protocolVersion"] != "2025-06-18" || !strings.Contains(res["instructions"].(string), "add_reminder") {
 		t.Fatalf("initialize: %v", res)
 	}
 	_, out = post(t, s, testToken, map[string]any{"jsonrpc": "2.0", "id": 2, "method": "tools/list"})

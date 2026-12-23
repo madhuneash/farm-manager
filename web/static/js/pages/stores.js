@@ -2,10 +2,11 @@
 // and fodder stores (silage, hay, straw, cut green fodder) with how long they last for the farm's animals.
 
 import { api, newId, postQueued } from "../api.js";
-import { h, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, promptBox } from "../ui.js";
+import { h, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor } from "../ui.js";
 import { farmPath, isManager, cur } from "../state.js";
 import { notesCard } from "./notes.js";
 import { rerender, go } from "../app.js";
+import { correctable, holdHint } from "./correct.js";
 
 const LOG = {
   water: ["💧", "Watered"], turn: ["🔄", "Turned"], add: ["➕", "Added"], harvest: ["🧺", "Harvested"], use: ["🥄", "Used"],
@@ -118,18 +119,12 @@ function historyCard(logs) {
       d.cost_minor ? `cost ${money(d.cost_minor, cur())}` : null].filter(Boolean).join(" · ");
   };
   return h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, "🕘 Record"),
-    logs.length ? h("div", { class: "timeline" }, logs.slice(0, 80).map((l) =>
-      h("div", { class: "tl" + (l.voided_at ? " voided" : ""), "data-ico": (LOG[l.type] || LOG.note)[0] },
+    logs.length ? h("div", { class: "timeline" }, holdHint(), logs.slice(0, 80).map((l) =>
+      correctable(h("div", { class: "tl" + (l.voided_at ? " voided" : ""), "data-ico": (LOG[l.type] || LOG.note)[0] },
         h("div", { class: "what" }, (LOG[l.type] || LOG.note)[1]),
         detail(l) ? h("div", { class: "detail" }, detail(l)) : null,
         l.notes ? h("div", { class: "detail" }, l.notes) : null,
-        h("div", { class: "by" }, `${fmtDate(l.date)} · ${l.created_by_name}`, l.voided_at ? ` · void: ${l.void_reason}` : "",
-          !l.voided_at && isManager() ? h("button", { class: "btn ghost small", onclick: async () => {
-            const reason = await promptBox("Void this entry", "Why is it wrong?");
-            if (!reason) return;
-            await api.post(farmPath(`/store-logs/${l.id}/void`), { reason });
-            toast("Entry voided"); rerender();
-          } }, "Void") : null)))) : empty("📝", "Nothing logged yet."));
+        h("div", { class: "by" }, `${fmtDate(l.date)} · ${l.created_by_name}`, l.voided_at ? ` · void: ${l.void_reason}` : "")), "store", l, `${(LOG[l.type] || LOG.note)[1]} · ${fmtDate(l.date)}`))) : empty("📝", "Nothing logged yet."));
 }
 
 // ---------- Forms ----------

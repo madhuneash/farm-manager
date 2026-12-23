@@ -9,7 +9,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // ---------- Health products ----------
@@ -549,6 +548,9 @@ type Reminder struct {
 	NoteID      string `json:"note_id,omitempty"`     // a reminder someone wrote: mark it done or snooze it
 	Time        string `json:"time,omitempty"`        // HH:MM, when the reminder gave one
 	AssignedTo  string `json:"assigned_to,omitempty"` // the team member it is for
+	Group       string `json:"group"`                 // task | disease | vaccination | scheme | care
+	Published   string `json:"published,omitempty"`   // when the news or scheme was published
+	Key         string `json:"key,omitempty"`         // the stored finding
 }
 
 // Reminders works out today's tasks and alerts from the records and catalog rules.
@@ -557,6 +559,9 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 	out := []Reminder{}
 	add := func(r Reminder) {
 		r.DaysLeft = daysBetween(today, r.Date)
+		if r.Group == "" {
+			r.Group = groupOf(r.Kind)
+		}
 		out = append(out, r)
 	}
 
@@ -691,29 +696,20 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 	// Disease: outbreaks reported near the farm and signs of spread on it.
 	if alerts, err := s.DiseaseAlerts(ctx, farmID, false); err == nil {
 		for _, a := range alerts {
-			add(Reminder{Kind: "disease", Level: a.Level, Date: today, Title: a.Headline()})
+			add(Reminder{Kind: "disease", Level: a.Level, Date: today, Title: a.Headline(), Published: a.ReportedOn, Key: a.Key})
 		}
 	} else {
 		return nil, err
 	}
 
-	// Help on offer: free camps and schemes found in the last week, or starting or closing within a week.
+	// Help on offer: every scheme and camp still open. Each is stored once, and listed with its published date.
 	if items, err := s.Benefits(ctx, farmID, false); err == nil {
-		soon := addDays(today, 7)
-		weekAgo := s.Now().AddDate(0, 0, -7).UTC().Format(time.RFC3339)
 		for _, b := range items {
 			date := today
 			if b.StartsOn > today {
 				date = b.StartsOn
 			}
-			closing := b.Deadline != "" && b.Deadline <= soon
-			if b.FoundAt < weekAgo && date > soon && !closing {
-				continue
-			}
-			if b.FoundAt < weekAgo && date == today && !closing && b.lastDay() == "" {
-				continue
-			}
-			add(Reminder{Kind: "benefit", Level: "info", Date: date, Title: b.Headline(today)})
+			add(Reminder{Kind: "benefit", Level: "info", Date: date, Title: b.Headline(today), Group: BenefitGroup(b.Kind), Published: b.ReportedOn, Key: b.Key})
 		}
 	} else {
 		return nil, err

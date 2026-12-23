@@ -3,10 +3,11 @@
 // a searchable care guide anyone can read, and identification from a photo through the local agent.
 
 import { api, newId, postQueued } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, promptBox } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor } from "../ui.js";
 import { state, farmPath, isManager, cur, enabledSpecies } from "../state.js";
 import { notesCard } from "./notes.js";
 import { rerender, go, query } from "../app.js";
+import { correctable, holdHint } from "./correct.js";
 
 const LIGHTS = [["low", "🌑 Low (far from a window)"], ["medium", "⛅ Medium (near a window, no sun)"], ["bright_indirect", "🌤️ Bright, indirect"], ["direct", "☀️ Direct sun"]];
 const LIGHT_SHORT = { low: "Low light", medium: "Medium light", bright_indirect: "Bright indirect", direct: "Direct sun", any: "Any light" };
@@ -224,17 +225,11 @@ function guideDetails(g, book) {
 
 function historyCard(p, logs) {
   return h("div", { class: "card" }, h("h2", null, "🕘 Care history"),
-    logs.length ? h("div", { class: "timeline" }, logs.slice(0, 30).map((l) =>
-      h("div", { class: "tl" + (l.voided_at ? " voided" : ""), "data-ico": LOG_ICON[l.type] || "📝" },
+    logs.length ? h("div", { class: "timeline" }, holdHint(), logs.slice(0, 30).map((l) =>
+      correctable(h("div", { class: "tl" + (l.voided_at ? " voided" : ""), "data-ico": LOG_ICON[l.type] || "📝" },
         h("div", { class: "what" }, LOG_LABEL[l.type] || label(l.type), l.data?.cost_minor ? h("span", { class: "faint" }, ` · ${money(l.data.cost_minor, cur())}`) : null),
         l.notes ? h("div", { class: "detail" }, l.notes) : null,
-        h("div", { class: "by" }, `${fmtDate(l.date)} · ${l.created_by_name}`, l.voided_at ? ` · void: ${l.void_reason}` : "",
-          !l.voided_at && isManager() ? h("button", { class: "btn ghost small", onclick: async () => {
-            const reason = await promptBox("Void this entry", "Why is it wrong?");
-            if (!reason) return;
-            await api.post(farmPath(`/houseplant-logs/${l.id}/void`), { reason });
-            toast("Entry voided"); rerender();
-          } }, "Void") : null)))) : empty("📝", "Nothing logged yet. Tap 💧 Watered each time you water."));
+        h("div", { class: "by" }, `${fmtDate(l.date)} · ${l.created_by_name}`, l.voided_at ? ` · void: ${l.void_reason}` : "")), "houseplant", l, `${LOG_LABEL[l.type] || label(l.type)} · ${fmtDate(l.date)}`))) : empty("📝", "Nothing logged yet. Tap 💧 Watered each time you water."));
 }
 
 function logModal(p, type = "") {

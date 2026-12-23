@@ -196,7 +196,7 @@ func (s *Server) watchRequest(ctx context.Context, farmID string) (agent.WatchRe
 		return agent.WatchRequest{}, err
 	}
 	req := agent.WatchRequest{Today: time.Now().Format("2006-01-02"), Country: country, State: region, District: district,
-		Species: []agent.WatchSpecies{}, Vaccines: []agent.WatchVaccine{}, Known: []string{}}
+		Species: []agent.WatchSpecies{}, Vaccines: []agent.WatchVaccine{}, Known: []string{}, KnownHelp: []string{}}
 	for sp, c := range counts {
 		if c.Total <= 0 {
 			continue
@@ -240,6 +240,13 @@ func (s *Server) watchRequest(ctx context.Context, farmID string) (agent.WatchRe
 		if a.Origin == "watch" {
 			req.Known = append(req.Known, strings.TrimSpace(a.Disease+" in "+a.Place))
 		}
+	}
+	help, err := s.Farms.Benefits(ctx, farmID, true)
+	if err != nil {
+		return req, err
+	}
+	for _, b := range help {
+		req.KnownHelp = append(req.KnownHelp, strings.TrimSuffix(b.Title+" in "+b.Place, " in "))
 	}
 	return req, nil
 }
@@ -297,7 +304,6 @@ func sources(in []agent.Source) []farm.AlertSource {
 	return out
 }
 
-// KeepDiseaseWatch checks official sources for every farm with animals once per `every`, when a local agent
 // KeepNightlyCheck runs each farm's check every night at WatchAt (the computer's time): outbreaks near the
 // farm, then free camps and government schemes. A computer that was asleep catches up when it wakes, so the
 // findings are there in the morning.

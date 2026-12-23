@@ -1,10 +1,11 @@
 # /// script
 # dependencies = ["shapely", "fonttools", "pillow"]
 # ///
-"""Packs the stickers in draw.py as a font, so the app's text shows them in place of the phone's own animal and crop
-emoji. Run after changing a drawing:  uv run android/stickers/build.py
+"""Packs the stickers in draw.py as a font, so the app's text shows them in place of the device's own animal and crop
+emoji, on the phone and in the laptop's web app. Run after changing a drawing:  uv run android/stickers/build.py
 """
 import os
+import shutil
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from draw import G, polys
@@ -42,4 +43,5 @@ fb.setupOS2(sTypoAscender=1900, sTypoDescender=-500, usWinAscent=2100, usWinDesc
 fb.setupPost()
 out = os.path.join(here, "..", "app", "src", "main", "res", "font", "stickers.ttf")
 fb.save(out)
+shutil.copyfile(out, os.path.join(here, "..", "..", "web", "static", "stickers.ttf"))  # the laptop's web app shows the same ones
 print(len(G), "stickers,", os.path.getsize(out) // 1024, "KB")

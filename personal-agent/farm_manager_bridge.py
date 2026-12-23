@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Farm Manager tools for a personal agent (any agent harness that runs stdio MCP servers).
 
-A stdio MCP server that the agent starts. It passes each message to the read-only endpoint Farm
-Manager serves, so the agent never needs access to Farm Manager's database.
+A stdio MCP server that the agent starts. It passes each message to the endpoint Farm Manager
+serves (tools that read, and one that adds a reminder), so the agent never needs access to Farm Manager's database.
 
 - Where: inside WSL, Windows is found as WSL's default gateway each time (that address can change
   after a reboot). Anywhere else (Windows, macOS, Linux) it is this computer, 127.0.0.1, for a Farm

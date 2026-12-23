@@ -43,6 +43,8 @@ Search for:
 - government schemes that fit THESE animals and crops and are open now: subsidies for sheds, equipment, feed or fodder, livestock or crop insurance, credit (for example Kisan Credit Card for animal husbandry and fisheries), training, and free or subsidised inputs. Check the scheme is still open and say how to apply.
 Search in English and, where useful, the local language. Prefer official pages (government departments, district websites, national portals) and established news outlets quoting officials. Ignore ads, agents charging fees, rumours and undated pages. Never invent a scheme or camp: if you find nothing current and credible, return an empty list.
 
+"known_help" lists schemes and camps this farm already has. If one is still open, give it again with exactly the same title and place; never reword it as something new. reported_on is the day the page or notice was published, not today.
+
 Answer with ONLY one JSON object, no other text:
 {"summary": "one or two sentences on what you checked and found",
  "items": [{"title": "short name, e.g. Free FMD vaccination camp", "kind": "vaccination_camp|health_camp|scheme|subsidy|insurance|loan|training|input_supply|other",

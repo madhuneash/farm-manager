@@ -110,6 +110,9 @@ func main() {
 		if err := farms.FailStaleAdvice(context.Background()); err != nil {
 			log.Error("clean up advice", "err", err)
 		}
+		if err := farms.MergeFindings(context.Background()); err != nil {
+			log.Warn("tidy findings", "err", err)
+		}
 		if err := farms.FailStaleWatch(context.Background()); err != nil {
 			log.Error("clean up disease checks", "err", err)
 		}
