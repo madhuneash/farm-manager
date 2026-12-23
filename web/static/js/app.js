@@ -16,6 +16,7 @@ import { farmPage, addLocationModal } from "./pages/farm.js";
 import { scanPage, findTag } from "./pages/scan.js";
 import { quickEventModal } from "./pages/events.js";
 import { cropsPage, plotProfile, plotModal } from "./pages/crops.js";
+import { pastTreesPage } from "./pages/trees.js";
 import { plantsPage, houseplantProfile, guidePage, plantModal, plantBook } from "./pages/plants.js";
 import { apiaryPage, hiveProfile, hiveModal } from "./pages/apiary.js";
 import { remindersPage, noteModal } from "./pages/notes.js";
@@ -44,7 +45,7 @@ const HOME_NAV = ["dashboard", "plants", "money", "farm"];
 const HOME_HIDE = ["animals", "breeding", "health", "fish", "stock"];
 const homeMode = () => !enabledSpecies().length;
 // SECTION maps a detail route to the menu entry it belongs to.
-const SECTION = { animal: "animals", batch: "animals", plot: "crops", houseplant: "plants", "plant-guide": "plants", hive: "apiary", store: "stores" };
+const SECTION = { animal: "animals", batch: "animals", plot: "crops", "past-trees": "crops", houseplant: "plants", "plant-guide": "plants", hive: "apiary", store: "stores" };
 
 const routes = {
   dashboard: dashboardPage,
@@ -57,6 +58,7 @@ const routes = {
   stock: stockPage,
   fish: fishPage,
   crops: cropsPage,
+  "past-trees": pastTreesPage,
   plot: (el, [id]) => plotProfile(el, id),
   plants: plantsPage,
   houseplant: (el, [id]) => houseplantProfile(el, id),

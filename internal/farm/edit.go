@@ -317,7 +317,8 @@ var logKinds = map[string]logKind{
 }
 
 var fixedLogKeys = map[string]bool{"site": true, "status": true, "queen_seen": true, "eggs_seen": true, "strength": true, "end_season": true,
-	"plot_crop_id": true, "child_id": true, "dose": true}
+	"plot_crop_id": true, "child_id": true, "dose": true,
+	"change": true, "crop_name": true, "tree_key": true, "replanted_with": true, "replanted_name": true, "replanted_key": true}
 
 // EditLog corrects a saved entry of work: kind is plot, hive, store or houseplant.
 func (s *Store) EditLog(ctx context.Context, farmID, userID, currency, kind, id string, ed Edit) error {
@@ -367,6 +368,14 @@ func (s *Store) EditLog(ctx context.Context, farmID, userID, currency, kind, id 
 		if kind == "hive" && typ == "harvest" && num(data, "honey_kg")+num(data, "wax_kg")+num(data, "pollen_kg")+num(data, "propolis_g") == 0 {
 			return Invalid("give how much honey, wax, pollen or propolis was taken")
 		}
+		if typ == treeLog {
+			if err := checkTreeNumbers(data); err != nil {
+				return err
+			}
+			if num(data, "replanted") > 0 && dataStr(data, "replanted_with") == "" { // replaced after all
+				data["replanted_with"], data["replanted_name"], data["replanted_key"] = "same", data["crop_name"], data["tree_key"]
+			}
+		}
 		if num(data, "honey_kg") > 500 || num(data, "withdrawal_days") > 365 {
 			return Invalid("a number is too large")
 		}
@@ -381,6 +390,11 @@ func (s *Store) EditLog(ctx context.Context, farmID, userID, currency, kind, id 
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE `+k.table+` SET date=?, data=?, notes=? WHERE id=?`, date, string(out), notes, id); err != nil {
 			return err
+		}
+		if typ == treeLog && len(ed.Data) > 0 {
+			if err := s.treesStillAdd(ctx, tx, farmID, owner, data); err != nil {
+				return err
+			}
 		}
 		if kind == "hive" && typ == "queen" && date != oldDate && textField(data, "born_on") == "" {
 			// Her age is counted from this entry, unless a newer queen has replaced her.

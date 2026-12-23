@@ -126,10 +126,14 @@ type Plot struct {
 	Icon       string  `json:"icon"`
 	Category   string  `json:"category"`
 
-	CropInfo *catalog.CropInfo `json:"crop_info,omitempty"` // details of a crop that isn't in the guide
-	Crops    []PlotCrop        `json:"crops"`               // more crops in the same field
-	ShareM2  float64           `json:"share_m2"`            // the ground its own crop has
-	extra    string            // set when this stands for one of its further crops
+	CropInfo      *catalog.CropInfo `json:"crop_info,omitempty"` // details of a crop that isn't in the guide
+	Crops         []PlotCrop        `json:"crops"`               // more crops in the same field
+	ShareM2       float64           `json:"share_m2"`            // the ground its own crop has
+	TreeCrop      bool              `json:"tree_crop"`           // counted one by one
+	Trees         *int              `json:"trees"`               // standing now; null until counted
+	TreesLost     int               `json:"trees_lost"`
+	TreesReplaced int               `json:"trees_replaced"`
+	extra         string            // set when this stands for one of its further crops
 }
 
 var (
@@ -263,6 +267,9 @@ func (s *Store) CreatePlot(ctx context.Context, farmID, userID string, p Plot) (
 	if err := s.validatePlot(ctx, farmID, "", &p); err != nil {
 		return p, err
 	}
+	if err := checkTrees(p.Trees); err != nil {
+		return p, err
+	}
 	p.ID = NewID()
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
 		_, code, err := freeNumber(ctx, tx, farmID, "plot", 0, "plots", "code", func(n int) string { return LocationCode("PLT", n) })
@@ -284,6 +291,11 @@ func (s *Store) CreatePlot(ctx context.Context, farmID, userID string, p Plot) (
 	if err != nil {
 		return p, err
 	}
+	if p.CropID != "" {
+		if err := s.setTrees(ctx, farmID, userID, p.ID, "", p.Trees, p.PlantedOn); err != nil {
+			return p, err
+		}
+	}
 	return s.GetPlot(ctx, farmID, p.ID)
 }
 
@@ -299,6 +311,9 @@ func (s *Store) UpdatePlot(ctx context.Context, farmID, userID, id string, p Plo
 	if err := s.validatePlot(ctx, farmID, id, &p); err != nil {
 		return p, err
 	}
+	if err := checkTrees(p.Trees); err != nil {
+		return p, err
+	}
 	if p.Name == "" {
 		p.Name = cur.Code
 	}
@@ -309,6 +324,11 @@ func (s *Store) UpdatePlot(ctx context.Context, farmID, userID, id string, p Plo
 		return p, err
 	}
 	_ = s.Audit(ctx, s.DB, farmID, userID, "plot.update", "plot", id, cur.Code)
+	if p.CropID != "" && p.treeKey() != cur.treeKey() { // another crop now: its trees are counted afresh
+		if err := s.setTrees(ctx, farmID, userID, id, "", p.Trees, p.PlantedOn); err != nil {
+			return p, err
+		}
+	}
 	return s.GetPlot(ctx, farmID, id)
 }
 
@@ -402,7 +422,7 @@ func (s *Store) AddPlotLog(ctx context.Context, farmID, userID, currency string,
 	} else {
 		l.ID = NewID()
 	}
-	valid := false
+	valid := l.Type == treeLog // entered from its own form, not chosen in the list
 	for _, t := range PlotLogTypes {
 		valid = valid || t == l.Type
 	}
@@ -425,6 +445,7 @@ func (s *Store) AddPlotLog(ctx context.Context, farmID, userID, currency string,
 	if l.Data == nil {
 		l.Data = map[string]any{}
 	}
+	whole := plot
 	extra := dataStr(l.Data, "plot_crop_id")
 	if extra != "" { // work on one of the further crops
 		found := false
@@ -440,6 +461,11 @@ func (s *Store) AddPlotLog(ctx context.Context, farmID, userID, currency string,
 	for _, k := range []string{"qty_kg", "litres", "kg", "price_minor", "cost_minor"} {
 		if num(l.Data, k) < 0 {
 			return l, Invalid("%s can't be negative", k)
+		}
+	}
+	if l.Type == treeLog {
+		if err := s.checkTreeLog(whole, &l); err != nil {
+			return l, err
 		}
 	}
 	raw, err := json.Marshal(l.Data)

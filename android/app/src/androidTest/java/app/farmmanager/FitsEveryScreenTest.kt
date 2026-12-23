@@ -260,6 +260,11 @@ class FitsEveryScreenTest {
                 compose.waitUntil(5_000) { compose.onAllNodesWithText(t("Rice (paddy)"), substring = true).fetchSemanticsNodes().isNotEmpty() } // the advice
                 at("crop chosen"); down("crop chosen", 4); shut()
                 on { Ui.quickAdd = true }; tap("Log work"); at("log work"); down("log work", 1); shut(); tools.runOnMainSync { Ui.quickAdd = false }
+                top(); tab("Trees"); at("trees"); down("trees", 4)
+                on { Ui.quickAdd = true }; tap("Trees died or replaced"); at("trees died"); tap("Another plant"); down("trees died", 3); shut(); tools.runOnMainSync { Ui.quickAdd = false }
+                on { m.open(Page.PastTrees) }; at("past trees"); down("past trees", 2)
+                assertTrue("lost trees keep their cause", compose.onAllNodesWithText("Stem borer", substring = true).fetchSemanticsNodes().isNotEmpty())
+                on { m.back() }
                 on { m.back() }
                 on { m.openTab(Tab.Feed) }; on { m.open(Page.FeedItem(m.feedTracks.first().s("id"))) }; tap("Edit"); at("edit feed"); down("edit feed", 1); shut(); down("feed page", 2)
                 on { m.back() }; on { m.openSpecies("chicken") }
@@ -288,7 +293,7 @@ class FitsEveryScreenTest {
             val feed = m.feedTracks.first().s("id")
             for ((name, page) in listOf("animal" to Page.Animal(ids.s("animal")), "batch" to Page.Batch(ids.s("batch")), "plant" to Page.Plant(ids.s("plant")),
                 "plot" to Page.Plot(ids.s("plot")), "hive" to Page.Hive(ids.s("hive")), "store" to Page.Store(ids.s("store")), "feed item" to Page.FeedItem(feed),
-                "reminders" to Page.Reminders, "feed prices" to Page.Feed, "identify" to Page.Identify, "vaccine list" to Page.Vaccines, "disease alerts" to Page.Alerts(AlertPart.Disease),
+                "reminders" to Page.Reminders, "feed prices" to Page.Feed, "identify" to Page.Identify, "vaccine list" to Page.Vaccines, "past trees" to Page.PastTrees, "disease alerts" to Page.Alerts(AlertPart.Disease),
                 "vaccination alerts" to Page.Alerts(AlertPart.Vaccination), "schemes" to Page.Alerts(AlertPart.Schemes), "farm care" to Page.Alerts(AlertPart.Care))) {
                 on { m.open(page) }; at(name)
                 val tabs = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasAnyAncestor(hasTestTag("page")))

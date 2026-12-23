@@ -450,11 +450,13 @@ fun PlotDetail(m: AppModel) {
                 listOf(cropNames(p), "${m.area(p.optDouble("area_m2"))} · ${t(p.s("status"))}"),
                 if (manager) ({ edit = true }) else null)
             NotesPanel(m, NoteSubject("plot", p.s("id"), "${p.s("code")} · ${p.s("name").ifEmpty { t(p.s("crop_name")) }}"))
-            val names = listOf("Overview", "Crops (${1 + p.optJSONArray("crops").list { it }.size})", "Watering", "Fertilizer", "Work log (${logs.size})", "Money")
-            Sections(names, names.first { it.startsWith(section) }) { section = it.substringBefore(" (") }
+            val names = listOf("Overview", "Crops (${1 + p.optJSONArray("crops").list { it }.size})") + (if (treeCrops(p).isEmpty()) emptyList() else listOf("Trees" + (treesIn(p)?.let { " ($it)" } ?: ""))) +
+                listOf("Watering", "Fertilizer", "Work log (${logs.size})", "Money")
+            Sections(names, names.firstOrNull { it.startsWith(section) } ?: names[0]) { section = it.substringBefore(" (") }
         }
         when (section) {
             "Crops" -> cropsSection(m, d, p)
+            "Trees" -> treesSection(m, d, p)
             "Watering" -> {
                 val w = plan?.optJSONObject("water")
                 item {
@@ -512,7 +514,8 @@ fun PlotDetail(m: AppModel) {
                 items(logs.take(200), key = { it.s("id") }) { l ->
                     LogRow(m, "plot", l, plotLogLine(l, currency)) {
                         val of = cropOfLog(p, l)
-                        Text("${shortDay(l.s("date"))} · ${plotLogLine(l, currency)}${if (of.isEmpty()) "" else " · $of"}", fontWeight = FontWeight.Bold)
+                        Text("${shortDay(l.s("date"))} · ${plotLogLine(l, currency)}${if (of.isEmpty() || l.s("type") == "trees") "" else " · $of"}", fontWeight = FontWeight.Bold)
+                        if (l.s("type") == "trees" && treeSwap(l).isNotEmpty()) Text(treeSwap(l), fontSize = 13.sp)
                         if (l.s("notes").isNotEmpty()) Text(l.s("notes"), fontSize = 13.sp, color = Muted)
                         if (l.s("created_by_name").isNotEmpty()) Text("By ${l.s("created_by_name")}", fontSize = 12.sp, color = Muted)
                     }
@@ -544,6 +547,7 @@ fun PlotDetail(m: AppModel) {
                 }
                 Panel(t("Details")) {
                     Field(t("Planted"), p.s("planted_on"))
+                    treesIn(p)?.let { Field(t("Trees"), it.toString()) }
                     Field(t("Growing"), if (p.s("method") == "organic") "Organic" else p.s("method"))
                     Field(t("Watering by"), p.s("irrigation"))
                     if (p.optInt("emitters") > 0) Field(t("Drippers"), "${p.optInt("emitters")} × ${fmtQty(p.optDouble("emitter_lph"))} L/h")
@@ -589,6 +593,7 @@ private fun plotLogLine(l: JSONObject, currency: String): String {
         "fertilizer" -> "🧪 Fertilizer" + if (d.optString("name").isNotEmpty()) ": ${d.optString("name")}" else ""
         "spray" -> "🫧 Spray" + if (d.optString("name").isNotEmpty()) ": ${d.optString("name")}" else ""
         "sowing" -> "🌱 Sown"
+        "trees" -> treeLine(l)
         else -> l.s("type").replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
 }

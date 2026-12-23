@@ -138,7 +138,12 @@ func (s *Server) getPlot(w http.ResponseWriter, r *http.Request, u account.User,
 		s.fail(w, r, err)
 		return
 	}
-	out := map[string]any{"plot": p, "crops": more, "mix": farm.PlotMix(p), "plan": plan, "logs": logs, "advice": adv, "agent_enabled": s.Agent != nil}
+	trees, err := s.Farms.TreeLogs(ctx, f.ID, id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := map[string]any{"plot": p, "trees": trees, "crops": more, "mix": farm.PlotMix(p), "plan": plan, "logs": logs, "advice": adv, "agent_enabled": s.Agent != nil}
 	if f.Role != "worker" {
 		entries, err := s.Farms.ListMoney(ctx, f.ID, farm.MoneyFilter{LinkType: "plot", LinkID: id})
 		if err != nil {
@@ -197,6 +202,15 @@ func (s *Server) voidPlotLog(w http.ResponseWriter, r *http.Request, u account.U
 		return
 	}
 	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+func (s *Server) lostTrees(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	list, err := s.Farms.ListLostTrees(r.Context(), f.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"lost": list})
 }
 
 // ---------- Local agent ----------

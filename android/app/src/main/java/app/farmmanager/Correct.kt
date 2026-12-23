@@ -34,7 +34,8 @@ data class EntryField(val key: String, val label: String, val kind: Kept)
 /** What the engine works out by itself or can't change afterwards. */
 private val fixedKeys = setOf("_undo", "undo", "created", "opening", "count_after", "product_id", "product_name", "withdrawal_until", "hatch_pct", "fertile_pct",
     "est_biomass_kg", "stage", "location_id", "status", "result", "inbreeding", "expected_due", "vaccine_id", "vaccine_name", "disease", "offspring",
-    "sire_id", "sire_tag", "alive", "sex", "product", "site", "queen_seen", "eggs_seen", "strength", "end_season", "plot_crop_id", "child_id", "dose", "notes")
+    "sire_id", "sire_tag", "alive", "sex", "product", "site", "queen_seen", "eggs_seen", "strength", "end_season", "plot_crop_id", "child_id", "dose", "notes",
+    "change", "crop_name", "tree_key", "replanted_with", "replanted_name", "replanted_key")
 
 /** Values an entry may not have yet but which are often forgotten. */
 private fun usualKeys(kind: String, type: String): List<String> = when ("$kind $type") {
@@ -53,19 +54,21 @@ private fun keyLabel(key: String): String = when (key) {
     "buyer_phone" -> t("Buyer phone"); "buyer_email" -> t("Buyer email"); "qty" -> t("Quantity"); "qty_kg" -> t("How many kg"); "litres" -> t("Litres")
     "weight_kg" -> t("Weight (kg)"); "avg_weight_g" -> t("Average weight (g)"); "honey_kg" -> t("Honey (kg)"); "wax_kg" -> t("Wax (kg)")
     "reason" -> t("Reason"); "sire_note" -> t("Father"); "for" -> t("For"); "withdrawal_days" -> t("Days to wait before using milk, meat, eggs or honey")
+    "replanted" -> t("How many were replaced")
     "brood_frames" -> t("Brood frames"); "queen_cells" -> t("Queen cells"); "dead" -> t("Born dead"); "cost" -> t("Cost")
     else -> t(key.replace('_', ' ').replaceFirstChar { it.uppercase() })
 }
 
 /** The values of an entry a farmer can correct: the ones it has, then the usual ones it lacks. */
 fun entryFields(kind: String, type: String, data: JSONObject): List<EntryField> {
+    val more = if (kind == "plot" && type == "trees" && data.optString("change") in setOf("died", "removed")) listOf("cause", "replanted") else emptyList()
     val has = data.keys().asSequence().filter { k -> k !in fixedKeys && !k.endsWith("_id") && !k.endsWith("_code") && data.get(k).let { it is Number || it is String || it is Boolean } }.toList()
-    return (has + usualKeys(kind, type)).distinct().map { k ->
+    return (has + usualKeys(kind, type) + more).distinct().map { k ->
         val v = data.opt(k)
         val sort = when {
             k.endsWith("_minor") -> Kept.Money
             v is Boolean -> Kept.YesNo
-            v is Number || k.endsWith("_kg") || k == "litres" -> Kept.Number
+            v is Number || k.endsWith("_kg") || k == "litres" || k == "replanted" -> Kept.Number
             else -> Kept.Text
         }
         EntryField(k, keyLabel(k), sort)

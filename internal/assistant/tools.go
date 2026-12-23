@@ -138,7 +138,7 @@ var tools = map[string]tool{
 		args: map[string]arg{"farm": farmArg()},
 	},
 	"crops": {
-		desc: "Land and crop plots: crop, area, day of crop and growth stage, expected harvest, next watering and litres, and fertilizer doses " +
+		desc: "Land and crop plots: crop, area, number of trees standing and lost, day of crop and growth stage, expected harvest, next watering and litres, and fertilizer doses " +
 			"due. Name one plot to get its full watering and fertilizer plan, including fertilizer the farm can make from its own animals.",
 		args: map[string]arg{"plot": {kind: "string", max: 60, desc: "Plot code or name for the full plan."}, "farm": farmArg()},
 	},
@@ -931,6 +931,23 @@ func (s *Server) crops(ctx context.Context, f account.Farm, want string, out map
 		row := map[string]any{"code": p.Code, "name": p.Name, "crop": plan.CropName, "variety": p.Variety, "area_m2": p.AreaM2, "status": p.Status,
 			"planted_on": p.PlantedOn, "method": p.Method, "irrigation": p.Irrigation, "day_of_crop": plan.DayOfCrop, "stage": plan.Stage.Name,
 			"harvest": plan.Harvest}
+		if p.Trees != nil {
+			row["trees"], row["trees_lost"], row["trees_replaced"] = *p.Trees, p.TreesLost, p.TreesReplaced
+		}
+		more := []any{}
+		for _, c := range p.Crops {
+			if c.Status == "harvested" {
+				continue
+			}
+			x := map[string]any{"crop": c.CropName, "variety": c.Variety, "status": c.Status, "planted_on": c.PlantedOn}
+			if c.Trees != nil {
+				x["trees"], x["trees_lost"], x["trees_replaced"] = *c.Trees, c.TreesLost, c.TreesReplaced
+			}
+			more = append(more, x)
+		}
+		if len(more) > 0 {
+			row["other_crops_in_the_plot"] = more
+		}
 		if plan.Planted && !plan.Water.Rainfed {
 			row["next_watering"], row["litres_per_watering"], row["water_every_days"] = plan.Water.NextDate, plan.Water.PerWateringL, plan.Water.IntervalDays
 		}

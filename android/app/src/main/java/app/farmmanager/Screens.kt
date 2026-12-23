@@ -243,6 +243,7 @@ fun MainScreen(m: AppModel) {
                                     is Page.Store -> StoreDetail(m)
                                     is Page.FeedItem -> FeedItemDetail(m, page.id)
                                     is Page.Vaccines -> VaccinesScreen(m)
+                                    is Page.PastTrees -> PastTreesScreen(m)
                                     is Page.Alerts -> AlertsScreen(m, page.part)
                                 }
                             }
@@ -312,7 +313,7 @@ fun quickContext(m: AppModel): QuickContext? = when (val p = m.page) {
         QuickContext(subjectType = "hive", subjectId = p.id, label = it.s("code"), bees = true)
     }
     is Page.Plot -> m.detail?.optJSONObject("plot")?.takeIf { it.s("id") == p.id }?.let {
-        QuickContext(subjectType = "plot", subjectId = p.id, label = "${it.s("code")} · ${it.s("name").ifEmpty { it.s("crop_name") }}", crops = true)
+        QuickContext(subjectType = "plot", subjectId = p.id, label = "${it.s("code")} · ${it.s("name").ifEmpty { it.s("crop_name") }}", crops = true, trees = treeCrops(it).isNotEmpty())
     }
     is Page.Plant -> m.detail?.optJSONObject("plant")?.takeIf { it.s("id") == p.id }?.let {
         QuickContext(subjectType = "houseplant", subjectId = p.id, label = it.s("nickname").ifEmpty { it.s("name").ifEmpty { it.s("custom_name") } }, plants = true)
@@ -381,6 +382,7 @@ private fun PageTitle(m: AppModel) {
         is Page.Reminders -> t("Reminders")
         is Page.Feed -> t("Feed prices")
         is Page.Vaccines -> t("Vaccines")
+        is Page.PastTrees -> t("Past trees")
         is Page.Alerts -> t("Alerts")
         is Page.Identify -> t("Identify a plant")
         else -> null
@@ -900,7 +902,10 @@ fun CropsScreen(m: AppModel) {
         item {
             LandCard(m)
             if (plots.isEmpty()) Panel(t("Crop plots")) { Text(t("No plots yet. Set how much land you have, then add a plot for each crop."), color = Muted) }
-            else SectionHead(t("Crop plots") + " (${plots.size})")
+            else {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { GhostButton({ m.open(Page.PastTrees) }) { ButtonText("🗂️ " + t("Past trees")) } }
+                SectionHead(t("Crop plots") + " (${plots.size})")
+            }
         }
         items(plots) { p ->
             Panel {
@@ -910,6 +915,7 @@ fun CropsScreen(m: AppModel) {
                     Column(Modifier.weight(1f)) {
                         Text("${p.s("code")} · ${p.s("name").ifEmpty { t(p.s("crop_name")) }}", fontWeight = FontWeight.Bold)
                         Text("${cropNames(p)} · ${m.area(p.optDouble("area_m2"))} · ${t(p.s("status"))}", fontSize = 13.sp, color = Muted)
+                        treesIn(p)?.let { Text("🌳 " + t("Trees: %d").format(it), fontSize = 13.sp) }
                         val stage = p.optJSONObject("stage")?.s("name").orEmpty()
                         if (p.optInt("day_of_crop") > 0) Text(t("Day %d").format(p.optInt("day_of_crop")) + if (stage.isNotEmpty()) " · ${t(stage)}" else "", fontSize = 13.sp)
                         p.optJSONObject("harvest")?.let { hv -> harvestLine(hv)?.let { Text("🧺 $it", fontSize = 13.sp) } }

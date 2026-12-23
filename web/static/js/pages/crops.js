@@ -7,13 +7,14 @@ import { state, farmPath, isManager, conv, species } from "../state.js";
 import { notesCard } from "./notes.js";
 import { correctable, holdHint } from "./correct.js";
 import { cropsCard, cropPicker, cropNames, extraCrops } from "./plotcrops.js";
+import { treesCard, treesField, treesIn, treeLine, treeSwap } from "./trees.js";
 import { rerender, go } from "../app.js";
 
 const UNIT_LABEL = { m2: "m²", sqft: "sq ft", cent: "cents", guntha: "guntha", acre: "acres", hectare: "ha" };
 const SOILS = [["", "Not sure"], ["sandy", "Sandy / light"], ["loam", "Loam / medium"], ["clay", "Clay / heavy"]];
 const IRRIGATION = [["drip", "💧 Drip"], ["sprinkler", "🌦️ Sprinkler"], ["flood", "🌊 Flood / furrow"], ["manual", "🪣 Hose / can"], ["rainfed", "🌧️ Rain only"]];
 const METHODS = [["organic", "🍃 Organic"], ["inorganic", "🧪 Inorganic (chemical)"], ["mixed", "⚖️ Mixed"]];
-const LOG_ICON = { watering: "💧", fertilizer: "🧪", spray: "🫧", weeding: "🌿", sowing: "🌱", harvest: "🧺", observation: "👀", note: "📝" };
+const LOG_ICON = { watering: "💧", fertilizer: "🧪", spray: "🫧", weeding: "🌿", sowing: "🌱", harvest: "🧺", observation: "👀", note: "📝", trees: "🌳" };
 
 const unitM2 = (u) => state.meta.area_units[u] || 1;
 function fmtArea(m2, unit) {
@@ -63,7 +64,7 @@ export async function cropsPage(el) {
     h("p", { class: "muted small" }, "Each block is sized by its area. Tap a plot to open its care plan."),
     landMap(plots, land)));
 
-  el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, "📋 Plots"),
+  el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("div", { class: "row between" }, h("h2", null, "📋 Plots"), h("a", { class: "btn small", href: "#/past-trees" }, "🗂️ Past trees")),
     plots.length ? h("div", { class: "list" }, plots.map((p) => plotItem(p, unit))) : empty("🌱", "No plots yet.")));
 }
 
@@ -91,7 +92,8 @@ function landMap(plots, land) {
 }
 
 function plotItem(p, unit) {
-  const bits = [fmtArea(p.area_m2, unit)];
+  const bits = [fmtArea(p.area_m2, unit)], trees = treesIn(p);
+  if (trees != null) bits.push(`🌳 ${trees.toLocaleString()} trees`);
   if (p.status === "growing") bits.push(`day ${p.day_of_crop}`, p.stage?.name);
   if (p.harvest && p.status === "growing") bits.push(`🧺 ${p.harvest.label.toLowerCase()} ${relDays(p.harvest.from)}`);
   if (p.water_status === "water_today") bits.push(`💧 water today${p.water_window ? ", " + p.water_window : ""}`);
@@ -178,8 +180,9 @@ export function plotModal(plot, land, opts = {}) {
   const err = h("p", { class: "error-text" });
   const freeM2 = land.total_area_m2 ? land.total_area_m2 - land.used_area_m2 + (editing ? p.area_m2 : 0) : 0;
   let crop = p.crop_id && !opts.newSeason ? { crop_id: p.crop_id, crop_name: p.crop_name, icon: p.icon, crop_info: p.crop_info || null } : null;
-  const cropInfo = h("div", { class: "hint" });
+  const cropInfo = h("div", { class: "hint" }), trees = treesField(plot);
   const syncCrop = () => {
+    trees.sync(crop);
     const c = cropById(crop?.crop_id);
     cropInfo.textContent = c ? `${c.icon} About ${c.stage_days.reduce((a, b) => a + b, 0)} days to harvest${c.perennial ? " (keeps producing)" : ""}. Grows best at ${c.temp_c[0]}–${c.temp_c[1]} °C.${c.legume ? " A legume: it feeds its own nitrogen." : ""}` : crop ? "" : "Leave it empty if nothing grows here yet.";
   };
@@ -197,6 +200,7 @@ export function plotModal(plot, land, opts = {}) {
       field("area", `Area (${UNIT_LABEL[unit]})`, { type: "number", step: "any", min: 0, required: true, value: editing ? +(p.area_m2 / unitM2(unit)).toFixed(4) : "",
         hint: land.total_area_m2 ? (editing ? `This plot can be up to ${fmtArea(Math.max(0, freeM2), unit)}` : `${fmtArea(Math.max(0, freeM2), unit)} of your land is free`) : "Set your total land in Land settings to keep plots within it" }),
       h("div", null, h("div", { class: "label" }, "Crop"), cropPicker(crop, (c) => { crop = c; syncCrop(); }), cropInfo)),
+    trees.el,
     h("div", { class: "two" }, status, field("planted_on", "Sown / planted on", { type: "date", value: opts.newSeason ? today() : p.planted_on || "", hint: "Leave empty if not sown yet" })),
     h("div", { class: "three" }, field("method", "Fertilizer approach", { options: METHODS, value: p.method }),
       field("irrigation", "Watering", { options: IRRIGATION, value: p.irrigation }),
@@ -218,7 +222,7 @@ export function plotModal(plot, land, opts = {}) {
       try {
         const body = { name: d.name, variety: d.variety, area_m2: Number(d.area) * unitM2(unit), crop_id: crop?.crop_id || "", crop_name: crop?.crop_id === "custom" ? crop.crop_name : "", crop_info: crop?.crop_id === "custom" ? crop.crop_info : null,
           status: d.status, planted_on: d.planted_on || null, method: d.method, irrigation: d.irrigation, soil: d.soil, notes: d.notes,
-          emitters: Math.round(Number(d.emitters) || 0), emitter_lph: Number(d.emitter_lph) || 0, sprinkler_mmh: Number(d.sprinkler_mmh) || 0 };
+          emitters: Math.round(Number(d.emitters) || 0), emitter_lph: Number(d.emitter_lph) || 0, sprinkler_mmh: Number(d.sprinkler_mmh) || 0, trees: trees.value() };
         const saved = editing ? await api.put(farmPath(`/plots/${p.id}`), body) : await api.post(farmPath("/plots"), body);
         m.close();
         toast(editing ? "✅ Plot saved" : `✅ ${saved.code} added`);
@@ -250,6 +254,8 @@ export async function plotProfile(el, id, method = "") {
 
   el.append(notesCard({ type: "plot", id: p.id, label: `${p.code} · ${p.crop_name}` }));
   el.append(cropsCard(p, data, () => plotModal(p, land)));
+  const trees = treesCard(p, data.trees);
+  if (trees) el.append(trees);
   if (plan.planted) el.append(stageCard(plan));
   else if (p.crop_id) el.append(h("div", { class: "banner" }, `📝 Not sown yet. Set the sowing date (Edit) when you plant ${p.crop_name.toLowerCase()} and the plan will start counting days.`));
 
@@ -614,6 +620,7 @@ function historyCard(p, logs) {
   const cur = state.farm.currency;
   const describe = (l) => {
     const d = l.data || {};
+    if (l.type === "trees") return [treeLine(l), treeSwap(l), d.cause, l.notes].filter(Boolean).join(" · ");
     return [(p.crops || []).find((c) => c.id === d.plot_crop_id)?.crop_name, d.product, d.kg && `${Math.round(d.kg * 10) / 10} kg or L`, d.litres && `${d.litres} L`, d.qty_kg && fmtQty(d.qty_kg), d.price_minor && `sold ${money(d.price_minor, cur)}`, d.cost_minor && `cost ${money(d.cost_minor, cur)}`, d.end_season && "season ended", l.notes].filter(Boolean).join(" · ");
   };
   return h("div", { class: "card", style: { marginTop: "16px" } },

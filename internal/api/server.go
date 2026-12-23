@@ -167,6 +167,7 @@ func (s *Server) Handler() http.Handler {
 	f("GET /api/farms/{farm}/plots", "worker", s.listPlots)
 	f("POST /api/farms/{farm}/plots", "manager", s.createPlot)
 	f("GET /api/farms/{farm}/plots/{id}", "worker", s.getPlot)
+	f("GET /api/farms/{farm}/lost-trees", "worker", s.lostTrees)
 	f("PUT /api/farms/{farm}/plots/{id}", "manager", s.updatePlot)
 	f("POST /api/farms/{farm}/plots/{id}/crops", "manager", s.addPlotCrop)
 	f("POST /api/farms/{farm}/plots/{id}/crops/check", "worker", s.checkPlotCrop)

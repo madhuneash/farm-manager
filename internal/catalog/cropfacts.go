@@ -40,6 +40,7 @@ type CropInfo struct {
 	Sources         []string `json:"sources,omitempty"`
 	Origin          string   `json:"origin,omitempty"` // guide | web | ai | farmer
 	Verified        bool     `json:"verified,omitempty"`
+	Tree            bool     `json:"tree,omitempty"` // counted one by one on the farm; worked out by IsTree
 }
 
 type cropPair struct {
@@ -71,8 +72,14 @@ func loadCropFacts() {
 			i.TempC = []int{int(c.TempC[0]), int(c.TempC[1])}
 			i.Tips = c.StageTips
 		}
+		i.Tree = IsTree(i)
 		cropInfoIdx[i.ID] = len(cropInfos)
 		cropInfos = append(cropInfos, i)
+	}
+	for n := range crops {
+		if i, ok := cropInfoIdx[crops[n].ID]; ok {
+			crops[n].Tree = cropInfos[i].Tree
+		}
 	}
 	for _, p := range book.Pairs {
 		cropPairs[pairKey(p.A, p.B)] = p
@@ -84,6 +91,17 @@ func pairKey(a, b string) string {
 		a, b = b, a
 	}
 	return a + "+" + b
+}
+
+// IsTree says whether a crop is counted plant by plant: timber, and fruit and other lasting plants of a tree's or vine's size.
+func IsTree(i CropInfo) bool {
+	switch i.Kind {
+	case "timber", "": // of a name the farmer typed nothing more is known, so it may be a tree
+		return true
+	case "perennial":
+		return i.HeightM == 0 || i.HeightM >= 1.5 && i.ID != "napier" && i.ID != "cardamom" && !strings.EqualFold(i.Name, "cardamom")
+	}
+	return i.ID == "banana" || i.ID == "papaya" || i.ID == "moringa"
 }
 
 // GetCropInfo returns the facts of one plant of the built-in list.
@@ -217,6 +235,7 @@ func CleanCropInfo(i CropInfo) CropInfo {
 	if i.Origin != "guide" {
 		i.Verified = false
 	}
+	i.Tree = IsTree(i)
 	return i
 }
 

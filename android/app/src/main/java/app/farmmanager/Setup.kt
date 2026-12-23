@@ -313,6 +313,7 @@ fun PlotDialog(m: AppModel, close: () -> Unit) {
     var sown by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var watering by rememberSaveable { mutableStateOf("drip") }
     var method by rememberSaveable { mutableStateOf("organic") }
+    var trees by rememberSaveable { mutableStateOf("") }
     var landForm by remember { mutableStateOf(false) }
     val value = area.replace(',', '.').toDoubleOrNull()
     val tooBig = total > 0 && value != null && value * unitM2(unit) > free * 1.0001
@@ -330,6 +331,7 @@ fun PlotDialog(m: AppModel, close: () -> Unit) {
                 if (pick == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     PickChip(bare, { bare = !bare; status = if (bare) "fallow" else "growing" }, label = { ChipText("🟫 " + t("Nothing yet")) })
                 }
+                if (!bare && isTree(m, pick)) TreesField(trees) { trees = it }
                 Text(t("More crops can share the field: add them on the plot's page afterwards."), fontSize = 12.sp, color = Muted)
                 InputField(area, { area = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(12) }, label = { Text(t("Area (%s)").format(t(unitNames[unit] ?: unit))) },
                     singleLine = true, isError = area.isNotEmpty() && (value == null || value <= 0 || tooBig), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
@@ -354,6 +356,7 @@ fun PlotDialog(m: AppModel, close: () -> Unit) {
                     .put("status", if (bare) "fallow" else status).put("planted_on", if (status == "growing" && !bare) sown else JSONObject.NULL)
                     .put("method", method).put("irrigation", watering).put("soil", "").put("notes", "")
                 if (!bare) pick?.put(body)
+                if (!bare && isTree(m, pick)) trees.toIntOrNull()?.let { body.put("trees", it) }
                 m.addPlot(body)
                 close()
             }, enabled = (bare || pick != null) && value != null && value > 0 && !tooBig) { ButtonText(t("Add plot")) }

@@ -276,6 +276,9 @@ private fun PlotCropForm(m: AppModel, p: JSONObject, c: JSONObject?, main: Boole
     var status by remember { mutableStateOf(if (empty) "growing" else c!!.s("status")) }
     var variety by remember { mutableStateOf(if (empty) "" else c!!.s("variety")) }
     var area by remember { mutableStateOf(c?.optDouble("area_m2", 0.0)?.takeIf { it > 0 && !main }?.let { areaInput(it, unit) } ?: "") }
+    var trees by remember { mutableStateOf("") }
+    // Asked for a new crop only: afterwards the count is kept on the Trees part of the page.
+    val counts = isTree(m, crop) && (empty || crop?.id != c?.s("crop_id") || crop?.name != c?.s("crop_name"))
     var mix by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var remove by remember { mutableStateOf(false) }
     val m2 = area.replace(',', '.').toDoubleOrNull()?.times(unitM2(unit))
@@ -307,6 +310,7 @@ private fun PlotCropForm(m: AppModel, p: JSONObject, c: JSONObject?, main: Boole
                 }
                 DateField(t(if (status == "planned") "To be planted on" else "Sown or planted on"), date, { date = it }, optional = status == "planned", future = status == "planned")
                 InputField(variety, { variety = it.take(60) }, label = { Text(t("Variety (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (counts) TreesField(trees) { trees = it }
                 if (!main) InputField(area, { area = it.take(10) }, label = { Text(t("Ground it takes (%s, optional)").format(t(unitName(unit)))) }, singleLine = true, isError = tooBig || (area.isNotEmpty() && m2 == null),
                     supportingText = { Text(if (tooBig) t("This plot's area is exhausted: its crops can't cover more than %s.").format(m.area(p.optDouble("area_m2"))) else t("Empty: the field is shared evenly.")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 if (c != null && !main) TextButton({ remove = true }) { ButtonText("🗑️ " + t("Remove this crop"), color = Bad) }
@@ -314,12 +318,13 @@ private fun PlotCropForm(m: AppModel, p: JSONObject, c: JSONObject?, main: Boole
         },
         confirmButton = {
             PopButton({
+                val standing: Any = trees.toIntOrNull()?.takeIf { counts } ?: JSONObject.NULL
                 val planted: Any = date.ifEmpty { null } ?: JSONObject.NULL
                 if (main) {
                     val whole = JSONObject(p.toString())
-                    listOf("icon", "category", "crops", "share_m2").forEach { whole.remove(it) }
-                    m.savePlot(p.getString("id"), crop!!.put(whole).put("status", status).put("planted_on", planted).put("variety", variety.trim()))
-                } else m.savePlotCrop(p.getString("id"), c?.s("id"), crop!!.put(JSONObject()).put("status", status).put("planted_on", planted).put("variety", variety.trim())
+                    listOf("icon", "category", "crops", "share_m2", "trees", "trees_lost", "trees_replaced", "tree_crop").forEach { whole.remove(it) }
+                    m.savePlot(p.getString("id"), crop!!.put(whole).put("trees", standing).put("status", status).put("planted_on", planted).put("variety", variety.trim()))
+                } else m.savePlotCrop(p.getString("id"), c?.s("id"), crop!!.put(JSONObject()).put("trees", standing).put("status", status).put("planted_on", planted).put("variety", variety.trim())
                     .put("area_m2", m2 ?: 0.0).put("notes", c?.s("notes") ?: ""))
                 close()
             }, enabled = crop != null && !tooBig && (area.isEmpty() || m2 != null) && (status == "planned" || date.isNotEmpty())) { ButtonText(t("Save")) }

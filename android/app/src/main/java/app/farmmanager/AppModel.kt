@@ -41,6 +41,7 @@ sealed class Page {
     data object Feed : Page()
     data class FeedItem(val id: String) : Page()
     data object Vaccines : Page()
+    data object PastTrees : Page()
 }
 
 /** What the quick-add forms choose from. */
@@ -457,6 +458,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             is Page.Alerts -> detail = JSONObject().put("alerts", a.healthAlerts(f.id).getJSONArray("alerts")).put("benefits", a.healthBenefits(f.id).getJSONArray("benefits"))
             is Page.Feed -> detail = a.getObject("/api/farms/${f.id}/feed")
             is Page.FeedItem -> loadFeedTracks(a)
+            is Page.PastTrees -> detail = a.getObject("/api/farms/${f.id}/lost-trees")
             is Page.Vaccines -> { loadVaccines(a); if (quick == null) loadQuickNow(a) }
             else -> {}
         }

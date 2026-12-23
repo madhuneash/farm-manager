@@ -5,6 +5,7 @@ import { h, clear, modal, field, formData, busy, toast, today, fmtDate, label, c
 import { state, farmPath, isManager } from "../state.js";
 import { rerender } from "../app.js";
 import { holdable } from "./correct.js";
+import { treesField } from "./trees.js";
 
 const guide = () => state.meta.crops || [];
 const inUse = (c) => c.status === "growing" || c.status === "planned";
@@ -120,7 +121,8 @@ export function cropsCard(p, data, editMain) {
 // plotCropModal plants another crop in a plot (c empty) or changes one.
 function plotCropModal(p, c = null) {
   let crop = c ? { crop_id: c.crop_id, crop_name: c.crop_name, icon: c.icon, crop_info: c.crop_info || null } : null;
-  const err = h("p", { class: "error-text" }), advice = h("div");
+  const err = h("p", { class: "error-text" }), advice = h("div"), trees = treesField(c);
+  trees.sync(crop);
   let round = 0;
   const compare = async (k) => {
     const mine = ++round;
@@ -129,7 +131,7 @@ function plotCropModal(p, c = null) {
     if (mine === round) clear(advice).append(...(r.mix || []).map(mixView));
   };
   const form = h("form", { class: "form" },
-    cropPicker(crop, (k) => { crop = k; compare(k); }), advice,
+    cropPicker(crop, (k) => { crop = k; trees.sync(k); compare(k); }), advice, trees.el,
     h("div", { class: "two" }, field("status", "Status", { options: [["growing", "🌱 Growing"], ["planned", "📝 Planned"], ...(c ? [["harvested", "🧺 Harvested"]] : [])], value: c?.status || "growing" }),
       field("planted_on", "Sown or planted on", { type: "date", value: c ? c.planted_on || "" : today() })),
     h("div", { class: "two" }, field("variety", "Variety (optional)", { value: c?.variety }),
@@ -146,7 +148,7 @@ function plotCropModal(p, c = null) {
     if (!crop) { err.textContent = "Choose a crop first."; return; }
     if (d.status !== "planned" && !d.planted_on) { err.textContent = "Add the day it was planted."; return; }
     const body = { crop_id: crop.crop_id, crop_name: crop.crop_name, crop_info: crop.crop_id === "custom" ? crop.crop_info : null, status: d.status, planted_on: d.planted_on || null,
-      variety: d.variety.trim(), area_m2: Number(d.area_m2) || 0, notes: c?.notes || "" };
+      variety: d.variety.trim(), area_m2: Number(d.area_m2) || 0, notes: c?.notes || "", trees: trees.value() };
     try {
       await busy(form.querySelector("button.primary"), () => c ? api.put(farmPath(`/plot-crops/${c.id}`), body) : api.post(farmPath(`/plots/${p.id}/crops`), body));
       m.close(); toast(`🌱 ${crop.crop_name} saved`); rerender();

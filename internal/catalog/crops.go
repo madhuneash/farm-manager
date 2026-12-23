@@ -21,6 +21,7 @@ type Crop struct {
 	Category    string       `json:"category"` // cereal, vegetable, fruit, oilseed, cash, spice, fodder
 	Legume      bool         `json:"legume,omitempty"`
 	Perennial   bool         `json:"perennial,omitempty"`
+	Tree        bool         `json:"tree,omitempty"` // counted one by one, see IsTree
 	Flooded     bool         `json:"flooded,omitempty"`
 	Kc          [3]float64   `json:"kc"`         // initial, mid, end
 	StageDays   [4]int       `json:"stage_days"` // initial, development, mid, late

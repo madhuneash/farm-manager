@@ -30,6 +30,11 @@ type PlotCrop struct {
 	Icon      string            `json:"icon"`
 	Category  string            `json:"category"`
 	ShareM2   float64           `json:"share_m2"` // the ground its plan is worked out for
+
+	TreeCrop      bool `json:"tree_crop"` // counted one by one
+	Trees         *int `json:"trees"`     // standing now; null until counted
+	TreesLost     int  `json:"trees_lost"`
+	TreesReplaced int  `json:"trees_replaced"`
 }
 
 func infoJSON(i *catalog.CropInfo) string {
@@ -138,10 +143,14 @@ func (s *Store) attachCrops(ctx context.Context, farmID string, plots []*Plot) e
 			}
 		}
 	}
-	return nil
+	rows.Close()
+	return s.attachTrees(ctx, farmID, plots)
 }
 
 func (s *Store) checkPlotCrop(p Plot, c *PlotCrop) error {
+	if err := checkTrees(c.Trees); err != nil {
+		return err
+	}
 	c.CropName, c.Variety = strings.TrimSpace(c.CropName), clipRunes(strings.TrimSpace(c.Variety), 60)
 	c.Notes = clipRunes(strings.TrimSpace(c.Notes), 1000)
 	if c.CropID == "custom" {
@@ -208,6 +217,9 @@ func (s *Store) AddPlotCrop(ctx context.Context, farmID, userID, plotID string, 
 		farmID, c.ID, plotID, c.CropID, c.CropName, infoJSON(c.CropInfo), c.Variety, c.Status, c.PlantedOn, c.AreaM2, c.Notes, s.stamp()); err != nil {
 		return c, err
 	}
+	if err := s.setTrees(ctx, farmID, userID, plotID, c.ID, c.Trees, c.PlantedOn); err != nil {
+		return c, err
+	}
 	return c, s.Audit(ctx, s.DB, farmID, userID, "plot.add_crop", "plot", plotID, c.CropID+" "+c.CropName)
 }
 
@@ -249,6 +261,11 @@ func (s *Store) UpdatePlotCrop(ctx context.Context, farmID, userID, id string, c
 		c.CropID, c.CropName, infoJSON(c.CropInfo), c.Variety, c.Status, c.PlantedOn, c.AreaM2, c.Notes, id, farmID); err != nil {
 		return err
 	}
+	if c.treeKey() != cur.treeKey() {
+		if err := s.setTrees(ctx, farmID, userID, p.ID, id, c.Trees, c.PlantedOn); err != nil {
+			return err
+		}
+	}
 	return s.Audit(ctx, s.DB, farmID, userID, "plot.edit_crop", "plot", p.ID, id)
 }
 
@@ -259,11 +276,17 @@ func (s *Store) RemovePlotCrop(ctx context.Context, farmID, userID, id string) e
 		return err
 	}
 	var n int
-	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM plot_logs WHERE farm_id=? AND plot_id=? AND voided_at IS NULL AND json_extract(data,'$.plot_crop_id')=?`, farmID, p.ID, id).Scan(&n); err != nil {
+	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM plot_logs WHERE farm_id=? AND plot_id=? AND voided_at IS NULL AND json_extract(data,'$.plot_crop_id')=?
+		AND NOT (type='trees' AND json_extract(data,'$.change')='count')`, farmID, p.ID, id).Scan(&n); err != nil {
 		return err
 	}
 	if n > 0 {
 		return Invalid("this crop has entries in the work log; mark it as harvested instead of removing it")
+	}
+	// How many trees it was said to have goes with it.
+	if _, err := s.DB.ExecContext(ctx, `UPDATE plot_logs SET voided_at=?, void_reason='crop removed' WHERE farm_id=? AND plot_id=? AND type='trees' AND voided_at IS NULL
+		AND json_extract(data,'$.plot_crop_id')=?`, s.stamp(), farmID, p.ID, id); err != nil {
+		return err
 	}
 	if _, err := s.DB.ExecContext(ctx, `DELETE FROM plot_crops WHERE id=? AND farm_id=?`, id, farmID); err != nil {
 		return err

@@ -35,7 +35,8 @@ export function holdHint(rows = 1) {
 // What the engine works out by itself or can't change afterwards.
 const FIXED = new Set(["_undo", "undo", "created", "opening", "count_after", "product_id", "product_name", "withdrawal_until", "hatch_pct", "fertile_pct",
   "est_biomass_kg", "stage", "location_id", "status", "result", "inbreeding", "expected_due", "vaccine_id", "vaccine_name", "disease", "offspring",
-  "sire_id", "sire_tag", "alive", "sex", "product", "site", "queen_seen", "eggs_seen", "strength", "end_season", "plot_crop_id", "child_id", "dose", "notes"]);
+  "sire_id", "sire_tag", "alive", "sex", "product", "site", "queen_seen", "eggs_seen", "strength", "end_season", "plot_crop_id", "child_id", "dose", "notes",
+  "change", "crop_name", "tree_key", "replanted_with", "replanted_name", "replanted_key"]);
 
 // Values an entry may not have yet but which are often forgotten.
 const USUAL = {
@@ -47,12 +48,12 @@ const USUAL = {
 };
 const NAMES = { count: "How many", price_minor: "Price received", cost_minor: "Cost", buyer_phone: "Buyer phone", buyer_email: "Buyer email", qty: "Quantity", qty_kg: "How many kg",
   weight_kg: "Weight (kg)", avg_weight_g: "Average weight (g)", honey_kg: "Honey (kg)", wax_kg: "Wax (kg)", sire_note: "Father", for: "For",
-  withdrawal_days: "Days to wait before using milk, meat, eggs or honey", dead: "Born dead", kg: "Amount (kg or L)" };
+  withdrawal_days: "Days to wait before using milk, meat, eggs or honey", dead: "Born dead", replanted: "How many were replaced", kg: "Amount (kg or L)" };
 
 export function entryFields(kind, type, data) {
   const has = Object.keys(data).filter((k) => !FIXED.has(k) && !k.endsWith("_id") && !k.endsWith("_code") && ["number", "string", "boolean"].includes(typeof data[k]));
-  return [...new Set([...has, ...(USUAL[`${kind} ${type}`] || [])])].map((key) => ({ key, label: NAMES[key] || label(key),
-    sort: key.endsWith("_minor") ? "money" : typeof data[key] === "boolean" ? "yesno" : typeof data[key] === "number" || key.endsWith("_kg") || key === "litres" ? "number" : "text" }));
+  return [...new Set([...has, ...(USUAL[`${kind} ${type}`] || []), ...(type === "trees" && (data.change === "died" || data.change === "removed") ? ["cause", "replanted"] : [])])].map((key) => ({ key, label: NAMES[key] || label(key),
+    sort: key.endsWith("_minor") ? "money" : typeof data[key] === "boolean" ? "yesno" : typeof data[key] === "number" || key.endsWith("_kg") || key === "litres" || key === "replanted" ? "number" : "text" }));
 }
 
 export function minorText(minor) { return minor ? String(+(minor / 10 ** currencyDigits(cur())).toFixed(currencyDigits(cur()))) : ""; }

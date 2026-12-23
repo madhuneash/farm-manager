@@ -104,7 +104,7 @@ fun OfflineBadge(m: AppModel) {
 
 /** Everything the + can add. [group] is its heading in a long menu; [manager] ones are for owners and managers. */
 enum class Quick(val icon: String, val label: String, val group: String, val manager: Boolean = false) {
-    Eggs("🥚", "Eggs collected", "Every day"), Milk("🥛", "Milk", "Every day"), Feed("🌾", "Feed used", "Every day"), Work("📝", "Log work", "Every day"),
+    Eggs("🥚", "Eggs collected", "Every day"), Milk("🥛", "Milk", "Every day"), Feed("🌾", "Feed used", "Every day"), Work("📝", "Log work", "Every day"), Trees("🌳", "Trees died or replaced", "Every day"),
     Water("💧", "Water test", "Every day"), Note("🗒️", "A note in its history", "Every day"), Reminder("🔔", "A reminder", "Every day"),
     Treatment("💊", "Medicine or deworming", "Health"), Vaccines("💉", "Vaccines", "Health"), Weigh("⚖️", "Weight", "Health"), Condition("🏷️", "Sick or well", "Health"),
     Heat("💗", "Heat seen", "Breeding"), Mating("💞", "Mating / AI", "Breeding"), PregCheck("🩺", "Pregnancy check", "Breeding"), Birth("🍼", "A birth", "Breeding"),
@@ -129,6 +129,7 @@ data class QuickContext(
     val species: String? = null, val subjectType: String? = null, val subjectId: String? = null,
     val label: String = "", val female: Boolean = false, val plants: Boolean = false, val crops: Boolean = false,
     val bees: Boolean = false, val storeGroup: String? = null, val feed: Boolean = false,
+    val trees: Boolean = false, // a plot with trees to count
     val status: String = "", // the animal's status, or the batch's stage
 )
 
@@ -143,7 +144,7 @@ private fun baseOptions(c: QuickContext): List<Quick> {
     val dam = c.female && sp in mammals
     val expecting = c.status == "served" || c.status == "pregnant"
     return when {
-        c.subjectType == "plot" -> listOf(Quick.Work, Quick.Expense, Quick.Income)
+        c.subjectType == "plot" -> listOfNotNull(Quick.Work, Quick.Trees.takeIf { c.trees }, Quick.Expense, Quick.Income)
         c.subjectType == "houseplant" -> listOf(Quick.Expense, Quick.Income)
         c.plants -> listOf(Quick.Identify, Quick.NewPlant, Quick.Expense)
         c.feed -> listOf(Quick.Feed, Quick.FeedBought, Quick.NewStock)
@@ -214,6 +215,7 @@ fun QuickAdd(m: AppModel, c: QuickContext, start: Quick? = null, close: () -> Un
     if (k == Quick.Vaccines) { LaunchedEffect(Unit) { close(); m.open(Page.Vaccines) }; return }
     if (k == Quick.NewHive) return NewHiveForm(m, close = close)
     if (k == Quick.Work) return PlotWorkForm(m, close)
+    if (k == Quick.Trees) return TreeForm(m, "died", close = close)
     if (k == Quick.Expense || k == Quick.Income) return MoneyForm(m, c, k == Quick.Income, close)
     if (k == Quick.NewPlot) return PlotDialog(m, close)
     if (k == Quick.NewPlace) return PlaceDialog(m, if (c.species != null && c.species !in mammals && c.species !in poultry) "pond" else "shed", close)
