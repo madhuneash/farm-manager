@@ -39,6 +39,8 @@ sealed class Page {
     data class Places(val species: String? = null) : Page()
     /** The planner for a new farm, or a plan kept earlier. */
     data class Planner(val id: String = "") : Page()
+    /** Working back from what to sell each month to the parents, eggs, room and feed. */
+    data object Breeding : Page()
     data object Settings : Page()
     data object Identify : Page()
     data object Reminders : Page()
@@ -470,6 +472,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 loadHousingNow(a); landUnit(a)
                 if (p.id.isNotEmpty() && plan?.s("id") != p.id) showPlan(a.getObject("/api/farms/${f.id}/farm-plans/${p.id}"), fill = true)
             }
+            is Page.Breeding -> { landUnit(a); if (breedGuide == null) { breedGuide = a.getObject("/api/farms/${f.id}/breeding/guide"); lastBreeding() } }
             is Page.Reminders -> detailNotes = notesFor(a, "", "", "all")
             is Page.Alerts -> detail = JSONObject().put("alerts", a.healthAlerts(f.id).getJSONArray("alerts")).put("benefits", a.healthBenefits(f.id).getJSONArray("benefits"))
             is Page.Feed -> detail = a.getObject("/api/farms/${f.id}/feed")
@@ -944,6 +947,23 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         plan = null; planAsking = true
         message = saved("🗑️ " + t("Plan removed"))
         back()
+    }
+
+    val breedForm = BreedForm()
+    var breedGuide by mutableStateOf<JSONObject?>(null)
+    var breedPlan by mutableStateOf<JSONObject?>(null)
+    var breedAsking by mutableStateOf(true)
+
+    /** The questions as they were last answered on this phone. */
+    private fun lastBreeding() {
+        if (breedForm.sell.isEmpty()) runCatching { JSONObject(session.breeding) }.getOrNull()?.takeIf { it.s("farm") == farm!!.id }?.let { breedForm.fill(it, minorIn(farm!!.currency)) }
+    }
+
+    fun workOutBreeding() = work { a ->
+        val asked = breedForm.json(farm!!.currency)
+        breedPlan = a.post("/api/farms/${farm!!.id}/breeding/plan", asked)
+        breedAsking = false
+        session.breeding = asked.put("farm", farm!!.id).toString()
     }
 
     /** Each feed's stock over the last 30 days, the forecast and its cost: the Feed tab. */

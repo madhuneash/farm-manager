@@ -2,6 +2,7 @@ package farm
 
 import (
 	"context"
+	"math"
 	"testing"
 
 	"github.com/madhuneash/farm-manager/internal/catalog"
@@ -104,7 +105,11 @@ func checkLayout(t *testing.T, what string, p FarmPlan) {
 			}
 		}
 		for _, o := range p.Blocks[:i] {
-			if o.Piece == b.Piece && b.X < o.X+o.LengthM+1.9 && o.X < b.X+b.LengthM+1.9 && b.Y < o.Y+o.depth()+1.9 && o.Y < b.Y+b.depth()+1.9 {
+			gap := 5.9 // a path in a home yard, a lorry's width on a farm
+			if a := p.Pieces[b.Piece].AreaM2; a < 1000 {
+				gap = 0.9 + math.Max(0, (a-200)/800)
+			}
+			if o.Piece == b.Piece && b.X < o.X+o.LengthM+gap && o.X < b.X+b.LengthM+gap && b.Y < o.Y+o.depth()+gap && o.Y < b.Y+b.depth()+gap {
 				t.Fatalf("%s: %+v too close to %+v", what, b, o)
 			}
 		}
@@ -118,7 +123,12 @@ func checkLayout(t *testing.T, what string, p FarmPlan) {
 	for _, b := range p.Blocks {
 		if b.Kind == "shed" || b.Kind == "pond" {
 			n[b.need] += b.Count
-			if a := p.Animals[b.need]; b.Kind == "shed" && (float64(b.Count)*a.EachM2 > b.LengthM*b.WidthM+0.01 || float64(b.Count)*a.EachOpenM2 > b.LengthM*b.YardM+0.01) {
+			if a := p.Animals[b.need]; b.Tiers > 0 {
+				w, _ := catalog.GetHousing(a.SpeciesID, a.System)
+				if room := cageRoom(stack(w, b.Tiers), b.LengthM, b.WidthM); room < b.Count || b.Rows != cageRows(w, b.WidthM) {
+					t.Errorf("%s: cages for %d: %+v", what, room, b)
+				}
+			} else if b.Kind == "shed" && (float64(b.Count)*a.EachM2 > b.LengthM*b.WidthM+0.01 || float64(b.Count)*a.EachOpenM2 > b.LengthM*b.YardM+0.01) {
 				t.Errorf("%s: %d %s are crowded in %+v", what, b.Count, a.SpeciesID, b)
 			}
 		}
@@ -150,7 +160,7 @@ func TestFarmPlan(t *testing.T) {
 		if !p.Fits || p.Animals[0].Count != 5 || p.Animals[1].Count != 20 || p.Animals[2].Count < 100 {
 			t.Errorf("%s: %+v", road, p.Animals)
 		}
-		if p.Animals[2].System != "free_range" || p.Animals[0].FeedKgDay != 15 || p.Animals[0].GreenKgDay != 125 {
+		if p.Animals[2].System != "roaming" || p.Animals[2].RoamM2 < 0.46 || p.Animals[0].FeedKgDay != 15 || p.Animals[0].GreenKgDay != 125 {
 			t.Errorf("needs: %+v", p.Animals)
 		}
 		if p.Totals.BuildMinor == 0 || p.Totals.FeedCostMonth == 0 || p.Totals.Workers == 0 || len(p.Direction) == 0 || len(p.Keep) == 0 || len(p.Steps) == 0 {
@@ -185,6 +195,89 @@ func TestFarmPlan(t *testing.T) {
 	for _, bad := range []PlanInput{{AreaM2: 10, Animals: in.Animals}, {AreaM2: 500}, {AreaM2: 500, Road: "up", Animals: in.Animals}, {AreaM2: 500, Animals: []PlanAnimal{{SpeciesID: "dragon"}}}, {AreaM2: 500, Animals: []PlanAnimal{{SpeciesID: "cow", Count: -1}}}} {
 		if _, err := WorkOutPlan(bad, "IN", nil); err == nil {
 			t.Errorf("accepted %+v", bad)
+		}
+	}
+}
+
+// A yard of 50 by 30 ft behind a house: what a family keeps there must fit, not be told off for want of a farm's spaces.
+func TestPlanHomeYard(t *testing.T) {
+	t.Parallel()
+	const ft = 0.3048
+	plan := func(ew, ns float64, road string, a ...PlanAnimal) FarmPlan {
+		t.Helper()
+		p, err := WorkOutPlan(PlanInput{Road: road, Pieces: []LandPiece{{Shape: "rect", EastWestM: ew * ft, NorthSouthM: ns * ft}}, Animals: a}, "IN", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkLayout(t, "yard", p)
+		return p
+	}
+	buffalo, dogs, rabbits := PlanAnimal{SpeciesID: "buffalo", Count: 2}, PlanAnimal{SpeciesID: "dog", Count: 2}, PlanAnimal{SpeciesID: "rabbit", Count: 10}
+	loose := PlanAnimal{SpeciesID: "chicken", Count: 120, System: "roaming"}
+	for _, road := range []string{"south", "north", "east", "west"} {
+		for _, side := range [][2]float64{{50, 30}, {30, 50}} {
+			p := plan(side[0], side[1], road, buffalo, loose, dogs, rabbits)
+			if !p.Fits || p.Animals[1].RoamM2 < 0.46 || p.Animals[3].CoveredM2 > 5 {
+				t.Errorf("%v %s: %v %+v", side, road, p.Fits, p.Animals)
+			}
+			if p := plan(side[0], side[1], road, rabbits, dogs, PlanAnimal{SpeciesID: "chicken", Count: 120}, buffalo); !p.Fits {
+				t.Errorf("%v %s, laying hens: %+v", side, road, p.Animals)
+			}
+		}
+	}
+	// A fenced run for each bird is too much here; the plan says what does work, and it does.
+	p := plan(50, 30, "south", buffalo, PlanAnimal{SpeciesID: "chicken", Count: 120, System: "free_range"}, dogs, rabbits)
+	if p.Fits || len(p.Instead) != 1 || p.Instead[0].System != "roaming" || p.Instead[0].SpeciesID != "chicken" {
+		t.Errorf("another way: %v %+v", p.Fits, p.Instead)
+	}
+	if p := plan(50, 30, "south", buffalo, PlanAnimal{SpeciesID: "chicken", Count: 1000, System: "roaming"}, dogs, rabbits); p.Fits || len(p.Instead) != 0 {
+		t.Errorf("a thousand birds: %+v", p.Animals)
+	}
+	// Cages one above another take less ground, with room to walk between the rows, and are drawn as cages.
+	last := 1e9
+	for tiers := 1; tiers <= 3; tiers++ {
+		p := plan(50, 30, "south", PlanAnimal{SpeciesID: "rabbit", Count: 100, Tiers: tiers})
+		a, cages := p.Animals[0], 0
+		for _, f := range p.Model {
+			if f.Part == "cage" {
+				cages++
+			}
+		}
+		if !p.Fits || a.CoveredM2 >= last || cages == 0 || a.Tiers != tiers {
+			t.Errorf("%d tiers: %v, %.1f m² after %.1f, %d cage sides", tiers, p.Fits, a.CoveredM2, last, cages)
+		}
+		last = a.CoveredM2
+	}
+	if _, err := WorkOutPlan(PlanInput{AreaM2: 200, Animals: []PlanAnimal{{SpeciesID: "rabbit", Tiers: 4}}}, "IN", nil); err == nil {
+		t.Error("accepted cages out of reach")
+	}
+	if p := plan(50, 30, "south", PlanAnimal{SpeciesID: "rabbit", Count: 250, Tiers: 1}); p.Fits || len(p.Instead) != 1 || p.Instead[0].Tiers != 3 {
+		t.Errorf("stacking would help: %+v", p.Instead)
+	}
+	// Too many hens don't break the five cows up over sheds of one.
+	p, err := WorkOutPlan(PlanInput{Road: "west", Pieces: []LandPiece{{Shape: "l", EastWestM: 160 * ft, NorthSouthM: 140 * ft, CutEWM: 80 * ft, CutNSM: 60 * ft, Corner: "ne"}, {Shape: "triangle", Sides: []float64{90 * ft, 100 * ft, 110 * ft}}},
+		Animals: []PlanAnimal{{SpeciesID: "cow", Count: 5}, {SpeciesID: "goat", Count: 20}, {SpeciesID: "chicken", Count: 1200, System: "free_range"}, {SpeciesID: "rabbit", Count: 60}}}, "IN", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range p.Animals[:2] {
+		if a.Count != a.Asked || a.Sheds != 1 {
+			t.Errorf("%s: %d in %d sheds", a.SpeciesID, a.Count, a.Sheds)
+		}
+	}
+	// More land never holds clearly fewer.
+	for _, sp := range []string{"chicken", "goat", "dog", "buffalo"} {
+		most := 0
+		for area := 60.0; area < 1000; area += 47 {
+			p, err := WorkOutPlan(PlanInput{AreaM2: area, Animals: []PlanAnimal{{SpeciesID: sp}}}, "IN", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			n := p.Animals[0].Count
+			if float64(n) < 0.85*float64(most)-1 {
+				t.Errorf("%s: %d on %.0f m², %d on less", sp, n, area, most)
+			}
+			most = max(most, n)
 		}
 	}
 }

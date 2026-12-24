@@ -152,9 +152,20 @@ func (s *Server) planFarm(ctx context.Context, f account.Farm, args map[string]a
 		p.Blocks[i].Icon = ""
 	}
 	out["plan"] = map[string]any{"land_m2": p.Totals.SiteM2, "pieces": p.Pieces, "shape_guessed": p.Assumed,
-		"all_asked_for_fits": p.Fits, "land_needed_for_all_m2": p.NeedsM2, "animals": p.Animals, "buildings": p.Blocks, "totals": p.Totals, "direction": p.Direction, "distances_to_keep": p.Keep, "steps": p.Steps, "about": p.Note}
+		"all_asked_for_fits": p.Fits, "land_needed_for_all_m2": p.NeedsM2, "instead": p.Instead, "animals": p.Animals, "buildings": p.Blocks, "totals": p.Totals, "direction": p.Direction, "distances_to_keep": p.Keep, "steps": p.Steps, "about": p.Note}
 	if p.Totals.BuildMinor > 0 {
 		out["building_cost"] = map[string]any{"currency": f.Currency, "amount": moneyFor(f).v(p.Totals.BuildMinor)}
 	}
+	return nil
+}
+
+func (s *Server) planBreeding(f account.Farm, args map[string]any, out map[string]any) error {
+	p, err := farm.BreedingFor(f.Country, f.Region, farm.BreedingInput{Kind: str(args, "animal"), SellMonth: num(args, "sell_a_month", 0), FemalesPerMale: num(args, "females_per_male", 0),
+		SaleDays: 7 * num(args, "sale_weeks", 0), EggsYear: float64(num(args, "eggs_a_year", 0)), HatchPct: float64(num(args, "hatch_percent", 0)), LossPct: float64(num(args, "loss_percent", 0))})
+	if err != nil {
+		return err
+	}
+	out["plan"] = map[string]any{"animal": p.Kind.Name, "figures_used": p.Input, "parents": p.Parents, "each_month_and_week": p.Cycle, "room": p.Spaces, "stages_of_life": p.Stages,
+		"month_by_month": p.Months, "totals": p.Totals, "vaccines_before_sale": p.Vaccines, "other_needs": p.Kind.Needs, "steps": p.Steps, "tip": p.Kind.Note, "about": p.Note}
 	return nil
 }

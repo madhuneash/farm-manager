@@ -2,6 +2,8 @@ package farm
 
 import (
 	"math"
+
+	"github.com/madhuneash/farm-manager/internal/catalog"
 )
 
 // The plan in three dimensions: simple outlines a screen can draw by itself, and the camera that puts them on a photo.
@@ -10,7 +12,7 @@ import (
 type PlanFace struct {
 	Piece  int          `json:"piece"`
 	Block  int          `json:"block"` // the block's number; 0 for the land, what stands there already and the person
-	Part   string       `json:"part"`  // wall, roof, yard, water, heap, thing, person
+	Part   string       `json:"part"`  // wall, roof, yard, water, heap, thing, person, and for cages: cage, post, cover
 	Points [][3]float64 `json:"points"`
 }
 
@@ -53,6 +55,44 @@ func (p *FarmPlan) model() []PlanFace {
 		face(piece, block, "wall", [3]float64{x, y + over, h}, [3]float64{x + l, y + over, h}, [3]float64{m, y + over, h + rise})
 		face(piece, block, "wall", [3]float64{x, y + w - over, h}, [3]float64{x + l, y + w - over, h}, [3]float64{m, y + w - over, h + rise})
 	}
+	// cages stand open under a roof that lets the eye through: rows of them, tier on tier, with the paths between.
+	cages := func(b PlanBlock) {
+		way, _ := catalog.GetHousing(b.SpeciesID, p.Input.Animals[b.need].System)
+		along, across := b.LengthM, b.WidthM       // the rows run along the shed
+		at := func(a, c, la, lc, h0, h1 float64) { // a box from a along and c across, between two heights
+			x, y, l, w := b.X+a, b.Y+c, la, lc
+			for _, s := range [][2][2]float64{{{x, y}, {x + l, y}}, {{x + l, y}, {x + l, y + w}}, {{x + l, y + w}, {x, y + w}}, {{x, y + w}, {x, y}}} {
+				face(b.Piece, b.Number, "cage", [3]float64{s[0][0], s[0][1], h0}, [3]float64{s[1][0], s[1][1], h0}, [3]float64{s[1][0], s[1][1], h1}, [3]float64{s[0][0], s[0][1], h1})
+			}
+			flat(b.Piece, b.Number, "cage", x, y, l, w, h1)
+		}
+		// Up to a dozen cages in a row are drawn; a long shed shows fewer, wider ones.
+		n := max(1, min(12, 72/(b.Rows*b.Tiers), int(along/way.CageDeepM+0.5)))
+		c := 0.0
+		if across <= cagesOutsideM+eps {
+			c = (across - float64(b.Rows)*way.CageDeepM) / 2
+		}
+		for row := 0; row < b.Rows; row++ {
+			for tier := 0; tier < b.Tiers; tier++ {
+				up := 0.35 + float64(tier)*way.TierM
+				for i := 0; i < n; i++ {
+					at(float64(i)*along/float64(n)+0.03, c, along/float64(n)-0.06, way.CageDeepM, up, up+way.TierM*0.78)
+				}
+			}
+			c += way.CageDeepM
+			if across > cagesOutsideM+eps && row%2 == 0 {
+				c += cageAisleM
+			}
+		}
+		for _, q := range [][2]float64{{b.X, b.Y}, {b.X + b.LengthM - 0.1, b.Y}, {b.X, b.Y + b.WidthM - 0.1}, {b.X + b.LengthM - 0.1, b.Y + b.WidthM - 0.1}} {
+			box(b.Piece, b.Number, "post", q[0], q[1], 0.1, 0.1, b.HeightM)
+		}
+		from := len(out)
+		roof(b.Piece, b.Number, b.X, b.Y, b.LengthM, b.WidthM, b.HeightM)
+		for i := from; i < len(out); i++ {
+			out[i].Part = "cover"
+		}
+	}
 	for _, b := range p.Blocks {
 		switch b.Kind {
 		case "pond":
@@ -61,6 +101,10 @@ func (p *FarmPlan) model() []PlanFace {
 			box(b.Piece, b.Number, "heap", b.X, b.Y, b.LengthM, b.WidthM, b.HeightM)
 			flat(b.Piece, b.Number, "heap", b.X, b.Y, b.LengthM, b.WidthM, b.HeightM)
 		default:
+			if b.Tiers > 0 {
+				cages(b)
+				continue
+			}
 			if b.YardM > 0 {
 				flat(b.Piece, b.Number, "yard", b.X, b.Y+b.WidthM, b.LengthM, b.YardM, 0)
 			}

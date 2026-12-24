@@ -109,7 +109,7 @@ enum class Quick(val icon: String, val label: String, val group: String, val man
     Help("🩺", "Ask for help", "Health"), Treatment("💊", "Medicine or deworming", "Health"), Vaccines("💉", "Vaccines", "Health"), Weigh("⚖️", "Weight", "Health"), Condition("🏷️", "Sick or well", "Health"),
     Heat("💗", "Heat seen", "Breeding"), Mating("💞", "Mating / AI", "Breeding"), PregCheck("🩺", "Pregnancy check", "Breeding"), Birth("🍼", "A birth", "Breeding"),
     LostPregnancy("💔", "Lost pregnancy", "Breeding"), DryOff("🥛", "Stopped milking", "Breeding"), Candling("🔦", "Eggs checked by light", "Breeding"), Hatch("🐣", "Eggs hatched", "Breeding"),
-    KeepBreeder("⭐", "Keep one as a breeder", "Breeding"),
+    KeepBreeder("⭐", "Keep one as a breeder", "Breeding"), PlanBreeding("🐣", "Plan breeding", "Breeding"),
     AddMore("➕", "More added", "Changes"), Stage("📈", "New stage", "Changes"), Move("🚚", "Move to another place", "Changes"), Split("➗", "Split the batch", "Changes"),
     FeedBought("🛒", "Feed bought", "Money"), Expense("💸", "An expense", "Money"), Income("💵", "Money received", "Money", true),
     Sale("💰", "A sale", "Leaving the farm"), Death("🕊️", "A death", "Leaving the farm"), Cull("✂️", "Culled", "Leaving the farm"),
@@ -172,11 +172,11 @@ private fun baseOptions(c: QuickContext): List<Quick> {
                 Quick.Treatment, Quick.Vaccines.takeIf { !fish && !eggs && sp !in litters }, Quick.Weigh.takeIf { !eggs }, Quick.KeepBreeder.takeIf { !fish && !eggs }, Quick.AddMore, Quick.Stage, Quick.Move, Quick.Split, Quick.Expense, Quick.Income, Quick.Sale, Quick.Death, Quick.Cull)
         }
         sp == null -> listOf(Quick.Eggs, Quick.Milk, Quick.Feed, Quick.Water, Quick.Treatment, Quick.Vaccines, Quick.Weigh, Quick.Condition,
-            Quick.Heat, Quick.Mating, Quick.PregCheck, Quick.Birth, Quick.Hatch, Quick.Move, Quick.FeedBought, Quick.Expense, Quick.Income, Quick.Sale, Quick.Death,
+            Quick.Heat, Quick.Mating, Quick.PregCheck, Quick.Birth, Quick.Hatch, Quick.PlanBreeding, Quick.Move, Quick.FeedBought, Quick.Expense, Quick.Income, Quick.Sale, Quick.Death,
             Quick.NewAnimal, Quick.NewBatch, Quick.Breeder, Quick.NewFish, Quick.NewHive, Quick.NewPlot, Quick.NewPlant, Quick.NewStock, Quick.NewPlace, Quick.PlanFarm, Quick.NewCompost, Quick.NewFodder)
-        sp in poultry -> listOf(Quick.Eggs, Quick.Feed, Quick.Treatment, Quick.Vaccines, Quick.Weigh, Quick.Hatch, Quick.Move, Quick.Sale, Quick.Death, Quick.Cull, Quick.NewBatch, Quick.Breeder, Quick.NewPlace)
+        sp in poultry -> listOf(Quick.Eggs, Quick.Feed, Quick.Treatment, Quick.Vaccines, Quick.Weigh, Quick.Hatch, Quick.PlanBreeding, Quick.Move, Quick.Sale, Quick.Death, Quick.Cull, Quick.NewBatch, Quick.Breeder, Quick.NewPlace)
         sp in mammals -> listOfNotNull(Quick.Milk.takeIf { sp in dairy }, Quick.Feed, Quick.Treatment, Quick.Vaccines.takeIf { sp !in litters }, Quick.Weigh, Quick.Condition,
-            Quick.Heat.takeIf { sp !in litters }, Quick.Mating, Quick.PregCheck, Quick.Birth, Quick.Move, Quick.Sale, Quick.Death, Quick.NewAnimal, Quick.NewBatch.takeIf { sp in litters }, Quick.NewPlace)
+            Quick.Heat.takeIf { sp !in litters }, Quick.Mating, Quick.PregCheck, Quick.Birth, Quick.PlanBreeding.takeIf { sp in setOf("rabbit", "goat", "sheep", "pig") }, Quick.Move, Quick.Sale, Quick.Death, Quick.NewAnimal, Quick.NewBatch.takeIf { sp in litters }, Quick.NewPlace)
         else -> listOf(Quick.Water, Quick.Feed, Quick.Treatment, Quick.Weigh, Quick.Move, Quick.Sale, Quick.Death, Quick.NewFish, Quick.NewPlace) // fish
     }
 }
@@ -224,6 +224,7 @@ fun QuickAdd(m: AppModel, c: QuickContext, start: Quick? = null, close: () -> Un
     if (k == Quick.Identify) { LaunchedEffect(Unit) { close(); m.open(Page.Identify) }; return }
     if (k == Quick.Help) { LaunchedEffect(Unit) { close(); m.open(c.helpPage()) }; return }
     if (k == Quick.Vaccines) { LaunchedEffect(Unit) { close(); m.open(Page.Vaccines(c.species, c.subjectId?.let { "${c.subjectType}|$it" }, c.label)) }; return }
+    if (k == Quick.PlanBreeding) { LaunchedEffect(Unit) { close(); m.open(Page.Breeding) }; return }
     if (k == Quick.PlanFarm) { LaunchedEffect(Unit) { close(); m.newPlan(); m.open(Page.Planner()) }; return }
     if (k == Quick.NewHive) return NewHiveForm(m, close = close)
     if (k == Quick.Work) return PlotWorkForm(m, close)

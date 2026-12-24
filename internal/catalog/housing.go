@@ -16,9 +16,14 @@ type HousingWay struct {
 	CoveredM2 float64  `json:"covered_m2"` // roofed floor, or water surface for fish
 	OpenM2    float64  `json:"open_m2"`    // fenced yard beside it
 	CageM2    float64  `json:"cage_m2,omitempty"`
-	MaxWidthM float64  `json:"max_width_m"` // wider sheds don't air well
-	HeightM   float64  `json:"height_m"`    // at the eaves; a pond's depth
-	Group     int      `json:"group"`       // most animals in one pen
+	RoamM2    float64  `json:"roam_m2,omitempty"`     // ground to run on by day, shared, anywhere between the sheds
+	CageDeepM float64  `json:"cage_deep_m,omitempty"` // front to back
+	TierM     float64  `json:"tier_m,omitempty"`      // from one tier to the next, tray and all
+	Tiers     int      `json:"tiers,omitempty"`       // cages one above another, as a rule
+	MaxTiers  int      `json:"max_tiers,omitempty"`   // more can't be reached from the floor
+	MaxWidthM float64  `json:"max_width_m"`           // wider sheds don't air well
+	HeightM   float64  `json:"height_m"`              // at the eaves; a pond's depth
+	Group     int      `json:"group"`                 // most animals in one pen
 	Water     bool     `json:"water,omitempty"`
 	Purposes  []string `json:"purposes,omitempty"`
 	Note      string   `json:"note"`

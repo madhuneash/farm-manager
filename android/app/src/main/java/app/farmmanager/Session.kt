@@ -20,6 +20,11 @@ class Session(context: Context) {
         get() = prefs.getString("theme", "system") ?: "system"
         set(v) = prefs.edit().putString("theme", v).apply()
 
+    /** The breeding planner's last answers, for the farm they belong to. */
+    var breeding: String
+        get() = prefs.getString("breeding", "") ?: ""
+        set(v) = prefs.edit().putString("breeding", v).apply()
+
     /** The language chosen in Settings, or "" to follow the phone. */
     var lang: String
         get() = prefs.getString("lang", "") ?: ""

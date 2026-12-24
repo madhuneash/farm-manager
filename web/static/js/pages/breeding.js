@@ -3,11 +3,15 @@
 import { api } from "../api.js";
 import { h, clear, fmtDate, relDays, empty, label, nameAndCode } from "../ui.js";
 import { farmPath, species, enabledSpecies } from "../state.js";
+import { breedingPlanner } from "./breedplan.js";
+import { go } from "../app.js";
 
-export async function breedingPage(el) {
-  const preg = await api.get(farmPath("/breeding"));
+export async function breedingPage(el, [tab = ""] = []) {
+  const preg = tab === "plan" ? [] : await api.get(farmPath("/breeding"));
   el.append(h("div", { class: "page-head" }, h("div", null, h("h1", null, "💞 Breeding"),
-    h("p", { class: "sub" }, "Expected births, a check before mating, and each species' cycle."))));
+    h("p", { class: "sub" }, "Expected births, a check before mating, each species' cycle, and a plan for what you want to sell."))),
+    h("div", { class: "tabs", role: "tablist" }, [["", "💞 Mating and births"], ["plan", "🐣 Plan breeding"]].map(([k, name]) => h("button", { type: "button", role: "tab", "aria-selected": String(k === tab), class: k === tab ? "on" : "", onclick: () => go(k ? "breeding/" + k : "breeding") }, name))));
+  if (tab === "plan") return breedingPlanner(el);
 
   const list = preg.length ? h("div", { class: "list stagger" }, preg.map((p) => {
     const sp = species(p.species_id);

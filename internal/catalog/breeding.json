@@ -1,0 +1,423 @@
+{
+ "note": "Planning figures. Your own eggs, hatches and losses will differ, so write them down for the first months and put them in here.",
+ "kinds": [
+  {
+   "id": "country_chicken",
+   "species": "chicken",
+   "name": "Country chicken",
+   "purpose": "dual",
+   "females_per_male": 5,
+   "max_per_male": 12,
+   "sets": true,
+   "eggs_year": 50,
+   "good_eggs_pct": 90,
+   "hatch_pct": 70,
+   "carry_days": 21,
+   "candle_days": [
+    7,
+    18
+   ],
+   "brood_days": 42,
+   "brood_loss_pct": 10,
+   "grow_loss_pct": 5,
+   "sale_days": 182,
+   "min_sale_days": 70,
+   "max_sale_days": 364,
+   "first_breed_days": 180,
+   "keep_days": 730,
+   "parent_way": "free_range",
+   "grow_way": "roaming",
+   "brood_m2": 0.093,
+   "brood_feeder_cm": 3.7,
+   "chicks_per_drinker": 50,
+   "eggs_under_hen": 11,
+   "note": "Pure country breeds take about 5 to 6 months to reach a good selling size; improved crosses about 4. Hens lay in short spells and then rest, so some weeks bring few eggs.",
+   "needs": [
+    {
+     "icon": "🥚",
+     "title": "Incubator",
+     "detail": "Set eggs within 7 days of laying. Keep 37.2 to 37.8 °C and about 60% humidity, and turn the eggs at least 4 times a day."
+    },
+    {
+     "icon": "🔦",
+     "title": "A torch to check the eggs",
+     "detail": "Hold it behind each egg on day 7 and day 18, and take out the ones that are clear or dead."
+    },
+    {
+     "icon": "🔌",
+     "title": "Backup power",
+     "detail": "A few hours without power can spoil the eggs. Keep an inverter or a broody hen ready."
+    },
+    {
+     "icon": "💡",
+     "title": "Brooder with a heat lamp",
+     "detail": "Start chicks at 32 to 35 °C and make it about 3 °C cooler each week. Chicks crowd under the lamp when cold and move away when hot."
+    },
+    {
+     "icon": "🪺",
+     "title": "Nest boxes",
+     "detail": "One box for about 5 hens, in a dark corner. Collect the eggs 2 or 3 times a day."
+    },
+    {
+     "icon": "📒",
+     "title": "Mark each group",
+     "detail": "Ring or mark the birds and note their parents. Then you can choose the next parents without inbreeding."
+    }
+   ],
+   "sources": [
+    "https://doaj.org/article/615b34dfc8de431c808cc53540d5e3a7",
+    "https://agritech.tnau.ac.in/animal_husbandry/ani_chik_hatching%20of%20eggs.html",
+    "https://extension.missouri.edu/publications/g8351",
+    "https://agris.fao.org/search/en/records/6472524753aa8c89630621b4"
+   ]
+  },
+  {
+   "id": "duck",
+   "species": "duck",
+   "name": "Duck",
+   "purpose": "meat",
+   "females_per_male": 5,
+   "max_per_male": 8,
+   "sets": true,
+   "eggs_year": 140,
+   "good_eggs_pct": 90,
+   "hatch_pct": 65,
+   "carry_days": 28,
+   "candle_days": [
+    7,
+    25
+   ],
+   "brood_days": 21,
+   "brood_loss_pct": 8,
+   "grow_loss_pct": 4,
+   "sale_days": 70,
+   "min_sale_days": 42,
+   "max_sale_days": 238,
+   "first_breed_days": 180,
+   "keep_days": 730,
+   "parent_way": "house_run",
+   "grow_way": "house_run",
+   "brood_m2": 0.1,
+   "brood_feeder_cm": 5,
+   "chicks_per_drinker": 40,
+   "eggs_under_hen": 10,
+   "note": "Muscovy eggs take about 35 days, a week longer than other ducks. Fast meat breeds can be sold at 7 weeks.",
+   "needs": [
+    {
+     "icon": "🥚",
+     "title": "Incubator",
+     "detail": "Set eggs within 7 days of laying. Keep 37.2 to 37.8 °C and about 60% humidity, and turn the eggs at least 4 times a day."
+    },
+    {
+     "icon": "🔦",
+     "title": "A torch to check the eggs",
+     "detail": "Hold it behind each egg after a week and again before hatching, and take out the ones that are clear or dead."
+    },
+    {
+     "icon": "🔌",
+     "title": "Backup power",
+     "detail": "A few hours without power can spoil the eggs. Keep an inverter or a broody hen ready."
+    },
+    {
+     "icon": "💡",
+     "title": "Brooder with a heat lamp",
+     "detail": "Start chicks at 32 to 35 °C and make it about 3 °C cooler each week. Chicks crowd under the lamp when cold and move away when hot."
+    },
+    {
+     "icon": "💧",
+     "title": "Water to dip their heads",
+     "detail": "Deep enough to wash their eyes, but shallow enough that ducklings stay dry."
+    },
+    {
+     "icon": "📒",
+     "title": "Mark each group",
+     "detail": "Ring or mark the birds and note their parents. Then you can choose the next parents without inbreeding."
+    }
+   ],
+   "sources": [
+    "https://ccari.icar.gov.in/Extension%20Folder%20No.%20108.pdf",
+    "https://epubs.icar.org.in/index.php/IJAnS/article/download/118712/47577/330746"
+   ]
+  },
+  {
+   "id": "quail",
+   "species": "quail",
+   "name": "Quail",
+   "purpose": "meat",
+   "females_per_male": 4,
+   "max_per_male": 6,
+   "sets": true,
+   "eggs_year": 240,
+   "good_eggs_pct": 90,
+   "hatch_pct": 75,
+   "carry_days": 17,
+   "candle_days": [
+    7,
+    14
+   ],
+   "brood_days": 21,
+   "brood_loss_pct": 10,
+   "grow_loss_pct": 3,
+   "sale_days": 35,
+   "min_sale_days": 28,
+   "max_sale_days": 70,
+   "first_breed_days": 49,
+   "keep_days": 270,
+   "parent_way": "cages",
+   "grow_way": "cages",
+   "brood_m2": 0.0125,
+   "brood_feeder_cm": 2,
+   "chicks_per_drinker": 50,
+   "eggs_under_hen": 0,
+   "note": "Quail do not sit on their eggs, so an incubator is needed. Fewer chicks hatch once the parents are older than about 8 months.",
+   "needs": [
+    {
+     "icon": "🥚",
+     "title": "Incubator",
+     "detail": "Set eggs within 7 days of laying. Keep 37.2 to 37.8 °C and about 60% humidity, and turn the eggs at least 4 times a day."
+    },
+    {
+     "icon": "🔌",
+     "title": "Backup power",
+     "detail": "A few hours without power can spoil the eggs. Keep an inverter or a broody hen ready."
+    },
+    {
+     "icon": "💡",
+     "title": "Brooder with a heat lamp",
+     "detail": "Start chicks at 32 to 35 °C and make it about 3 °C cooler each week. Chicks crowd under the lamp when cold and move away when hot."
+    },
+    {
+     "icon": "🫧",
+     "title": "Shallow drinkers",
+     "detail": "Put small stones in the water the first week, or the tiny chicks drown."
+    },
+    {
+     "icon": "📒",
+     "title": "Mark each group",
+     "detail": "Ring or mark the birds and note their parents. Then you can choose the next parents without inbreeding."
+    }
+   ],
+   "sources": [
+    "https://agris.fao.org/search/en/records/6851787553e52c13fc76fd16"
+   ]
+  },
+  {
+   "id": "rabbit",
+   "species": "rabbit",
+   "name": "Rabbit",
+   "females_per_male": 5,
+   "max_per_male": 10,
+   "litters_year": 5,
+   "young_born": 7,
+   "carry_days": 31,
+   "brood_days": 35,
+   "brood_loss_pct": 25,
+   "grow_loss_pct": 5,
+   "sale_days": 84,
+   "min_sale_days": 63,
+   "max_sale_days": 238,
+   "first_breed_days": 180,
+   "keep_days": 900,
+   "parent_way": "cages",
+   "grow_way": "cages",
+   "note": "Take the doe to the buck’s cage, never the other way round. Kits die most often in the hot months, so plan fewer litters in summer.",
+   "needs": [
+    {
+     "icon": "📦",
+     "title": "A nest box for each doe",
+     "detail": "Put it in on day 27 with dry hay. She lines it with her own fur."
+    },
+    {
+     "icon": "🌬️",
+     "title": "Shade and a breeze",
+     "detail": "Above about 30 °C bucks lose their fertility for weeks and kits die."
+    },
+    {
+     "icon": "📒",
+     "title": "A card on each cage",
+     "detail": "Write down each mating, birth and weaning, and the parents."
+    }
+   ],
+   "sources": [
+    "https://agritech.tnau.ac.in/animal_husbandry/animhus_rabbitbreed.html"
+   ]
+  },
+  {
+   "id": "goat",
+   "species": "goat",
+   "name": "Goat",
+   "females_per_male": 25,
+   "max_per_male": 30,
+   "litters_year": 1.6,
+   "young_born": 1.5,
+   "carry_days": 150,
+   "brood_days": 90,
+   "brood_loss_pct": 19,
+   "grow_loss_pct": 5,
+   "sale_days": 273,
+   "min_sale_days": 119,
+   "max_sale_days": 539,
+   "first_breed_days": 365,
+   "keep_days": 1825,
+   "parent_way": "loose",
+   "grow_way": "loose",
+   "note": "Most kids are lost in their first month. Warm dry bedding and the first milk within an hour save many of them.",
+   "needs": [
+    {
+     "icon": "🛏️",
+     "title": "A clean pen for giving birth",
+     "detail": "Dry straw, no draught, and iodine for the navel."
+    },
+    {
+     "icon": "🐐",
+     "title": "Keep young bucks apart",
+     "detail": "From 4 months they can mate with their own mothers and sisters."
+    },
+    {
+     "icon": "📒",
+     "title": "Ear tags and a notebook",
+     "detail": "Write down each mating, birth and the parents."
+    }
+   ],
+   "sources": [
+    "https://krishikosh.egranth.ac.in/items/dc050664-bf8b-44a8-aa36-27c206614be8",
+    "https://epubs.icar.org.in/index.php/IJAnS/article/view/5504"
+   ]
+  },
+  {
+   "id": "sheep",
+   "species": "sheep",
+   "name": "Sheep",
+   "females_per_male": 25,
+   "max_per_male": 30,
+   "litters_year": 1.4,
+   "young_born": 1.1,
+   "carry_days": 147,
+   "brood_days": 90,
+   "brood_loss_pct": 15,
+   "grow_loss_pct": 5,
+   "sale_days": 273,
+   "min_sale_days": 119,
+   "max_sale_days": 539,
+   "first_breed_days": 450,
+   "keep_days": 1825,
+   "parent_way": "loose",
+   "grow_way": "loose",
+   "note": "Most lambs are lost in their first month. Warm dry bedding and the first milk within an hour save many of them.",
+   "needs": [
+    {
+     "icon": "🛏️",
+     "title": "A clean pen for giving birth",
+     "detail": "Dry straw, no draught, and iodine for the navel."
+    },
+    {
+     "icon": "🐑",
+     "title": "Keep young rams apart",
+     "detail": "From 4 months they can mate with their own mothers and sisters."
+    },
+    {
+     "icon": "📒",
+     "title": "Ear tags and a notebook",
+     "detail": "Write down each mating, birth and the parents."
+    }
+   ],
+   "sources": []
+  },
+  {
+   "id": "pig",
+   "species": "pig",
+   "name": "Pig",
+   "females_per_male": 10,
+   "max_per_male": 25,
+   "litters_year": 2,
+   "young_born": 10,
+   "carry_days": 114,
+   "brood_days": 35,
+   "brood_loss_pct": 18,
+   "grow_loss_pct": 5,
+   "sale_days": 210,
+   "min_sale_days": 119,
+   "max_sale_days": 364,
+   "first_breed_days": 240,
+   "keep_days": 1095,
+   "parent_way": "breeding",
+   "grow_way": "fattening",
+   "note": "A sow can have two litters a year when her piglets are weaned on time. Change the boar every year.",
+   "needs": [
+    {
+     "icon": "🛏️",
+     "title": "A farrowing pen with a rail",
+     "detail": "The rail stops the sow lying on her piglets."
+    },
+    {
+     "icon": "💡",
+     "title": "A warm corner for the piglets",
+     "detail": "About 32 °C in the first week, away from the sow."
+    },
+    {
+     "icon": "💉",
+     "title": "Iron for the piglets",
+     "detail": "An iron injection on day 3 prevents weak, pale piglets."
+    },
+    {
+     "icon": "📒",
+     "title": "Ear tags and a notebook",
+     "detail": "Write down each mating, birth and the parents."
+    }
+   ],
+   "sources": [
+    "https://agritech.tnau.ac.in/animal_husbandry/ani_pig_intro.html",
+    "https://doaj.org/article/535c342cc1834cd6a441a72a539dd654"
+   ]
+  }
+ ],
+ "steps_hatching": [
+  {
+   "icon": "1",
+   "title": "Buy healthy parents that are not related",
+   "detail": "Take males and females from different farms, and keep them apart from your other birds for 2 to 3 weeks."
+  },
+  {
+   "icon": "2",
+   "title": "House each set in its own pen",
+   "detail": "One male with his females. Start collecting hatching eggs about 2 weeks after they are put together."
+  },
+  {
+   "icon": "3",
+   "title": "Set eggs every week",
+   "detail": "Eggs lose life after 7 days, so set a small tray each week instead of all of them once a month."
+  },
+  {
+   "icon": "4",
+   "title": "Brood each hatch by itself",
+   "detail": "Clean and dry the brooder between groups, and never mix ages."
+  },
+  {
+   "icon": "5",
+   "title": "Keep the best females for the next parents",
+   "detail": "Choose strong, fast growers. Bring the males from another farm."
+  }
+ ],
+ "steps_births": [
+  {
+   "icon": "1",
+   "title": "Buy healthy parents that are not related",
+   "detail": "Take males and females from different farms, and keep them apart from your other animals for 2 to 3 weeks."
+  },
+  {
+   "icon": "2",
+   "title": "Mate a few each month",
+   "detail": "Spread the matings over the year. Mating all of them at once gives everything to sell in one month."
+  },
+  {
+   "icon": "3",
+   "title": "Wean on time",
+   "detail": "The mother can then be mated again, and the plan keeps its pace."
+  },
+  {
+   "icon": "4",
+   "title": "Keep the best females for the next parents",
+   "detail": "Choose strong, fast growers. Bring the males from another farm."
+  }
+ ]
+}

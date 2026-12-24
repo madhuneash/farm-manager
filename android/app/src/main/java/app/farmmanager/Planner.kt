@@ -46,6 +46,7 @@ class PlanForm {
     var feed by mutableStateOf("")
     val counts = mutableStateMapOf<String, String>() // the animals chosen, each with how many; "" = as many as fit
     val systems = mutableStateMapOf<String, String>()
+    val tiers = mutableStateMapOf<String, Int>() // cages one above another, where the farmer chose
 
     val feet get() = inFeet(unit)
     private val metre get() = if (feet) FEET else 1.0
@@ -56,11 +57,11 @@ class PlanForm {
     fun json(currency: String) = JSONObject().put("name", name.trim()).put("road", road).put("coastal", coastal).put("wet", wet)
         .put("pieces", landJson())
         .put("build_rate", Math.round((toMinor(rate, currency) ?: 0L) / metre / metre)).put("feed_rate", toMinor(feed, currency) ?: 0L)
-        .put("animals", JSONArray(counts.keys.sorted().map { k -> JSONObject().put("species_id", k).put("system", systems[k] ?: "").put("count", counts[k]?.toIntOrNull() ?: 0) }))
+        .put("animals", JSONArray(counts.keys.sorted().map { k -> JSONObject().put("species_id", k).put("system", systems[k] ?: "").put("tiers", tiers[k] ?: 0).put("count", counts[k]?.toIntOrNull() ?: 0) }))
 
     fun clear(landUnit: String?) {
         name = ""; unit = landUnit?.ifEmpty { null } ?: "cent"; pieces.clear(); pieces.add(PieceForm()); road = "south"
-        coastal = false; wet = false; rate = ""; feed = ""; counts.clear(); systems.clear()
+        coastal = false; wet = false; rate = ""; feed = ""; counts.clear(); systems.clear(); tiers.clear()
     }
 
     fun fill(p: JSONObject, landUnit: String?, digits: Double) {
@@ -72,6 +73,7 @@ class PlanForm {
         p.optJSONArray("animals").list { getJSONObject(it) }.forEach { a ->
             counts[a.s("species_id")] = a.optInt("count").takeIf { it > 0 }?.toString() ?: ""
             systems[a.s("species_id")] = a.s("system")
+            if (a.optInt("tiers") > 0) tiers[a.s("species_id")] = a.optInt("tiers")
         }
     }
 }
@@ -115,7 +117,7 @@ private fun PlanQuestions(m: AppModel) {
                     var fishToo by rememberSaveable { mutableStateOf(false) } // two dozen kinds of fish stay behind one chip
                     val fishShown = fishToo || f.counts.keys.any { isFish(it) }
                     ChipRow { kinds.filter { fishShown || !isFish(it) }.forEach { k ->
-                        PickChip(k in f.counts, { if (k in f.counts) { f.counts.remove(k); f.systems.remove(k) } else f.counts[k] = "" }, label = { ChipText("${speciesIcon(k)} ${t(speciesName(k))}") })
+                        PickChip(k in f.counts, { if (k in f.counts) { f.counts.remove(k); f.systems.remove(k); f.tiers.remove(k) } else f.counts[k] = "" }, label = { ChipText("${speciesIcon(k)} ${t(speciesName(k))}") })
                     }
                         if (!fishShown) PickChip(false, { fishToo = true }, label = { ChipText("🐟 " + t("Fish") + " …") })
                     }
@@ -124,7 +126,12 @@ private fun PlanQuestions(m: AppModel) {
                         InputField(f.counts[k].orEmpty(), { f.counts[k] = it.filter(Char::isDigit).take(6) }, label = { Text(t("How many")) }, placeholder = { Text(t("As many as fit")) }, singleLine = true,
                             supportingText = { Text(t("Leave empty for as many as fit.")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                         val ways = waysFor(guide, k)
-                        if (ways.size > 1) ChipRow { ways.forEach { w -> PickChip((f.systems[k]?.ifEmpty { null } ?: ways.first().s("id")) == w.s("id"), { f.systems[k] = w.s("id") }, label = { ChipText(t(w.s("name"))) }) } }
+                        if (ways.size > 1) ChipRow { ways.forEach { w -> PickChip((f.systems[k]?.ifEmpty { null } ?: ways.first().s("id")) == w.s("id"), { f.systems[k] = w.s("id"); f.tiers.remove(k) }, label = { ChipText(t(w.s("name"))) }) } }
+                        val way = ways.firstOrNull { it.s("id") == f.systems[k] } ?: ways.first()
+                        if (way.optInt("max_tiers") > 0) {
+                            Text(t("Cages one above another"), fontSize = 14.sp)
+                            ChipRow { (1..way.optInt("max_tiers")).forEach { n -> PickChip((f.tiers[k] ?: way.optInt("tiers")) == n, { f.tiers[k] = n }, label = { ChipText(if (n == 1) t("One tier") else t("%d tiers").format(n)) }) } }
+                        }
                     }
                 }
             }
@@ -151,6 +158,9 @@ internal fun blockName(b: JSONObject): String = when (b.s("kind")) {
     else -> t(planLetters[b.s("kind")] ?: b.s("name"))
 }
 
+/** ", 2 tiers" for cages one above another. */
+private fun tiersText(a: JSONObject) = if (a.optInt("tiers") > 0) ", " + (if (a.optInt("tiers") == 1) t("One tier") else t("%d tiers").format(a.optInt("tiers"))) else ""
+
 @Composable
 private fun PlanResult(m: AppModel, p: JSONObject) {
     val currency = m.farm?.currency ?: "INR"
@@ -173,6 +183,12 @@ private fun PlanResult(m: AppModel, p: JSONObject) {
                     Text("⚠️ " + t("Not everything you asked for fits."), color = Bad, fontWeight = FontWeight.SemiBold)
                     animals.filter { it.optInt("asked") > it.optInt("count") }.forEach { Text("${it.s("icon")} ${t(speciesName(it.s("species_id")))}: " + t("room for %1\$,d of the %2\$,d you asked for").format(it.optInt("count"), it.optInt("asked")), fontSize = 14.sp) }
                     if (p.optDouble("needs_m2", 0.0) > 0) Text(t("For all of it you would need about %1\$s; you have %2\$s.").format(areaText(p.optDouble("needs_m2"), m.planForm.unit), areaText(tot.optDouble("site_m2"), m.planForm.unit)), fontSize = 14.sp)
+                    val other = p.optJSONArray("instead").list { getJSONObject(it) }
+                    if (other.isNotEmpty()) {
+                        Text("💡 " + t("Everything fits if you keep them another way:"), fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+                        other.forEach { Text(t(speciesName(it.s("species_id"))) + ": " + t(it.s("system_name")) + tiersText(it), fontSize = 14.sp) }
+                        GhostButton({ other.forEach { m.planForm.systems[it.s("species_id")] = it.s("system"); m.planForm.tiers[it.s("species_id")] = it.optInt("tiers") }; m.workOutPlan() }, Modifier.fillMaxWidth().padding(top = 6.dp)) { ButtonText(t("Plan it that way")) }
+                    }
                 }
                 pieces.forEachIndexed { i, x ->
                     if (pieces.size > 1) Text(t("Piece %d").format(i + 1) + " · " + areaText(x.area, m.planForm.unit), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
@@ -194,6 +210,11 @@ private fun PlanResult(m: AppModel, p: JSONObject) {
                             val yard = b.optDouble("yard_m", 0.0)
                             Text(sizeText(b.optDouble("length_m"), b.optDouble("width_m"), feet) + (if (yard > 0) " + " + t("yard %s").format(sizeText(b.optDouble("length_m"), yard, feet)) else "") +
                                 (if (b.s("kind") == "shed") " · " + t("%s high").format(lengthText(b.optDouble("height_m"), feet) + " " + t(if (feet) "ft" else "m")) else ""), fontSize = 13.sp, color = Muted)
+                            if (b.optInt("tiers") > 0) {
+                                val rows = b.optInt("rows")
+                                Text((if (rows == 1) t("One row of cages") else t("%d rows of cages").format(rows)) + tiersText(b) + ", " +
+                                    (if (b.optDouble("width_m") > 1.5) t("paths %s wide").format((if (feet) "3 " else "0.9 ") + t(if (feet) "ft" else "m")) else t("reached from outside")), fontSize = 13.sp, color = Muted)
+                            }
                         }
                     }
                 }
@@ -206,8 +227,9 @@ private fun PlanResult(m: AppModel, p: JSONObject) {
                 Text("%,d".format(n) + " " + t("fit here"), fontWeight = FontWeight.Bold, fontSize = 20.sp, color = if (n == 0 || a.optInt("asked") > n) Bad else Good)
                 if (n == 0) { Text(t("The others use all the land. Ask for fewer of them, or give more land."), fontSize = 13.sp, color = Muted); return@Panel }
                 if (a.optInt("asked") > n) Text(t("You asked for %,d.").format(a.optInt("asked")), fontSize = 13.sp, color = Muted)
-                Field(t("Kept in"), t(a.s("system_name")))
+                Field(t("Kept in"), t(a.s("system_name")) + tiersText(a))
                 Field(t(if (a.optBoolean("water")) "Ponds" else "Sheds"), "${a.optInt("sheds")}")
+                if (a.optDouble("roam_m2", 0.0) > 0) Field(t("Open ground to run on"), t("%s each").format(surfaceText(a.optDouble("roam_m2"), feet)))
                 if (a.optInt("pens") > a.optInt("sheds")) Field(t("Groups to split them into"), "${a.optInt("pens")}")
                 if (a.optDouble("feed_kg_day") > 0) Field(t("Feed a day"), kg(a.optDouble("feed_kg_day")))
                 if (a.optInt("cycle_days") > 0) Field(t("Feed until they are sold"), kg(a.optDouble("cycle_feed_kg")) + " · " + t("%d days").format(a.optInt("cycle_days")))
@@ -269,7 +291,7 @@ private fun PlanResult(m: AppModel, p: JSONObject) {
 }
 
 @Composable
-private fun Advice(title: String, lines: JSONArray?, numbered: Boolean = false) {
+internal fun Advice(title: String, lines: JSONArray?, numbered: Boolean = false) {
     val list = lines.list { getJSONObject(it) }
     if (list.isEmpty()) return
     Panel(title) {

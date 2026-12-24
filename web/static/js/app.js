@@ -284,6 +284,7 @@ function fab() {
         item("💊 Add a medicine", () => addProductModal()),
         item("🏠 Add shed, pen or pond", () => placeModal()),
         item("📐 Plan a new farm", () => go("planner")),
+        item("🐣 Plan breeding", () => go("breeding/plan")),
         item("🪱 Add compost bed", async () => storeModal(null, (await api.get(farmPath("/stores"))).stores, "compost")),
         item("🌿 Add fodder store", async () => storeModal(null, (await api.get(farmPath("/stores"))).stores, "fodder"))] : []));
     document.body.append(menu);

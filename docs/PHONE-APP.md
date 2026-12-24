@@ -83,8 +83,18 @@ first. When not everything fits, the numbers you typed come first and "as many a
 many, and about how much land all of it would need. The same question always gets the same answer, in whatever order the animals are chosen.
 **How it will look** shows the outlines in 3D, with a person 1.7 m tall for scale; drag it to look round. **See it on your own land** puts the same
 outlines on your photo: drag the numbered marks onto at least four corners of the land, and the app works out where the photo was taken from. It is
-right for flat ground and an uncropped photo; on a slope it is only a rough picture. The photo is never saved or sent anywhere. A plan can be saved, changed, and turned into sheds on the farm with one button. It is guidance, not a building permit or an engineer's
+right for flat ground and an uncropped photo; on a slope it is only a rough picture. The photo is never saved or sent anywhere. A home yard (under about 10 cents) is planned as one:
+sheds stand against the fence with a path between them. If all the animals would fit when some are kept another way, the plan says so. Cages for rabbits, quail and
+hens can stand one above another, with paths between the rows to work from, and the 3D view shows them. A plan can be saved, changed, and turned into sheds on the farm with one button. It is guidance, not a building permit or an engineer's
 drawing.
+
+**Plan breeding** works back from what you want to sell. Choose the animal (country chicken, duck, quail, rabbit, goat, sheep or pig), how many to
+sell each month, the age you sell them at and how many females go with each male. The app answers with the parents needed (whole sets of one male and
+his females for birds), the eggs to set each week or the matings each month, the size of the incubator and brooder, the room for each group, the
+feed for each stage of life, vaccines and other needs, and a month-by-month chart up to the first month with everything to sell. Some of the young
+are kept back to replace old parents, and that is counted. The usual figures come from `internal/catalog/breeding.json`; where a source was found it
+is named, and the rest are typical values. Your own egg, hatching and loss counts, under **I know my own results**, make the plan far better. The
+last answers stay on the phone; nothing is added to the farm. Your assistant can work out the same plan.
 
 **Reminders** are notes with a day and an optional time, like "Replace the queen tomorrow at 7". Each animal,
 flock, hive, plot, house plant and compost or fodder store has a **🔔 Reminders** box at the top of its page, with

@@ -34,6 +34,13 @@ func TestShedsAndPlanTools(t *testing.T) {
 	if _, errText = call(t, s, "plan_farm", map[string]any{"area": 50, "unit": "cent", "animals": "dragon 3"}); errText == "" {
 		t.Fatal("planned for an animal it doesn't know")
 	}
+	ans, errText = call(t, s, "plan_breeding", map[string]any{"animal": "chicken", "sell_a_month": 20})
+	if plan, _ := ans["plan"].(map[string]any); errText != "" || plan["parents"].(map[string]any)["females"] != 10.0 || len(plan["vaccines_before_sale"].([]any)) == 0 {
+		t.Fatalf("breeding: %v %s", ans, errText)
+	}
+	if _, errText = call(t, s, "plan_breeding", map[string]any{"animal": "chicken", "sell_a_month": 20, "sale_weeks": 2}); errText == "" {
+		t.Fatal("sells chicks of two weeks as grown birds")
+	}
 	if _, err := s.Farms.DB.Exec(`UPDATE farm_members SET role='worker'`); err != nil {
 		t.Fatal(err)
 	}

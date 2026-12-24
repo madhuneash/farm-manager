@@ -180,7 +180,7 @@ function askPlan(body, guide, from, id) {
   const c = cur(), digits = 10 ** currencyDigits(c), v = from || { animals: [] };
   let unit = asked || landUnit || "cent";
   const kinds = [...new Set(guide.ways.map((w) => w.species))];
-  const picked = new Map(v.animals.map((a) => [a.species_id, { count: a.count || "", system: a.system }]));
+  const picked = new Map(v.animals.map((a) => [a.species_id, { count: a.count || "", system: a.system, tiers: a.tiers }]));
   const err = h("p", { class: "error-text" }), rows = h("div", { class: "stack" }), chips = h("div", { class: "chips" });
   const by = () => feetIn(unit) ? FT : 1;
   const show = (x, d) => x ? String(round(x / d, 100)) : "";
@@ -195,8 +195,11 @@ function askPlan(body, guide, from, id) {
       const n = field("n_" + k, `${species(k).icon} ${species(k).name}: how many`, { type: "number", min: 1, value: a.count, placeholder: "As many as fit" });
       n.querySelector("input").addEventListener("input", (e) => { a.count = e.target.value; });
       const w = ways.length > 1 ? field("w_" + k, "How are they kept?", { value: a.system, options: ways.map((x) => [x.id, x.name]) }) : h("span");
-      w.querySelector?.("select")?.addEventListener("change", (e) => { a.system = e.target.value; });
-      return h("div", { class: "two" }, n, w);
+      w.querySelector?.("select")?.addEventListener("change", (e) => { a.system = e.target.value; a.tiers = 0; drawRows(); });
+      const way = ways.find((x) => x.id === a.system) || ways[0], high = way.max_tiers || 0;
+      const up = high ? field("t_" + k, "Cages one above another", { value: String(a.tiers || way.tiers), options: Array.from({ length: high }, (_, i) => [String(i + 1), i ? `${i + 1} high` : "One tier"]) }) : null;
+      up?.querySelector("select").addEventListener("change", (e) => { a.tiers = Number(e.target.value); });
+      return h("div", { class: "two" }, n, w, up);
     }));
   };
   const form = h("form", { class: "form" },
@@ -214,7 +217,7 @@ function askPlan(body, guide, from, id) {
     const d = formData(form);
     return { name: d.name, pieces: land.read(), road: d.road, coastal: d.coastal, wet: d.wet,
       build_rate: Math.round((d.rate ? toMinor(d.rate, c) || 0 : 0) / by() / by()), feed_rate: d.feed ? toMinor(d.feed, c) || 0 : 0,
-      animals: [...picked].map(([k, a]) => ({ species_id: k, system: a.system, count: Number(a.count) || 0 })) };
+      animals: [...picked].map(([k, a]) => ({ species_id: k, system: a.system, tiers: a.tiers || 0, count: Number(a.count) || 0 })) };
   };
   const keep = () => { if (!id) { draft = read(); asked = unit; } };
   form.addEventListener("input", keep);
@@ -255,6 +258,15 @@ function showPlan(body, p, guide, unit) {
   const parts = [
     h("div", { class: "card" }, h("h2", null, p.input.name || "Your farm plan"),
       p.fits ? null : h("p", { class: "error-text" }, `⚠️ Not everything you asked for fits. ${cutWords(p)}`, p.needs_m2 ? ` For all of it you would need about ${p.needs_m2 / UNITS[unit][1] > 20 ? Math.ceil(p.needs_m2 / UNITS[unit][1]).toLocaleString() + " " + UNITS[unit][0] : land(p.needs_m2)}; you have ${land(t.site_m2)}.` : ""),
+      p.instead?.length ? h("div", { class: "row", style: { flexWrap: "wrap", margin: "0 0 12px" } }, h("span", null, "💡 Everything fits if you keep them another way: ", h("b", null, p.instead.map((x) => `${x.name}: ${x.system_name}${x.tiers ? `, ${x.tiers} high` : ""}`).join("; "))),
+        h("button", { class: "btn", onclick: async (e) => {
+          const input = { ...p.input, animals: p.input.animals.map((a) => { const x = p.instead.find((y) => y.species_id === a.species_id); return x ? { ...a, purpose: "", system: x.system, tiers: x.tiers || 0 } : a; }) };
+          try {
+            const q = await busy(e.currentTarget, () => p.id ? api.post(farmPath("/farm-plans"), { id: p.id, input }) : api.post(farmPath("/farm-plans/preview"), input));
+            if (!p.id) draft = input;
+            showPlan(body, q, guide, unit); window.scrollTo({ top: 0 });
+          } catch (ex) { toast(ex.message, "bad"); }
+        } }, "Plan it that way")) : null,
       ...p.pieces.flatMap((x, i) => [p.pieces.length > 1 ? h("h3", null, `Piece ${i + 1} · ${land(x.area_m2)}`) : null, blueprint(p, i, feet)]),
       p.assumed ? h("p", { class: "faint small" }, "Some of the land's shape is a guess. Give all its sides for a better plan.") : null,
       h("div", { class: "row", style: { flexWrap: "wrap", marginTop: "12px" } },
@@ -266,14 +278,14 @@ function showPlan(body, p, guide, unit) {
     h("div", { class: "grid cols-2" },
       h("div", { class: "card" }, h("h2", null, "What is where"), h("div", { class: "list" }, p.blocks.map((b) => h("div", { class: "item" }, h("b", { style: { minWidth: "1.6em" } }, String(b.number)), h("span", { class: "ico" }, b.icon),
         h("div", { class: "main-text" }, h("div", { class: "title" }, blockName(b) + (p.pieces.length > 1 ? ` · piece ${b.piece + 1}` : "") + (b.count ? ` · ${b.count.toLocaleString()}` : "")),
-          h("div", { class: "meta" }, size(b.length_m, b.width_m, feet) + (b.yard_m ? ` + yard ${size(b.length_m, b.yard_m, feet)}` : "") + (b.kind === "shed" ? ` · ${len(b.height_m, feet)} ${feet ? "ft" : "m"} high` : ""))))))),
+          h("div", { class: "meta" }, size(b.length_m, b.width_m, feet) + (b.yard_m ? ` + yard ${size(b.length_m, b.yard_m, feet)}` : "") + (b.kind === "shed" ? ` · ${len(b.height_m, feet)} ${feet ? "ft" : "m"} high` : "") + (b.tiers ? ` · ${b.rows} row${b.rows === 1 ? "" : "s"} of cages, ${b.tiers} high${b.width_m > 1.5 ? `, paths ${feet ? "3 ft" : "0.9 m"} wide` : ", reached from outside"}` : ""))))))),
       h("div", { class: "card" }, h("h2", null, "🧮 The whole farm"), h("div", { class: "grid cols-3" },
         fact("Land", land(t.site_m2)), t.roofed_m2 ? fact("Under a roof", surface(t.roofed_m2, feet)) : null, t.open_m2 ? fact("Open yards", surface(t.open_m2, feet)) : null, t.pond_m2 ? fact("Ponds", surface(t.pond_m2, feet)) : null,
         fact("Feed a month", kg(t.feed_kg_month)), t.feed_cost_month ? fact("Feed cost a month", "about " + money(t.feed_cost_month, c)) : null, t.fodder_land_m2 ? fact("Extra land to grow green fodder", land(t.fodder_land_m2)) : null,
         t.water_l_day ? fact("Water a day", `${t.water_l_day.toLocaleString()} L`) : null, t.water_l_day ? fact("Water tank for two days", `${t.tank_l.toLocaleString()} L`) : null, t.workers ? fact("People to look after them", String(t.workers)) : null, t.build_minor ? fact("Building the sheds", "about " + money(t.build_minor, c)) : null),
         h("p", { class: "faint small" }, t.build_minor ? "Only the roofed parts, at the price you gave. Fences, ponds, wells, power and the animals are extra." : "Give a local building price to see what the sheds would cost."))),
     h("div", { class: "grid cols-2" }, p.animals.map((a) => !a.count ? h("div", { class: "card" }, h("h2", null, `${a.icon} ${a.name}`), h("p", { class: "error-text" }, "No room left. The others use all the land: ask for fewer of them, or give more land.")) : h("div", { class: "card" }, h("h2", null, `${a.icon} ${a.name}`), h("p", null, h("b", { style: { fontSize: "1.3rem" } }, `${a.count.toLocaleString()} fit here`), a.asked > a.count ? h("span", { class: "error-text" }, ` · you asked for ${a.asked.toLocaleString()}`) : null),
-      h("div", { class: "grid cols-3" }, fact("Kept in", a.system_name), fact(a.water ? "Ponds" : "Sheds", String(a.sheds)), a.pens > a.sheds ? fact("Groups to split them into", String(a.pens)) : null,
+      h("div", { class: "grid cols-3" }, fact("Kept in", a.system_name + (a.tiers ? `, ${a.tiers} high` : "")), fact(a.water ? "Ponds" : "Sheds", String(a.sheds)), a.roam_m2 ? fact("Open ground to run on", `${surface(a.roam_m2, feet)} each`) : null, a.pens > a.sheds ? fact("Groups to split them into", String(a.pens)) : null,
         a.feed_kg_day ? fact("Feed", day(kg(a.feed_kg_day))) : null, a.cycle_days ? fact(`Feed until they are sold (${a.cycle_days} days)`, kg(a.cycle_feed_kg)) : null, a.green_kg_day ? fact("Green fodder", day(kg(a.green_kg_day))) : null, a.dry_kg_day ? fact("Dry fodder", day(kg(a.dry_kg_day))) : null,
         a.water_l_day ? fact("Drinking and washing water", day(`${a.water_l_day.toLocaleString()} L`)) : null, a.manure_kg_day ? fact("Manure", day(kg(a.manure_kg_day))) : null, a.first_income ? fact("First income", a.first_income) : null),
       h("p", { class: "muted small" }, a.note)))),

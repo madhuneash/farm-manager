@@ -1,9 +1,9 @@
 // Service worker: keeps the app shell available offline and shows the last data seen when there's no signal.
-const VERSION = "fm-v44";
+const VERSION = "fm-v46";
 const SHELL = [
   "./", "styles.css", "stickers.ttf", "manifest.webmanifest", "icon-192.png", "icon-512.png",
   "js/app.js", "js/api.js", "js/ui.js", "js/state.js", "js/scene.js", "js/location.js",
-  "js/pages/auth.js", "js/pages/dashboard.js", "js/pages/animals.js", "js/pages/events.js", "js/pages/breeding.js",
+  "js/pages/auth.js", "js/pages/dashboard.js", "js/pages/animals.js", "js/pages/events.js", "js/pages/breeding.js", "js/pages/breedplan.js",
   "js/pages/health.js", "js/pages/money.js", "js/pages/stock.js", "js/pages/feed.js", "js/pages/growth.js", "js/pages/fish.js", "js/pages/farm.js", "js/pages/scan.js", "js/pages/crops.js", "js/pages/plants.js", "js/pages/apiary.js", "js/pages/stores.js", "js/pages/notes.js", "js/pages/written.js",
   "js/pages/alerts.js", "js/pages/correct.js", "js/pages/family.js", "js/pages/plotcrops.js", "js/pages/trees.js", "js/pages/help.js", "js/pages/housing.js", "js/pages/planland.js",
 ];

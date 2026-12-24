@@ -34,6 +34,7 @@ type PlanAnimal struct {
 	Purpose   string `json:"purpose"`
 	System    string `json:"system"`
 	Count     int    `json:"count"`
+	Tiers     int    `json:"tiers,omitempty"` // cages one above another; 0 means the usual number
 }
 
 // PlanNeed is what one kind of animal in the plan needs.
@@ -50,6 +51,7 @@ type PlanNeed struct {
 	Pens        int     `json:"pens"`
 	EachM2      float64 `json:"each_m2"`
 	EachOpenM2  float64 `json:"each_open_m2"`
+	RoamM2      float64 `json:"roam_m2"` // ground each has to run on by day, between the sheds
 	CoveredM2   float64 `json:"covered_m2"`
 	OpenM2      float64 `json:"open_m2"`
 	FeedKgDay   float64 `json:"feed_kg_day"`   // bought feed when full grown
@@ -77,6 +79,8 @@ type PlanBlock struct {
 	WidthM    float64 `json:"width_m"`  // roofed part, north to south
 	YardM     float64 `json:"yard_m"`   // depth of the open yard along its south side
 	HeightM   float64 `json:"height_m"`
+	Rows      int     `json:"rows,omitempty"`  // of cages, side by side
+	Tiers     int     `json:"tiers,omitempty"` // of cages, one above another
 	need      int
 	apart     bool // keep other animals well away: poultry and pigs
 }
@@ -114,9 +118,10 @@ type FarmPlan struct {
 	ID        string      `json:"id"`
 	Input     PlanInput   `json:"input"`
 	Pieces    []PlanPiece `json:"pieces"`
-	Assumed   bool        `json:"assumed"`  // some of the land's shape was guessed
-	Fits      bool        `json:"fits"`     // everything asked for fits
-	NeedsM2   float64     `json:"needs_m2"` // when it doesn't: about how much land would do
+	Assumed   bool        `json:"assumed"`           // some of the land's shape was guessed
+	Fits      bool        `json:"fits"`              // everything asked for fits
+	NeedsM2   float64     `json:"needs_m2"`          // when it doesn't: about how much land would do
+	Instead   []Instead   `json:"instead,omitempty"` // kept this way, everything would fit here
 	Animals   []PlanNeed  `json:"animals"`
 	Blocks    []PlanBlock `json:"blocks"`
 	Model     []PlanFace  `json:"model"` // the same in three dimensions
@@ -234,7 +239,13 @@ func WorkOutPlan(in PlanInput, country string, lat *float64) (FarmPlan, error) {
 		if a.Purpose == "" && len(way.Purposes) > 0 {
 			in.Animals[i].Purpose = way.Purposes[0] // the way of keeping tells what the birds are for
 		}
-		kinds = append(kinds, kind{at: i, sp: sp, way: way, asked: a.Count})
+		if a.Tiers < 0 || a.Tiers > way.MaxTiers && way.MaxTiers > 0 {
+			return p, Invalid("cages for %s can stand 1 to %d high", sp.Name, way.MaxTiers)
+		}
+		k := kind{at: i, sp: sp, whole: way, way: stack(way, a.Tiers), asked: a.Count}
+		in.Animals[i].Tiers = k.way.Tiers
+		ways[i] = k.way
+		kinds = append(kinds, k)
 	}
 	// Always the same order, whichever way the animals were chosen.
 	sort.SliceStable(kinds, func(i, j int) bool {
@@ -250,6 +261,7 @@ func WorkOutPlan(in PlanInput, country string, lat *float64) (FarmPlan, error) {
 	}
 	if p.Fits = fits; !fits {
 		p.NeedsM2 = landNeeded(p.Pieces, in.Road, kinds)
+		p.Instead = insteadOf(grounds, in.Road, kinds)
 	}
 	// Numbered by what they are: the store, the animals as they were chosen, the dung heap and the sick pen.
 	rank := func(b PlanBlock) int {
@@ -262,7 +274,18 @@ func WorkOutPlan(in PlanInput, country string, lat *float64) (FarmPlan, error) {
 	}
 	p.Input, p.Blocks = in, blocks
 	p.Model = p.model()
+	open, roamers := (&site{grounds: grounds, blocks: blocks}).openGround(), 0
+	for i, w := range ways {
+		if w.RoamM2 > 0 {
+			roamers += counts[i]
+		}
+	}
 	p.addUp(ways, counts)
+	for i := range p.Animals {
+		if ways[i].RoamM2 > 0 && roamers > 0 {
+			p.Animals[i].RoamM2 = round2(open / float64(roamers))
+		}
+	}
 	p.advise(country, lat)
 	return p, nil
 }
@@ -366,7 +389,8 @@ func (p *FarmPlan) advise(country string, lat *float64) {
 	if ponds {
 		line(&p.Direction, "🐟", "Ponds in the open", "Dig ponds where the soil holds water, in full sun and away from trees. Fish sheds are not needed.")
 	}
-	if poultry > 0 && country == "IN" {
+	small := p.Input.AreaM2 < 1000
+	if poultry > 0 && country == "IN" && (!small || poultry >= 500) {
 		line(&p.Keep, "🏘️", "500 m from houses", "India's pollution board guideline for poultry farms, as reported in the news. It is aimed at farms of 5,000 birds and more, but it is a good target for any size.")
 		line(&p.Keep, "🏞️", "100 m from rivers, lakes, canals, drinking water and highways", "10 to 15 m from village roads.")
 		if poultry >= 5000 {
@@ -378,7 +402,9 @@ func (p *FarmPlan) advise(country string, lat *float64) {
 		line(&p.Keep, "🚰", "Dung heap far from water", "Keep it at the low end, downwind of homes and well away from any well or borewell.")
 		line(&p.Keep, "🩺", "Sick pen on its own", "New animals stay there for 2 to 3 weeks before they join the others.")
 	}
-	if len(p.Animals) > 1 && poultry > 0 {
+	if len(p.Animals) > 1 && poultry > 0 && small {
+		line(&p.Keep, "🐔", "Birds as far from the others as you can", "There is no room here for the 10 m that is best. Clean the bird house often, shut the birds in at night, and keep ducks and chickens in separate houses.")
+	} else if len(p.Animals) > 1 && poultry > 0 {
 		line(&p.Keep, "🐔", "Birds away from other animals", "Leave 10 m or more between them, with separate boots and tools. Never keep ducks and chickens in one shed.")
 	}
 
@@ -534,6 +560,10 @@ func (s *Store) BuildFarmPlan(ctx context.Context, farmID, userID, country, id s
 			number[b.SpeciesID]++
 			l := Location{Kind: b.Kind, Name: fmt.Sprintf("%s %s %d", b.Name, b.Kind, number[b.SpeciesID]), SpeciesID: b.SpeciesID, System: p.Animals[b.need].System,
 				LengthM: b.LengthM, WidthM: b.WidthM, OpenM2: round1(b.LengthM * b.YardM)}
+			if b.Tiers > 0 { // stacked cages hold more than the floor tells
+				n := b.Count
+				l.Capacity = &n
+			}
 			if l, err = s.insertPlace(ctx, tx, farmID, userID, l); err != nil {
 				return err
 			}

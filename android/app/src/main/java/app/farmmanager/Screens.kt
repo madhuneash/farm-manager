@@ -244,6 +244,7 @@ fun MainScreen(m: AppModel) {
                                     is Page.Place -> PlaceDetail(m)
                                     is Page.Places -> PlacesScreen(m, page)
                                     is Page.Planner -> PlannerScreen(m)
+                                    is Page.Breeding -> BreedingScreen(m)
                                     is Page.FeedItem -> FeedItemDetail(m, page.id)
                                     is Page.Vaccines -> VaccinesScreen(m, page)
                                     is Page.PastTrees -> PastTreesScreen(m, page)
@@ -395,6 +396,7 @@ private fun PageTitle(m: AppModel) {
         is Page.Place -> t("Sheds and ponds")
         is Page.Places -> p.species?.let { t("Housing") + " · " + t(speciesName(it)) } ?: t("Sheds and ponds")
         is Page.Planner -> t("Plan a farm")
+        is Page.Breeding -> t("Plan breeding")
         is Page.Identify -> t("Identify a plant")
         else -> null
     }
@@ -520,6 +522,7 @@ fun TodayScreen(m: AppModel) {
                     GhostButton({ m.openTab(Tab.Crops) }) { ButtonText("💧 " + t("Watering")) }
                     GhostButton({ m.open(Page.Places()) }) { ButtonText("🏠 " + t("Sheds and ponds")) }
                     if ((d.optJSONObject("counts")?.length() ?: 0) > 0) GhostButton({ m.newPlan(); m.open(Page.Planner()) }) { ButtonText("📐 " + t("Plan a farm")) }
+                    GhostButton({ m.open(Page.Breeding) }) { ButtonText("🐣 " + t("Plan breeding")) }
                     if ((d.optJSONObject("counts")?.length() ?: 0) > 0) GhostButton({ m.open(Page.Feed) }) { ButtonText("🏷️ " + t("Feed prices")) }
                 }
             }

@@ -128,13 +128,29 @@ var tools = map[string]tool{
 			"land_unit":  {kind: "string", max: 2, enum: []string{"ft", "m"}, desc: "Unit of the sides in land. Default ft."},
 			"area":       {kind: "int", min: 1, max: 10000000, desc: "Only when the sides aren't known: the area, as a whole number of units."},
 			"unit":       {kind: "string", max: 8, enum: []string{"cent", "acre", "guntha", "hectare", "m2", "sqft"}},
-			"animals":    {kind: "string", max: 300, desc: "Kinds and numbers separated by commas, e.g. \"cow 5, goat 20, chicken broiler 500, quail\". Leave a number out for as many as fit. Kinds are species ids; for poultry add the purpose: layer, broiler, dual (country chicken), meat."},
+			"animals":    {kind: "string", max: 300, desc: "Kinds and numbers separated by commas, e.g. \"cow 5, goat 20, chicken broiler 500, quail\". Leave a number out for as many as fit. Kinds are species ids; for poultry add the purpose: layer, broiler, dual (country chicken, let loose by day), meat. Rabbits are planned in cages two high. When it doesn't all fit, instead tells another way of keeping them that does."},
 			"road":       {kind: "string", max: 5, enum: []string{"north", "south", "east", "west"}, desc: "Side the road is on. Default south."},
 			"near_sea":   {kind: "string", max: 3, enum: []string{"yes", "no"}},
 			"rate_sq_ft": {kind: "int", min: 0, max: 100000, desc: "Local building price for a square foot of shed, in the farm's currency, if the owner knows it."},
 			"farm":       farmArg(),
 		},
 		req: []string{"animals"},
+	},
+	"plan_breeding": {
+		desc: "Work out how to breed animals so that a fixed number can be sold every month: parents needed (sets of one male and his females), eggs to set in the incubator each week or matings a month, " +
+			"brooder size, room, feed for each stage of life and month by month until the first sale, vaccines and other needs. Ask which animal and how many to sell a month. " +
+			"Give the numbers exactly as this tool returns them and say they are planning figures the owner should replace with their own results. Nothing is saved; the chart is in the app under Plan breeding.",
+		args: map[string]arg{
+			"animal":           {kind: "string", max: 20, enum: []string{"chicken", "duck", "quail", "rabbit", "goat", "sheep", "pig"}, desc: "chicken is country chicken."},
+			"sell_a_month":     {kind: "int", min: 1, max: 100000, desc: "How many to sell each month."},
+			"females_per_male": {kind: "int", min: 1, max: 30, desc: "Leave out for the usual number, such as 5 hens to a cock."},
+			"sale_weeks":       {kind: "int", min: 1, max: 80, desc: "Age in weeks when they are sold. Leave out for the usual age."},
+			"eggs_a_year":      {kind: "int", min: 5, max: 365, desc: "Eggs one female lays a year, if the owner knows it."},
+			"hatch_percent":    {kind: "int", min: 5, max: 100, desc: "Chicks from 100 eggs set, if the owner knows it."},
+			"loss_percent":     {kind: "int", min: 1, max: 80, desc: "Young that die before they are sold, of 100, if the owner knows it."},
+			"farm":             farmArg(),
+		},
+		req: []string{"animal", "sell_a_month"},
 	},
 	"money": {
 		desc: "Profit report for a period: income, running costs, setup costs with depreciation, and profit for each species, crop and " +
@@ -530,6 +546,8 @@ func (s *Server) answer(ctx context.Context, name string, args map[string]any) (
 		err = s.sheds(ctx, f, out)
 	case "plan_farm":
 		err = s.planFarm(ctx, f, args, out)
+	case "plan_breeding":
+		err = s.planBreeding(f, args, out)
 	case "money":
 		err = s.profit(ctx, f, args, out)
 	case "money_entries":

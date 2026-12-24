@@ -37,6 +37,21 @@ class WordsTest {
         }
     }
 
+    /** The breeding planner's names, needs, steps and feeds come from the engine too. */
+    @Test fun breedingAdviceIsTranslated() {
+        val book = org.json.JSONObject(File("../../internal/catalog/breeding.json").readText())
+        val kinds = book.getJSONArray("kinds").list { getJSONObject(it) }
+        val lines = kinds.flatMap { it.getJSONArray("needs").list { i -> getJSONObject(i) } } + listOf("steps_hatching", "steps_births").flatMap { book.getJSONArray(it).list { i -> getJSONObject(i) } }
+        val stages = org.json.JSONObject(File("../../internal/catalog/growth.json").readText()).getJSONArray("plans").list { getJSONObject(it) }
+            .filter { g -> kinds.any { it.s("species") == g.s("species") && (it.s("purpose").isEmpty() || g.optJSONArray("purposes").list { i -> getString(i) }.contains(it.s("purpose"))) } }.flatMap { it.getJSONArray("stages").list { i -> getJSONObject(i) } }
+        val said = kinds.flatMap { listOf(it.s("name"), it.s("note")) } + book.s("note") + "Until sold" + (lines).flatMap { listOf(it.s("title"), it.s("detail")) } + stages.flatMap { listOf(it.s("name"), it.s("feed")) }
+        assertTrue("found the advice", said.size > 90)
+        for (lang in listOf("ta", "hi")) {
+            L.lang = lang
+            assertEquals("still in English in $lang", emptyList<String>(), said.filter { it.any(Char::isLetter) && t(it) == it }.distinct().sorted())
+        }
+    }
+
     /** Menu entries, form questions and money categories reach t() from lists, so the first test can't see them. */
     @Test fun formsAreTranslated() {
         val questions = Quick.entries.flatMap { q -> listOf(true, false).flatMap { g -> asks(q, g, false) + asks(q, g, true) } }

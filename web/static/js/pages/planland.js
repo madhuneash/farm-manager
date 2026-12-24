@@ -149,7 +149,7 @@ export function landEditor(from, unit, units, onchange) {
 
 // ---------------------------------------------------------------- three dimensions
 
-const PART = { wall: "#8fb0dc", roof: "#3f67a3", yard: "#10b981", water: "#2fa8c9", heap: "#8a5a3b", thing: "#94a3b8", person: "#f43f5e" };
+const PART = { cage: "#e8c26a", post: "#64748b", cover: "#3f67a3", wall: "#8fb0dc", roof: "#3f67a3", yard: "#10b981", water: "#2fa8c9", heap: "#8a5a3b", thing: "#94a3b8", person: "#f43f5e" };
 const KIND_WALL = { store: ["#fbd38d", "#d97706"], sick: ["#fda4af", "#be123c"] };
 
 // seen projects a face with the camera's matrix, cutting off what lies behind the camera. m2 is how near that may be.
@@ -183,7 +183,7 @@ function paint(g, m, plan, i, { ghost = false, line = 1.5, ground = true, text =
   const far = (l) => depth(m, l.flatMap((f) => f.points));
   for (const [k, faces] of [...groups].sort((a, b) => far(b[1]) - far(a[1]))) {
     const special = KIND_WALL[blocks.get(k)?.kind];
-    for (const f of faces.sort((a, b) => depth(m, b.points) - depth(m, a.points))) shape(seen(m, f.points, near), special && f.part === "wall" ? special[0] : special && f.part === "roof" ? special[1] : PART[f.part], ghost ? 0.5 : 0.95, ghost ? "#fff" : "#0a1128");
+    for (const f of faces.sort((a, b) => depth(m, b.points) - depth(m, a.points))) shape(seen(m, f.points, near), special && f.part === "wall" ? special[0] : special && f.part === "roof" ? special[1] : PART[f.part], f.part === "cover" ? 0.16 : ghost ? 0.5 : 0.95, ghost ? "#fff" : "#0a1128");
   }
   for (const b of plan.blocks) if (b.piece === i) { // the numbers of the list, on top of everything
     const [q] = seen(m, [[b.x + b.length_m / 2, b.y + b.width_m / 2, b.kind === "pond" ? 0 : b.height_m * 1.2]], near);
@@ -229,7 +229,7 @@ export function farm3d(plan, i) {
   new ResizeObserver(draw).observe(canvas);
   const b = (label, text, x, y) => h("button", { type: "button", class: "btn", "aria-label": label, onclick: () => move(x, y) }, text);
   return h("div", { class: "stack" }, canvas, h("div", { class: "row", style: { flexWrap: "wrap" } }, b("Turn left", "⟲ Turn", -0.4, 0), b("Turn right", "Turn ⟳", 0.4, 0), b("Look from higher up", "Higher", 0, 0.2), b("Look from lower down", "Lower", 0, -0.2)),
-    h("p", { class: "faint small" }, "Drag to look round. The small red figure is a person 1.7 m tall."));
+    h("p", { class: "faint small" }, "Drag to look round. The small red figure is a person 1.7 m tall. Cage sheds are drawn without walls, so you can see the cages."));
 }
 
 // ---------------------------------------------------------------- on a photo

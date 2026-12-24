@@ -169,28 +169,33 @@
    "species": "rabbit",
    "id": "cages",
    "name": "Cages in a shed",
-   "covered_m2": 0.8,
+   "covered_m2": 0.65,
    "open_m2": 0,
    "max_width_m": 6,
    "height_m": 2.5,
    "group": 50,
-   "note": "About 0.46 m² of cage for each adult rabbit, and the rest is room to walk between the rows. Rabbits suffer above about 30 °C, so shade and a breeze matter most.",
-   "verified": false,
+   "note": "A cage of 2 ft by 2 ft for each rabbit, or 3 ft by 2.3 ft for a mother with young. Two tiers are best: a third is harder to clean and look after. Put a tray under each upper tier. Rabbits suffer above about 30 °C, so shade and a breeze matter most.",
+   "verified": true,
    "sources": [
-    "https://extension.unh.edu/sites/default/files/migrated_unmanaged_files/Resource008185_Rep11938.pdf"
+    "https://agritech.tnau.ac.in/animal_husbandry/animhus_rabbit%20housing.html",
+    "https://extension.msstate.edu/agriculture/livestock/small-animals/concerns-consider-when-building-rabbit-facilities"
    ],
-   "cage_m2": 0.46
+   "cage_m2": 0.36,
+   "cage_deep_m": 0.6,
+   "tier_m": 0.6,
+   "max_tiers": 3,
+   "tiers": 2
   },
   {
    "species": "dog",
    "id": "kennel",
    "name": "Kennel with a run",
-   "covered_m2": 3,
-   "open_m2": 5,
+   "covered_m2": 2.2,
+   "open_m2": 3.75,
    "max_width_m": 4,
    "height_m": 2.2,
    "group": 2,
-   "note": "A dry, raised sleeping place and a fenced run for each dog."
+   "note": "About 8 ft by 8 ft for each dog: a dry, raised sleeping place and a fenced run."
   },
   {
    "species": "chicken",
@@ -220,15 +225,20 @@
    "max_width_m": 9,
    "height_m": 3,
    "group": 2000,
-   "note": "About 0.05 m² of cage for each hen, and the rest is room to walk between the rows. Cages stacked in tiers hold more.",
+   "note": "About 0.05 m² of cage for each hen. Put a dropping tray under each tier, and leave a path of 3 ft to feed and clean from.",
    "verified": false,
    "sources": [
-    "https://en.vikaspedia.in/viewcontent/agriculture/poultry/breeds-of-poultry/housing-management"
+    "https://en.vikaspedia.in/viewcontent/agriculture/poultry/breeds-of-poultry/housing-management",
+    "https://legislation.gov.uk/nisr/2012/156/schedule/3/made?view=plain"
    ],
    "cage_m2": 0.0465,
    "purposes": [
     "layer"
-   ]
+   ],
+   "cage_deep_m": 0.45,
+   "tier_m": 0.5,
+   "max_tiers": 3,
+   "tiers": 3
   },
   {
    "species": "chicken",
@@ -246,6 +256,26 @@
    ],
    "purposes": [
     "broiler"
+   ]
+  },
+  {
+   "species": "chicken",
+   "id": "roaming",
+   "name": "Country chickens let loose by day",
+   "covered_m2": 0.186,
+   "open_m2": 0,
+   "roam_m2": 0.46,
+   "max_width_m": 6,
+   "height_m": 2.5,
+   "group": 250,
+   "note": "A safe house for the night, about 2 sq ft for each bird. By day they run on the open ground between the sheds, at least 5 sq ft each.",
+   "verified": true,
+   "sources": [
+    "https://extension.usu.edu/poultry/research/housing-backyard-chickens",
+    "https://www.pubs.ext.vt.edu/content/pubs_ext_vt_edu/en/2902/2902-1092/2902-1092.html"
+   ],
+   "purposes": [
+    "dual"
    ]
   },
   {
@@ -301,12 +331,16 @@
    "max_width_m": 6,
    "height_m": 2.5,
    "group": 500,
-   "note": "About 0.02 m² of cage for each quail, and the rest is room to walk between the rows.",
+   "note": "About 0.02 m² of cage for each quail. Put a dropping tray under each tier, and leave a path of 3 ft to feed and clean from.",
    "verified": false,
    "sources": [
     "https://krishikosh.egranth.ac.in/handle/1/5810143538"
    ],
-   "cage_m2": 0.02
+   "cage_m2": 0.02,
+   "cage_deep_m": 0.6,
+   "tier_m": 0.4,
+   "max_tiers": 4,
+   "tiers": 3
   },
   {
    "species": "rohu",

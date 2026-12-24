@@ -769,3 +769,18 @@ details.more[open] > summary { margin-bottom: 8px; }
 .rem.task { flex-wrap: wrap; }
 .rem.task .grow { flex: 1 1 200px; min-width: 0; }
 .rem.task .grow a { color: inherit; }
+
+/* Breeding plan: stages of life, youngest first. One hue in five steps, checked against both card colours. */
+.breed-chart .stage-0 { fill: #84b9f3; background: #84b9f3; }
+.breed-chart .stage-1 { fill: #5a9fea; background: #5a9fea; }
+.breed-chart .stage-2 { fill: #3383da; background: #3383da; }
+.breed-chart .stage-3 { fill: #2063b3; background: #2063b3; }
+.breed-chart .stage-4 { fill: #123f7a; background: #123f7a; }
+html[data-time="night"]:not([data-look="pro"]) .breed-chart .stage-0 { fill: #1f5fb4; background: #1f5fb4; }
+html[data-time="night"]:not([data-look="pro"]) .breed-chart .stage-1 { fill: #357fd4; background: #357fd4; }
+html[data-time="night"]:not([data-look="pro"]) .breed-chart .stage-2 { fill: #5fa0ea; background: #5fa0ea; }
+html[data-time="night"]:not([data-look="pro"]) .breed-chart .stage-3 { fill: #92c2f6; background: #92c2f6; }
+html[data-time="night"]:not([data-look="pro"]) .breed-chart .stage-4 { fill: #cbe1fb; background: #cbe1fb; }
+.breed-chart .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+.breed-chart g:focus { outline: none; }
+.breed-chart g:hover path, .breed-chart g:focus path { opacity: .8; }

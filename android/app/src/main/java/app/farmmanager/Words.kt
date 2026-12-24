@@ -975,5 +975,5 @@ internal object Words {
         "Most requests a month (0 = no limit)" to ("மாதத்திற்கு அதிகபட்ச கோரிக்கைகள் (0 = வரம்பு இல்லை)" to "महीने में ज़्यादा से ज़्यादा अनुरोध (0 = कोई सीमा नहीं)"),
         "Used a day" to ("ஒரு நாளில் பயன்படுத்துவது" to "रोज़ की खपत"),
         "Add one first." to ("முதலில் ஒன்றைச் சேர்க்கவும்." to "पहले एक जोड़ें।"),
-    ) + WordsMore.all + WordsPlaces.all
+    ) + WordsMore.all + WordsPlaces.all + WordsBreeding.all
 }

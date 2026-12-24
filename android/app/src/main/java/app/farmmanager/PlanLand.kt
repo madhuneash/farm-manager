@@ -341,7 +341,7 @@ internal class PlanModel(plan: JSONObject, val index: Int) {
     private fun colour(f: Face) = when (f.part) {
         "roof" -> when (kinds[f.block]) { "store" -> 0xFFD97706; "sick" -> 0xFFBE123C; else -> 0xFF3F67A3 }
         "wall" -> when (kinds[f.block]) { "store" -> 0xFFFBD38D; "sick" -> 0xFFFDA4AF; else -> 0xFF8FB0DC }
-        "yard" -> 0xFF10B981; "water" -> 0xFF2FA8C9; "heap" -> 0xFF8A5A3B; "person" -> 0xFFF43F5E; else -> 0xFF94A3B8
+        "yard" -> 0xFF10B981; "water" -> 0xFF2FA8C9; "heap" -> 0xFF8A5A3B; "cage" -> 0xFFE8C26A; "post" -> 0xFF64748B; "cover" -> 0xFF3F67A3; "person" -> 0xFFF43F5E; else -> 0xFF94A3B8
     }.toInt()
 
     /** Draws far to near. On a photo the outlines are white and the ground shows through. */
@@ -357,7 +357,7 @@ internal class PlanModel(plan: JSONObject, val index: Int) {
         val outline = if (photo) WHITE else DEEP
         shape(piece.points, if (photo) null else 0xFF7BA05B.toInt(), 0.45f, if (photo) WHITE else 0xFF94A3B8.toInt(), photo)
         flat.forEach { shape(it.points, colour(it), if (photo) 0.4f else 0.6f, outline) }
-        for (s in solids.sortedByDescending { l -> m.depth(l.flatMap { it.points }) }) for (f in s.sortedByDescending { m.depth(it.points) }) shape(f.points, colour(f), if (photo) 0.5f else 0.95f, outline)
+        for (s in solids.sortedByDescending { l -> m.depth(l.flatMap { it.points }) }) for (f in s.sortedByDescending { m.depth(it.points) }) shape(f.points, colour(f), if (f.part == "cover") 0.16f else if (photo) 0.5f else 0.95f, outline)
         val words = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = WHITE; textSize = text; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
         for (b in blocks) { // the numbers of the list, on top of everything
             val up = if (b.s("kind") == "pond") 0.0 else b.optDouble("height_m", 0.0) * 1.2
@@ -408,6 +408,7 @@ internal fun Farm3D(model: PlanModel) {
         GhostButton({ tilt = (tilt - 0.2f).coerceAtLeast(0.15f) }) { ButtonText("⬇ " + t("Lower")) }
     }
     Text(t("Drag sideways to look round. The small red figure is a person 1.7 m tall."), fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
+    if (model.blocks.any { it.optInt("tiers") > 0 }) Text(t("Cage sheds are drawn without walls, so you can see the cages."), fontSize = 12.sp, color = Muted)
 }
 
 // ---------------------------------------------------------------- on a photo

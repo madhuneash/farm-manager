@@ -224,6 +224,9 @@ class FitsEveryScreenTest {
                     on { m.open(Page.Place(ids.s("place"))) }; at("shed"); down("shed", 3)
                     tab("Money"); at("shed money"); down("shed money", 1); tab("Notes"); at("shed notes"); top()
                     tap("Edit"); at("edit shed"); down("edit shed", 4); shut(); on { m.back() }
+                    on { m.open(Page.Breeding) }; compose.waitUntil(5_000) { m.breedGuide != null }; at("breeding questions")
+                    on { m.breedForm.sell = "20" }; tap("I know my own results"); at("breeding own"); down("breeding own", 4)
+                    on { m.workOutBreeding() }; compose.waitUntil(5_000) { !m.breedAsking }; at("breeding plan"); down("breeding plan", 16); on { m.back() }
                     on { m.open(Page.Planner()) }; at("questions"); down("questions", 6)
                     on { m.planForm.pieces[0].apply { shape = "l"; ew = "160"; ns = "140"; cutEw = "80"; cutNs = "60"; things.add(ThingForm()) }; m.planForm.pieces.add(PieceForm().apply { shape = "walk"; steps[0].m = "100" }); m.planForm.counts["chicken"] = "300"; m.planForm.counts["cow"] = "" }; top(); Thread.sleep(1200); at("answered"); down("answered", 14); on { m.back() }
                     on { m.open(Page.Planner(ids.s("plan"))) }; at("plan")
@@ -374,7 +377,7 @@ class FitsEveryScreenTest {
             while (true) { val h = input.readLine(); if (h.isNullOrEmpty()) break; if (h.startsWith("content-length:", true)) length = h.substringAfter(":").trim().toInt() }
             repeat(length) { input.read() }
             val found = replies.opt(path) ?: replies.opt(path.substringBefore("?"))
-            val body = (if (method != "GET" && listOf("/check", "/farm-plans/land", "/farm-plans/photo").none { path.endsWith(it) }) "{}" else found?.toString() ?: """{"error":"not in the made-up farm"}""").toByteArray()
+            val body = (if (method != "GET" && listOf("/check", "/farm-plans/land", "/farm-plans/photo", "/breeding/plan").none { path.endsWith(it) }) "{}" else found?.toString() ?: """{"error":"not in the made-up farm"}""").toByteArray()
             it.getOutputStream().apply {
                 write("HTTP/1.1 ${if (method != "GET" || found != null) "200 OK" else "404 Not Found"}\r\nContent-Type: application/json\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
                 write(body); flush()
