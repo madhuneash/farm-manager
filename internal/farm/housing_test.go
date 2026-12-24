@@ -91,35 +91,47 @@ func TestShedRoomAndMoney(t *testing.T) {
 }
 
 // checkLayout fails when buildings overlap or leave the land.
-func checkLayout(t *testing.T, name string, p FarmPlan) {
+func checkLayout(t *testing.T, what string, p FarmPlan) {
 	t.Helper()
-	for i, a := range p.Blocks {
-		if a.X < -0.01 || a.Y < -0.01 || a.X+a.LengthM > p.EastWestM+0.1 || a.Y+a.depth() > p.NorthSouthM+0.1 {
-			t.Errorf("%s: %s leaves the land: %+v", name, a.Name, a)
+	for i, b := range p.Blocks {
+		if b.LengthM <= 0 || b.WidthM <= 0 || b.Number != i+1 {
+			t.Fatalf("%s: bad block %+v", what, b)
 		}
-		for _, b := range p.Blocks[i+1:] {
-			if a.X < b.X+b.LengthM && b.X < a.X+a.LengthM && a.Y < b.Y+b.depth() && b.Y < a.Y+a.depth() {
-				t.Errorf("%s: %s and %s overlap", name, a.Name, b.Name)
+		land := p.Pieces[b.Piece].Points
+		for _, c := range []Point{{b.X, b.Y}, {b.X + b.LengthM, b.Y}, {b.X, b.Y + b.depth()}, {b.X + b.LengthM, b.Y + b.depth()}} {
+			if g := newGround(p.Pieces[b.Piece]); !g.has(c[0], c[1]) {
+				t.Fatalf("%s: %+v sticks out of %v", what, b, land)
+			}
+		}
+		for _, o := range p.Blocks[:i] {
+			if o.Piece == b.Piece && b.X < o.X+o.LengthM+1.9 && o.X < b.X+b.LengthM+1.9 && b.Y < o.Y+o.depth()+1.9 && o.Y < b.Y+b.depth()+1.9 {
+				t.Fatalf("%s: %+v too close to %+v", what, b, o)
+			}
+		}
+		for _, x := range p.Pieces[b.Piece].Things {
+			if b.X < x.FromWestM+x.EastWestM && x.FromWestM < b.X+b.LengthM && b.Y < x.FromNorthM+x.NorthSouthM && x.FromNorthM < b.Y+b.depth() {
+				t.Fatalf("%s: %+v stands on %+v", what, b, x)
 			}
 		}
 	}
-	for i, n := range p.Animals {
-		count := 0
-		for _, b := range p.Blocks {
-			if b.need == i && (b.Kind == "shed" || b.Kind == "pond") {
-				count += b.Count
-				if float64(b.Count)*n.EachM2 > b.LengthM*b.WidthM+0.01 || float64(b.Count)*n.EachOpenM2 > b.LengthM*b.YardM+0.01 {
-					t.Errorf("%s: %d %s are crowded in %+v", name, b.Count, n.Name, b)
-				}
+	n := map[int]int{}
+	for _, b := range p.Blocks {
+		if b.Kind == "shed" || b.Kind == "pond" {
+			n[b.need] += b.Count
+			if a := p.Animals[b.need]; b.Kind == "shed" && (float64(b.Count)*a.EachM2 > b.LengthM*b.WidthM+0.01 || float64(b.Count)*a.EachOpenM2 > b.LengthM*b.YardM+0.01) {
+				t.Errorf("%s: %d %s are crowded in %+v", what, b.Count, a.SpeciesID, b)
 			}
 		}
-		if count != n.Count {
-			t.Errorf("%s: sheds hold %d %s, the plan says %d", name, count, n.Name, n.Count)
+	}
+	for i, a := range p.Animals {
+		if n[i] != a.Count {
+			t.Fatalf("%s: %d %s in the sheds, %d in the plan", what, n[i], a.SpeciesID, a.Count)
 		}
 	}
 }
 
 func TestFarmPlan(t *testing.T) {
+	t.Parallel()
 	cents := 50 * AreaUnits["cent"]
 	plan := func(in PlanInput) FarmPlan {
 		t.Helper()
@@ -146,7 +158,7 @@ func TestFarmPlan(t *testing.T) {
 		}
 		store := p.Blocks[0]
 		mid := store.Y + store.depth()/2
-		if road == "south" && mid < p.NorthSouthM/2 || road == "north" && mid > p.NorthSouthM/2 {
+		if road == "south" && mid < p.Pieces[0].NorthSouthM/2 || road == "north" && mid > p.Pieces[0].NorthSouthM/2 {
 			t.Errorf("%s: the feed store is away from the road: %+v", road, store)
 		}
 	}

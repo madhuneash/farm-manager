@@ -7,8 +7,8 @@ import { state, farmPath, isManager, isFish, species, cur, refreshFarmData } fro
 import { go, rerender } from "../app.js";
 import { writtenCard } from "./written.js";
 import { addMoneyModal } from "./money.js";
+import { FT, blockName, blueprint, farm3d, farmPhoto, landEditor } from "./planland.js";
 
-const FT = 0.3048;
 const UNITS = { cent: ["cents", 40.468564224], acre: ["acres", 4046.8564224], guntha: ["guntha", 101.17141056], hectare: ["hectares", 10000], sqft: ["sq ft", FT * FT], m2: ["m²", 1] };
 const KIND_ICON = { shed: "🏚️", pen: "🚧", pond: "🌊", tank: "🫙", cage: "🐇", incubator: "🥚", field: "🌱", store: "📦" };
 const NO_ANIMALS = ["store", "field", "incubator"];
@@ -167,35 +167,6 @@ export async function placeModal(place = null, sp = "") {
 
 let draft = null, asked = null; // what was typed, and the land unit it was typed in: kept when the page is left
 
-const svg = (tag, attrs, ...kids) => {
-  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-  e.append(...kids.filter((x) => x != null));
-  return e;
-};
-const FILL = { shed: "#5b86c4", pond: "#2fa8c9", store: "#f59e0b", sick: "#f43f5e", manure: "#8a5a3b" };
-const blockName = (b) => b.kind === "shed" || b.kind === "pond" ? `${b.name} ${b.kind}` : b.name;
-
-// blueprint draws the farm from above, to scale, with north at the top.
-function blueprint(p, feet) {
-  const W = p.east_west_m, H = p.north_south_m, k = 900 / Math.max(W, H * 1.2), w = W * k, ht = H * k, pad = 46, road = p.input.road;
-  const words = (x, y, text, more = {}) => svg("text", { x, y, "text-anchor": "middle", "dominant-baseline": "central", fill: "currentColor", "font-size": 24, ...more }, text);
-  const strip = { north: [0, -32, w, 24], south: [0, ht + 8, w, 24], west: [-32, 0, 24, ht], east: [w + 8, 0, 24, ht] }[road];
-  const across = `↑ N   ${len(W, feet)} ${feet ? "ft" : "m"}`, down = `${len(H, feet)} ${feet ? "ft" : "m"}`, dx = road === "west" ? w + 22 : -22;
-  const g = svg("g", { transform: `translate(${pad} ${pad})` },
-    svg("rect", { x: 0, y: 0, width: w, height: ht, rx: 8, fill: "currentColor", "fill-opacity": 0.06, stroke: "currentColor", "stroke-width": 2, "stroke-dasharray": "14 8" }),
-    svg("rect", { x: strip[0], y: strip[1], width: strip[2], height: strip[3], fill: "currentColor", "fill-opacity": 0.3 }),
-    road === "north" || road === "south" ? words(w / 2, strip[1] + 12, "Road", { "font-size": 20 }) : null,
-    words(w / 2, road === "north" ? ht + 22 : -22, across), words(dx, ht / 2, down, { transform: `rotate(-90 ${dx} ${ht / 2})` }));
-  for (const b of p.blocks) {
-    const x = b.x * k, y = b.y * k, bw = b.length_m * k, bh = b.width_m * k;
-    if (b.yard_m) g.append(svg("rect", { x, y: y + bh, width: bw, height: b.yard_m * k, fill: "#10b981", "fill-opacity": 0.2, stroke: "#10b981", "stroke-dasharray": "8 6" }));
-    g.append(svg("rect", { x, y, width: bw, height: bh, fill: FILL[b.kind] }, svg("title", {}, blockName(b))),
-      svg("circle", { cx: x + bw / 2, cy: y + bh / 2, r: 19, fill: "#0a1128", "fill-opacity": 0.8 }), words(x + bw / 2, y + bh / 2, String(b.number), { fill: "#fff", "font-size": 24, "font-weight": 700 }));
-  }
-  return svg("svg", { viewBox: `0 0 ${w + 2 * pad} ${ht + 2 * pad}`, role: "img", "aria-label": `Blueprint of the farm: ${p.blocks.map((b) => `${b.number} ${blockName(b)}`).join(", ")}`, style: "width:100%;max-height:70vh;display:block" }, g);
-}
-
 export async function plannerPage(el, [id = ""]) {
   const [{ guide }] = await Promise.all([api.get(farmPath("/housing")), loadUnit()]);
   el.append(h("div", { class: "page-head" }, h("div", null, h("h1", null, "📐 Plan a farm"), h("p", { class: "sub" }, "Your land and animals in, a drawn farm out")),
@@ -211,11 +182,10 @@ function askPlan(body, guide, from, id) {
   const kinds = [...new Set(guide.ways.map((w) => w.species))];
   const picked = new Map(v.animals.map((a) => [a.species_id, { count: a.count || "", system: a.system }]));
   const err = h("p", { class: "error-text" }), rows = h("div", { class: "stack" }), chips = h("div", { class: "chips" });
-  const u = () => feetIn(unit) ? "ft" : "m", by = () => feetIn(unit) ? FT : 1;
+  const by = () => feetIn(unit) ? FT : 1;
   const show = (x, d) => x ? String(round(x / d, 100)) : "";
   const save = h("button", { class: "btn primary" }, "📐 Show my farm plan");
-  const sides = h("div", { class: "two" });
-  const drawSides = () => clear(sides).append(field("ew", `Or its sides: east to west (${u()})`, { inputmode: "decimal", value: show(v.east_west_m, by()) }), field("ns", `North to south (${u()})`, { inputmode: "decimal", value: show(v.north_south_m, by()) }));
+  const land = landEditor(v.pieces, unit, UNITS, () => keep());
   let fishToo = false; // two dozen kinds of fish stay behind one chip
   const drawRows = () => {
     const fishShown = fishToo || [...picked.keys()].some(isFish);
@@ -231,8 +201,8 @@ function askPlan(body, guide, from, id) {
   };
   const form = h("form", { class: "form" },
     h("div", { class: "card" }, h("h2", null, "1 · The land for your animals"),
-      h("div", { class: "two" }, field("area", "Area", { inputmode: "decimal", placeholder: "50", value: show(v.area_m2, UNITS[unit][1]) }), field("unit", "Unit", { value: unit, options: Object.entries(UNITS).map(([k, x]) => [k, x[0]]) })),
-      sides,
+      h("p", { class: "muted small" }, "Choose its shape and give the sides as you would measure them with a tape. Land in separate places goes in as separate pieces."),
+      field("unit", "Measure in", { value: unit, options: Object.entries(UNITS).map(([k, x]) => [k, `${x[0]} and ${feetIn(k) ? "feet" : "metres"}`]) }), land.el, h("div", { style: { height: "14px" } }),
       h("div", { class: "two" }, field("road", "Which side is the road on?", { value: v.road || "south", options: ["north", "east", "south", "west"].map((x) => [x, label(x)]) }),
         h("div", null, h("label", { class: "row" }, h("input", { type: "checkbox", name: "coastal", checked: !!v.coastal, style: { width: "auto" } }), "🌀 Near the sea"), h("label", { class: "row" }, h("input", { type: "checkbox", name: "wet", checked: !!v.wet, style: { width: "auto" } }), "🌧️ Water stands in the rains")))),
     h("div", { class: "card" }, h("h2", null, "2 · Which animals do you want?"), h("p", { class: "muted small" }, "Leave a number empty for as many as fit."), chips, h("div", { style: { height: "12px" } }), rows),
@@ -241,22 +211,22 @@ function askPlan(body, guide, from, id) {
         field("feed", `A kg of feed (${c})`, { inputmode: "decimal", value: v.feed_rate ? show(v.feed_rate / digits, 1) : "" })),
       field("name", "A name for this plan (optional)", { value: v.name || "" }), err, h("div", { class: "modal-foot" }, save)));
   const read = () => {
-    const d = formData(form), ew = num(d.ew) * by(), ns = num(d.ns) * by();
-    return { name: d.name, area_m2: num(d.area) * UNITS[unit][1], east_west_m: ew && ns ? ew : 0, north_south_m: ew && ns ? ns : 0, road: d.road, coastal: d.coastal, wet: d.wet,
+    const d = formData(form);
+    return { name: d.name, pieces: land.read(), road: d.road, coastal: d.coastal, wet: d.wet,
       build_rate: Math.round((d.rate ? toMinor(d.rate, c) || 0 : 0) / by() / by()), feed_rate: d.feed ? toMinor(d.feed, c) || 0 : 0,
       animals: [...picked].map(([k, a]) => ({ species_id: k, system: a.system, count: Number(a.count) || 0 })) };
   };
   const keep = () => { if (!id) { draft = read(); asked = unit; } };
   form.addEventListener("input", keep);
   form.addEventListener("change", (e) => {
-    if (e.target.name === "unit") { Object.assign(v, read()); unit = e.target.value; form.elements.area.value = show(v.area_m2, UNITS[unit][1]); drawSides(); }
+    if (e.target.name === "unit") { unit = e.target.value; land.setUnit(unit); }
     keep();
   });
-  drawSides(); drawRows();
+  drawRows();
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const input = read();
-    if (!input.animals.length || !(input.area_m2 || input.east_west_m)) { err.textContent = "Enter the land and choose at least one animal."; return; }
+    if (!input.animals.length || !land.ready()) { err.textContent = "Give the sides of the land and choose at least one animal."; return; }
     try {
       asked = unit;
       const p = await busy(save, () => id ? api.post(farmPath("/farm-plans"), { id, input }) : api.post(farmPath("/farm-plans/preview"), input));
@@ -284,16 +254,18 @@ function showPlan(body, p, guide, unit) {
   const day = (v) => `${v} a day`;
   const parts = [
     h("div", { class: "card" }, h("h2", null, p.input.name || "Your farm plan"),
-      p.fits ? null : h("p", { class: "error-text" }, "⚠️ Not everything you asked for fits on this land. The plan shows how many do."),
-      blueprint(p, feet), p.assumed ? h("p", { class: "faint small" }, "The sides are a guess from the area. Give the real ones for a better drawing.") : null,
+      p.fits ? null : h("p", { class: "error-text" }, `⚠️ Not everything you asked for fits. ${cutWords(p)}`, p.needs_m2 ? ` For all of it you would need about ${p.needs_m2 / UNITS[unit][1] > 20 ? Math.ceil(p.needs_m2 / UNITS[unit][1]).toLocaleString() + " " + UNITS[unit][0] : land(p.needs_m2)}; you have ${land(t.site_m2)}.` : ""),
+      ...p.pieces.flatMap((x, i) => [p.pieces.length > 1 ? h("h3", null, `Piece ${i + 1} · ${land(x.area_m2)}`) : null, blueprint(p, i, feet)]),
+      p.assumed ? h("p", { class: "faint small" }, "Some of the land's shape is a guess. Give all its sides for a better plan.") : null,
       h("div", { class: "row", style: { flexWrap: "wrap", marginTop: "12px" } },
         isManager() && !p.built_at && places ? h("button", { class: "btn primary", onclick: build }, "🏠 Add these sheds to my farm") : null,
         isManager() && !p.id ? save : null,
         p.built_at ? h("span", { class: "chip" }, "✅ The sheds of this plan are on your farm") : h("button", { class: "btn", onclick: () => askPlan(body, guide, p.input, p.id) }, "✏️ Change my answers"),
         isManager() && p.id ? h("button", { class: "btn danger", onclick: drop }, "🗑️ Remove this plan") : null)),
+    looks(p, feet),
     h("div", { class: "grid cols-2" },
       h("div", { class: "card" }, h("h2", null, "What is where"), h("div", { class: "list" }, p.blocks.map((b) => h("div", { class: "item" }, h("b", { style: { minWidth: "1.6em" } }, String(b.number)), h("span", { class: "ico" }, b.icon),
-        h("div", { class: "main-text" }, h("div", { class: "title" }, blockName(b) + (b.count ? ` · ${b.count.toLocaleString()}` : "")),
+        h("div", { class: "main-text" }, h("div", { class: "title" }, blockName(b) + (p.pieces.length > 1 ? ` · piece ${b.piece + 1}` : "") + (b.count ? ` · ${b.count.toLocaleString()}` : "")),
           h("div", { class: "meta" }, size(b.length_m, b.width_m, feet) + (b.yard_m ? ` + yard ${size(b.length_m, b.yard_m, feet)}` : "") + (b.kind === "shed" ? ` · ${len(b.height_m, feet)} ${feet ? "ft" : "m"} high` : ""))))))),
       h("div", { class: "card" }, h("h2", null, "🧮 The whole farm"), h("div", { class: "grid cols-3" },
         fact("Land", land(t.site_m2)), t.roofed_m2 ? fact("Under a roof", surface(t.roofed_m2, feet)) : null, t.open_m2 ? fact("Open yards", surface(t.open_m2, feet)) : null, t.pond_m2 ? fact("Ponds", surface(t.pond_m2, feet)) : null,
@@ -308,4 +280,19 @@ function showPlan(body, p, guide, unit) {
     h("div", { class: "grid cols-2" }, h("div", { class: "stack" }, advice("🧭 Direction and building", p.direction), advice("↔️ Distances to keep", p.keep)), advice("✅ What to do first", p.steps, true)),
     h("p", { class: "faint small" }, p.note, " ", p.sources.filter((x) => /^https:/.test(x)).flatMap((x, i) => [i ? ", " : "Sources: ", h("a", { href: x, target: "_blank", rel: "noopener" }, new URL(x).hostname)]))];
   clear(body).append(...parts);
+}
+
+// cutWords says which animals were cut and to how many.
+const cutWords = (p) => p.animals.filter((a) => a.asked > a.count).map((a) => `${a.name}: room for ${a.count.toLocaleString()} of the ${a.asked.toLocaleString()} you asked for.`).join(" ");
+
+// looks shows the farm in three dimensions and, when the farmer has a photo, on their own land.
+function looks(p, feet) {
+  let i = 0;
+  const body = h("div", { class: "stack" }), chips = h("div", { class: "chips" });
+  const draw = () => {
+    clear(chips).append(...(p.pieces.length > 1 ? p.pieces.map((x, n) => h("button", { type: "button", class: "chip" + (n === i ? " on" : ""), "aria-pressed": String(n === i), onclick: () => { i = n; draw(); } }, `Piece ${n + 1}`)) : []));
+    clear(body).append(h("div", { class: "card" }, h("h2", null, "🧊 How it will look"), farm3d(p, i)), h("div", { class: "card" }, h("h2", null, "📷 See it on your own land"), farmPhoto(p, i, feet)));
+  };
+  draw();
+  return h("div", { class: "stack" }, chips, body);
 }

@@ -225,8 +225,13 @@ class FitsEveryScreenTest {
                     tab("Money"); at("shed money"); down("shed money", 1); tab("Notes"); at("shed notes"); top()
                     tap("Edit"); at("edit shed"); down("edit shed", 4); shut(); on { m.back() }
                     on { m.open(Page.Planner()) }; at("questions"); down("questions", 6)
-                    on { m.planForm.area = "50"; m.planForm.counts["chicken"] = "300"; m.planForm.counts["cow"] = "" }; top(); at("answered"); down("answered", 8); on { m.back() }
-                    on { m.open(Page.Planner(ids.s("plan"))) }; at("plan"); down("plan", 24)
+                    on { m.planForm.pieces[0].apply { shape = "l"; ew = "160"; ns = "140"; cutEw = "80"; cutNs = "60"; things.add(ThingForm()) }; m.planForm.pieces.add(PieceForm().apply { shape = "walk"; steps[0].m = "100" }); m.planForm.counts["chicken"] = "300"; m.planForm.counts["cow"] = "" }; top(); Thread.sleep(1200); at("answered"); down("answered", 14); on { m.back() }
+                    on { m.open(Page.Planner(ids.s("plan"))) }; at("plan")
+                    // A photo of the land, with marks on it as the farmer would leave them.
+                    val ground = android.graphics.Bitmap.createBitmap(1200, 900, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.rgb(122, 140, 84)) }
+                    val marks = listOf(294f to 351f, 560f to 350f, 567f to 367f, 887f to 365f, 1066f to 405f, 65f to 414f)
+                    on { m.landPhoto = LandPhoto.start(ground, PlanModel(m.plan!!, 0)).also { p -> marks.forEachIndexed { i, (x, y) -> p.marks[i] = android.graphics.PointF(x, y) } } }; Thread.sleep(800)
+                    down("plan", 30)
                     tap("Add these sheds to my farm"); at("add sheds"); shut()
                     tap("Remove this plan"); at("remove plan"); shut()
                     return
@@ -369,7 +374,7 @@ class FitsEveryScreenTest {
             while (true) { val h = input.readLine(); if (h.isNullOrEmpty()) break; if (h.startsWith("content-length:", true)) length = h.substringAfter(":").trim().toInt() }
             repeat(length) { input.read() }
             val found = replies.opt(path) ?: replies.opt(path.substringBefore("?"))
-            val body = (if (method != "GET" && !path.endsWith("/check")) "{}" else found?.toString() ?: """{"error":"not in the made-up farm"}""").toByteArray()
+            val body = (if (method != "GET" && listOf("/check", "/farm-plans/land", "/farm-plans/photo").none { path.endsWith(it) }) "{}" else found?.toString() ?: """{"error":"not in the made-up farm"}""").toByteArray()
             it.getOutputStream().apply {
                 write("HTTP/1.1 ${if (method != "GET" || found != null) "200 OK" else "404 Not Found"}\r\nContent-Type: application/json\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
                 write(body); flush()

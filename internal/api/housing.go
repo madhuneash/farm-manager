@@ -77,6 +77,31 @@ func (s *Server) previewPlan(w http.ResponseWriter, r *http.Request, u account.U
 	writeJSON(w, 200, p)
 }
 
+// drawLand works out the corners and size of each piece of land while it is being typed.
+func (s *Server) drawLand(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	var in struct {
+		Pieces []farm.LandPiece `json:"pieces"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	writeJSON(w, 200, map[string]any{"pieces": farm.OutlineAll(in.Pieces)})
+}
+
+// matchPhoto finds the camera from the land's corners marked on a photo. The photo itself is never sent.
+func (s *Server) matchPhoto(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	var in farm.PhotoAsk
+	if !decode(w, r, &in) {
+		return
+	}
+	v, err := farm.MatchPhoto(in)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, 200, v)
+}
+
 func (s *Server) savePlan(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
 	var in struct {
 		ID    string         `json:"id"`

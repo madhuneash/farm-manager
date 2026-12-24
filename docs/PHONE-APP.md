@@ -72,11 +72,18 @@ invested in it, repairs and running costs, and its own notes. A crowded shed is 
 limit instead. The space for each animal comes from `internal/catalog/housing.json`, which names its sources and says where a value is only a
 typical one.
 
-**Plan a farm** is for land with nothing on it yet. Enter the area (50 cents, say) or its two sides, the side the road is on, and the animals you
-want, with numbers or "as many as fit". The app draws the farm to scale with north at the top: each shed with its size, open yard and direction
+**Plan a farm** is for land with nothing on it yet. Choose the shape of the land and type its sides in feet or metres: a
+rectangle, an L-shape, a triangle, four uneven sides (one measurement across fixes the shape), or **walk round it** for any other shape, giving
+each side's direction and length. The land is drawn as you type. Add up to 8 separate pieces, and the house, well or trees already standing there,
+which the sheds keep clear of. If you know only the area, that works too, as a guess. Then the side the road is on, and the animals you want, with
+numbers or "as many as fit". The app draws the farm to scale with north at the top: each shed with its size, open yard and direction
 (long sides facing north and south), ponds, the feed store, the sick pen and the dung heap. Below it are how many of each animal fit, feed, fodder and
 water, the land needed to grow green fodder, workers, the building and feed cost at the prices you give, the distances to keep and what to do
-first. A plan can be saved, changed, and turned into sheds on the farm with one button. It is guidance, not a building permit or an engineer's
+first. When not everything fits, the numbers you typed come first and "as many as fit" shares what is left; the plan says which kind was cut, to how
+many, and about how much land all of it would need. The same question always gets the same answer, in whatever order the animals are chosen.
+**How it will look** shows the outlines in 3D, with a person 1.7 m tall for scale; drag it to look round. **See it on your own land** puts the same
+outlines on your photo: drag the numbered marks onto at least four corners of the land, and the app works out where the photo was taken from. It is
+right for flat ground and an uncropped photo; on a slope it is only a rough picture. The photo is never saved or sent anywhere. A plan can be saved, changed, and turned into sheds on the farm with one button. It is guidance, not a building permit or an engineer's
 drawing.
 
 **Reminders** are notes with a day and an optional time, like "Replace the queen tomorrow at 7". Each animal,

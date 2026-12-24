@@ -16,8 +16,9 @@ import (
 // PlanInput is what a farmer starting a farm says: the land for housing and which animals they want.
 type PlanInput struct {
 	Name        string       `json:"name"`
-	AreaM2      float64      `json:"area_m2"`       // land for the animals and their sheds
-	EastWestM   float64      `json:"east_west_m"`   // its sides, when known
+	Pieces      []LandPiece  `json:"pieces"`        // the land for the animals and their sheds, piece by piece
+	AreaM2      float64      `json:"area_m2"`       // the whole of it; enough by itself when the sides aren't known
+	EastWestM   float64      `json:"east_west_m"`   // the sides of a single rectangle, from older plans
 	NorthSouthM float64      `json:"north_south_m"` //
 	Road        string       `json:"road"`          // which side the road or gate is on: north, south, east, west
 	Coastal     bool         `json:"coastal"`       // near the sea, where storms lift roofs
@@ -61,10 +62,11 @@ type PlanNeed struct {
 	FirstIncome string  `json:"first_income"`
 }
 
-// PlanBlock is one thing on the blueprint. X runs east from the west side and Y south from the north side, in metres.
+// PlanBlock is one thing on the blueprint. X runs east from the west side of its piece and Y south from the north side, in metres.
 type PlanBlock struct {
 	Kind      string  `json:"kind"` // shed, pond, store, sick, manure
 	Number    int     `json:"number"`
+	Piece     int     `json:"piece"` // which piece of land it stands on
 	SpeciesID string  `json:"species_id,omitempty"`
 	Icon      string  `json:"icon"`
 	Name      string  `json:"name"`
@@ -76,6 +78,7 @@ type PlanBlock struct {
 	YardM     float64 `json:"yard_m"`   // depth of the open yard along its south side
 	HeightM   float64 `json:"height_m"`
 	need      int
+	apart     bool // keep other animals well away: poultry and pigs
 }
 
 func (b PlanBlock) depth() float64 { return b.WidthM + b.YardM }
@@ -108,155 +111,23 @@ type PlanTotals struct {
 
 // FarmPlan is a worked-out plan.
 type FarmPlan struct {
-	ID          string      `json:"id"`
-	Input       PlanInput   `json:"input"`
-	EastWestM   float64     `json:"east_west_m"`
-	NorthSouthM float64     `json:"north_south_m"`
-	Assumed     bool        `json:"assumed"` // the sides were guessed from the area
-	Fits        bool        `json:"fits"`    // everything asked for fits
-	Animals     []PlanNeed  `json:"animals"`
-	Blocks      []PlanBlock `json:"blocks"`
-	Totals      PlanTotals  `json:"totals"`
-	Direction   []PlanLine  `json:"direction"`
-	Keep        []PlanLine  `json:"keep"`  // distances to keep
-	Steps       []PlanLine  `json:"steps"` // what to do, in order
-	Note        string      `json:"note"`
-	Sources     []string    `json:"sources"`
-	CreatedAt   string      `json:"created_at"`
-	BuiltAt     string      `json:"built_at"`
-}
-
-const (
-	planEdge     = 3.0  // kept free along the boundary, to walk and drive round
-	maxShedM     = 60.0 // longest shed
-	maxPondM2    = 2000.0
-	maxPlanSheds = 12 // of one kind, so "as many as fit" on a big farm stays a plan a person can run
-)
-
-func half(v float64) float64 { return math.Ceil(v*2-1e-6) / 2 }
-
-// gapBetween is the space between two buildings: more around poultry and pigs, whose diseases travel.
-func gapBetween(a, b PlanBlock, small bool) float64 {
-	apart := func(p PlanBlock) bool {
-		sp, _ := catalog.Get(p.SpeciesID)
-		return p.Kind == "shed" && (sp.Category == "poultry" || p.SpeciesID == "pig")
-	}
-	switch {
-	case small:
-		return 2
-	case a.SpeciesID != b.SpeciesID && (apart(a) || apart(b)) && a.Kind == "shed" && b.Kind == "shed":
-		return 10
-	}
-	return 6
-}
-
-// shedsFor divides count animals over sheds (or ponds) no longer than the room there is. Shape is how many times longer
-// than deep a shed is, with its yard.
-func shedsFor(need int, way catalog.HousingWay, sp catalog.Species, count int, room, shape float64) []PlanBlock {
-	if count <= 0 {
-		return nil
-	}
-	longest := math.Min(maxShedM, room)
-	if longest < 1 {
-		return nil
-	}
-	area := float64(count) * way.CoveredM2
-	kind := "shed"
-	n := 1
-	var width float64
-	if way.Water {
-		kind = "pond"
-		n = int(math.Ceil(area / maxPondM2))
-		width = half(math.Max(1, math.Sqrt(area/float64(n)/shape)))
-	} else {
-		length := math.Min(longest, math.Sqrt(float64(count)*(way.CoveredM2+way.OpenM2)*shape))
-		narrow := math.Max(1, math.Min(way.MaxWidthM*0.45, math.Sqrt(area))) // never a corridor
-		width = half(math.Min(way.MaxWidthM, math.Max(narrow, area/length)))
-	}
-	n = int(math.Max(float64(n), math.Ceil(area/width/longest-1e-9)))
-	out := []PlanBlock{}
-	for i := 0; i < n; i++ {
-		c := count / n
-		if i < count%n {
-			c++
-		}
-		if c == 0 {
-			continue
-		}
-		b := PlanBlock{Kind: kind, SpeciesID: sp.ID, Icon: sp.Icon, Name: sp.Name, Count: c, WidthM: width, HeightM: way.HeightM, need: need}
-		b.LengthM = half(math.Max(1, float64(c)*way.CoveredM2/width))
-		if way.OpenM2 > 0 {
-			b.YardM = half(float64(c) * way.OpenM2 / b.LengthM)
-		}
-		out = append(out, b)
-	}
-	return out
-}
-
-// edgeOf is the strip kept free along the boundary.
-func edgeOf(w, h float64) float64 {
-	if w*h < 1000 {
-		return 1.5
-	}
-	return planEdge
-}
-
-// place finds a spot for each block, starting at the road (the north-west until the plan is turned), and says whether
-// they all fit. The sick pen and dung heap go as far from the road as they can.
-func place(blocks []PlanBlock, w, h float64) bool {
-	const tiny = 1e-6
-	edge, small := edgeOf(w, h), w*h < 1000
-	free := func(n int, x, y float64) bool {
-		b := blocks[n]
-		if x < edge-tiny || y < edge-tiny || x+b.LengthM > w-edge+tiny || y+b.depth() > h-edge+tiny {
-			return false
-		}
-		for _, o := range blocks[:n] {
-			g := gapBetween(b, o, small) - tiny
-			if x < o.X+o.LengthM+g && o.X < x+b.LengthM+g && y < o.Y+o.depth()+g && o.Y < y+b.depth()+g {
-				return false
-			}
-		}
-		return true
-	}
-	for n := range blocks {
-		b := &blocks[n]
-		far := b.Kind == "sick" || b.Kind == "manure"
-		found, bx, by := false, 0.0, 0.0
-		try := func(x, y float64) {
-			better := !found || y < by-tiny || (y < by+tiny && x < bx)
-			if far {
-				better = !found || y > by+tiny || (y > by-tiny && x > bx)
-			}
-			if better && free(n, x, y) {
-				found, bx, by = true, x, y
-			}
-		}
-		try(edge, edge)
-		end, right := h-edge-b.depth(), w-edge-b.LengthM
-		if far {
-			try(right, end)
-			try(edge, end)
-		}
-		for _, o := range blocks[:n] {
-			g := gapBetween(*b, o, small)
-			for _, y := range []float64{edge, o.Y, o.Y + o.depth() + g} {
-				try(o.X+o.LengthM+g, y)
-				try(o.X, y)
-				try(edge, y)
-			}
-			if far {
-				try(o.X+o.LengthM+g, end)
-				try(o.X-g-b.LengthM, end)
-				try(right, o.Y+o.depth()+g)
-			}
-		}
-		if !found {
-			return false
-		}
-		b.X, b.Y = bx, by
-	}
-	return true
+	ID        string      `json:"id"`
+	Input     PlanInput   `json:"input"`
+	Pieces    []PlanPiece `json:"pieces"`
+	Assumed   bool        `json:"assumed"`  // some of the land's shape was guessed
+	Fits      bool        `json:"fits"`     // everything asked for fits
+	NeedsM2   float64     `json:"needs_m2"` // when it doesn't: about how much land would do
+	Animals   []PlanNeed  `json:"animals"`
+	Blocks    []PlanBlock `json:"blocks"`
+	Model     []PlanFace  `json:"model"` // the same in three dimensions
+	Totals    PlanTotals  `json:"totals"`
+	Direction []PlanLine  `json:"direction"`
+	Keep      []PlanLine  `json:"keep"`  // distances to keep
+	Steps     []PlanLine  `json:"steps"` // what to do, in order
+	Note      string      `json:"note"`
+	Sources   []string    `json:"sources"`
+	CreatedAt string      `json:"created_at"`
+	BuiltAt   string      `json:"built_at"`
 }
 
 // feedDay is the bought feed a full-grown animal eats a day; for meat birds, how long until they are sold and what one eats until then.
@@ -298,74 +169,34 @@ func planWay(a PlanAnimal) (catalog.HousingWay, bool) {
 	return catalog.GetHousing(a.SpeciesID, a.System)
 }
 
-// supportBlocks are the feed store at the gate, and the sick pen and dung heap at the far end.
-func supportBlocks(in PlanInput, counts []int) (front, back []PlanBlock) {
-	feed, dung, land := 0.0, 0.0, false
-	for i, a := range in.Animals {
-		d, _, _ := feedDay(a)
-		feed += d * float64(counts[i])
-		dung += catalog.Housing().Daily[a.SpeciesID].ManureKg * float64(counts[i])
-		if w, ok := planWay(a); ok && !w.Water && counts[i] > 0 {
-			land = true
-		}
-	}
-	box := func(kind, icon, name string, area, height float64) PlanBlock {
-		w := half(math.Min(6, math.Max(2, math.Sqrt(area/1.5))))
-		return PlanBlock{Kind: kind, Icon: icon, Name: name, WidthM: w, LengthM: half(area / w), HeightM: height}
-	}
-	front = []PlanBlock{box("store", "🌾", "Feed store", math.Min(200, 6+feed*30/300), 3)} // a month of bags, stacked
-	if land {
-		back = []PlanBlock{box("manure", "🟤", "Dung heap", math.Min(300, 6+dung*30/700), 1), box("sick", "🩺", "Sick and new animals", 6, 2.5)}
-	}
-	return front, back
-}
-
-// lay tries to put these numbers of animals on the site.
-func lay(in PlanInput, ways []catalog.HousingWay, counts []int, w, h float64) ([]PlanBlock, bool) {
-	for _, shape := range []float64{2, 1.3, 1.6, 2.6, 3.5, 5, 1, 0.7} {
-		for _, deepFirst := range []bool{false, true} {
-			if b, ok := layShaped(in, ways, counts, w, h, shape, deepFirst); ok {
-				return b, true
-			}
-		}
-	}
-	return nil, false
-}
-
-func layShaped(in PlanInput, ways []catalog.HousingWay, counts []int, w, h, shape float64, deepFirst bool) ([]PlanBlock, bool) {
-	front, back := supportBlocks(in, counts)
-	if deepFirst { // the small buildings stand the other way round, to leave a wide strip free beside them
-		for _, l := range [][]PlanBlock{front, back} {
-			for i := range l {
-				l[i].LengthM, l[i].WidthM = l[i].WidthM, l[i].LengthM
-			}
-		}
-	}
-	blocks := front
-	for i, a := range in.Animals {
-		sp, _ := catalog.Get(a.SpeciesID)
-		b := shedsFor(i, ways[i], sp, counts[i], w-2*edgeOf(w, h), shape)
-		if counts[i] > 0 && (len(b) == 0 || (in.Animals[i].Count == 0 && len(b) > maxPlanSheds) || len(b) > 60) {
-			return nil, false
-		}
-		blocks = append(blocks, b...)
-	}
-	if deepFirst {
-		sheds := blocks[len(front):]
-		sort.SliceStable(sheds, func(i, j int) bool { return sheds[i].depth() > sheds[j].depth() })
-	}
-	blocks = append(blocks, back...)
-	return blocks, place(blocks, w, h)
-}
-
 // WorkOutPlan turns what the farmer said into a blueprint with numbers.
 func WorkOutPlan(in PlanInput, country string, lat *float64) (FarmPlan, error) {
 	p := FarmPlan{Sources: []string{}, Blocks: []PlanBlock{}, Note: catalog.Housing().Note}
 	in.Name = clipRunes(strings.TrimSpace(in.Name), 60)
-	for _, v := range []float64{in.AreaM2, in.EastWestM, in.NorthSouthM} {
-		if math.IsNaN(v) || v < 0 || v > 1e7 {
-			return p, Invalid("the land's size must be a positive number")
+	switch {
+	case len(in.Pieces) > maxPieces:
+		return p, Invalid("at most %d pieces of land", maxPieces)
+	case len(in.Pieces) > 0:
+	case in.EastWestM != 0 && in.NorthSouthM != 0:
+		in.Pieces = []LandPiece{{Shape: "rect", EastWestM: in.EastWestM, NorthSouthM: in.NorthSouthM}}
+	default:
+		in.Pieces = []LandPiece{{Shape: "area", AreaM2: in.AreaM2}}
+	}
+	in.AreaM2, in.EastWestM, in.NorthSouthM = 0, 0, 0
+	grounds := []ground{}
+	for i, l := range in.Pieces {
+		piece, err := l.Outline()
+		if err != nil {
+			if len(in.Pieces) > 1 {
+				why, _ := InvalidMessage(err)
+				return p, Invalid("piece %d: %s", i+1, why)
+			}
+			return p, err
 		}
+		in.AreaM2 += piece.AreaM2
+		p.Assumed = p.Assumed || piece.Assumed
+		p.Pieces = append(p.Pieces, piece)
+		grounds = append(grounds, newGround(piece))
 	}
 	if in.BuildRate < 0 || in.FeedRate < 0 || in.BuildRate > 1e10 || in.FeedRate > 1e10 {
 		return p, Invalid("prices must be positive numbers")
@@ -377,23 +208,15 @@ func WorkOutPlan(in PlanInput, country string, lat *float64) (FarmPlan, error) {
 	default:
 		return p, Invalid("the road must be on the north, south, east or west side")
 	}
-	if in.EastWestM > 0 && in.NorthSouthM > 0 {
-		in.AreaM2 = in.EastWestM * in.NorthSouthM
-	}
 	if in.AreaM2 < 50 {
 		return p, Invalid("give at least 50 m² (about 1.25 cents) of land for the animals")
 	}
 	if len(in.Animals) == 0 || len(in.Animals) > 12 {
 		return p, Invalid("choose 1 to 12 kinds of animal")
 	}
-	w, h := in.EastWestM, in.NorthSouthM
-	if w <= 0 || h <= 0 {
-		p.Assumed = true
-		w = math.Sqrt(in.AreaM2 * 1.5)
-		h = in.AreaM2 / w
-	}
+	in.Animals = append([]PlanAnimal{}, in.Animals...)
 	ways := make([]catalog.HousingWay, len(in.Animals))
-	blanks := 0
+	kinds := []kind{}
 	for i, a := range in.Animals {
 		sp, ok := catalog.Get(a.SpeciesID)
 		if !ok {
@@ -411,65 +234,34 @@ func WorkOutPlan(in PlanInput, country string, lat *float64) (FarmPlan, error) {
 		if a.Purpose == "" && len(way.Purposes) > 0 {
 			in.Animals[i].Purpose = way.Purposes[0] // the way of keeping tells what the birds are for
 		}
-		if a.Count == 0 {
-			blanks++
-		}
+		kinds = append(kinds, kind{at: i, sp: sp, way: way, asked: a.Count})
 	}
-
-	// Kinds with a number come first. What is left goes to the "as many as fit" kinds in equal shares of land.
-	numbers := func(asked, fill float64) []int {
-		out := make([]int, len(in.Animals))
-		for i, a := range in.Animals {
-			if a.Count > 0 {
-				out[i] = int(float64(a.Count)*asked + 1e-6)
-				continue
-			}
-			n := int(in.AreaM2 / float64(blanks) / (ways[i].CoveredM2 + ways[i].OpenM2) * fill)
-			switch {
-			case n > 1000:
-				n -= n % 100
-			case n > 50:
-				n -= n % 10
-			}
-			out[i] = n
+	// Always the same order, whichever way the animals were chosen.
+	sort.SliceStable(kinds, func(i, j int) bool {
+		if kinds[i].each() != kinds[j].each() {
+			return kinds[i].each() > kinds[j].each()
 		}
-		return out
+		return kinds[i].sp.ID+kinds[i].way.ID < kinds[j].sp.ID+kinds[j].way.ID
+	})
+	got, blocks, fits := settle(grounds, in.Road, kinds)
+	counts := make([]int, len(in.Animals))
+	for i, k := range kinds {
+		counts[k.at] = got[i]
 	}
-	counts := numbers(1, 0)
-	blocks, ok := lay(in, ways, counts, w, h)
-	p.Fits = ok
-	if ok && blanks > 0 {
-		for fill := 1.0; fill > 0; fill -= 0.01 {
-			c := numbers(1, fill)
-			if b, ok := lay(in, ways, c, w, h); ok {
-				counts, blocks = c, b
-				break
-			}
-		}
+	if p.Fits = fits; !fits {
+		p.NeedsM2 = landNeeded(p.Pieces, in.Road, kinds)
 	}
-	if !ok {
-		blocks, counts = []PlanBlock{}, make([]int, len(counts))
-		for asked := 0.995; asked > 0.001; asked -= 0.005 {
-			c := numbers(asked, 0)
-			if b, ok := lay(in, ways, c, w, h); ok {
-				counts, blocks = c, b
-				break
-			}
-		}
+	// Numbered by what they are: the store, the animals as they were chosen, the dung heap and the sick pen.
+	rank := func(b PlanBlock) int {
+		return map[string]int{"store": -1, "shed": b.need, "pond": b.need, "manure": 100, "sick": 101}[b.Kind]
 	}
+	sort.SliceStable(blocks, func(i, j int) bool { return rank(blocks[i]) < rank(blocks[j]) })
 	for i := range blocks {
-		b := &blocks[i]
-		b.Number = i + 1
-		// Rows were laid out from the north-west; turn them so the feed store is by the road.
-		switch in.Road {
-		case "south":
-			b.Y = h - b.Y - b.depth()
-		case "east":
-			b.X = w - b.X - b.LengthM
-		}
-		b.X, b.Y = round2(b.X), round2(b.Y)
+		blocks[i].Number = i + 1
+		blocks[i].X, blocks[i].Y = round2(blocks[i].X), round2(blocks[i].Y)
 	}
-	p.Input, p.EastWestM, p.NorthSouthM, p.Blocks = in, round1(w), round1(h), blocks
+	p.Input, p.Blocks = in, blocks
+	p.Model = p.model()
 	p.addUp(ways, counts)
 	p.advise(country, lat)
 	return p, nil

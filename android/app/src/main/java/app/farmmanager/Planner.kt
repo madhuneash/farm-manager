@@ -1,11 +1,9 @@
 package app.farmmanager
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -16,8 +14,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,19 +24,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONArray
@@ -49,11 +37,8 @@ import org.json.JSONObject
 /** What has been typed in the planner. It lives in the model, so leaving the page loses nothing. */
 class PlanForm {
     var name by mutableStateOf("")
-    var area by mutableStateOf("")
     var unit by mutableStateOf("cent")
-    var bySides by mutableStateOf(false)
-    var eastWest by mutableStateOf("")
-    var northSouth by mutableStateOf("")
+    val pieces = mutableStateListOf(PieceForm()) // the land; pieces that don't touch are planned one by one
     var road by mutableStateOf("south")
     var coastal by mutableStateOf(false)
     var wet by mutableStateOf(false)
@@ -64,26 +49,24 @@ class PlanForm {
 
     val feet get() = inFeet(unit)
     private val metre get() = if (feet) FEET else 1.0
-    val ready get() = counts.isNotEmpty() && (if (bySides) number(eastWest) != null && number(northSouth) != null else number(area) != null)
+    val ready get() = counts.isNotEmpty() && pieces.all { it.ready }
+
+    fun landJson() = JSONArray(pieces.map { it.json(metre, unitM2(unit)) })
 
     fun json(currency: String) = JSONObject().put("name", name.trim()).put("road", road).put("coastal", coastal).put("wet", wet)
-        .put("area_m2", if (bySides) 0.0 else (number(area) ?: 0.0) * unitM2(unit))
-        .put("east_west_m", if (bySides) (number(eastWest) ?: 0.0) * metre else 0.0).put("north_south_m", if (bySides) (number(northSouth) ?: 0.0) * metre else 0.0)
+        .put("pieces", landJson())
         .put("build_rate", Math.round((toMinor(rate, currency) ?: 0L) / metre / metre)).put("feed_rate", toMinor(feed, currency) ?: 0L)
         .put("animals", JSONArray(counts.keys.sorted().map { k -> JSONObject().put("species_id", k).put("system", systems[k] ?: "").put("count", counts[k]?.toIntOrNull() ?: 0) }))
 
     fun clear(landUnit: String?) {
-        name = ""; area = ""; unit = landUnit?.ifEmpty { null } ?: "cent"; bySides = false; eastWest = ""; northSouth = ""; road = "south"
+        name = ""; unit = landUnit?.ifEmpty { null } ?: "cent"; pieces.clear(); pieces.add(PieceForm()); road = "south"
         coastal = false; wet = false; rate = ""; feed = ""; counts.clear(); systems.clear()
     }
 
     fun fill(p: JSONObject, landUnit: String?, digits: Double) {
         clear(landUnit)
         name = p.s("name"); road = p.s("road").ifEmpty { "south" }; coastal = p.optBoolean("coastal"); wet = p.optBoolean("wet")
-        val ew = p.optDouble("east_west_m", 0.0); val ns = p.optDouble("north_south_m", 0.0)
-        bySides = ew > 0 && ns > 0
-        if (bySides) { eastWest = lengthText(ew, feet); northSouth = lengthText(ns, feet) }
-        area = areaInput(p.optDouble("area_m2", 0.0), unit)
+        p.optJSONArray("pieces").list { getJSONObject(it) }.takeIf { it.isNotEmpty() }?.let { l -> pieces.clear(); pieces.addAll(l.map { PieceForm.from(it, feet, unit) }) }
         fun price(v: Double) = if (v > 0) plainNumber(Math.round(v / digits * 100) / 100.0) else ""
         rate = price(p.optDouble("build_rate", 0.0) * metre * metre); feed = price(p.optDouble("feed_rate", 0.0))
         p.optJSONArray("animals").list { getJSONObject(it) }.forEach { a ->
@@ -107,7 +90,6 @@ private fun PlanQuestions(m: AppModel) {
     val currency = m.farm?.currency ?: "INR"
     val guide = m.housing?.optJSONObject("guide") ?: return Loading()
     val decimalKeys = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-    val u = t(if (f.feet) "ft" else "m")
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Panel {
@@ -115,15 +97,9 @@ private fun PlanQuestions(m: AppModel) {
             }
             Panel("1 · " + t("The land for your animals")) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChipRow {
-                        PickChip(!f.bySides, { f.bySides = false }, label = { ChipText(t("I know the area")) })
-                        PickChip(f.bySides, { f.bySides = true }, label = { ChipText(t("I know the sides")) })
-                    }
-                    if (f.bySides) {
-                        InputField(f.eastWest, { f.eastWest = decimal(it) }, label = { Text(t("East to west") + " ($u)") }, singleLine = true, keyboardOptions = decimalKeys, modifier = Modifier.fillMaxWidth())
-                        InputField(f.northSouth, { f.northSouth = decimal(it) }, label = { Text(t("North to south") + " ($u)") }, singleLine = true, keyboardOptions = decimalKeys, modifier = Modifier.fillMaxWidth())
-                    } else InputField(f.area, { f.area = decimal(it) }, label = { Text(t("Area") + " (${t(unitName(f.unit))})") }, placeholder = { Text("50") }, singleLine = true, keyboardOptions = decimalKeys, modifier = Modifier.fillMaxWidth())
+                    Text(t("Give the sides as you would measure them with a tape. Land in separate places goes in as separate pieces."), fontSize = 13.sp, color = Muted)
                     ChipRow { areaUnits.forEach { (k, _) -> PickChip(f.unit == k, { f.unit = k }, label = { ChipText(t(unitName(k))) }) } }
+                    LandPieces(m, f)
                     Text(t("Which side is the road on?"), fontWeight = FontWeight.Bold)
                     ChipRow { roads.forEach { (k, n) -> PickChip(f.road == k, { f.road = k }, label = { ChipText(t(n)) }) } }
                     Text(t("About the place"), fontWeight = FontWeight.Bold)
@@ -158,7 +134,7 @@ private fun PlanQuestions(m: AppModel) {
                         supportingText = { Text(t("Ask a local builder. Prices differ a lot from place to place.")) }, keyboardOptions = decimalKeys, modifier = Modifier.fillMaxWidth())
                     InputField(f.feed, { f.feed = decimal(it) }, label = { Text(t("A kg of feed") + " ($currency)") }, singleLine = true, keyboardOptions = decimalKeys, modifier = Modifier.fillMaxWidth())
                     InputField(f.name, { f.name = it.take(60) }, label = { Text(t("A name for this plan (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    if (!f.ready) Text(t("Enter the land and choose at least one animal."), fontSize = 13.sp, color = Muted)
+                    if (!f.ready) Text(t("Give the sides of the land and choose at least one animal."), fontSize = 13.sp, color = Muted)
                     PopButton({ m.workOutPlan() }, Modifier.fillMaxWidth(), enabled = f.ready && !m.busy) { ButtonText("📐 " + t("Show my farm plan")) }
                 }
             }
@@ -169,7 +145,7 @@ private fun PlanQuestions(m: AppModel) {
 private val planLetters = mapOf("store" to "Feed store", "sick" to "Sick and new animals", "manure" to "Dung heap")
 
 /** What a block is called in the list below the drawing. */
-private fun blockName(b: JSONObject): String = when (b.s("kind")) {
+internal fun blockName(b: JSONObject): String = when (b.s("kind")) {
     "shed" -> t("%s shed").format(t(speciesName(b.s("species_id"))))
     "pond" -> t("%s pond").format(t(speciesName(b.s("species_id"))))
     else -> t(planLetters[b.s("kind")] ?: b.s("name"))
@@ -185,14 +161,28 @@ private fun PlanResult(m: AppModel, p: JSONObject) {
     val built = p.s("built_at").isNotEmpty()
     var adding by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
+    val pieces = p.optJSONArray("pieces").list { PlanPiece(getJSONObject(it)) }
+    val road = p.optJSONObject("input")?.s("road")?.ifEmpty { null } ?: "south"
+    var shown by rememberSaveable { mutableIntStateOf(0) } // the piece seen in 3D and on the photo
+    val model = remember(p, shown) { PlanModel(p, shown.coerceAtMost(pieces.lastIndex)) }
     fun kg(v: Double) = "${fmtQty(v)} kg"
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Panel(p.optJSONObject("input")?.s("name")?.ifEmpty { null } ?: t("Your farm plan")) {
-                if (!p.optBoolean("fits")) Text("⚠️ " + t("Not everything you asked for fits on this land. The plan shows how many do."), color = Bad, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp))
-                Blueprint(p, blocks, feet)
-                if (p.optBoolean("assumed")) Text(t("The sides are a guess from the area. Give the real ones for a better drawing."), fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
+                if (!p.optBoolean("fits")) Column(Modifier.padding(bottom = 8.dp)) {
+                    Text("⚠️ " + t("Not everything you asked for fits."), color = Bad, fontWeight = FontWeight.SemiBold)
+                    animals.filter { it.optInt("asked") > it.optInt("count") }.forEach { Text("${it.s("icon")} ${t(speciesName(it.s("species_id")))}: " + t("room for %1\$,d of the %2\$,d you asked for").format(it.optInt("count"), it.optInt("asked")), fontSize = 14.sp) }
+                    if (p.optDouble("needs_m2", 0.0) > 0) Text(t("For all of it you would need about %1\$s; you have %2\$s.").format(areaText(p.optDouble("needs_m2"), m.planForm.unit), areaText(tot.optDouble("site_m2"), m.planForm.unit)), fontSize = 14.sp)
+                }
+                pieces.forEachIndexed { i, x ->
+                    if (pieces.size > 1) Text(t("Piece %d").format(i + 1) + " · " + areaText(x.area, m.planForm.unit), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                    LandDrawing(x, blocks.filter { it.optInt("piece") == i }, feet, road)
+                }
+                if (p.optBoolean("assumed")) Text(t("Some of the land's shape is a guess. Give all its sides for a better plan."), fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
             }
+            if (pieces.size > 1) Panel(t("Which piece to look at")) { ChipRow { pieces.indices.forEach { i -> PickChip(shown == i, { shown = i }, label = { ChipText(t("Piece %d").format(i + 1)) }) } } }
+            Panel("🧊 " + t("How it will look")) { Farm3D(model) }
+            Panel("📷 " + t("See it on your own land")) { FarmOnPhoto(m, model, feet) }
             Panel(t("What is where")) {
                 blocks.forEach { b ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -200,7 +190,7 @@ private fun PlanResult(m: AppModel, p: JSONObject) {
                         Text(b.s("icon"), fontSize = 20.sp)
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(blockName(b) + if (b.optInt("count") > 0) " · %,d".format(b.optInt("count")) else "", fontWeight = FontWeight.SemiBold)
+                            Text(blockName(b) + (if (pieces.size > 1) " · " + t("Piece %d").format(b.optInt("piece") + 1) else "") + if (b.optInt("count") > 0) " · %,d".format(b.optInt("count")) else "", fontWeight = FontWeight.SemiBold)
                             val yard = b.optDouble("yard_m", 0.0)
                             Text(sizeText(b.optDouble("length_m"), b.optDouble("width_m"), feet) + (if (yard > 0) " + " + t("yard %s").format(sizeText(b.optDouble("length_m"), yard, feet)) else "") +
                                 (if (b.s("kind") == "shed") " · " + t("%s high").format(lengthText(b.optDouble("height_m"), feet) + " " + t(if (feet) "ft" else "m")) else ""), fontSize = 13.sp, color = Muted)
@@ -292,66 +282,5 @@ private fun Advice(title: String, lines: JSONArray?, numbered: Boolean = false) 
                 }
             }
         }
-    }
-}
-
-/** The farm from above, north at the top: sheds with their yards, ponds, store, sick pen and dung heap, to scale. */
-@Composable
-private fun Blueprint(p: JSONObject, blocks: List<JSONObject>, feet: Boolean) {
-    val wide = p.optDouble("east_west_m", 1.0).toFloat().coerceAtLeast(1f)
-    val high = p.optDouble("north_south_m", 1.0).toFloat().coerceAtLeast(1f)
-    val road = p.optJSONObject("input")?.s("road") ?: "south"
-    val measure = rememberTextMeasurer()
-    val ink = Palette.Text; val muted = Muted; val ground = Palette.CardHigh; val edge = Palette.EdgeBright; val good = Good; val amber = Warn; val bad = Bad
-    val steel = Color(0xFF5B86C4); val water = Color(0xFF2FA8C9); val soil = Color(0xFF8A5A3B)
-    val said = t("Blueprint, %1\$s east to west and %2\$s north to south.").format(lengthText(wide.toDouble(), feet), lengthText(high.toDouble(), feet)) + " " +
-        blocks.joinToString(", ") { "${it.optInt("number")} ${blockName(it)}" }
-    val roadWord = t("Road"); val north = t("N")
-    val across = "${lengthText(wide.toDouble(), feet)} " + t(if (feet) "ft" else "m"); val down = "${lengthText(high.toDouble(), feet)} " + t(if (feet) "ft" else "m")
-    // The drawing keeps the land's shape, but never grows taller than it can be seen on one screen.
-    Canvas(Modifier.fillMaxWidth().aspectRatio((wide / high).coerceIn(0.75f, 3f)).semantics { contentDescription = said }) {
-        val small = TextStyle(fontSize = 11.sp, color = muted)
-        val pad = 24.dp.toPx()
-        val scale = minOf((size.width - 2 * pad) / wide, (size.height - 2 * pad) / high)
-        val left = (size.width - wide * scale) / 2
-        val top = (size.height - high * scale) / 2
-        fun at(x: Float, y: Float) = Offset(left + x * scale, top + y * scale)
-        val site = Size(wide * scale, high * scale)
-        drawRoundRect(ground, at(0f, 0f), site, CornerRadius(6.dp.toPx()))
-        drawRoundRect(edge, at(0f, 0f), site, CornerRadius(6.dp.toPx()), Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 8f))))
-        val strip = 14.dp.toPx(); val off = 4.dp.toPx()
-        val (roadAt, roadSize) = when (road) {
-            "north" -> Offset(left, top - off - strip) to Size(site.width, strip)
-            "east" -> Offset(left + site.width + off, top) to Size(strip, site.height)
-            "west" -> Offset(left - off - strip, top) to Size(strip, site.height)
-            else -> Offset(left, top + site.height + off) to Size(site.width, strip)
-        }
-        drawRect(muted.copy(alpha = 0.45f), roadAt, roadSize)
-        for (b in blocks) {
-            val x = b.optDouble("x").toFloat(); val y = b.optDouble("y").toFloat()
-            val l = b.optDouble("length_m").toFloat(); val w = b.optDouble("width_m").toFloat(); val yard = b.optDouble("yard_m", 0.0).toFloat()
-            val fill = when (b.s("kind")) { "pond" -> water; "store" -> amber; "sick" -> bad; "manure" -> soil; else -> steel }
-            if (yard > 0) {
-                drawRect(good.copy(alpha = 0.22f), at(x, y + w), Size(l * scale, yard * scale))
-                drawRect(good, at(x, y + w), Size(l * scale, yard * scale), style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))))
-            }
-            drawRect(fill, at(x, y), Size(l * scale, w * scale))
-            val label = measure.measure("${b.optInt("number")}", TextStyle(fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Bold))
-            val mid = at(x + l / 2, y + w / 2)
-            // A dark disc behind the number keeps it readable on the smallest buildings.
-            val r = maxOf(label.size.width, label.size.height) / 2f + 1.dp.toPx()
-            drawCircle(Color(0xCC0A1128), r, mid)
-            drawText(label, topLeft = Offset(mid.x - label.size.width / 2f, mid.y - label.size.height / 2f))
-        }
-        if (road == "south" || road == "north") measure.measure(roadWord, TextStyle(fontSize = 10.sp, color = ink)).let { if (it.size.width < roadSize.width) drawText(it, topLeft = Offset(roadAt.x + (roadSize.width - it.size.width) / 2f, roadAt.y + (roadSize.height - it.size.height) / 2f)) }
-        // The land's sides, on the edges the road leaves free, and a north mark.
-        val wideWords = measure.measure("↑ $north   $across", small)
-        drawText(wideWords, topLeft = Offset(left + (site.width - wideWords.size.width) / 2f, if (road == "north") top + site.height + off else top - off - wideWords.size.height))
-        val downWords = measure.measure(down, small)
-        val dx = if (road == "west") left + site.width + off + downWords.size.height / 2f else left - off - downWords.size.height / 2f
-        drawContext.canvas.save()
-        drawContext.transform.rotate(-90f, Offset(dx, top + site.height / 2))
-        drawText(downWords, topLeft = Offset(dx - downWords.size.width / 2f, top + site.height / 2 - downWords.size.height / 2f))
-        drawContext.canvas.restore()
     }
 }

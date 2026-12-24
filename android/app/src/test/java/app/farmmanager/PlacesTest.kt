@@ -28,25 +28,34 @@ class PlacesTest {
     }
 
     @Test fun aPlanGoesOutInMetresAndComesBackAsTyped() {
-        val f = PlanForm().apply { clear("cent"); area = "50"; counts["chicken"] = "300"; counts["cow"] = ""; rate = "400"; feed = "30"; road = "west"; wet = true }
+        val f = PlanForm().apply { clear("cent"); pieces[0].shape = "area"; pieces[0].area = "50"; counts["chicken"] = "300"; counts["cow"] = ""; rate = "400"; feed = "30"; road = "west"; wet = true }
         assertTrue(f.ready)
         val j = f.json("INR")
-        assertEquals(2023.43, j.getDouble("area_m2"), 0.01)
+        assertEquals(2023.43, j.getJSONArray("pieces").getJSONObject(0).getDouble("area_m2"), 0.01)
         assertEquals(430556, j.getLong("build_rate")) // 400 rupees a square foot, in paise a square metre
         assertEquals(0, j.getJSONArray("animals").getJSONObject(1).getInt("count")) // empty: as many as fit
         val back = PlanForm().apply { fill(j, "cent", 100.0) }
-        assertEquals(listOf("50", "400", "30", "west", "300", ""), listOf(back.area, back.rate, back.feed, back.road, back.counts["chicken"], back.counts["cow"]))
-        assertTrue(back.wet && !back.coastal && !back.bySides)
+        assertEquals(listOf("50", "400", "30", "west", "300", ""), listOf(back.pieces[0].area, back.rate, back.feed, back.road, back.counts["chicken"], back.counts["cow"]))
+        assertTrue(back.wet && !back.coastal)
     }
 
-    @Test fun landGivenByItsSides() {
-        val f = PlanForm().apply { clear("cent"); bySides = true; eastWest = "100"; counts["goat"] = "" }
-        assertFalse("one side isn't enough", f.ready)
-        f.northSouth = "200"
+    @Test fun landOfAnyShapeComesBackAsTyped() {
+        val f = PlanForm().apply { clear("cent"); counts["goat"] = "" }
+        val p = f.pieces[0].apply { shape = "l"; ew = "160"; ns = "140"; cutEw = "80" }
+        assertFalse("the corner isn't measured yet", f.ready)
+        p.cutNs = "60"; p.corner = "sw"; p.things.add(ThingForm("well", "6", "6", "0", "10"))
+        f.pieces.add(PieceForm().apply { shape = "quad"; listOf("100", "80", "110", "75").forEachIndexed { i, v -> sides[i] = v }; diagonal = "130" })
+        f.pieces.add(PieceForm().apply { shape = "walk"; steps[0].m = "50"; steps[1].m = "40.5" }) // the last side is left to the engine
         assertTrue(f.ready)
-        val j = f.json("INR")
-        assertEquals(listOf(30.48, 60.96, 0.0), listOf(j.getDouble("east_west_m"), j.getDouble("north_south_m"), j.getDouble("area_m2")))
-        assertEquals("200", PlanForm().apply { fill(j, "cent", 100.0) }.northSouth)
+        val j = f.json("INR").getJSONArray("pieces")
+        assertEquals(listOf(48.768, 42.672, 24.384, 18.288), listOf("east_west_m", "north_south_m", "cut_ew_m", "cut_ns_m").map { Math.round(j.getJSONObject(0).getDouble(it) * 1000) / 1000.0 })
+        assertEquals(2, j.getJSONObject(2).getJSONArray("steps").length())
+        val back = PlanForm().apply { fill(JSONObject().put("pieces", j), "cent", 100.0) }.pieces
+        assertEquals(listOf("l", "quad", "walk"), back.map { it.shape })
+        assertEquals(listOf("160", "140", "80", "60", "sw"), back[0].run { listOf(ew, ns, cutEw, cutNs, corner) })
+        assertEquals(listOf("well", "6", "0", "10"), back[0].things[0].run { listOf(kind, ew, west, north) })
+        assertEquals(listOf("100", "80", "110", "75", "130"), back[1].sides + back[1].diagonal)
+        assertEquals(listOf("50", "40.5"), back[2].steps.map { it.m })
     }
 
     @Test fun theShedPageOffersOnlyWhatAShedCanHave() {

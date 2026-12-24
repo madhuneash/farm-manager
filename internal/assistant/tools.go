@@ -119,10 +119,14 @@ var tools = map[string]tool{
 	},
 	"plan_farm": {
 		desc: "Work out a new farm or new animal housing from the land available: how many animals fit, the sheds with their size, direction and place, " +
-			"feed, fodder, water, workers and building cost. First ask the owner how much land is for the animals and which kinds they want, with numbers if they have them. " +
+			"feed, fodder, water, workers and building cost. First ask the owner for the shape and sides of the land for the animals (or just its area) and which kinds they want, with numbers if they have them. " +
+			"Give the numbers exactly as this tool returns them; when not everything fits, say which kind was cut, to how many, and how much land all of it would need. " +
 			"Nothing is saved; for the drawn blueprint, tell them to open Plan a farm in the app.",
 		args: map[string]arg{
-			"area":       {kind: "int", min: 1, max: 10000000, desc: "Land for the animals and their sheds, as a whole number of units."},
+			"land": {kind: "string", max: 400, desc: "The land's sides, pieces separated by semicolons; better than the area. East-west comes first. " +
+				"\"rect 120x80\"; \"L 100x80 cut 40x30 ne\" (the corner that is missing: ne, nw, se or sw); \"triangle 60,70,80\" (south, east, west side); \"sides 100,80,110,75 diagonal 130\" (north, east, south, west, then north-west to south-east corner)."},
+			"land_unit":  {kind: "string", max: 2, enum: []string{"ft", "m"}, desc: "Unit of the sides in land. Default ft."},
+			"area":       {kind: "int", min: 1, max: 10000000, desc: "Only when the sides aren't known: the area, as a whole number of units."},
 			"unit":       {kind: "string", max: 8, enum: []string{"cent", "acre", "guntha", "hectare", "m2", "sqft"}},
 			"animals":    {kind: "string", max: 300, desc: "Kinds and numbers separated by commas, e.g. \"cow 5, goat 20, chicken broiler 500, quail\". Leave a number out for as many as fit. Kinds are species ids; for poultry add the purpose: layer, broiler, dual (country chicken), meat."},
 			"road":       {kind: "string", max: 5, enum: []string{"north", "south", "east", "west"}, desc: "Side the road is on. Default south."},
@@ -130,7 +134,7 @@ var tools = map[string]tool{
 			"rate_sq_ft": {kind: "int", min: 0, max: 100000, desc: "Local building price for a square foot of shed, in the farm's currency, if the owner knows it."},
 			"farm":       farmArg(),
 		},
-		req: []string{"area", "unit", "animals"},
+		req: []string{"animals"},
 	},
 	"money": {
 		desc: "Profit report for a period: income, running costs, setup costs with depreciation, and profit for each species, crop and " +

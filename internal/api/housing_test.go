@@ -46,6 +46,21 @@ func TestShedsAndPlans(t *testing.T) {
 	if code, _ := c.do("POST", base+"/farm-plans/preview", map[string]any{"area_m2": 2023}, true); code != 400 {
 		t.Fatalf("a plan without animals: %d", code)
 	}
+	// The land is drawn from its sides, and a photo is matched from the land's corners marked on it.
+	lshape := map[string]any{"shape": "l", "east_west_m": 50, "north_south_m": 40, "cut_ew_m": 20, "cut_ns_m": 15, "corner": "ne"}
+	code, drawn := c.do("POST", base+"/farm-plans/land", map[string]any{"pieces": []any{lshape}}, true)
+	if ps, _ := drawn["pieces"].([]any); code != 200 || len(ps) != 1 || len(ps[0].(map[string]any)["points"].([]any)) != 6 {
+		t.Fatalf("land: %d %v", code, drawn)
+	}
+	// Straight down from 40 m: 50 px to the metre.
+	photo := map[string]any{"width": 2000, "height": 2000, "land": [][]float64{{0, 0}, {30, 0}, {30, 20}, {0, 20}}, "marks": [][]float64{{250, 500}, {1750, 500}, {1750, 1500}, {250, 1500}}}
+	if code, v := c.do("POST", base+"/farm-plans/photo", photo, true); code != 200 {
+		t.Fatalf("photo: %d %v", code, v)
+	}
+	photo["marks"] = [][]float64{{250, 500}, {1750, 500}, {1750, 1500}}
+	if code, _ := c.do("POST", base+"/farm-plans/photo", photo, true); code != 400 {
+		t.Fatalf("a photo with three marks: %d", code)
+	}
 	code, p := c.do("POST", base+"/farm-plans", map[string]any{"input": in}, true)
 	if code != 200 && code != 201 {
 		t.Fatalf("save: %d %v", code, p)

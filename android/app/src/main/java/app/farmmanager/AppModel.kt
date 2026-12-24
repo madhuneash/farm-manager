@@ -893,7 +893,22 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         planAsking = plan == null
     }
 
+    /** A photo of the land being tried with the plan. Never saved or sent. */
+    var landPhoto by mutableStateOf<LandPhoto?>(null)
+
+    /** The corners and size of the land being typed; null when the engine can't be asked. */
+    suspend fun drawLand(asked: String): List<JSONObject>? = runCatching { api!!.post("/api/farms/${farm!!.id}/farm-plans/land", JSONObject(asked)).optJSONArray("pieces").list { getJSONObject(it) } }
+        .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+
+    /** Finds the camera from the marks. Only the marks go to the engine, not the photo. */
+    suspend fun matchPhoto(photo: LandPhoto, land: List<DoubleArray>) {
+        try {
+            photo.view = api!!.post("/api/farms/${farm!!.id}/farm-plans/photo", photo.ask(land)); photo.problem = ""
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { photo.view = null; photo.problem = e.message ?: "" }
+    }
+
     private fun showPlan(p: JSONObject, fill: Boolean = false) {
+        if (p.optJSONArray("pieces")?.toString() != plan?.optJSONArray("pieces")?.toString()) landPhoto = null // other land, other corners
         plan = p
         planAsking = false
         if (fill) planForm.fill(p.getJSONObject("input"), landInfo?.optString("area_unit"), minorIn(farm!!.currency))

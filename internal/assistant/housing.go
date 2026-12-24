@@ -73,14 +73,76 @@ func planAnimals(text string) ([]farm.PlanAnimal, error) {
 	return out, nil
 }
 
+// planLand reads pieces of land such as "rect 120x80; L 100x80 cut 40x30 ne; triangle 60,70,80; sides 100,80,110,75 diagonal 130".
+func planLand(text string, metres float64) ([]farm.LandPiece, error) {
+	out := []farm.LandPiece{}
+	for _, part := range strings.Split(strings.ToLower(text), ";") {
+		words := strings.Fields(strings.NewReplacer("x", " ", "×", " ", ",", " ").Replace(part))
+		if len(words) == 0 {
+			continue
+		}
+		l, n := farm.LandPiece{Shape: "rect"}, []float64{}
+		for _, w := range words {
+			if v, err := strconv.ParseFloat(w, 64); err == nil {
+				n = append(n, v*metres)
+				continue
+			}
+			switch w {
+			case "l":
+				l.Shape = "l"
+			case "triangle":
+				l.Shape = "triangle"
+			case "sides":
+				l.Shape = "quad"
+			case "ne", "nw", "se", "sw":
+				l.Corner = w
+			case "rect", "cut", "diagonal":
+			default:
+				return nil, farm.Invalid("can't read the land %q: use rect, L, triangle or sides with numbers", strings.TrimSpace(part))
+			}
+		}
+		need := map[string]int{"rect": 2, "l": 4, "triangle": 3, "quad": 4}[l.Shape]
+		if len(n) != need && !(l.Shape == "quad" && len(n) == 5) {
+			return nil, farm.Invalid("%q needs %d lengths", strings.TrimSpace(part), need)
+		}
+		switch l.Shape {
+		case "rect", "l":
+			l.EastWestM, l.NorthSouthM = n[0], n[1]
+			if l.Shape == "l" {
+				l.CutEWM, l.CutNSM = n[2], n[3]
+			}
+		case "triangle":
+			l.Sides = n
+		case "quad":
+			l.Sides = n[:4]
+			if len(n) == 5 {
+				l.DiagonalM = n[4]
+			}
+		}
+		out = append(out, l)
+	}
+	return out, nil
+}
+
 func (s *Server) planFarm(ctx context.Context, f account.Farm, args map[string]any, out map[string]any) error {
 	animals, err := planAnimals(str(args, "animals"))
 	if err != nil {
 		return err
 	}
+	metres := 0.3048
+	if str(args, "land_unit") == "m" {
+		metres = 1
+	}
+	pieces, err := planLand(str(args, "land"), metres)
+	if err != nil {
+		return err
+	}
 	unit := farm.AreaUnits[str(args, "unit")]
+	if len(pieces) == 0 && (num(args, "area", 0) == 0 || unit == 0) {
+		return farm.Invalid("give the land, or its area with the unit")
+	}
 	minor := math.Pow10(geo.MinorDigits(f.Currency))
-	in := farm.PlanInput{AreaM2: float64(num(args, "area", 0)) * unit, Road: str(args, "road"), Coastal: str(args, "near_sea") == "yes", Animals: animals,
+	in := farm.PlanInput{Pieces: pieces, AreaM2: float64(num(args, "area", 0)) * unit, Road: str(args, "road"), Coastal: str(args, "near_sea") == "yes", Animals: animals,
 		BuildRate: int64(math.Round(float64(num(args, "rate_sq_ft", 0)) * minor / farm.AreaUnits["sqft"]))}
 	p, err := s.Farms.PlanFor(ctx, f.ID, f.Country, in)
 	if err != nil {
@@ -89,8 +151,8 @@ func (s *Server) planFarm(ctx context.Context, f account.Farm, args map[string]a
 	for i := range p.Blocks { // where each stands is for the drawing
 		p.Blocks[i].Icon = ""
 	}
-	out["plan"] = map[string]any{"land_m2": p.Totals.SiteM2, "east_west_m": p.EastWestM, "north_south_m": p.NorthSouthM, "sides_guessed": p.Assumed,
-		"all_asked_for_fits": p.Fits, "animals": p.Animals, "buildings": p.Blocks, "totals": p.Totals, "direction": p.Direction, "distances_to_keep": p.Keep, "steps": p.Steps, "about": p.Note}
+	out["plan"] = map[string]any{"land_m2": p.Totals.SiteM2, "pieces": p.Pieces, "shape_guessed": p.Assumed,
+		"all_asked_for_fits": p.Fits, "land_needed_for_all_m2": p.NeedsM2, "animals": p.Animals, "buildings": p.Blocks, "totals": p.Totals, "direction": p.Direction, "distances_to_keep": p.Keep, "steps": p.Steps, "about": p.Note}
 	if p.Totals.BuildMinor > 0 {
 		out["building_cost"] = map[string]any{"currency": f.Currency, "amount": moneyFor(f).v(p.Totals.BuildMinor)}
 	}

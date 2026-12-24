@@ -22,6 +22,15 @@ func TestShedsAndPlanTools(t *testing.T) {
 	if errText != "" || !strings.Contains(fmt.Sprint(ans), "cow") {
 		t.Fatalf("plan: %v %s", ans, errText)
 	}
+	ans, errText = call(t, s, "plan_farm", map[string]any{"land": "L 200x160 cut 80x60 ne; triangle 90,100,110", "animals": "5 cows, goat"})
+	if plan, _ := ans["plan"].(map[string]any); errText != "" || len(plan["pieces"].([]any)) != 2 || plan["all_asked_for_fits"] != true {
+		t.Fatalf("shaped land: %v %s", ans, errText)
+	}
+	for _, bad := range []map[string]any{{"animals": "cow"}, {"land": "round 40", "animals": "cow"}, {"land": "L 40x30", "animals": "cow"}, {"area": 5, "animals": "cow"}} {
+		if _, e := call(t, s, "plan_farm", bad); e == "" {
+			t.Fatalf("accepted %v", bad)
+		}
+	}
 	if _, errText = call(t, s, "plan_farm", map[string]any{"area": 50, "unit": "cent", "animals": "dragon 3"}); errText == "" {
 		t.Fatal("planned for an animal it doesn't know")
 	}
