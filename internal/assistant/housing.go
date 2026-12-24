@@ -160,7 +160,7 @@ func (s *Server) planFarm(ctx context.Context, f account.Farm, args map[string]a
 }
 
 func (s *Server) planBreeding(f account.Farm, args map[string]any, out map[string]any) error {
-	p, err := farm.BreedingFor(f.Country, f.Region, farm.BreedingInput{Kind: str(args, "animal"), SellMonth: num(args, "sell_a_month", 0), FemalesPerMale: num(args, "females_per_male", 0),
+	p, err := farm.BreedingFor(f.Country, f.Region, farm.BreedingInput{Kind: str(args, "animal"), Sell: num(args, "sell", 0), Per: str(args, "per"), FemalesPerMale: num(args, "females_per_male", 0),
 		SaleDays: 7 * num(args, "sale_weeks", 0), EggsYear: float64(num(args, "eggs_a_year", 0)), HatchPct: float64(num(args, "hatch_percent", 0)), LossPct: float64(num(args, "loss_percent", 0))})
 	if err != nil {
 		return err
@@ -168,4 +168,13 @@ func (s *Server) planBreeding(f account.Farm, args map[string]any, out map[strin
 	out["plan"] = map[string]any{"animal": p.Kind.Name, "figures_used": p.Input, "parents": p.Parents, "each_month_and_week": p.Cycle, "room": p.Spaces, "stages_of_life": p.Stages,
 		"month_by_month": p.Months, "totals": p.Totals, "vaccines_before_sale": p.Vaccines, "other_needs": p.Kind.Needs, "steps": p.Steps, "tip": p.Kind.Note, "about": p.Note}
 	return nil
+}
+
+// breedingAnimals are the names the tool takes.
+func breedingAnimals() []string {
+	var out []string
+	for _, k := range catalog.Breeding().Kinds {
+		out = append(out, k.Species)
+	}
+	return out
 }

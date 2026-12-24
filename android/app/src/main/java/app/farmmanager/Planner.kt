@@ -174,7 +174,8 @@ private fun PlanResult(m: AppModel, p: JSONObject) {
     val pieces = p.optJSONArray("pieces").list { PlanPiece(getJSONObject(it)) }
     val road = p.optJSONObject("input")?.s("road")?.ifEmpty { null } ?: "south"
     var shown by rememberSaveable { mutableIntStateOf(0) } // the piece seen in 3D and on the photo
-    val model = remember(p, shown) { PlanModel(p, shown.coerceAtMost(pieces.lastIndex)) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val model = remember(p, shown) { PlanModel(p, shown.coerceAtMost(pieces.lastIndex), context.resources.getFont(R.font.stickers)) }
     fun kg(v: Double) = "${fmtQty(v)} kg"
     LazyColumn(Modifier.fillMaxSize()) {
         item {
@@ -248,7 +249,7 @@ private fun PlanResult(m: AppModel, p: JSONObject) {
                 if (tot.optDouble("open_m2") > 0) Field(t("Open yards"), surfaceText(tot.optDouble("open_m2"), feet))
                 if (tot.optDouble("pond_m2") > 0) Field(t("Ponds"), surfaceText(tot.optDouble("pond_m2"), feet))
                 Field(t("Feed a month"), kg(tot.optDouble("feed_kg_month")))
-                if (tot.optLong("feed_cost_month") > 0) MoneyField(t("Feed cost a month"), money(tot.optLong("feed_cost_month"), currency))
+                if (tot.optLong("feed_cost_month") > 0) Field(t("Feed cost a month"), money(tot.optLong("feed_cost_month"), currency))
                 if (tot.optDouble("fodder_land_m2") > 0) Field(t("Extra land to grow green fodder"), areaText(tot.optDouble("fodder_land_m2"), m.planForm.unit))
                 if (tot.optDouble("water_l_day") > 0) { Field(t("Water a day"), "${fmtQty(tot.optDouble("water_l_day"))} L"); Field(t("Water tank for two days"), "${fmtQty(tot.optDouble("tank_l"))} L") }
                 if (tot.optInt("workers") > 0) Field(t("People to look after them"), "${tot.optInt("workers")}")

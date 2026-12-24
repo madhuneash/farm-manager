@@ -41,11 +41,17 @@ class WordsTest {
     @Test fun breedingAdviceIsTranslated() {
         val book = org.json.JSONObject(File("../../internal/catalog/breeding.json").readText())
         val kinds = book.getJSONArray("kinds").list { getJSONObject(it) }
-        val lines = kinds.flatMap { it.getJSONArray("needs").list { i -> getJSONObject(i) } } + listOf("steps_hatching", "steps_births").flatMap { book.getJSONArray(it).list { i -> getJSONObject(i) } }
+        val lines = kinds.flatMap { it.getJSONArray("needs").list { i -> getJSONObject(i) } } + listOf("steps_hatching", "steps_births", "steps_fish", "steps_bees").flatMap { book.getJSONArray(it).list { i -> getJSONObject(i) } }
         val stages = org.json.JSONObject(File("../../internal/catalog/growth.json").readText()).getJSONArray("plans").list { getJSONObject(it) }
             .filter { g -> kinds.any { it.s("species") == g.s("species") && (it.s("purpose").isEmpty() || g.optJSONArray("purposes").list { i -> getString(i) }.contains(it.s("purpose"))) } }.flatMap { it.getJSONArray("stages").list { i -> getJSONObject(i) } }
         val said = kinds.flatMap { listOf(it.s("name"), it.s("note")) } + book.s("note") + "Until sold" + (lines).flatMap { listOf(it.s("title"), it.s("detail")) } + stages.flatMap { listOf(it.s("name"), it.s("feed")) }
-        assertTrue("found the advice", said.size > 90)
+            .plus(kinds.flatMap { it.optJSONArray("stages").list { i -> getJSONObject(i) } }.flatMap { listOf(it.s("name"), it.s("feed")) })
+            .plus(org.json.JSONObject(File("../../internal/catalog/species.json").readText()).let { sp -> sp.keys().asSequence().mapNotNull { sp.optJSONArray(it) }.flatMap { it.list { i -> optJSONObject(i) ?: org.json.JSONObject() } }.filter { it.has("scientific_name") }
+                .flatMap { f -> listOf(f.s("name")) + f.optJSONArray("stages").list { i -> getJSONObject(i).s("name").replace('_', ' ') } }.toList() })
+            .plus(org.json.JSONObject(File("../../internal/catalog/growth.json").readText()).getJSONObject("fish_feeds").let { f -> f.keys().asSequence().map { f.getString(it) }.toList() })
+            .plus(Regex(""""([A-Z][^"]*)"""").findAll(File("src/main/java/app/farmmanager/BreedingPlan.kt").readText().substringAfter("private val periods").substringBefore("@Composable")).map { it.groupValues[1] })
+            .plus(listOf("every month", "every 3 months", "every 6 months", "every year"))
+        assertTrue("found the advice", said.size > 300)
         for (lang in listOf("ta", "hi")) {
             L.lang = lang
             assertEquals("still in English in $lang", emptyList<String>(), said.filter { it.any(Char::isLetter) && t(it) == it }.distinct().sorted())

@@ -160,6 +160,10 @@ def fit(layers):
     k = 24 / max(x1 - x0, y1 - y0, 24)
     return [(c, A.scale(mv(g, 12 - (x0 + x1) / 2, 12 - (y0 + y1) / 2), k, k, origin=(12, 12))) for c, g in layers]
 C = {e: fit(l) for e, l in C.items()}
+# ------------------------------------------------------------------ places on the farm plan
+heap = U(E(12, 18.4, 9.4, 3.6), E(12, 14, 6.6, 3.2), E(12, 9.9, 4, 2.7), B("M9 9 C9.4 6.6 12.6 6.4 12.2 3.4 C15.4 5 15.6 7.8 14.8 9.6Z"))
+C['🟤'] = [*solid(heap, '#A9683C'), ('#C98A5A', U(L("M6.4 17.4 Q9 16.2 11.6 16.8", 1.1), L("M8.8 13 Q10.6 12 12.6 12.4", 1), L("M10.6 9.2 Q11.6 8.6 12.6 8.8", .9))), (GREEN, U(leaf(17.6, 13.4, 5, 2, 38, False), leaf(17.4, 13.4, 3.8, 1.7, -16, False)))]
+C['🩺'] = [*pale(R(2.4, 4.8, 19.2, 16.2, 3.4), W, '#E8B4BE'), ('#7A84A3', L("M8.6 5 C8.6 1.6 15.4 1.6 15.4 5", 1.7)), (RED, U(R(9.9, 7.8, 4.2, 10.4, .8), R(6.8, 10.9, 10.4, 4.2, .8)))]
 
 if __name__ == '__main__':  # a sheet to look at:  uv run --with shapely --with pillow colour.py out.png
     import sys

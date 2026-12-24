@@ -322,7 +322,7 @@ private fun Camera.seen(points: List<DoubleArray>, near: Double): List<PointF> {
 private fun Camera.depth(points: List<DoubleArray>) = points.sumOf { this[2][0] * it[0] + this[2][1] * it[1] + this[2][2] * it[2] + this[2][3] } / points.size
 
 /** One piece of a plan with everything needed to draw it standing up. */
-internal class PlanModel(plan: JSONObject, val index: Int) {
+internal class PlanModel(plan: JSONObject, val index: Int, private val stickers: Typeface) {
     val piece = PlanPiece(plan.getJSONArray("pieces").getJSONObject(index))
     val road = plan.optJSONObject("input")?.s("road")?.ifEmpty { null } ?: "south"
     val blocks = plan.optJSONArray("blocks").list { getJSONObject(it) }.filter { it.optInt("piece") == index }
@@ -358,12 +358,13 @@ internal class PlanModel(plan: JSONObject, val index: Int) {
         shape(piece.points, if (photo) null else 0xFF7BA05B.toInt(), 0.45f, if (photo) WHITE else 0xFF94A3B8.toInt(), photo)
         flat.forEach { shape(it.points, colour(it), if (photo) 0.4f else 0.6f, outline) }
         for (s in solids.sortedByDescending { l -> m.depth(l.flatMap { it.points }) }) for (f in s.sortedByDescending { m.depth(it.points) }) shape(f.points, colour(f), if (f.part == "cover") 0.16f else if (photo) 0.5f else 0.95f, outline)
-        val words = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = WHITE; textSize = text; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
-        for (b in blocks) { // the numbers of the list, on top of everything
+        val picture = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = text * 1.7f; textAlign = Paint.Align.CENTER; typeface = stickers }
+        for (b in blocks) { // a picture of what each place is for, on top of everything
             val up = if (b.s("kind") == "pond") 0.0 else b.optDouble("height_m", 0.0) * 1.2
             val q = m.seen(listOf(doubleArrayOf(b.optDouble("x") + b.optDouble("length_m") / 2, b.optDouble("y") + b.optDouble("width_m") / 2, up)), near).firstOrNull() ?: continue
-            g.drawCircle(q.x, q.y, text * 0.85f, fill.apply { color = DEEP; alpha = 235 })
-            g.drawText("${b.optInt("number")}", q.x, q.y - (words.ascent() + words.descent()) / 2, words)
+            g.drawCircle(q.x, q.y, text * 1.3f, fill.apply { color = DEEP; alpha = 255 })
+            g.drawCircle(q.x, q.y, text * 1.3f - maxOf(1.5f, text * 0.09f), fill.apply { color = WHITE })
+            g.drawText(b.s("icon"), q.x, q.y + picture.textSize * 0.36f, picture)
         }
     }
 
@@ -394,7 +395,7 @@ internal fun Farm3D(model: PlanModel) {
         val m = model.orbit(turn.toDouble(), tilt.toDouble(), size.width.toDouble(), size.height.toDouble(), 24.dp.toPx().toDouble())
         val words = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textSize = 13.sp.toPx(); textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
         drawIntoCanvas { c ->
-            model.paint(c.nativeCanvas, m, photo = false, line = 1.dp.toPx(), text = 12.sp.toPx())
+            model.paint(c.nativeCanvas, m, photo = false, line = 1.dp.toPx(), text = minOf(12.sp.toPx(), size.width / 24)) // pictures, so huge text must not make them pile up
             fun mark(text: String, x: Double, y: Double) { m.seen(listOf(doubleArrayOf(x, y, 0.0)), 0.0).firstOrNull()?.let { c.nativeCanvas.drawText(text, it.x.coerceIn(words.measureText(text) / 2, size.width - words.measureText(text) / 2), it.y.coerceIn(words.textSize, size.height - 4f), words) } }
             val w = model.piece.wide; val h = model.piece.high
             mark(north, w / 2, -h * 0.05)

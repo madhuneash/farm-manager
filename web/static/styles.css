@@ -3,7 +3,7 @@
 
 /* The animal and crop stickers, drawn for this app (android/stickers) in the look of the tab icons. */
 @font-face { font-family: "Farm Stickers"; src: url("stickers.ttf"); font-display: block;
-  unicode-range: U+FE0F,U+2615,U+1F330,U+1F331,U+1F332,U+1F333,U+1F334,U+1F335,U+1F336,U+1F338,U+1F339,U+1F33A,U+1F33B,U+1F33C,U+1F33D,U+1F33E,U+1F33F,U+1F340,U+1F342,U+1F343,U+1F345,U+1F346,U+1F347,U+1F348,U+1F349,U+1F34A,U+1F34B,U+1F34C,U+1F34D,U+1F34E,U+1F34F,U+1F360,U+1F36B,U+1F383,U+1F38B,U+1F403,U+1F404,U+1F407,U+1F409,U+1F40E,U+1F410,U+1F411,U+1F413,U+1F414,U+1F415,U+1F416,U+1F41B,U+1F41D,U+1F41F,U+1F420,U+1F423,U+1F425,U+1F426,U+1F43E,U+1F577,U+1F952,U+1F954,U+1F955,U+1F95A,U+1F95B,U+1F95C,U+1F965,U+1F966,U+1F96C,U+1F96D,U+1F983,U+1F986,U+1F990,U+1F99A,U+1F9C4,U+1F9C5,U+1FAB0,U+1FAB1,U+1FAB4,U+1FAD8,U+1FADA; }
+  unicode-range: U+FE0F,U+2615,U+1F330,U+1F331,U+1F332,U+1F333,U+1F334,U+1F335,U+1F336,U+1F338,U+1F339,U+1F33A,U+1F33B,U+1F33C,U+1F33D,U+1F33E,U+1F33F,U+1F340,U+1F342,U+1F343,U+1F345,U+1F346,U+1F347,U+1F348,U+1F349,U+1F34A,U+1F34B,U+1F34C,U+1F34D,U+1F34E,U+1F34F,U+1F360,U+1F36B,U+1F383,U+1F38B,U+1F403,U+1F404,U+1F407,U+1F409,U+1F40E,U+1F410,U+1F411,U+1F413,U+1F414,U+1F415,U+1F416,U+1F41B,U+1F41D,U+1F41F,U+1F420,U+1F423,U+1F425,U+1F426,U+1F43E,U+1F577,U+1F952,U+1F954,U+1F955,U+1F95A,U+1F95B,U+1F95C,U+1F965,U+1F966,U+1F96C,U+1F96D,U+1F983,U+1F986,U+1F7E4,U+1F990,U+1F99A,U+1F9C4,U+1F9C5,U+1FA7A,U+1FAB0,U+1FAB1,U+1FAB4,U+1FAD8,U+1FADA; }
 
 :root {
   --font: "Farm Stickers", "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans", "Noto Sans Tamil", sans-serif;
@@ -776,6 +776,12 @@ details.more[open] > summary { margin-bottom: 8px; }
 .rem.task .grow a { color: inherit; }
 
 /* Breeding plan: stages of life, youngest first. One hue in five steps, checked against both card colours. */
+/* A line of a plan: its name at the left, its figure at the right edge, the detail full width below. */
+.lines { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 0 36px; }
+.lines.one { grid-template-columns: 1fr; }
+.line { padding: 9px 0; border-bottom: 1px solid var(--border); }
+.line > div:first-child { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+.line b { text-align: right; font-variant-numeric: tabular-nums; max-width: 55%; }
 .breed-chart .stage-0 { fill: #84b9f3; background: #84b9f3; }
 .breed-chart .stage-1 { fill: #5a9fea; background: #5a9fea; }
 .breed-chart .stage-2 { fill: #3383da; background: #3383da; }

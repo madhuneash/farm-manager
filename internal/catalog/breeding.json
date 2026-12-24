@@ -202,45 +202,99 @@
    ]
   },
   {
-   "id": "rabbit",
-   "species": "rabbit",
-   "name": "Rabbit",
-   "females_per_male": 5,
-   "max_per_male": 10,
-   "litters_year": 5,
-   "young_born": 7,
-   "carry_days": 31,
-   "brood_days": 35,
-   "brood_loss_pct": 25,
+   "id": "cow",
+   "species": "cow",
+   "name": "Cow",
+   "females_per_male": 20,
+   "max_per_male": 50,
+   "litters_year": 0.8,
+   "young_born": 1,
+   "carry_days": 283,
+   "brood_days": 90,
+   "brood_loss_pct": 10,
    "grow_loss_pct": 5,
-   "sale_days": 84,
-   "min_sale_days": 63,
-   "max_sale_days": 238,
-   "first_breed_days": 180,
-   "keep_days": 900,
-   "parent_way": "cages",
-   "grow_way": "cages",
-   "note": "Take the doe to the buck’s cage, never the other way round. Kits die most often in the hot months, so plan fewer litters in summer.",
+   "sale_days": 364,
+   "min_sale_days": 91,
+   "max_sale_days": 1092,
+   "first_breed_days": 730,
+   "keep_days": 2555,
+   "parent_way": "loose",
+   "grow_way": "loose",
+   "note": "With artificial insemination you need no bull at all, and you can choose a better one. These figures are for a bull that mates naturally.",
    "needs": [
     {
-     "icon": "📦",
-     "title": "A nest box for each doe",
-     "detail": "Put it in on day 27 with dry hay. She lines it with her own fur."
+     "icon": "🌿",
+     "title": "Fodder every day",
+     "detail": "About 25 kg of green fodder and 5 kg of dry fodder a day for each grown one. The feed above is only what you buy in bags."
     },
     {
-     "icon": "🌬️",
-     "title": "Shade and a breeze",
-     "detail": "Above about 30 °C bucks lose their fertility for weeks and kits die."
+     "icon": "🍼",
+     "title": "First milk within two hours",
+     "detail": "Give each calf its mother's first milk at once, and for 3 days. It protects the calf from disease."
+    },
+    {
+     "icon": "🏠",
+     "title": "A clean calving pen",
+     "detail": "Dry bedding and quiet for the last week before birth."
     },
     {
      "icon": "📒",
-     "title": "A card on each cage",
-     "detail": "Write down each mating, birth and weaning, and the parents."
+     "title": "A card for each animal",
+     "detail": "Write down each heat, mating and birth, and the parents. Then you can choose the next parents without inbreeding."
     }
    ],
    "sources": [
-    "https://agritech.tnau.ac.in/animal_husbandry/animhus_rabbitbreed.html"
-   ]
+    "https://u.osu.edu/beef/?p=220",
+    "https://agritech.tnau.ac.in/animal_husbandry/animhus_cattle_reproduction.html"
+   ],
+   "parent_feed_kg": 2
+  },
+  {
+   "id": "buffalo",
+   "species": "buffalo",
+   "name": "Buffalo",
+   "females_per_male": 20,
+   "max_per_male": 50,
+   "litters_year": 0.74,
+   "young_born": 1,
+   "carry_days": 310,
+   "brood_days": 90,
+   "brood_loss_pct": 15,
+   "grow_loss_pct": 8,
+   "sale_days": 364,
+   "min_sale_days": 91,
+   "max_sale_days": 1092,
+   "first_breed_days": 1065,
+   "keep_days": 2920,
+   "parent_way": "loose",
+   "grow_way": "loose",
+   "note": "Buffaloes show heat quietly, often at night and mostly in the cool months, so watch them early and late. With artificial insemination you need no bull.",
+   "needs": [
+    {
+     "icon": "🌿",
+     "title": "Fodder every day",
+     "detail": "About 30 kg of green fodder and 6 kg of dry fodder a day for each grown one. The feed above is only what you buy in bags."
+    },
+    {
+     "icon": "💧",
+     "title": "Shade and water to cool in",
+     "detail": "A wallow or sprinkler in summer. Heat stops them coming into heat."
+    },
+    {
+     "icon": "🍼",
+     "title": "First milk within two hours",
+     "detail": "Give each calf its mother's first milk at once, and for 3 days. It protects the calf from disease."
+    },
+    {
+     "icon": "📒",
+     "title": "A card for each animal",
+     "detail": "Write down each heat, mating and birth, and the parents. Then you can choose the next parents without inbreeding."
+    }
+   ],
+   "sources": [
+    "https://www.frontiersin.org/journals/animal-science/articles/10.3389/fanim.2023.1082943/pdf"
+   ],
+   "parent_feed_kg": 2
   },
   {
    "id": "goat",
@@ -369,6 +423,1165 @@
     "https://agritech.tnau.ac.in/animal_husbandry/ani_pig_intro.html",
     "https://doaj.org/article/535c342cc1834cd6a441a72a539dd654"
    ]
+  },
+  {
+   "id": "rabbit",
+   "species": "rabbit",
+   "name": "Rabbit",
+   "females_per_male": 5,
+   "max_per_male": 10,
+   "litters_year": 5,
+   "young_born": 7,
+   "carry_days": 31,
+   "brood_days": 35,
+   "brood_loss_pct": 25,
+   "grow_loss_pct": 5,
+   "sale_days": 84,
+   "min_sale_days": 63,
+   "max_sale_days": 238,
+   "first_breed_days": 180,
+   "keep_days": 900,
+   "parent_way": "cages",
+   "grow_way": "cages",
+   "note": "Take the doe to the buck’s cage, never the other way round. Kits die most often in the hot months, so plan fewer litters in summer.",
+   "needs": [
+    {
+     "icon": "📦",
+     "title": "A nest box for each doe",
+     "detail": "Put it in on day 27 with dry hay. She lines it with her own fur."
+    },
+    {
+     "icon": "🌬️",
+     "title": "Shade and a breeze",
+     "detail": "Above about 30 °C bucks lose their fertility for weeks and kits die."
+    },
+    {
+     "icon": "📒",
+     "title": "A card on each cage",
+     "detail": "Write down each mating, birth and weaning, and the parents."
+    }
+   ],
+   "sources": [
+    "https://agritech.tnau.ac.in/animal_husbandry/animhus_rabbitbreed.html"
+   ]
+  },
+  {
+   "id": "horse",
+   "species": "horse",
+   "name": "Horse",
+   "females_per_male": 15,
+   "max_per_male": 25,
+   "litters_year": 0.6,
+   "young_born": 1,
+   "carry_days": 340,
+   "brood_days": 180,
+   "brood_loss_pct": 8,
+   "grow_loss_pct": 3,
+   "sale_days": 364,
+   "min_sale_days": 182,
+   "max_sale_days": 1092,
+   "first_breed_days": 1095,
+   "keep_days": 4015,
+   "parent_way": "stable",
+   "grow_way": "stable",
+   "note": "Only 4 to 8 of every 10 mares give a foal in a year, so plan with care. Have a vet check each mare before and after mating.",
+   "needs": [
+    {
+     "icon": "🌿",
+     "title": "Fodder every day",
+     "detail": "About 8 kg of good hay a day for each grown one, or pasture. The feed above is only what you buy in bags."
+    },
+    {
+     "icon": "🏠",
+     "title": "A large foaling stall",
+     "detail": "At least 3.6 m by 3.6 m with deep, clean bedding."
+    },
+    {
+     "icon": "🩺",
+     "title": "A vet on call",
+     "detail": "A foaling that takes over half an hour is an emergency."
+    },
+    {
+     "icon": "📒",
+     "title": "A card for each animal",
+     "detail": "Write down each heat, mating and birth, and the parents. Then you can choose the next parents without inbreeding."
+    }
+   ],
+   "sources": [
+    "https://extension.missouri.edu/g2790"
+   ],
+   "parent_feed_kg": 1.5
+  },
+  {
+   "id": "dog",
+   "species": "dog",
+   "name": "Dog",
+   "females_per_male": 4,
+   "max_per_male": 10,
+   "litters_year": 1,
+   "young_born": 5.4,
+   "carry_days": 63,
+   "brood_days": 56,
+   "brood_loss_pct": 15,
+   "grow_loss_pct": 2,
+   "sale_days": 63,
+   "min_sale_days": 56,
+   "max_sale_days": 182,
+   "first_breed_days": 547,
+   "keep_days": 1825,
+   "parent_way": "kennel",
+   "grow_way": "kennel",
+   "note": "Breed a female at most once a year, and never before 18 months. Dog breeders need a licence in many places, India included, and puppies must not leave before 8 weeks.",
+   "needs": [
+    {
+     "icon": "📦",
+     "title": "A whelping box for each mother",
+     "detail": "Warm, dry and quiet, with a rail so that she can't crush the puppies."
+    },
+    {
+     "icon": "🩺",
+     "title": "Health checks before mating",
+     "detail": "Have a vet check both parents for disease and problems that run in the breed."
+    },
+    {
+     "icon": "📒",
+     "title": "Papers for each puppy",
+     "detail": "Write down the parents, worming and vaccines, and give a copy to the buyer."
+    }
+   ],
+   "sources": [
+    "https://pubmed.ncbi.nlm.nih.gov/21196028/"
+   ],
+   "parent_feed_kg": 0.4
+  },
+  {
+   "id": "bees",
+   "species": "bees",
+   "name": "Bee colonies",
+   "mode": "bees",
+   "females_per_male": 1,
+   "max_per_male": 1,
+   "litters_year": 1,
+   "young_born": 1,
+   "carry_days": 28,
+   "brood_days": 28,
+   "brood_loss_pct": 15,
+   "grow_loss_pct": 5,
+   "sale_days": 56,
+   "min_sale_days": 42,
+   "max_sale_days": 182,
+   "first_breed_days": 180,
+   "keep_days": 1825,
+   "parent_way": "",
+   "grow_way": "",
+   "parent_feed_kg": 0.01,
+   "room_m2": 4,
+   "note": "Divide only strong colonies, just before many flowers open. Move new boxes about 3 km away for a while, or the bees fly back to the old one.",
+   "needs": [
+    {
+     "icon": "📦",
+     "title": "A box with frames for each new colony",
+     "detail": "Have it ready before you divide, with wax sheets or drawn comb."
+    },
+    {
+     "icon": "👑",
+     "title": "A queen for each new colony",
+     "detail": "A ripe queen cell or a mated queen. Without one the new colony dies."
+    },
+    {
+     "icon": "🍬",
+     "title": "Sugar syrup",
+     "detail": "One part sugar to one part water when few flowers are open, given in the evening."
+    }
+   ],
+   "sources": [],
+   "stages": [
+    {
+     "id": "new",
+     "name": "New colony",
+     "from_days": 0,
+     "feed": "Sugar syrup until flowers give enough",
+     "kg_per_day": 0.03
+    }
+   ]
+  },
+  {
+   "id": "rohu",
+   "species": "rohu",
+   "name": "Rohu",
+   "mode": "fish",
+   "females_per_male": 1,
+   "max_per_male": 4,
+   "litters_year": 1,
+   "young_born": 150000,
+   "carry_days": 1,
+   "brood_days": 83,
+   "brood_loss_pct": 60,
+   "grow_loss_pct": 15,
+   "sale_days": 322,
+   "min_sale_days": 91,
+   "max_sale_days": 546,
+   "first_breed_days": 730,
+   "keep_days": 1095,
+   "parent_way": "pond",
+   "grow_way": "pond",
+   "parent_feed_kg": 0.03,
+   "min_females": 2,
+   "males_each": 2,
+   "brood_m2": 0.05,
+   "note": "Carps spawn mostly in the monsoon, and one female gives far more young than most farms need. Raise a year's young in one go and move them to the ponds in turn, or buy the young fish and sell what is left of yours.",
+   "needs": [
+    {
+     "icon": "🧬",
+     "title": "A hatchery nearby",
+     "detail": "These fish don't breed by themselves in a pond. A hatchery gives the hormone and hatches the eggs, or sells you the young fish."
+    },
+    {
+     "icon": "🧪",
+     "title": "Clean, tested water",
+     "detail": "Check the oxygen, pH and temperature often, and keep an air pump ready for the young."
+    },
+    {
+     "icon": "🕸️",
+     "title": "Nets over and across the water",
+     "detail": "Fine mesh keeps out birds, frogs, insects and other fish, which eat the young."
+    }
+   ],
+   "sources": [
+    "https://www.fao.org/fishery/docs/CDrom/aquaculture/I1129m/file/en/en_roholabeo.htm",
+    "https://en.vikaspedia.in/viewcontent/agriculture/fisheries/fish-production/culture-fisheries/culture-techniques-of-fishes/production-of-carp-fry-and-fingerlings"
+   ]
+  },
+  {
+   "id": "catla",
+   "species": "catla",
+   "name": "Catla",
+   "mode": "fish",
+   "females_per_male": 1,
+   "max_per_male": 4,
+   "litters_year": 1,
+   "young_born": 150000,
+   "carry_days": 1,
+   "brood_days": 83,
+   "brood_loss_pct": 60,
+   "grow_loss_pct": 15,
+   "sale_days": 322,
+   "min_sale_days": 91,
+   "max_sale_days": 546,
+   "first_breed_days": 730,
+   "keep_days": 1095,
+   "parent_way": "pond",
+   "grow_way": "pond",
+   "parent_feed_kg": 0.03,
+   "min_females": 2,
+   "males_each": 2,
+   "brood_m2": 0.05,
+   "note": "Carps spawn mostly in the monsoon, and one female gives far more young than most farms need. Raise a year's young in one go and move them to the ponds in turn, or buy the young fish and sell what is left of yours.",
+   "needs": [
+    {
+     "icon": "🧬",
+     "title": "A hatchery nearby",
+     "detail": "These fish don't breed by themselves in a pond. A hatchery gives the hormone and hatches the eggs, or sells you the young fish."
+    },
+    {
+     "icon": "🧪",
+     "title": "Clean, tested water",
+     "detail": "Check the oxygen, pH and temperature often, and keep an air pump ready for the young."
+    },
+    {
+     "icon": "🕸️",
+     "title": "Nets over and across the water",
+     "detail": "Fine mesh keeps out birds, frogs, insects and other fish, which eat the young."
+    }
+   ],
+   "sources": [
+    "https://www.fao.org/fishery/docs/CDrom/aquaculture/I1129m/file/en/en_catla.htm",
+    "https://en.vikaspedia.in/viewcontent/agriculture/fisheries/fish-production/culture-fisheries/culture-techniques-of-fishes/production-of-carp-fry-and-fingerlings"
+   ]
+  },
+  {
+   "id": "mrigal",
+   "species": "mrigal",
+   "name": "Mrigal",
+   "mode": "fish",
+   "females_per_male": 1,
+   "max_per_male": 4,
+   "litters_year": 1,
+   "young_born": 100000,
+   "carry_days": 1,
+   "brood_days": 83,
+   "brood_loss_pct": 60,
+   "grow_loss_pct": 15,
+   "sale_days": 322,
+   "min_sale_days": 91,
+   "max_sale_days": 546,
+   "first_breed_days": 730,
+   "keep_days": 1095,
+   "parent_way": "pond",
+   "grow_way": "pond",
+   "parent_feed_kg": 0.03,
+   "min_females": 2,
+   "males_each": 2,
+   "brood_m2": 0.05,
+   "note": "Carps spawn mostly in the monsoon, and one female gives far more young than most farms need. Raise a year's young in one go and move them to the ponds in turn, or buy the young fish and sell what is left of yours.",
+   "needs": [
+    {
+     "icon": "🧬",
+     "title": "A hatchery nearby",
+     "detail": "These fish don't breed by themselves in a pond. A hatchery gives the hormone and hatches the eggs, or sells you the young fish."
+    },
+    {
+     "icon": "🧪",
+     "title": "Clean, tested water",
+     "detail": "Check the oxygen, pH and temperature often, and keep an air pump ready for the young."
+    },
+    {
+     "icon": "🕸️",
+     "title": "Nets over and across the water",
+     "detail": "Fine mesh keeps out birds, frogs, insects and other fish, which eat the young."
+    }
+   ],
+   "sources": [
+    "https://en.vikaspedia.in/viewcontent/agriculture/fisheries/fish-production/culture-fisheries/culture-techniques-of-fishes/production-of-carp-fry-and-fingerlings"
+   ]
+  },
+  {
+   "id": "common_carp",
+   "species": "common_carp",
+   "name": "Common carp",
+   "mode": "fish",
+   "females_per_male": 1,
+   "max_per_male": 4,
+   "litters_year": 2,
+   "young_born": 100000,
+   "carry_days": 4,
+   "brood_days": 80,
+   "brood_loss_pct": 60,
+   "grow_loss_pct": 15,
+   "sale_days": 287,
+   "min_sale_days": 91,
+   "max_sale_days": 490,
+   "first_breed_days": 730,
+   "keep_days": 1095,
+   "parent_way": "pond",
+   "grow_way": "pond",
+   "parent_feed_kg": 0.03,
+   "min_females": 2,
+   "males_each": 2,
+   "brood_m2": 0.05,
+   "note": "Carps spawn mostly in the monsoon, and one female gives far more young than most farms need. Raise a year's young in one go and move them to the ponds in turn, or buy the young fish and sell what is left of yours.",
+   "needs": [
+    {
+     "icon": "🧬",
+     "title": "A hatchery nearby",
+     "detail": "These fish don't breed by themselves in a pond. A hatchery gives the hormone and hatches the eggs, or sells you the young fish."
+    },
+    {
+     "icon": "🧪",
+     "title": "Clean, tested water",
+     "detail": "Check the oxygen, pH and temperature often, and keep an air pump ready for the young."
+    },
+    {
+     "icon": "🕸️",
+     "title": "Nets over and across the water",
+     "detail": "Fine mesh keeps out birds, frogs, insects and other fish, which eat the young."
+    }
+   ],
+   "sources": [
+    "https://en.vikaspedia.in/viewcontent/agriculture/fisheries/fish-production/culture-fisheries/culture-techniques-of-fishes/production-of-carp-fry-and-fingerlings"
+   ]
+  },
+  {
+   "id": "grass_carp",
+   "species": "grass_carp",
+   "name": "Grass carp",
+   "mode": "fish",
+   "females_per_male": 1,
+   "max_per_male": 4,
+   "litters_year": 1,
+   "young_born": 100000,
+   "carry_days": 2,
+   "brood_days": 80,
+   "brood_loss_pct": 60,
+   "grow_loss_pct": 15,
+   "sale_days": 350,
+   "min_sale_days": 91,
+   "max_sale_days": 595,
+   "first_breed_days": 730,
+   "keep_days": 1095,
+   "parent_way": "pond",
+   "grow_way": "pond",
+   "parent_feed_kg": 0.03,
+   "min_females": 2,
+   "males_each": 2,
+   "brood_m2": 0.05,
+   "note": "Carps spawn mostly in the monsoon, and one female gives far more young than most farms need. Raise a year's young in one go and move them to the ponds in turn, or buy the young fish and sell what is left of yours.",
+   "needs": [
+    {
+     "icon": "🧬",
+     "title": "A hatchery nearby",
+     "detail": "These fish don't breed by themselves in a pond. A hatchery gives the hormone and hatches the eggs, or sells you the young fish."
+    },
+    {
+     "icon": "🧪",
+     "title": "Clean, tested water",
+     "detail": "Check the oxygen, pH and temperature often, and keep an air pump ready for the young."
+    },
+    {
+     "icon": "🕸️",
+     "title": "Nets over and across the water",
+     "detail": "Fine mesh keeps out birds, frogs, insects and other fish, which eat the young."
+    }
+   ],
+   "sources": [
+    "https://en.vikaspedia.in/viewcontent/agriculture/fisheries/fish-production/culture-fisheries/culture-techniques-of-fishes/production-of-carp-fry-and-fingerlings"
+   ]
+  },
+  {
+   "id": "silver_carp",
+   "species": "silver_carp",
+   "name": "Silver carp",
+   "mode": "fish",
+   "females_per_male": 1,
+   "max_per_male": 4,
+   "litters_year": 1,
+   "young_born": 100000,
+   "carry_days": 2,
+   "brood_days": 80,
+   "brood_loss_pct": 60,
+   "grow_loss_pct": 15,
+   "sale_days": 350,
+   "min_sale_days": 91,
+   "max_sale_days": 595,
+   "first_breed_days": 730,
+   "keep_days": 1095,
+   "parent_way": "pond",
+   "grow_way": "pond",
+   "parent_feed_kg": 0.03,
+   "min_females": 2,
+   "males_each": 2,
+   "brood_m2": 0.05,
+   "note": "Carps spawn mostly in the monsoon, and one female gives far more young than most farms need. Raise a year's young in one go and move them to the ponds in turn, or buy the young fish and sell what is left of yours.",
+   "needs": [
+    {
+     "icon": "🧬",
+     "title": "A hatchery nearby",
+     "detail": "These fish don't breed by themselves in a pond. A hatchery gives the hormone and hatches the eggs, or sells you the young fish."
+    },
+    {
+     "icon": "🧪",
+     "title": "Clean, tested water",
+     "detail": "Check the oxygen, pH and temperature often, and keep an air pump ready for the young."
+    },
+    {
+     "icon": "🕸️",
+     "title": "Nets over and across the water",
+     "detail": "Fine mesh keeps out birds, frogs, insects and other fish, which eat the young."
+    }
+   ],
+   "sources": [
+    "https://en.vikaspedia.in/viewcontent/agriculture/fisheries/fish-production/culture-fisheries/culture-techniques-of-fishes/production-of-carp-fry-and-fingerlings"
+   ]
+  },
+  {
+   "id": "nile_tilapia",
+   "species": "nile_tilapia",
+   "name": "Nile tilapia (GIFT)",
+   "mode": "fish",
+   "females_per_male": 3,
+   "max_per_male": 4,
+   "litters_year": 8,
+   "young_born": 300,
+   "carry_days": 4,
+   "brood_days": 60,
+   "brood_loss_pct": 30,
+   "grow_loss_pct": 15,
+   "sale_days": 182,
+   "min_sale_days": 70,
+   "max_sale_days": 308,
+   "first_breed_days": 180,
+   "keep_days": 730,
+   "parent_way": "pond",
+   "grow_way": "pond",
+   "parent_feed_kg": 0.006,
+   "min_females": 3,
+   "brood_m2": 0.05,
+   "note": "Tilapia breed by themselves, so ponds soon fill with small fish. Most farms grow only males. Check whether you need a licence to keep them.",
+   "needs": [
+    {
+     "icon": "🧪",
+     "title": "Clean, tested water",
+     "detail": "Check the oxygen, pH and temperature often, and keep an air pump ready for the young."
+    },
+    {
+     "icon": "🕸️",
+     "title": "Nets over and across the water",
+     "detail": "Fine mesh keeps out birds, frogs, insects and other fish, which eat the young."
+    }
+   ],
+   "sources": [
+    "https://www.fao.org/fishery/docs/CDrom/aquaculture/I1129m/file/en/en_niletilapia.htm"
+   ]
+  },
+  {
+   "id": "pangasius",
+   "species": "pangasius",
+   "name": "Pangasius",
+   "mode": "fish",
+   "females_per_male": 1,
+   "max_per_male": 4,
+   "litters_year": 1,
+   "young_born": 100000,
+   "carry_days": 2,
+   "brood_days": 75,
+   "brood_loss_pct": 70,
+   "grow_loss_pct": 20,
+   "sale_days": 252,
+   "min_sale_days": 84,
+   "max_sale_days": 427,
+   "first_breed_days": 1095,
+   "keep_days": 1460,
+   "parent_way": "pond",
+   "grow_way": "pond",
+   "parent_feed_kg": 0.05,
+   "min_females": 2,
+   "brood_m2": 0.05,
+   "note": "They need a hatchery and close care in the first weeks, when they also eat each other. Sort them by size every week. Check whether you need a licence to keep them.",
+   "needs": [
+    {
+     "icon": "🧬",
+     "title": "A hatchery nearby",
+     "detail": "These fish don't breed by themselves in a pond. A hatchery gives the hormone and hatches the eggs, or sells you the young fish."
+    },
+    {
+     "icon": "🧪",
+     "title": "Clean, tested water",
+     "detail": "Check the oxygen, pH and temperature often, and keep an air pump ready for the young."
+    },
+    {
+     "icon": "🕸️",
+     "title": "Nets over and across the water",
+     "detail": "Fine mesh keeps out birds, frogs, insects and other fish, which eat the young."
+    }
+   ],
+   "sources": []
+  },
+  {
+   "id": "murrel",
+   "species": "murrel",
+   "name": "Murrel (striped snakehead)",
+   "mode": "fish",
+   "females_per_male": 1,
+   "max_per_male": 4,
+   "litters_year": 2,
+   "young_born": 5000,
+   "carry_days": 2,
+   "brood_days": 75,
+   "brood_loss_pct": 70,
+   "grow_loss_pct": 25,
+   "sale_days": 315,
+   "min_sale_days": 84,
+   "max_sale_days": 532,
+   "first_breed_days": 365,
+   "keep_days": 1095,
+   "parent_way": "pond",
+   "grow_way": "pond",
+   "parent_feed_kg": 0.02,
+   "min_females": 2,
+   "brood_m2": 0.05,
+   "note": "They need a hatchery and close care in the first weeks, when they also eat each other. Sort them by size every week. Check whether you need a licence to keep them.",
+   "needs": [
+    {
+     "icon": "🧬",
+     "title": "A hatchery nearby",
+     "detail": "These fish don't breed by themselves in a pond. A hatchery gives the hormone and hatches the eggs, or sells you the young fish."
+    },
+    {
+     "icon": "🧪",
+     "title": "Clean, tested water",
+     "detail": "Check the oxygen, pH and temperature often, and keep an air pump ready for the young."
+    },
+    {
+     "icon": "🕸️",
+     "title": "Nets over and across the water",
+     "detail": "Fine mesh keeps out birds, frogs, insects and other fish, which eat the young."
+    }
+   ],
+   "sources": []
+  },
+  {
+   "id": "clarias",
+   "species": "clarias",
+   "name": "Magur / Clarias catfish",
+   "mode": "fish",
+   "females_per_male": 1,
+   "max_per_male": 4,
+   "litters_year": 1,
+   "young_born": 4000,
+   "carry_days": 2,
+   "brood_days": 51,
+   "brood_loss_pct": 55,
+   "grow_loss_pct": 20,
+   "sale_days": 203,
+   "min_sale_days": 63,
+   "max_sale_days": 343,
+   "first_breed_days": 365,
+   "keep_days": 1095,
+   "parent_way": "pond",
+   "grow_way": "pond",
+   "parent_feed_kg": 0.005,
+   "min_females": 2,
+   "brood_m2": 0.05,
+   "note": "They need a hatchery and close care in the first weeks, when they also eat each other. Sort them by size every week. Check whether you need a licence to keep them.",
+   "needs": [
+    {
+     "icon": "🧬",
+     "title": "A hatchery nearby",
+     "detail": "These fish don't breed by themselves in a pond. A hatchery gives the hormone and hatches the eggs, or sells you the young fish."
+    },
+    {
+     "icon": "🧪",
+     "title": "Clean, tested water",
+     "detail": "Check the oxygen, pH and temperature often, and keep an air pump ready for the young."
+    },
+    {
+     "icon": "🕸️",
+     "title": "Nets over and across the water",
+     "detail": "Fine mesh keeps out birds, frogs, insects and other fish, which eat the young."
+    }
+   ],
+   "sources": []
+  },
+  {
+   "id": "rainbow_trout",
+   "species": "rainbow_trout",
+   "name": "Rainbow trout",
+   "mode": "fish",
+   "females_per_male": 3,
+   "max_per_male": 5,
+   "litters_year": 1,
+   "young_born": 1200,
+   "carry_days": 30,
+   "brood_days": 171,
+   "brood_loss_pct": 25,
+   "grow_loss_pct": 15,
+   "sale_days": 378,
+   "min_sale_days": 182,
+   "max_sale_days": 644,
+   "first_breed_days": 1095,
+   "keep_days": 1460,
+   "parent_way": "pond",
+   "grow_way": "pond",
+   "parent_feed_kg": 0.012,
+   "min_females": 3,
+   "brood_m2": 0.05,
+   "note": "Trout need cold, clean, running water, about 10 to 16 °C, so they suit only the high hills.",
+   "needs": [
+    {
+     "icon": "🧬",
+     "title": "A hatchery nearby",
+     "detail": "These fish don't breed by themselves in a pond. A hatchery gives the hormone and hatches the eggs, or sells you the young fish."
+    },
+    {
+     "icon": "🧪",
+     "title": "Clean, tested water",
+     "detail": "Check the oxygen, pH and temperature often, and keep an air pump ready for the young."
+    },
+    {
+     "icon": "🕸️",
+     "title": "Nets over and across the water",
+     "detail": "Fine mesh keeps out birds, frogs, insects and other fish, which eat the young."
+    }
+   ],
+   "sources": [
+    "https://fao.org/fishery/docs/CDrom/aquaculture/I1129m/file/en/en_rainbowtrout.htm"
+   ]
+  },
+  {
+   "id": "freshwater_prawn",
+   "species": "freshwater_prawn",
+   "name": "Giant freshwater prawn",
+   "mode": "fish",
+   "females_per_male": 4,
+   "max_per_male": 5,
+   "litters_year": 3,
+   "young_born": 15000,
+   "carry_days": 20,
+   "brood_days": 60,
+   "brood_loss_pct": 55,
+   "grow_loss_pct": 40,
+   "sale_days": 238,
+   "min_sale_days": 70,
+   "max_sale_days": 406,
+   "first_breed_days": 180,
+   "keep_days": 365,
+   "parent_way": "pond",
+   "grow_way": "pond",
+   "parent_feed_kg": 0.002,
+   "min_females": 4,
+   "brood_m2": 0.05,
+   "note": "The young need slightly salty water for their first month, so most farms buy them from a hatchery and only grow them.",
+   "needs": [
+    {
+     "icon": "🧂",
+     "title": "Slightly salty water for the young",
+     "detail": "About 10 to 14 parts of salt in 1,000 of water until they settle, then fresh water."
+    },
+    {
+     "icon": "🧪",
+     "title": "Clean, tested water",
+     "detail": "Check the oxygen, pH and temperature often, and keep an air pump ready for the young."
+    },
+    {
+     "icon": "🕸️",
+     "title": "Nets over and across the water",
+     "detail": "Fine mesh keeps out birds, frogs, insects and other fish, which eat the young."
+    }
+   ],
+   "sources": [
+    "https://www.fao.org/4/AC277E/AC277E02.htm"
+   ]
+  },
+  {
+   "id": "guppy",
+   "species": "guppy",
+   "name": "Guppy",
+   "mode": "fish",
+   "females_per_male": 3,
+   "max_per_male": 5,
+   "litters_year": 10,
+   "young_born": 40,
+   "carry_days": 27,
+   "brood_days": 30,
+   "brood_loss_pct": 15,
+   "grow_loss_pct": 10,
+   "sale_days": 91,
+   "min_sale_days": 42,
+   "max_sale_days": 154,
+   "first_breed_days": 90,
+   "keep_days": 450,
+   "parent_way": "pond",
+   "grow_way": "pond",
+   "parent_feed_kg": 5e-05,
+   "min_females": 3,
+   "young_feed_kg": 0.002,
+   "brood_m2": 0.005,
+   "note": "They give birth to live young about once a month. Move the mother or give thick plants, because the parents eat the young.",
+   "needs": [
+    {
+     "icon": "🫧",
+     "title": "Tanks with gentle air",
+     "detail": "Separate tanks for the parents, the newly hatched and the growing fish, with a soft sponge filter."
+    },
+    {
+     "icon": "🔬",
+     "title": "Tiny live food",
+     "detail": "Newly hatched fish need live food such as baby brine shrimp for the first weeks."
+    }
+   ],
+   "sources": [
+    "https://vikaspedia.in/agriculture/fisheries/fish-production/culture-fisheries/ornamental-aquaculture/livebearers-of-ornamental-fishes"
+   ]
+  },
+  {
+   "id": "molly",
+   "species": "molly",
+   "name": "Molly",
+   "mode": "fish",
+   "females_per_male": 3,
+   "max_per_male": 5,
+   "litters_year": 9,
+   "young_born": 40,
+   "carry_days": 30,
+   "brood_days": 30,
+   "brood_loss_pct": 15,
+   "grow_loss_pct": 10,
+   "sale_days": 91,
+   "min_sale_days": 42,
+   "max_sale_days": 154,
+   "first_breed_days": 90,
+   "keep_days": 450,
+   "parent_way": "pond",
+   "grow_way": "pond",
+   "parent_feed_kg": 0.0001,
+   "min_females": 3,
+   "young_feed_kg": 0.004,
+   "brood_m2": 0.005,
+   "note": "They give birth to live young about once a month. Move the mother or give thick plants, because the parents eat the young.",
+   "needs": [
+    {
+     "icon": "🫧",
+     "title": "Tanks with gentle air",
+     "detail": "Separate tanks for the parents, the newly hatched and the growing fish, with a soft sponge filter."
+    },
+    {
+     "icon": "🔬",
+     "title": "Tiny live food",
+     "detail": "Newly hatched fish need live food such as baby brine shrimp for the first weeks."
+    }
+   ],
+   "sources": [
+    "https://vikaspedia.in/agriculture/fisheries/fish-production/culture-fisheries/ornamental-aquaculture/livebearers-of-ornamental-fishes"
+   ]
+  },
+  {
+   "id": "platy",
+   "species": "platy",
+   "name": "Platy",
+   "mode": "fish",
+   "females_per_male": 3,
+   "max_per_male": 5,
+   "litters_year": 10,
+   "young_born": 30,
+   "carry_days": 27,
+   "brood_days": 30,
+   "brood_loss_pct": 15,
+   "grow_loss_pct": 10,
+   "sale_days": 91,
+   "min_sale_days": 42,
+   "max_sale_days": 154,
+   "first_breed_days": 90,
+   "keep_days": 450,
+   "parent_way": "pond",
+   "grow_way": "pond",
+   "parent_feed_kg": 8e-05,
+   "min_females": 3,
+   "young_feed_kg": 0.003,
+   "brood_m2": 0.005,
+   "note": "They give birth to live young about once a month. Move the mother or give thick plants, because the parents eat the young.",
+   "needs": [
+    {
+     "icon": "🫧",
+     "title": "Tanks with gentle air",
+     "detail": "Separate tanks for the parents, the newly hatched and the growing fish, with a soft sponge filter."
+    },
+    {
+     "icon": "🔬",
+     "title": "Tiny live food",
+     "detail": "Newly hatched fish need live food such as baby brine shrimp for the first weeks."
+    }
+   ],
+   "sources": [
+    "https://vikaspedia.in/agriculture/fisheries/fish-production/culture-fisheries/ornamental-aquaculture/livebearers-of-ornamental-fishes"
+   ]
+  },
+  {
+   "id": "swordtail",
+   "species": "swordtail",
+   "name": "Swordtail",
+   "mode": "fish",
+   "females_per_male": 3,
+   "max_per_male": 5,
+   "litters_year": 10,
+   "young_born": 40,
+   "carry_days": 27,
+   "brood_days": 30,
+   "brood_loss_pct": 15,
+   "grow_loss_pct": 10,
+   "sale_days": 91,
+   "min_sale_days": 42,
+   "max_sale_days": 154,
+   "first_breed_days": 90,
+   "keep_days": 450,
+   "parent_way": "pond",
+   "grow_way": "pond",
+   "parent_feed_kg": 0.0001,
+   "min_females": 3,
+   "young_feed_kg": 0.004,
+   "brood_m2": 0.005,
+   "note": "They give birth to live young about once a month. Move the mother or give thick plants, because the parents eat the young.",
+   "needs": [
+    {
+     "icon": "🫧",
+     "title": "Tanks with gentle air",
+     "detail": "Separate tanks for the parents, the newly hatched and the growing fish, with a soft sponge filter."
+    },
+    {
+     "icon": "🔬",
+     "title": "Tiny live food",
+     "detail": "Newly hatched fish need live food such as baby brine shrimp for the first weeks."
+    }
+   ],
+   "sources": [
+    "https://vikaspedia.in/agriculture/fisheries/fish-production/culture-fisheries/ornamental-aquaculture/livebearers-of-ornamental-fishes"
+   ]
+  },
+  {
+   "id": "goldfish",
+   "species": "goldfish",
+   "name": "Goldfish",
+   "mode": "fish",
+   "females_per_male": 1,
+   "max_per_male": 4,
+   "litters_year": 4,
+   "young_born": 1000,
+   "carry_days": 5,
+   "brood_days": 30,
+   "brood_loss_pct": 40,
+   "grow_loss_pct": 15,
+   "sale_days": 119,
+   "min_sale_days": 42,
+   "max_sale_days": 203,
+   "first_breed_days": 365,
+   "keep_days": 1095,
+   "parent_way": "pond",
+   "grow_way": "pond",
+   "parent_feed_kg": 0.001,
+   "min_females": 2,
+   "males_each": 2,
+   "young_feed_kg": 0.02,
+   "brood_m2": 0.02,
+   "note": "Keep the best pairs and give them a quiet tank. Take the eggs or the young away from parents that eat them.",
+   "needs": [
+    {
+     "icon": "🫧",
+     "title": "Tanks with gentle air",
+     "detail": "Separate tanks for the parents, the newly hatched and the growing fish, with a soft sponge filter."
+    },
+    {
+     "icon": "🔬",
+     "title": "Tiny live food",
+     "detail": "Newly hatched fish need live food such as baby brine shrimp for the first weeks."
+    }
+   ],
+   "sources": []
+  },
+  {
+   "id": "koi",
+   "species": "koi",
+   "name": "Koi",
+   "mode": "fish",
+   "females_per_male": 1,
+   "max_per_male": 4,
+   "litters_year": 1,
+   "young_born": 50000,
+   "carry_days": 6,
+   "brood_days": 30,
+   "brood_loss_pct": 70,
+   "grow_loss_pct": 30,
+   "sale_days": 329,
+   "min_sale_days": 42,
+   "max_sale_days": 560,
+   "first_breed_days": 1095,
+   "keep_days": 2555,
+   "parent_way": "pond",
+   "grow_way": "pond",
+   "parent_feed_kg": 0.02,
+   "min_females": 2,
+   "males_each": 2,
+   "young_feed_kg": 0.3,
+   "brood_m2": 0.05,
+   "note": "Keep the best pairs and give them a quiet tank. Take the eggs or the young away from parents that eat them.",
+   "needs": [
+    {
+     "icon": "🫧",
+     "title": "Tanks with gentle air",
+     "detail": "Separate tanks for the parents, the newly hatched and the growing fish, with a soft sponge filter."
+    },
+    {
+     "icon": "🔬",
+     "title": "Tiny live food",
+     "detail": "Newly hatched fish need live food such as baby brine shrimp for the first weeks."
+    }
+   ],
+   "sources": []
+  },
+  {
+   "id": "betta",
+   "species": "betta",
+   "name": "Betta (Siamese fighting fish)",
+   "mode": "fish",
+   "females_per_male": 2,
+   "max_per_male": 3,
+   "litters_year": 10,
+   "young_born": 150,
+   "carry_days": 3,
+   "brood_days": 30,
+   "brood_loss_pct": 50,
+   "grow_loss_pct": 20,
+   "sale_days": 91,
+   "min_sale_days": 42,
+   "max_sale_days": 154,
+   "first_breed_days": 120,
+   "keep_days": 365,
+   "parent_way": "pond",
+   "grow_way": "pond",
+   "parent_feed_kg": 0.0001,
+   "min_females": 2,
+   "young_feed_kg": 0.003,
+   "brood_m2": 0.01,
+   "note": "Males fight, so grow each one in its own jar once it shows its colours. The male guards the eggs; take the female out after spawning.",
+   "needs": [
+    {
+     "icon": "🫧",
+     "title": "Tanks with gentle air",
+     "detail": "Separate tanks for the parents, the newly hatched and the growing fish, with a soft sponge filter."
+    },
+    {
+     "icon": "🔬",
+     "title": "Tiny live food",
+     "detail": "Newly hatched fish need live food such as baby brine shrimp for the first weeks."
+    }
+   ],
+   "sources": [
+    "https://agritech.tnau.ac.in/fishery/fish_ornamental.html"
+   ]
+  },
+  {
+   "id": "angelfish",
+   "species": "angelfish",
+   "name": "Angelfish",
+   "mode": "fish",
+   "females_per_male": 1,
+   "max_per_male": 4,
+   "litters_year": 15,
+   "young_born": 250,
+   "carry_days": 5,
+   "brood_days": 35,
+   "brood_loss_pct": 40,
+   "grow_loss_pct": 15,
+   "sale_days": 126,
+   "min_sale_days": 42,
+   "max_sale_days": 217,
+   "first_breed_days": 270,
+   "keep_days": 900,
+   "parent_way": "pond",
+   "grow_way": "pond",
+   "parent_feed_kg": 0.0004,
+   "min_females": 2,
+   "young_feed_kg": 0.01,
+   "brood_m2": 0.02,
+   "note": "Keep the best pairs and give them a quiet tank. Take the eggs or the young away from parents that eat them.",
+   "needs": [
+    {
+     "icon": "🫧",
+     "title": "Tanks with gentle air",
+     "detail": "Separate tanks for the parents, the newly hatched and the growing fish, with a soft sponge filter."
+    },
+    {
+     "icon": "🔬",
+     "title": "Tiny live food",
+     "detail": "Newly hatched fish need live food such as baby brine shrimp for the first weeks."
+    }
+   ],
+   "sources": []
+  },
+  {
+   "id": "gourami",
+   "species": "gourami",
+   "name": "Gourami",
+   "mode": "fish",
+   "females_per_male": 1,
+   "max_per_male": 4,
+   "litters_year": 8,
+   "young_born": 300,
+   "carry_days": 2,
+   "brood_days": 30,
+   "brood_loss_pct": 60,
+   "grow_loss_pct": 15,
+   "sale_days": 91,
+   "min_sale_days": 42,
+   "max_sale_days": 154,
+   "first_breed_days": 150,
+   "keep_days": 730,
+   "parent_way": "pond",
+   "grow_way": "pond",
+   "parent_feed_kg": 0.0002,
+   "min_females": 2,
+   "young_feed_kg": 0.006,
+   "brood_m2": 0.01,
+   "note": "Keep the best pairs and give them a quiet tank. Take the eggs or the young away from parents that eat them.",
+   "needs": [
+    {
+     "icon": "🫧",
+     "title": "Tanks with gentle air",
+     "detail": "Separate tanks for the parents, the newly hatched and the growing fish, with a soft sponge filter."
+    },
+    {
+     "icon": "🔬",
+     "title": "Tiny live food",
+     "detail": "Newly hatched fish need live food such as baby brine shrimp for the first weeks."
+    }
+   ],
+   "sources": []
+  },
+  {
+   "id": "oscar",
+   "species": "oscar",
+   "name": "Oscar",
+   "mode": "fish",
+   "females_per_male": 1,
+   "max_per_male": 4,
+   "litters_year": 5,
+   "young_born": 600,
+   "carry_days": 4,
+   "brood_days": 30,
+   "brood_loss_pct": 40,
+   "grow_loss_pct": 15,
+   "sale_days": 119,
+   "min_sale_days": 42,
+   "max_sale_days": 203,
+   "first_breed_days": 450,
+   "keep_days": 1460,
+   "parent_way": "pond",
+   "grow_way": "pond",
+   "parent_feed_kg": 0.003,
+   "min_females": 2,
+   "young_feed_kg": 0.06,
+   "brood_m2": 0.05,
+   "note": "Keep the best pairs and give them a quiet tank. Take the eggs or the young away from parents that eat them.",
+   "needs": [
+    {
+     "icon": "🫧",
+     "title": "Tanks with gentle air",
+     "detail": "Separate tanks for the parents, the newly hatched and the growing fish, with a soft sponge filter."
+    },
+    {
+     "icon": "🔬",
+     "title": "Tiny live food",
+     "detail": "Newly hatched fish need live food such as baby brine shrimp for the first weeks."
+    }
+   ],
+   "sources": []
+  },
+  {
+   "id": "discus",
+   "species": "discus",
+   "name": "Discus",
+   "mode": "fish",
+   "females_per_male": 1,
+   "max_per_male": 4,
+   "litters_year": 8,
+   "young_born": 80,
+   "carry_days": 3,
+   "brood_days": 30,
+   "brood_loss_pct": 40,
+   "grow_loss_pct": 20,
+   "sale_days": 147,
+   "min_sale_days": 42,
+   "max_sale_days": 252,
+   "first_breed_days": 365,
+   "keep_days": 1095,
+   "parent_way": "pond",
+   "grow_way": "pond",
+   "parent_feed_kg": 0.001,
+   "min_females": 2,
+   "young_feed_kg": 0.04,
+   "brood_m2": 0.03,
+   "note": "Discus want very clean, soft, warm water of about 28 to 30 °C. The young feed from their parents' skin for the first weeks, so leave them together.",
+   "needs": [
+    {
+     "icon": "🫧",
+     "title": "Tanks with gentle air",
+     "detail": "Separate tanks for the parents, the newly hatched and the growing fish, with a soft sponge filter."
+    },
+    {
+     "icon": "🔬",
+     "title": "Tiny live food",
+     "detail": "Newly hatched fish need live food such as baby brine shrimp for the first weeks."
+    }
+   ],
+   "sources": []
   }
  ],
  "steps_hatching": [
@@ -418,6 +1631,60 @@
    "icon": "4",
    "title": "Keep the best females for the next parents",
    "detail": "Choose strong, fast growers. Bring the males from another farm."
+  }
+ ],
+ "steps_fish": [
+  {
+   "icon": "1",
+   "title": "Buy healthy parents that are not related",
+   "detail": "Take males and females from different farms, and keep them in their own tank for 2 to 3 weeks."
+  },
+  {
+   "icon": "2",
+   "title": "Get the water right first",
+   "detail": "Fill and test the tank or pond at least a week before any fish go in."
+  },
+  {
+   "icon": "3",
+   "title": "Spawn a few at a time",
+   "detail": "Then there are young of different ages, and something to sell in every period."
+  },
+  {
+   "icon": "4",
+   "title": "Sort by size",
+   "detail": "Big ones eat the small ones and their food. Sort them every 1 to 2 weeks."
+  },
+  {
+   "icon": "5",
+   "title": "Keep the best for the next parents",
+   "detail": "Choose strong, fast growers, and bring some of the males from another farm."
+  }
+ ],
+ "steps_bees": [
+  {
+   "icon": "1",
+   "title": "Start with strong colonies",
+   "detail": "At least 8 frames of bees, a young queen and no disease."
+  },
+  {
+   "icon": "2",
+   "title": "Divide when flowers are coming",
+   "detail": "Move half the frames with brood, food and bees to a new box."
+  },
+  {
+   "icon": "3",
+   "title": "Give each new box a queen",
+   "detail": "Look after 2 to 3 weeks: there must be eggs."
+  },
+  {
+   "icon": "4",
+   "title": "Feed and guard the new colonies",
+   "detail": "Give syrup when flowers are few, make the entrance small, and keep ants off the stand."
+  },
+  {
+   "icon": "5",
+   "title": "Sell when they fill the box",
+   "detail": "A colony with 5 or more frames of bees and a laying queen is ready."
   }
  ]
 }

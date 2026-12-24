@@ -10,7 +10,9 @@ import (
 // BreedingInput is what the farmer wants to sell, and their own results where they know them. Zeros mean the guide's figures.
 type BreedingInput struct {
 	Kind           string  `json:"kind"`
-	SellMonth      int     `json:"sell_month"`
+	Sell           int     `json:"sell"`
+	Per            string  `json:"per"`        // month, quarter, half or year; empty means a month
+	SellMonth      float64 `json:"sell_month"` // worked out from the two above; older callers give this one alone
 	FemalesPerMale int     `json:"females_per_male"`
 	SaleDays       int     `json:"sale_days"`
 	EggsYear       float64 `json:"eggs_year"`    // from one hen
@@ -27,22 +29,22 @@ type BreedingParents struct {
 	Males          int     `json:"males"`
 	Sets           int     `json:"sets"` // pens of one male and his females; 0 when they are kept as one herd
 	Needed         float64 `json:"needed"`
-	CanSell        int     `json:"can_sell"` // a month, when all of them breed as planned
+	CanSell        int     `json:"can_sell"` // in one selling period, when all of them breed as planned
 	NewFemalesYear int     `json:"new_females_year"`
 	NewMalesYear   int     `json:"new_males_year"`
 	FirstBreedDays int     `json:"first_breed_days"`
 }
 
-// BreedingCycle is what has to happen each month and week.
+// BreedingCycle is what has to happen in each selling period (a month, quarter, half-year or year) and week.
 type BreedingCycle struct {
-	YoungMonth     int `json:"young_month"` // hatched or born
-	EggsMonth      int `json:"eggs_month"`  // to set
+	Young          int `json:"young"` // hatched or born
+	Eggs           int `json:"eggs"`  // to set
 	EggsWeek       int `json:"eggs_week"`
-	EggsLaidMonth  int `json:"eggs_laid_month"` // to have enough good ones
-	IncubatorEggs  int `json:"incubator_eggs"`  // it must hold this many
-	BroodyHens     int `json:"broody_hens"`     // sitting at one time, instead of an incubator
-	MatingsMonth   int `json:"matings_month"`
-	BrooderYoung   int `json:"brooder_young"` // under heat at one time
+	EggsLaid       int `json:"eggs_laid"`      // to have enough good ones
+	IncubatorEggs  int `json:"incubator_eggs"` // it must hold this many
+	BroodyHens     int `json:"broody_hens"`    // sitting at one time, instead of an incubator
+	Matings        int `json:"matings"`        // or spawnings, or colonies divided
+	BrooderYoung   int `json:"brooder_young"`  // under heat at one time
 	BrooderFeedCM  int `json:"brooder_feeder_cm"`
 	BrooderDrinker int `json:"brooder_drinkers"`
 	NestBoxes      int `json:"nest_boxes"`
@@ -57,6 +59,7 @@ type BreedingSpace struct {
 	SetM2     float64 `json:"set_m2,omitempty"`      // under the roof for one set
 	SetOpenM2 float64 `json:"set_open_m2,omitempty"` // and its run
 	Tiers     int     `json:"tiers,omitempty"`       // cages one above another
+	Water     bool    `json:"water,omitempty"`       // the room is water surface, not floor
 }
 
 // BreedingStage is one step of life: how many are in it at a time once the plan runs, and what they eat.
@@ -72,10 +75,11 @@ type BreedingStage struct {
 	MonthKg  float64 `json:"month_kg"` // all of them; also what one month's group eats in this stage
 }
 
-// BreedingMonth is one month of the chart, counted from when the parents start.
+// BreedingMonth is one row of the chart, counted from when the parents start: a month, or a few for slow animals.
 type BreedingMonth struct {
-	Month  int     `json:"month"`
-	Eggs   int     `json:"eggs"` // set
+	Month  int     `json:"month"` // the first month of the row
+	To     int     `json:"to"`    // and the last
+	Eggs   int     `json:"eggs"`  // set
 	Mated  int     `json:"mated"`
 	Born   int     `json:"born"`
 	Stages []int   `json:"stages"` // alive in each stage, on average
@@ -92,6 +96,7 @@ type BreedingTotals struct {
 	FeedCostMonth int64   `json:"feed_cost_month"`
 	FeedCostEach  int64   `json:"feed_cost_each"`
 	WaterLDay     float64 `json:"water_l_day"`
+	WaterM2       float64 `json:"water_m2"` // pond or tank surface
 	CoveredM2     float64 `json:"covered_m2"`
 	OpenM2        float64 `json:"open_m2"`
 	FirstSaleDays int     `json:"first_sale_days"`
@@ -139,18 +144,37 @@ func BreedingFor(country, region string, in BreedingInput) (BreedingPlan, error)
 
 const monthDays = 365.0 / 12
 
+// SellPeriods is how many months each selling period has.
+var SellPeriods = map[string]int{"month": 1, "quarter": 3, "half": 6, "year": 12}
+
 func up(v float64) int { return int(math.Ceil(v - 1e-6)) }
 
-// WorkOutBreeding answers: to sell this many every month, how many parents, eggs, young, how much room and feed?
+// WorkOutBreeding answers: to sell this many every month (or quarter, half-year or year), how many parents, eggs, young, how much room and feed?
 func WorkOutBreeding(in BreedingInput) (BreedingPlan, error) {
 	k, ok := catalog.GetBreeding(in.Kind)
 	if !ok {
 		return BreedingPlan{}, Invalid("no breeding figures for this animal yet")
 	}
 	in.Kind = k.ID
-	if in.SellMonth < 1 || in.SellMonth > 100000 {
-		return BreedingPlan{}, Invalid("say how many to sell each month, from 1 to 100,000")
+	if in.Per == "" {
+		in.Per = "month"
 	}
+	period := float64(SellPeriods[in.Per])
+	if period == 0 {
+		return BreedingPlan{}, Invalid("sell by the month, quarter, half-year or year")
+	}
+	if in.Sell == 0 && in.SellMonth >= 1 && in.SellMonth <= 100000 {
+		in.Sell = int(math.Round(in.SellMonth * period))
+	}
+	if in.Sell < 1 || in.Sell > 1000000 {
+		return BreedingPlan{}, Invalid("say how many to sell, from 1 to 1,000,000")
+	}
+	rateSold := float64(in.Sell) / period // a month
+	if rateSold > 100000 {
+		return BreedingPlan{}, Invalid("that is more than 100,000 a month")
+	}
+	in.SellMonth = round2(rateSold)
+	fish, bees := k.Mode == "fish", k.Mode == "bees"
 	for _, f := range []struct {
 		v           *float64
 		usual       float64
@@ -159,8 +183,8 @@ func WorkOutBreeding(in BreedingInput) (BreedingPlan, error) {
 	}{
 		{&in.EggsYear, k.EggsYear, 5, 365, "eggs from one hen a year"},
 		{&in.HatchPct, k.HatchPct, 5, 100, "chicks from 100 eggs"},
-		{&in.LittersYear, k.LittersYear, 0.3, 12, "litters a year"},
-		{&in.YoungBorn, k.YoungBorn, 0.5, 25, "young in a litter"},
+		{&in.LittersYear, k.LittersYear, 0.3, math.Max(12, 2*k.LittersYear), "litters a year"},
+		{&in.YoungBorn, k.YoungBorn, 0.5, math.Max(25, 3*k.YoungBorn), "young in a litter"},
 	} {
 		if f.usual == 0 { // not for this animal
 			*f.v = 0
@@ -192,16 +216,22 @@ func WorkOutBreeding(in BreedingInput) (BreedingPlan, error) {
 	if in.LossPct == 0 {
 		in.LossPct = round1(100 * (1 - brood*grow))
 	}
-	if !(in.LossPct > 0 && in.LossPct <= 80) {
-		return BreedingPlan{}, Invalid("losses must be from 0 to 80 in 100")
+	most := 80.0
+	if fish { // most young fish never grow up
+		most = 99
+	}
+	if !(in.LossPct > 0 && in.LossPct <= most) {
+		return BreedingPlan{}, Invalid("losses must be from 0 to %v in 100", most)
 	}
 	// The farmer's own losses are split over the two ages as the guide's are.
 	live := 1 - in.LossPct/100
 	brood = math.Pow(live, math.Log(brood)/math.Log(brood*grow))
 
-	p := BreedingPlan{Input: in, Kind: k, Hatching: k.EggsYear > 0, Note: catalog.Breeding().Note, Vaccines: []BreedingVaccine{}, Steps: catalog.Breeding().StepsBirths}
-	if sp, ok := catalog.Get(k.Species); ok {
-		p.Icon = sp.Icon
+	p := BreedingPlan{Input: in, Kind: k, Hatching: k.EggsYear > 0, Note: catalog.Breeding().Note, Vaccines: []BreedingVaccine{}, Steps: catalog.Breeding().StepsBirths, Icon: k.Icon}
+	if fish {
+		p.Steps = catalog.Breeding().StepsFish
+	} else if bees {
+		p.Steps = catalog.Breeding().StepsBees
 	}
 	each := in.LittersYear * in.YoungBorn / 12 // young from one female a month
 	if p.Hatching {
@@ -215,25 +245,30 @@ func WorkOutBreeding(in BreedingInput) (BreedingPlan, error) {
 		return BreedingPlan{}, Invalid("with these figures the mothers don't even replace themselves")
 	}
 	par := &p.Parents
-	par.Needed = float64(in.SellMonth) / (each*live - 1/worn)
+	par.Needed = math.Max(rateSold/(each*live-1/worn), float64(k.MinFemales))
 	par.Females, par.Males = up(par.Needed), up(par.Needed/float64(in.FemalesPerMale))
 	if k.Sets { // whole sets: one male with all his females
 		par.Sets = par.Males
 		par.Females = par.Sets * in.FemalesPerMale
 	}
-	par.CanSell = int(float64(par.Females)*(each*live-1/worn) + 1e-6)
+	if k.MalesEach > 0 {
+		par.Males = par.Females * k.MalesEach
+	} else if bees {
+		par.Males = 0
+	}
+	par.CanSell = int(float64(par.Females)*(each*live-1/worn)*period + 1e-6)
 	par.NewFemalesYear, par.NewMalesYear = up(float64(par.Females)*12/worn), up(float64(par.Males)*12/worn)
 	par.Needed, par.FirstBreedDays = round1(par.Needed), k.FirstBreedDays
 
 	kept := par.Needed / worn
-	young := (float64(in.SellMonth) + kept) / live // hatched or born a month
+	young := (rateSold + kept) / live // hatched or born a month
 	c := &p.Cycle
-	c.YoungMonth = up(young)
+	c.Young = up(young * period)
 	eggs := 0.0
 	if p.Hatching {
 		eggs = young / in.HatchPct * 100
-		c.EggsMonth, c.EggsWeek = up(eggs), up(eggs*7/monthDays)
-		c.EggsLaidMonth = up(eggs / k.GoodEggsPct * 100)
+		c.Eggs, c.EggsWeek = up(eggs*period), up(eggs*7/monthDays)
+		c.EggsLaid = up(eggs * period / k.GoodEggsPct * 100)
 		c.IncubatorEggs = c.EggsWeek * (k.CarryDays/7 + 1) // a tray a week, and one hatching
 		if k.EggsUnderHen > 0 {
 			c.BroodyHens = up(float64(c.IncubatorEggs) / float64(k.EggsUnderHen))
@@ -245,7 +280,10 @@ func WorkOutBreeding(in BreedingInput) (BreedingPlan, error) {
 			c.NestBoxes = up(float64(par.Females) / 5)
 		}
 	} else {
-		c.MatingsMonth = up(young / in.YoungBorn)
+		c.Matings = up(young * period / in.YoungBorn)
+		if fish {
+			c.BrooderYoung = up(young / monthDays * float64(k.BroodDays) * (1 + brood) / 2)
+		}
 	}
 
 	// alive is the share still living at an age.
@@ -256,6 +294,12 @@ func WorkOutBreeding(in BreedingInput) (BreedingPlan, error) {
 		return brood - (brood-live)*math.Min(1, (day-float64(k.BroodDays))/math.Max(1, float64(in.SaleDays-k.BroodDays)))
 	}
 	plan, ok := catalog.Growth(k.Species, k.Purpose)
+	if len(k.Stages) > 0 {
+		plan, ok = catalog.GrowthPlan{Species: k.Species, Stages: k.Stages}, true
+	}
+	if fish {
+		plan = fishFeed(k, plan)
+	}
 	if !ok {
 		return BreedingPlan{}, Invalid("no growth figures for this animal yet")
 	}
@@ -268,7 +312,7 @@ func WorkOutBreeding(in BreedingInput) (BreedingPlan, error) {
 		if i+1 < len(plan.Stages) {
 			to = min(to, plan.Stages[i+1].FromDays)
 		}
-		s := BreedingStage{ID: st.ID, Name: st.Name, Feed: st.Feed, FromDays: st.FromDays, ToDays: to, DayKg: st.KgPerDay, EachKg: round2(st.KgPerDay * float64(to-st.FromDays))}
+		s := BreedingStage{ID: st.ID, Name: st.Name, Feed: st.Feed, FromDays: st.FromDays, ToDays: to, DayKg: st.KgPerDay, EachKg: small(st.KgPerDay * float64(to-st.FromDays))}
 		if st.ID == "market" { // not sold yet at the usual age
 			s.Name = "Until sold"
 		}
@@ -277,32 +321,38 @@ func WorkOutBreeding(in BreedingInput) (BreedingPlan, error) {
 			stageOf[d] = i
 			heads += young / monthDays * alive(float64(d)+0.5)
 		}
-		s.Count, s.MonthKg = up(heads), round1(heads*st.KgPerDay*monthDays)
+		s.Count, s.MonthKg = up(heads), small(heads*st.KgPerDay*monthDays)
 		p.Totals.FeedKgMonth += heads * st.KgPerDay * monthDays
 		p.Stages = append(p.Stages, s)
 	}
 	adult := 0.0
-	if g, ok := catalog.Growth(k.Species, "breeder"); ok {
+	if k.ParentFeedKg > 0 {
+		adult = k.ParentFeedKg
+	} else if g, ok := catalog.Growth(k.Species, "breeder"); ok {
 		adult = g.Stages[len(g.Stages)-1].KgPerDay
 	}
 	parents := float64(par.Females + par.Males)
-	p.Totals.ParentsKg = round1(parents * adult * monthDays)
-	p.Totals.FeedKgMonth = round1(p.Totals.FeedKgMonth + parents*adult*monthDays)
-	p.Totals.FeedEachKg = round1(p.Totals.FeedKgMonth / float64(in.SellMonth))
+	p.Totals.ParentsKg = small(parents * adult * monthDays)
+	p.Totals.FeedKgMonth = small(p.Totals.FeedKgMonth + parents*adult*monthDays)
+	p.Totals.FeedEachKg = small(p.Totals.FeedKgMonth / rateSold)
 	p.Totals.FeedCostMonth = estimate(p.Totals.FeedKgMonth * float64(in.FeedRate))
-	p.Totals.FeedCostEach = estimate(p.Totals.FeedKgMonth * float64(in.FeedRate) / float64(in.SellMonth))
+	p.Totals.FeedCostEach = estimate(p.Totals.FeedKgMonth * float64(in.FeedRate) / rateSold)
 
 	growing := 0.0
 	for d := k.BroodDays; d < in.SaleDays; d++ {
 		growing += young / monthDays * alive(float64(d)+0.5)
 	}
 	space := func(id, way string, n float64) {
+		if bees {
+			p.Spaces = append(p.Spaces, BreedingSpace{ID: id, Count: up(n), OpenM2: round1(float64(up(n)) * k.RoomM2)})
+			return
+		}
 		w, ok := catalog.GetHousing(k.Species, way)
 		if !ok || n <= 0 {
 			return
 		}
 		w = stack(w, 0)
-		s := BreedingSpace{ID: id, Count: up(n), Tiers: w.Tiers, CoveredM2: round1(float64(up(n)) * w.CoveredM2), OpenM2: round1(float64(up(n)) * (w.OpenM2 + w.RoamM2))}
+		s := BreedingSpace{ID: id, Count: up(n), Tiers: w.Tiers, Water: w.Water, CoveredM2: round1(float64(up(n)) * w.CoveredM2), OpenM2: round1(float64(up(n)) * (w.OpenM2 + w.RoamM2))}
 		if id == "parents" && par.Sets > 0 {
 			birds := float64(in.FemalesPerMale + 1)
 			s.SetM2, s.SetOpenM2 = round2(birds*w.CoveredM2), round2(birds*w.OpenM2)
@@ -311,13 +361,18 @@ func WorkOutBreeding(in BreedingInput) (BreedingPlan, error) {
 	}
 	space("parents", k.ParentWay, parents)
 	if c.BrooderYoung > 0 {
-		p.Spaces = append(p.Spaces, BreedingSpace{ID: "brooder", Count: c.BrooderYoung, CoveredM2: math.Max(0.5, round1(float64(c.BrooderYoung)*k.BroodM2))})
+		p.Spaces = append(p.Spaces, BreedingSpace{ID: "brooder", Water: fish, Count: c.BrooderYoung, CoveredM2: math.Max(0.5, round1(float64(c.BrooderYoung)*k.BroodM2))})
 	}
 	space("growing", k.GrowWay, growing)
 	for _, s := range p.Spaces {
-		p.Totals.CoveredM2 += s.CoveredM2
+		if s.Water {
+			p.Totals.WaterM2 += s.CoveredM2
+		} else {
+			p.Totals.CoveredM2 += s.CoveredM2
+		}
 		p.Totals.OpenM2 += s.OpenM2
 	}
+	p.Totals.WaterM2 = round1(p.Totals.WaterM2)
 	p.Totals.CoveredM2, p.Totals.OpenM2 = round1(p.Totals.CoveredM2), round1(p.Totals.OpenM2)
 	p.Totals.WaterLDay = round1((parents + growing) * catalog.Housing().Daily[k.Species].WaterL)
 
@@ -328,9 +383,20 @@ func WorkOutBreeding(in BreedingInput) (BreedingPlan, error) {
 	since := func(perMonth float64, m, first int) int { // in all, by the end of month m
 		return int(math.Round(perMonth * math.Max(0, float64(m)-float64(first)/monthDays)))
 	}
-	for m := 0; m < p.Totals.FullMonth; m++ {
-		row := BreedingMonth{Month: m + 1, Eggs: c.EggsMonth, Mated: c.MatingsMonth, Stages: make([]int, len(p.Stages))}
-		from, to := int(math.Round(float64(m)*monthDays)), int(math.Round(float64(m+1)*monthDays))
+	step := 1 // months in a row, so that slow animals don't fill the page
+	if p.Totals.FullMonth > 36 {
+		step = 6
+	} else if p.Totals.FullMonth > 15 {
+		step = 3
+	}
+	for m, end := 0, (p.Totals.FullMonth-1+step-1)/step*step+step; m < end; m += step {
+		row := BreedingMonth{Month: m + 1, To: m + step, Stages: make([]int, len(p.Stages))}
+		if p.Hatching {
+			row.Eggs = since(eggs, m+step, 0) - since(eggs, m, 0)
+		} else {
+			row.Mated = since(young/in.YoungBorn, m+step, 0) - since(young/in.YoungBorn, m, 0)
+		}
+		from, to := int(math.Round(float64(m)*monthDays)), int(math.Round(float64(m+step)*monthDays))
 		heads := make([]float64, len(p.Stages))
 		for day := from; day < to; day++ {
 			for age := 0; age < in.SaleDays && day-age >= k.CarryDays; age++ {
@@ -343,10 +409,48 @@ func WorkOutBreeding(in BreedingInput) (BreedingPlan, error) {
 			row.Alive += row.Stages[i]
 			feed += n * p.Stages[i].DayKg * monthDays
 		}
-		row.FeedKg = round1(feed)
-		row.Born = since(young, m+1, k.CarryDays) - since(young, m, k.CarryDays)
-		row.Sold = since(float64(in.SellMonth), m+1, p.Totals.FirstSaleDays) - since(float64(in.SellMonth), m, p.Totals.FirstSaleDays)
+		row.FeedKg = small(feed * float64(step))
+		row.Born = since(young, m+step, k.CarryDays) - since(young, m, k.CarryDays)
+		row.Sold = since(rateSold, m+step, p.Totals.FirstSaleDays) - since(rateSold, m, p.Totals.FirstSaleDays)
 		p.Months = append(p.Months, row)
 	}
 	return p, nil
+}
+
+// small rounds to a tenth, or finer for the little that a small fish eats.
+func small(v float64) float64 {
+	if v >= 10 {
+		return round1(v)
+	}
+	if v >= 0.1 {
+		return round2(v)
+	}
+	return math.Round(v*10000) / 10000
+}
+
+func middle(r *catalog.Range) float64 {
+	if r == nil || r.Min == nil || r.Max == nil {
+		return 0
+	}
+	return (*r.Min + *r.Max) / 2
+}
+
+// fishFeed puts a feed figure on each stage of a fish's life: feed grows with the fish, from its feed for each kilo
+// gained and its usual weight when sold.
+func fishFeed(k catalog.BreedingKind, plan catalog.GrowthPlan) catalog.GrowthPlan {
+	all := k.YoungFeedKg
+	if sp, ok := catalog.Get(k.Species); ok && all == 0 {
+		all = middle(sp.FCR) * middle(sp.TargetHarvestG) / 1000
+	}
+	by := func(day int) float64 { return all * math.Pow(float64(day)/float64(k.SaleDays), 2) }
+	stages := append([]catalog.GrowthStage(nil), plan.Stages...)
+	for i := range stages {
+		from, to := stages[i].FromDays, max(k.SaleDays, stages[i].FromDays+30)
+		if i+1 < len(stages) {
+			to = stages[i+1].FromDays
+		}
+		stages[i].KgPerDay = (by(to) - by(from)) / float64(to-from)
+	}
+	plan.Stages = stages
+	return plan
 }

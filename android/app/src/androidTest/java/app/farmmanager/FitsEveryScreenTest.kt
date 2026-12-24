@@ -234,15 +234,16 @@ class FitsEveryScreenTest {
                     tab("Money"); at("shed money"); down("shed money", 1); tab("Notes"); at("shed notes"); top()
                     tap("Edit"); at("edit shed"); down("edit shed", 4); shut(); on { m.back() }
                     planningTab(); on { m.open(Page.Breeding) }; compose.waitUntil(5_000) { m.breedGuide != null }; at("breeding questions")
+                    on { m.breedForm.choose("country_chicken"); m.breedForm.per = "month" }; tap("Country chicken"); at("breeding animals"); tap("🐐"); assertEquals("goat", m.breedForm.kind); tap("Every month"); at("breeding how often"); tap("Every 6 months"); assertEquals("half", m.breedForm.per)
                     on { m.breedForm.sell = "20" }; tap("I know my own results"); at("breeding own"); down("breeding own", 4)
                     on { m.workOutBreeding() }; compose.waitUntil(5_000) { !m.breedAsking }; at("breeding plan"); down("breeding plan", 16); on { m.back() }
                     on { m.open(Page.Planner()) }; at("questions"); down("questions", 6)
                     on { m.planForm.pieces[0].apply { shape = "l"; ew = "160"; ns = "140"; cutEw = "80"; cutNs = "60"; things.add(ThingForm()) }; m.planForm.pieces.add(PieceForm().apply { shape = "walk"; steps[0].m = "100" }); m.planForm.counts["chicken"] = "300"; m.planForm.counts["cow"] = "" }; top(); Thread.sleep(1200); at("answered"); down("answered", 14); on { m.back() }
-                    on { m.open(Page.Planner(ids.s("plan"))) }; at("plan")
+                    on { m.open(Page.Planner(ids.s("plan"))) }; at("plan"); row(t("Higher")); at("plan in 3D"); top()
                     // A photo of the land, with marks on it as the farmer would leave them.
                     val ground = android.graphics.Bitmap.createBitmap(1200, 900, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.rgb(122, 140, 84)) }
                     val marks = listOf(294f to 351f, 560f to 350f, 567f to 367f, 887f to 365f, 1066f to 405f, 65f to 414f)
-                    on { m.landPhoto = LandPhoto.start(ground, PlanModel(m.plan!!, 0)).also { p -> marks.forEachIndexed { i, (x, y) -> p.marks[i] = android.graphics.PointF(x, y) } } }; Thread.sleep(800)
+                    on { m.landPhoto = LandPhoto.start(ground, PlanModel(m.plan!!, 0, tools.targetContext.resources.getFont(R.font.stickers))).also { p -> marks.forEachIndexed { i, (x, y) -> p.marks[i] = android.graphics.PointF(x, y) } } }; Thread.sleep(800)
                     down("plan", 30)
                     tap("Add these sheds to my farm"); at("add sheds"); shut()
                     tap("Remove this plan"); at("remove plan"); shut()

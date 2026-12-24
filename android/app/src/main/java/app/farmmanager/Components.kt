@@ -79,6 +79,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -461,4 +462,25 @@ fun shareText(ctx: android.content.Context, title: String, lines: List<String>) 
         .putExtra(android.content.Intent.EXTRA_SUBJECT, title)
         .putExtra(android.content.Intent.EXTRA_TEXT, (listOf(title, "") + lines).joinToString("\n"))
     runCatching { ctx.startActivity(android.content.Intent.createChooser(send, title).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+}
+
+/** One entry of a [PickField]. Entries of the same [group] stand together under its name. */
+class Choice(val id: String, val words: String, val group: String = "")
+
+/** A field that opens a drop-down list to choose from. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun PickField(label: String, chosen: String, choices: List<Choice>, modifier: Modifier = Modifier, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    androidx.compose.material3.ExposedDropdownMenuBox(open, { open = it }, modifier) {
+        InputField(choices.firstOrNull { it.id == chosen }?.words.orEmpty(), {}, Modifier.fillMaxWidth().menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable), readOnly = true,
+            label = { Text(label) }, trailingIcon = { androidx.compose.material3.ExposedDropdownMenuDefaults.TrailingIcon(open) })
+        ExposedDropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.medium) {
+            choices.forEachIndexed { i, c ->
+                if (c.group.isNotEmpty() && choices.getOrNull(i - 1)?.group != c.group) MicroHeader(c.group, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))
+                androidx.compose.material3.DropdownMenuItem({ Text(c.words, fontWeight = if (c.id == chosen) FontWeight.Bold else null) }, { open = false; onPick(c.id) },
+                    trailingIcon = if (c.id == chosen) { { Text("✓") } } else null)
+            }
+        }
+    }
 }
