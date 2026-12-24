@@ -39,8 +39,7 @@ export async function breedingPlanner(el) {
           : [own("litters_year", "Times one mother gives birth in a year", kind.litters_year, 12, 0.1), own("young_born", "Young born each time", kind.young_born, 25, 0.1)]),
         own("loss_pct", "Young that die before you sell them, of 100", loss, 80, 0.1))));
   };
-  const form = h("form", { class: "form" }, h("div", { class: "card" }, h("h2", null, "🐣 Plan breeding"),
-    h("p", { class: "muted small" }, "Say what you want to sell every month. The app works back to the parents, eggs, brooder, room and feed you need."),
+  const form = h("form", { class: "form" }, h("div", { class: "card" }, h("h2", null, "What do you want to sell?"),
     chips, h("div", { style: { height: "12px" } }), rows, err, h("div", { class: "modal-foot" }, show)));
   form.addEventListener("submit", async (e) => {
     e.preventDefault(); err.textContent = "";
@@ -54,7 +53,10 @@ export async function breedingPlanner(el) {
       clear(out).append(...result(p, feet, c)); out.scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (ex) { err.textContent = ex.message; clear(out); }
   });
-  draw(was); el.append(form, out);
+  draw(was);
+  el.append(h("div", { class: "page-head" }, h("div", null, h("h1", null, "🐣 Plan breeding"),
+    h("p", { class: "sub" }, "Say what you want to sell every month. The app works back to the parents, eggs, brooder, room and feed you need.")),
+    h("a", { class: "btn", href: "#/planning" }, "All plans")), form, out);
   if (was.sell_month) api.post(farmPath("/breeding/plan"), was).then((p) => clear(out).append(...result(p, feet, c))).catch(() => {});
 }
 

@@ -106,8 +106,10 @@ class FitsEveryScreenTest {
     /** Every button, tab, chip and amount now showing, checked against the rules above. */
     private fun check(place: String) {
         compose.waitForIdle()
-        for (node in compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true).fetchSemanticsNodes()) {
-            val words = node.config[SemanticsProperties.Text].joinToString { it.text }
+        // the bottom tabs' words are read out in full, so they are found by their layout, not by their text
+        val worded = SemanticsMatcher.keyIsDefined(SemanticsProperties.Text) or SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)
+        for (node in compose.onAllNodes(worded, useUnmergedTree = true).fetchSemanticsNodes()) {
+            val words = (node.config.getOrNull(SemanticsProperties.Text)?.map { it.text } ?: node.config.getOrNull(SemanticsProperties.ContentDescription) ?: continue).joinToString()
             if (!node.layoutInfo.isPlaced) continue // a row made ready before it is shown has no size yet
             if (!node.buttonAbove() && !Regex("[+−-]?₹[\\d,.]+").matches(words)) continue
             val root = generateSequence(node) { it.parent }.last().size.width
@@ -183,6 +185,13 @@ class FitsEveryScreenTest {
             }
             return found.onFirst()
         }
+        fun planningTab() {
+            on { m.openTab(Tab.Planning) }; compose.waitUntil(5_000) { m.planning != null }; Thread.sleep(500)
+            at("planning"); down("planning", 4)
+            assertTrue("what is coming is listed", row("Harvest: Well side").isDisplayed())
+            on { Ui.quickAdd = true }; at("planning add"); tools.runOnMainSync { Ui.quickAdd = false }; compose.waitForIdle()
+        }
+        tools.runOnMainSync { Folds.set(context, "pages", true) } // the list of every page, unfolded
         try {
             scenario.onActivity { it.setContent { FarmTheme { MainScreen(m) } } }
             compose.waitUntil(15_000) { m.dashboard != null && !m.busy }
@@ -224,7 +233,7 @@ class FitsEveryScreenTest {
                     on { m.open(Page.Place(ids.s("place"))) }; at("shed"); down("shed", 3)
                     tab("Money"); at("shed money"); down("shed money", 1); tab("Notes"); at("shed notes"); top()
                     tap("Edit"); at("edit shed"); down("edit shed", 4); shut(); on { m.back() }
-                    on { m.open(Page.Breeding) }; compose.waitUntil(5_000) { m.breedGuide != null }; at("breeding questions")
+                    planningTab(); on { m.open(Page.Breeding) }; compose.waitUntil(5_000) { m.breedGuide != null }; at("breeding questions")
                     on { m.breedForm.sell = "20" }; tap("I know my own results"); at("breeding own"); down("breeding own", 4)
                     on { m.workOutBreeding() }; compose.waitUntil(5_000) { !m.breedAsking }; at("breeding plan"); down("breeding plan", 16); on { m.back() }
                     on { m.open(Page.Planner()) }; at("questions"); down("questions", 6)
@@ -323,7 +332,7 @@ class FitsEveryScreenTest {
                 on { Ui.quickAdd = true }; tap("A death"); tap("Choose a day"); at("calendar")
                 return
             }
-            compose.waitForIdle(); Thread.sleep(1500); at("today"); down("today", 4)
+            compose.waitForIdle(); Thread.sleep(1500); at("today"); down("today", 7)
             press(t("Notifications")); at("bell")
             on { }; tools.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK); compose.waitForIdle()
 
@@ -335,8 +344,9 @@ class FitsEveryScreenTest {
             on { m.openSpecies(null) }; at("animals"); down("animals", 1)
             on { Ui.quickAdd = true }; at("quick add"); tools.runOnMainSync { Ui.quickAdd = false }
             on { m.openTab(Tab.Feed) }; at("feed"); down("feed", 3)
-            on { m.openTab(Tab.Plants) }; at("plants")
-            for (view in listOf("plots", "compost", "fodder")) { on { m.openCrops(view) }; at("crops $view") }
+            on { m.openFeed("fodder") }; at("fodder")
+            for (view in listOf("plots", "plants", "compost")) { on { m.openCrops(view) }; at("crops $view") }
+            planningTab()
 
             // The pages above the tabs, and every tab inside each of them.
             val feed = m.feedTracks.first().s("id")

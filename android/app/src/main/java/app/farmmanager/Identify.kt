@@ -160,7 +160,7 @@ fun IdentifyScreen(m: AppModel) {
                     CircularProgressIndicator(Modifier.padding(end = 12.dp), color = Leaf)
                     Column {
                         Text("Identifying…", fontWeight = FontWeight.Bold)
-                        Text(t("Your laptop's local agent is working on it. This can take a few minutes. You can leave this page: it stays under Recent identifications here and on the Plants tab."), fontSize = 13.sp, color = Muted)
+                        Text(t("Your laptop's local agent is working on it. This can take a few minutes. You can leave this page: it stays under Recent identifications here and under House plants on the Crops tab."), fontSize = 13.sp, color = Muted)
                     }
                 }
             }

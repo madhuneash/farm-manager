@@ -1,8 +1,26 @@
 package app.farmmanager
 
-/** More of [Words]: planning breeding, with the engine's own advice, stages and feeds. */
+/** More of [Words]: the Planning tab, and planning breeding, with the engine's own advice, stages and feeds. */
 internal object WordsBreeding {
     val all: Map<String, Pair<String, String>> = mapOf(
+        "Planning" to ("திட்டம்" to "योजना"),
+        "Make a plan" to ("திட்டம் போடுங்கள்" to "योजना बनाएँ"),
+        "Your land and animals in. Sheds, room, feed and first steps out." to ("உங்கள் நிலமும் விலங்குகளும் சொல்லுங்கள். கொட்டகை, இடம், தீவனம், முதல் வேலைகள் எல்லாம் கிடைக்கும்." to "अपनी ज़मीन और पशु बताइए। शेड, जगह, चारा और पहले कदम मिलेंगे।"),
+        "Say what you want to sell each month. See the parents, eggs, room and feed you need." to ("மாதம் எவ்வளவு விற்க வேண்டும் என்று சொல்லுங்கள். தேவையான பெற்றோர், முட்டை, இடம், தீவனம் தெரியும்." to "हर महीने कितना बेचना है, बताइए। ज़रूरी माता-पिता, अंडे, जगह और दाना दिखेगा।"),
+        "Your own jobs for any day ahead." to ("வரும் நாட்களுக்கான உங்கள் சொந்த வேலைகள்." to "आने वाले किसी भी दिन के आपके अपने काम।"),
+        "Coming up in %d days" to ("அடுத்த %d நாட்களில் வருபவை" to "अगले %d दिनों में आने वाले काम"),
+        "In the next 7 days" to ("அடுத்த 7 நாட்களில்" to "अगले 7 दिनों में"),
+        "In the next 30 days" to ("அடுத்த 30 நாட்களில்" to "अगले 30 दिनों में"),
+        "Nothing coming up yet. Births, vaccines, harvests and your reminders show here." to ("இன்னும் எதுவும் இல்லை. பிரசவம், தடுப்பூசி, அறுவடை, உங்கள் நினைவூட்டல்கள் இங்கே தெரியும்." to "अभी कुछ नहीं। ब्यांत, टीके, कटाई और आपके रिमाइंडर यहाँ दिखेंगे।"),
+        "Birth" to ("பிரசவம்" to "ब्यांत"),
+        "Eggs hatching" to ("முட்டை பொரிப்பு" to "अंडे फूटना"),
+        "Vaccine" to ("தடுப்பூசி" to "टीका"),
+        "Find any page" to ("எந்தப் பக்கத்தையும் தேடுங்கள்" to "कोई भी पेज खोजें"),
+        "Everything in the app, group by group." to ("செயலியில் உள்ள அனைத்தும், வகை வகையாக." to "ऐप में सब कुछ, समूह के अनुसार।"),
+        "Health and alerts" to ("உடல்நலம், எச்சரிக்கைகள்" to "सेहत और चेतावनियाँ"),
+        "Feed stock" to ("தீவன இருப்பு" to "चारे का स्टॉक"),
+        "🌽 Feed stock" to ("🌽 தீவன இருப்பு" to "🌽 चारे का स्टॉक"),
+        "🪴 House plants" to ("🪴 வீட்டுச் செடிகள்" to "🪴 घर के पौधे"),
         "Plan breeding" to ("இனப்பெருக்கத் திட்டம்" to "प्रजनन योजना"),
         "Say what you want to sell every month. The app works back to the parents, eggs, brooder, room and feed you need." to ("மாதந்தோறும் எவ்வளவு விற்க வேண்டும் என்று சொல்லுங்கள். தேவையான பெற்றோர், முட்டை, புரூடர், இடம், தீவனம் எல்லாவற்றையும் செயலி கணக்கிடும்." to "बताइए कि हर महीने कितने बेचने हैं। ऐप बताएगा कि कितने माता-पिता, अंडे, ब्रूडर, जगह और दाना चाहिए।"),
         "How many do you want to sell each month?" to ("மாதம் எத்தனை விற்க வேண்டும்?" to "हर महीने कितने बेचने हैं?"),

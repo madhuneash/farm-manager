@@ -80,6 +80,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -185,7 +186,7 @@ fun MainScreen(m: AppModel) {
     BackHandler(enabled = Ui.selecting) { Ui.clearSelection() }
     BackHandler(enabled = !Ui.selecting && m.page != null) { m.back() }
     BackHandler(enabled = !Ui.selecting && m.page == null && m.tab != Tab.Today) { m.openTab(Tab.Today) }
-    LaunchedEffect(m.page, m.tab, m.species, m.cropsView) { Ui.clearSelection() }
+    LaunchedEffect(m.page, m.tab, m.species, m.cropsView, m.feedView) { Ui.clearSelection() }
     // A new screen starts with the large title showing, wherever the last one was scrolled to.
     LaunchedEffect(pageKey(m)) { bar.state.heightOffset = 0f; bar.state.contentOffset = 0f }
     // What was said stays in the bell, already read; problems stay there unread.
@@ -279,8 +280,8 @@ private fun TabPages(m: AppModel) {
             Tab.Today -> TodayScreen(m)
             Tab.Animals -> AnimalsScreen(m)
             Tab.Feed -> FeedTabScreen(m)
-            Tab.Plants -> PlantsScreen(m)
             Tab.Crops -> CropsScreen(m)
+            Tab.Planning -> PlanningScreen(m)
         }
     }
 }
@@ -299,11 +300,11 @@ internal fun Modifier.enterMotion(): Modifier {
 /** What the + offers here: entries for this tab, this species, or this animal or batch. Null where it has nothing to add. */
 fun quickContext(m: AppModel): QuickContext? = when (val p = m.page) {
     null -> when (m.tab) {
-        Tab.Plants -> QuickContext(plants = true)
-        Tab.Crops -> if (m.cropsView == "plots") QuickContext(crops = true) else QuickContext(storeGroup = m.cropsView)
+        Tab.Crops -> when (m.cropsView) { "plots" -> QuickContext(crops = true); "plants" -> QuickContext(plants = true); else -> QuickContext(storeGroup = m.cropsView) }
+        Tab.Planning -> QuickContext(planning = true)
         Tab.Animals -> if (m.species == "bees") QuickContext(bees = true) else if (m.past) null else QuickContext(species = m.species)
         Tab.Today -> QuickContext()
-        Tab.Feed -> QuickContext(feed = true)
+        Tab.Feed -> if (m.feedView == "fodder") QuickContext(storeGroup = "fodder") else QuickContext(feed = true)
     }
     is Page.Animal -> m.detail?.optJSONObject("animal")?.takeIf { it.s("id") == p.id && it.s("status") !in gone }?.let {
         QuickContext(it.s("species_id"), "animal", p.id, listOf(it.s("nickname"), it.s("tag")).filter { s -> s.isNotEmpty() }.joinToString(" · "), female = it.s("sex") == "female", status = it.s("status"))
@@ -513,20 +514,19 @@ fun TodayScreen(m: AppModel) {
         }
         item { CropTiles(m) }
         item { PlantTiles(m) }
+        item { TasksPanel(m) }
+        item { AlertsPanel(m) }
         item {
             Panel(t("Quick actions")) {
                 ButtonRow {
                     GhostButton({ m.openSpecies(null) }) { ButtonText("🔎 " + t("Find an animal")) }
                     ScanButton(m, "🏷️ " + t("Scan a tag"))
                     GhostButton({ m.open(Page.Identify) }) { ButtonText("📷 " + t("Identify a plant")) }
-                    GhostButton({ m.openTab(Tab.Crops) }) { ButtonText("💧 " + t("Watering")) }
-                    GhostButton({ m.open(Page.Places()) }) { ButtonText("🏠 " + t("Sheds and ponds")) }
-                    if ((d.optJSONObject("counts")?.length() ?: 0) > 0) GhostButton({ m.newPlan(); m.open(Page.Planner()) }) { ButtonText("📐 " + t("Plan a farm")) }
-                    GhostButton({ m.open(Page.Breeding) }) { ButtonText("🐣 " + t("Plan breeding")) }
-                    if ((d.optJSONObject("counts")?.length() ?: 0) > 0) GhostButton({ m.open(Page.Feed) }) { ButtonText("🏷️ " + t("Feed prices")) }
+                    GhostButton({ m.open(Page.Help("", "", "")) }) { ButtonText("🩺 " + t("Ask for help")) }
                 }
             }
         }
+        item { AllPagesPanel(m) }
         d.optJSONObject("money")?.optJSONObject("totals")?.let { tot ->
             item {
                 Panel(t("Money, last 12 months")) {
@@ -537,8 +537,6 @@ fun TodayScreen(m: AppModel) {
                 }
             }
         }
-        item { AlertsPanel(m) }
-        item { TasksPanel(m) }
     }
 }
 
@@ -577,7 +575,7 @@ private fun CropTiles(m: AppModel) {
             }
             if (plots.size > MOST_TILES) Tile("🗺️", "${plots.size}", t("See all")) { m.openCrops("plots") }
             if (compost > 0) Tile("🪱", "$compost", t("Compost")) { m.openCrops("compost") }
-            if (fodder > 0) Tile("🌾", "$fodder", t("Fodder")) { m.openCrops("fodder") }
+            if (fodder > 0) Tile("🌾", "$fodder", t("Fodder")) { m.openFeed("fodder") }
         }
     }
 }
@@ -594,7 +592,7 @@ private fun PlantTiles(m: AppModel) {
                 val name = p.s("nickname").ifEmpty { p.s("name").ifEmpty { p.s("custom_name") } }
                 Tile(p.s("icon").ifEmpty { "🪴" }, due + name, p.s("room").ifEmpty { p.s("code") }) { m.open(Page.Plant(p.getString("id"))) }
             }
-            if (plants.size > MOST_TILES) Tile("🪴", "${plants.size}", t("See all")) { m.openTab(Tab.Plants) }
+            if (plants.size > MOST_TILES) Tile("🪴", "${plants.size}", t("See all")) { m.openCrops("plants") }
             Tile("📷", t("Identify"), t("a new plant")) { m.open(Page.Identify) }
         }
     }
@@ -786,63 +784,60 @@ private fun RemoveSheet(m: AppModel, items: List<Gone>, close: () -> Unit) {
     )
 }
 
-// ---------------------------------------------------------------- Plants
+// ---------------------------------------------------------------- House plants, on the Crops tab
 
-@Composable
-fun PlantsScreen(m: AppModel) {
-    val d = m.plants ?: return Loading()
+private fun LazyListScope.plantsList(m: AppModel, ctx: android.content.Context) {
+    val d = m.plants
+    if (d == null) { item { Loading() }; return }
     val plants = d.optJSONArray("plants").list { getJSONObject(it) }.filter { it.s("status") == "active" }
     val props = d.optJSONArray("propagations").list { getJSONObject(it) }.filter { it.s("stage") != "closed" }
-    val ctx = LocalContext.current
     val plantIds = plants.map { it.s("id") }
     fun plantName(id: String) = plants.firstOrNull { it.s("id") == id }?.let { it.s("nickname").ifEmpty { it.s("name") } } ?: id
     val plantBulk = listOf(
         BulkAction("💧", t("Watered")) { ids -> Ui.undoable(emptyList(), "💧 " + t("Watered %d plants").format(ids.size)) { ids.forEach { m.water(it, plantName(it)) } } },
         BulkAction("↗", t("Share")) { ids -> shareText(ctx, t("House plants"), ids.map { plantName(it) }) },
     )
-    LazyColumn(Modifier.fillMaxSize()) {
-        item {
-            Panel(t("House plants") + " (${plants.size})") {
-                Text(t("Take a photo of any plant to find out what it is and how to care for it, then add it to your list."), fontSize = 13.sp, color = Muted)
-                Spacer(Modifier.height(6.dp))
-                PopButton({ m.open(Page.Identify) }, modifier = Modifier.fillMaxWidth()) { ButtonText("📷 " + t("Identify a plant from a photo"), "📷 " + t("Identify a plant")) }
-                if (canSetUp(m)) GhostButton({ Ui.sheet = { close -> NewPlantForm(m, close) } }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText("＋ " + t("Add a plant by name")) }
+    item {
+        Panel(t("House plants") + " (${plants.size})") {
+            Text(t("Take a photo of any plant to find out what it is and how to care for it, then add it to your list."), fontSize = 13.sp, color = Muted)
+            Spacer(Modifier.height(6.dp))
+            PopButton({ m.open(Page.Identify) }, modifier = Modifier.fillMaxWidth()) { ButtonText("📷 " + t("Identify a plant from a photo"), "📷 " + t("Identify a plant")) }
+            if (canSetUp(m)) GhostButton({ Ui.sheet = { close -> NewPlantForm(m, close) } }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText("＋ " + t("Add a plant by name")) }
+        }
+    }
+    if (plants.isEmpty()) item { Empty(t("No house plants yet. Identify one from a photo, or tap + to add it."), "🪴", "📷 " + t("Identify a plant")) { m.open(Page.Identify) } }
+    if (m.idList.isNotEmpty()) item {
+        // Open the Identify page on that request, so results are always one tap away.
+        RecentIdsLink(m)
+    }
+    items(plants, key = { it.s("id") }) { p ->
+        val s = p.optJSONObject("schedule")
+        val status = s?.s("water_status").orEmpty()
+        val name = p.s("nickname").ifEmpty { p.s("name") }
+        val water = { Ui.undoable(emptyList(), "💧 " + t("Watered %s").format(name)) { m.water(p.getString("id"), name) } }
+        SwipeRow(p.s("id"), if (!Ui.selecting) SwipeAction("💧", t("Watered"), Palette.Teal, ask = t("Mark %s as watered today?").format(name), yes = t("Yes, watered")) { water() } else null, null) {
+            ListCard("plants", p.s("id"), plantIds, plantBulk, { m.open(Page.Plant(p.getString("id"))) }) {
+                Box(Modifier.size(48.dp).clip(CircleShape).background(Palette.CardHigh), contentAlignment = Alignment.Center) {
+                    Text(p.s("icon").ifEmpty { "🪴" }, fontSize = 26.sp)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(name, style = MaterialTheme.typography.titleMedium)
+                    Text(listOf(p.s("code"), p.s("room")).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 12.sp, color = Muted)
+                    Text(waterStatus(s), fontSize = 13.sp)
+                    if (s?.s("feed_status") == "due") Text("🧪 " + t("Feed due"), fontSize = 13.sp)
+                    if (s?.s("light_match") == "too_dark") Text("🌥️ " + t("Wants more light"), fontSize = 13.sp)
+                }
+                val thirsty = status == "due" || status == "unknown"
+                if (thirsty) PopButton({ water() }, shape = CircleShape) { Text("💧", maxLines = 1, modifier = Modifier.semantics { contentDescription = t("Watered") }) }
+                else GhostButton({ water() }) { Text("💧", maxLines = 1, modifier = Modifier.semantics { contentDescription = t("Watered") }) }
             }
         }
-        if (plants.isEmpty()) item { Empty(t("No house plants yet. Identify one from a photo, or tap + to add it."), "🪴", "📷 " + t("Identify a plant")) { m.open(Page.Identify) } }
-        if (m.idList.isNotEmpty()) item {
-            // Open the Identify page on that request, so results are always one tap away.
-            RecentIdsLink(m)
-        }
-        items(plants, key = { it.s("id") }) { p ->
-            val s = p.optJSONObject("schedule")
-            val status = s?.s("water_status").orEmpty()
-            val name = p.s("nickname").ifEmpty { p.s("name") }
-            val water = { Ui.undoable(emptyList(), "💧 " + t("Watered %s").format(name)) { m.water(p.getString("id"), name) } }
-            SwipeRow(p.s("id"), if (!Ui.selecting) SwipeAction("💧", t("Watered"), Palette.Teal, ask = t("Mark %s as watered today?").format(name), yes = t("Yes, watered")) { water() } else null, null) {
-                ListCard("plants", p.s("id"), plantIds, plantBulk, { m.open(Page.Plant(p.getString("id"))) }) {
-                    Box(Modifier.size(48.dp).clip(CircleShape).background(Palette.CardHigh), contentAlignment = Alignment.Center) {
-                        Text(p.s("icon").ifEmpty { "🪴" }, fontSize = 26.sp)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(name, style = MaterialTheme.typography.titleMedium)
-                        Text(listOf(p.s("code"), p.s("room")).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 12.sp, color = Muted)
-                        Text(waterStatus(s), fontSize = 13.sp)
-                        if (s?.s("feed_status") == "due") Text("🧪 " + t("Feed due"), fontSize = 13.sp)
-                        if (s?.s("light_match") == "too_dark") Text("🌥️ " + t("Wants more light"), fontSize = 13.sp)
-                    }
-                    val thirsty = status == "due" || status == "unknown"
-                    if (thirsty) PopButton({ water() }, shape = CircleShape) { Text("💧", maxLines = 1, modifier = Modifier.semantics { contentDescription = t("Watered") }) }
-                    else GhostButton({ water() }) { Text("💧", maxLines = 1, modifier = Modifier.semantics { contentDescription = t("Watered") }) }
-                }
-            }
-        }
-        if (props.isNotEmpty()) item {
-            Panel(t("Propagation batches")) {
-                props.forEach { pr ->
-                    Text("${pr.s("code")} · ${pr.s("name")}: " + t("%d of %d rooted, %d ready to sell").format(pr.optInt("rooted"), pr.optInt("started"), pr.optInt("sellable")))
-                }
+    }
+    if (props.isNotEmpty()) item {
+        Panel(t("Propagation batches")) {
+            props.forEach { pr ->
+                Text("${pr.s("code")} · ${pr.s("name")}: " + t("%d of %d rooted, %d ready to sell").format(pr.optInt("rooted"), pr.optInt("started"), pr.optInt("sellable")))
             }
         }
     }
@@ -909,14 +904,16 @@ fun waterLine(p: JSONObject): Pair<String, Boolean>? {
 fun CropsScreen(m: AppModel) {
     val plots = m.plots.list { getJSONObject(it) }
     if (m.plots == null) return Loading()
+    val ctx = LocalContext.current
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             ChipRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                listOf("plots" to "🌱 Plots", "compost" to "🪱 Compost", "fodder" to "🌾 Fodder").forEach { (k, l) ->
+                listOf("plots" to "🌱 Plots", "plants" to "🪴 House plants", "compost" to "🪱 Compost").forEach { (k, l) ->
                     PickChip(selected = m.cropsView == k, onClick = { m.cropsView = k }, label = { ChipText(t(l)) })
                 }
             }
         }
+        if (m.cropsView == "plants") { plantsList(m, ctx); return@LazyColumn }
         if (m.cropsView != "plots") { storesList(m, m.cropsView); return@LazyColumn }
         item {
             LandCard(m)

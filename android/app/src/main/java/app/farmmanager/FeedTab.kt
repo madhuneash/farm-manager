@@ -62,6 +62,12 @@ fun FeedTabScreen(m: AppModel) {
     var move by remember { mutableStateOf<Pair<JSONObject, String>?>(null) }
     LazyColumn(Modifier.fillMaxSize()) {
         item {
+            ChipRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                listOf("feed" to "🌽 Feed stock", "fodder" to "🌾 Fodder").forEach { (k, l) -> PickChip(m.feedView == k, { m.feedView = k }, label = { ChipText(t(l)) }) }
+            }
+        }
+        if (m.feedView == "fodder") { storesList(m, "fodder"); item { Spacer(Modifier.height(90.dp)) }; return@LazyColumn }
+        item {
             Panel("🌾 " + t("Feed")) {
                 val low = feeds.count { it.optBoolean("low") }
                 val monthly = feeds.sumOf { it.optLong("monthly_cost_minor") }

@@ -105,11 +105,11 @@ fun OfflineBadge(m: AppModel) {
 /** Everything the + can add. [group] is its heading in a long menu; [manager] ones are for owners and managers. */
 enum class Quick(val icon: String, val label: String, val group: String, val manager: Boolean = false) {
     Eggs("🥚", "Eggs collected", "Every day"), Milk("🥛", "Milk", "Every day"), Feed("🌾", "Feed used", "Every day"), Work("📝", "Log work", "Every day"), Trees("🌳", "Trees died or replaced", "Every day"),
-    Water("💧", "Water test", "Every day"), Note("📝", "A note", "Every day"), Reminder("🔔", "A reminder", "Every day"),
+    Water("💧", "Water test", "Every day"), Note("📝", "A note", "Every day"), Reminder("🔔", "A reminder", "Planning"),
     Help("🩺", "Ask for help", "Health"), Treatment("💊", "Medicine or deworming", "Health"), Vaccines("💉", "Vaccines", "Health"), Weigh("⚖️", "Weight", "Health"), Condition("🏷️", "Sick or well", "Health"),
     Heat("💗", "Heat seen", "Breeding"), Mating("💞", "Mating / AI", "Breeding"), PregCheck("🩺", "Pregnancy check", "Breeding"), Birth("🍼", "A birth", "Breeding"),
     LostPregnancy("💔", "Lost pregnancy", "Breeding"), DryOff("🥛", "Stopped milking", "Breeding"), Candling("🔦", "Eggs checked by light", "Breeding"), Hatch("🐣", "Eggs hatched", "Breeding"),
-    KeepBreeder("⭐", "Keep one as a breeder", "Breeding"), PlanBreeding("🐣", "Plan breeding", "Breeding"),
+    KeepBreeder("⭐", "Keep one as a breeder", "Breeding"), PlanBreeding("🐣", "Plan breeding", "Planning"),
     AddMore("➕", "More added", "Changes"), Stage("📈", "New stage", "Changes"), Move("🚚", "Move to another place", "Changes"), Split("➗", "Split the batch", "Changes"),
     FeedBought("🛒", "Feed bought", "Money"), Expense("💸", "An expense", "Money"), Income("💵", "Money received", "Money", true),
     Sale("💰", "A sale", "Leaving the farm"), Death("🕊️", "A death", "Leaving the farm"), Cull("✂️", "Culled", "Leaving the farm"),
@@ -117,7 +117,7 @@ enum class Quick(val icon: String, val label: String, val group: String, val man
     NewAnimal("➕", "New animal", "New on the farm"), NewBatch("🐣", "New flock or batch", "New on the farm"), Breeder("🐓", "New breeding bird", "New on the farm"),
     NewFish("🐟", "New fish batch", "New on the farm"), NewHive("🐝", "New bee box", "New on the farm", true), NewPlot("🌱", "New crop plot", "New on the farm", true),
     Identify("📷", "Identify and add a plant", "New on the farm"), NewPlant("🪴", "New house plant", "New on the farm", true), NewStock("🌾", "New feed or other stock", "New on the farm", true),
-    NewPlace("🏠", "New shed, pen or pond", "New on the farm", true), PlanFarm("📐", "Plan a new farm", "New on the farm", true), NewCompost("🪱", "New compost bed", "New on the farm", true), NewFodder("🌿", "New fodder store", "New on the farm", true),
+    NewPlace("🏠", "New shed, pen or pond", "New on the farm", true), PlanFarm("📐", "Plan a new farm", "Planning", true), NewCompost("🪱", "New compost bed", "New on the farm", true), NewFodder("🌿", "New fodder store", "New on the farm", true),
 }
 
 /** What a reminder added from this + is on: the page's animal, hive, plot or plant, or the farm. */
@@ -137,7 +137,7 @@ fun QuickContext.helpPage(): Page.Help = when {
 data class QuickContext(
     val species: String? = null, val subjectType: String? = null, val subjectId: String? = null,
     val label: String = "", val female: Boolean = false, val plants: Boolean = false, val crops: Boolean = false,
-    val bees: Boolean = false, val storeGroup: String? = null, val feed: Boolean = false,
+    val bees: Boolean = false, val storeGroup: String? = null, val feed: Boolean = false, val planning: Boolean = false,
     val trees: Boolean = false, // a plot with trees to count
     val status: String = "", // the animal's status, or the batch's stage
 )
@@ -146,7 +146,7 @@ internal val mammals = setOf("cow", "buffalo", "goat", "sheep", "pig", "horse", 
 private val litters = setOf("rabbit") // young kept as a litter; breeders have their own IDs
 
 /** The entries that fit where the + was pressed. Every place offers a reminder. */
-fun quickOptions(c: QuickContext): List<Quick> = baseOptions(c) + listOfNotNull(Quick.Help.takeIf { !c.feed && !(c.plants && c.subjectId == null) && c.subjectType != "location" }, Quick.Reminder.takeIf { c.subjectType != "location" })
+fun quickOptions(c: QuickContext): List<Quick> = baseOptions(c) + listOfNotNull(Quick.Help.takeIf { !c.feed && !c.planning && !(c.plants && c.subjectId == null) && c.subjectType != "location" }, Quick.Reminder.takeIf { c.subjectType != "location" })
 
 private fun baseOptions(c: QuickContext): List<Quick> {
     val sp = c.species
@@ -157,6 +157,7 @@ private fun baseOptions(c: QuickContext): List<Quick> {
         c.subjectType == "houseplant" -> listOf(Quick.Note, Quick.Expense, Quick.Income)
         c.subjectType == "location" -> listOf(Quick.Expense, Quick.Note)
         c.plants -> listOf(Quick.Identify, Quick.NewPlant, Quick.Expense)
+        c.planning -> listOf(Quick.PlanFarm, Quick.PlanBreeding)
         c.feed -> listOf(Quick.Feed, Quick.FeedBought, Quick.NewStock)
         c.crops -> listOf(Quick.NewPlot, Quick.Expense, Quick.Income)
         c.subjectType == "animal" -> listOfNotNull(

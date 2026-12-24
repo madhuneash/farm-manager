@@ -6,7 +6,7 @@ import { h, modal, field, formData, busy, toast, today, fmtDate, relDays, empty,
 import { farmPath, isManager, cur } from "../state.js";
 import { notesCard } from "./notes.js";
 import { writtenCard } from "./written.js";
-import { rerender, go } from "../app.js";
+import { rerender, go, markNav } from "../app.js";
 import { correctable, holdHint } from "./correct.js";
 
 const LOG = {
@@ -17,21 +17,24 @@ const STAGE = { making: "⏳ Making", ready: "✅ Ready", in_use: "🟢 In use",
 const kg = (v) => `${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 1 })} kg`;
 const days = (d) => d == null ? "—" : `${d} day${d === 1 ? "" : "s"}`;
 
-export async function storesPage(el) {
+// storesPage shows the fodder (with the feed), the compost (with the crops), or both.
+export async function storesPage(el, only = "") {
   const data = await api.get(farmPath("/stores"));
   const s = data.stores, b = s.fodder;
   el.append(h("div", { class: "page-head" },
-    h("div", null, h("h1", null, "🪱 Fodder & compost"), h("p", { class: "sub" }, "Vermicompost, compost, silage, hay and green fodder")),
+    h("div", null, h("h1", null, only === "fodder" ? "🌾 Fodder" : only === "compost" ? "🪱 Compost" : "🪱 Fodder & compost"),
+      h("p", { class: "sub" }, { fodder: "Silage, hay, straw and green fodder, and how long it lasts", compost: "Vermicompost and compost for your plots" }[only] || "Vermicompost, compost, silage, hay and green fodder")),
     isManager() ? h("div", { class: "row" },
-      h("button", { class: "btn primary", onclick: () => storeModal(null, s, "compost") }, "＋ Compost bed"),
-      h("button", { class: "btn primary", onclick: () => storeModal(null, s, "fodder") }, "＋ Fodder store")) : null));
+      only === "fodder" ? null : h("button", { class: "btn primary", onclick: () => storeModal(null, s, "compost") }, "＋ Compost bed"),
+      only === "compost" ? null : h("button", { class: "btn primary", onclick: () => storeModal(null, s, "fodder") }, "＋ Fodder store")) : null));
 
   el.append(h("div", { class: "stats stagger" },
-    stat("🌿", b.green_left_kg ? days(b.green_days) : "None now", "Green fodder lasts", `${kg(b.green_left_kg)} for ${kg(b.green_need_kg)} a day${b.green_coming_kg ? ` · ${kg(b.green_coming_kg)} silage fermenting` : ""}`),
-    stat("🌾", b.dry_left_kg ? days(b.dry_days) : "None now", "Dry fodder lasts", `${kg(b.dry_left_kg)} for ${kg(b.dry_need_kg)} a day`),
-    stat("🪱", kg(b.compost_left_kg), "Compost to use", [b.compost_ready ? `${b.compost_ready} ready to harvest` : null, b.compost_making ? `${b.compost_making} making` : null].filter(Boolean).join(" · ") || (s.stores.some((x) => x.group === "compost") ? "from your beds" : "no beds yet"))));
+    only === "compost" ? null : stat("🌿", b.green_left_kg ? days(b.green_days) : "None now", "Green fodder lasts", `${kg(b.green_left_kg)} for ${kg(b.green_need_kg)} a day${b.green_coming_kg ? ` · ${kg(b.green_coming_kg)} silage fermenting` : ""}`),
+    only === "compost" ? null : stat("🌾", b.dry_left_kg ? days(b.dry_days) : "None now", "Dry fodder lasts", `${kg(b.dry_left_kg)} for ${kg(b.dry_need_kg)} a day`),
+    only === "fodder" ? null : stat("🪱", kg(b.compost_left_kg), "Compost to use", [b.compost_ready ? `${b.compost_ready} ready to harvest` : null, b.compost_making ? `${b.compost_making} making` : null].filter(Boolean).join(" · ") || (s.stores.some((x) => x.group === "compost") ? "from your beds" : "no beds yet"))));
 
   for (const [group, title, ico] of [["compost", "Compost and vermicompost", "🪱"], ["fodder", "Fodder stores", "🌾"]]) {
+    if (only && only !== group) continue;
     const items = s.stores.filter((x) => x.group === group);
     el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, `${ico} ${title}`),
       items.length ? h("div", { class: "list" }, items.map(storeRow))
@@ -39,7 +42,7 @@ export async function storesPage(el) {
           isManager() ? h("button", { class: "btn", onclick: () => storeModal(null, s, group) }, "＋ Add") : null)));
   }
 
-  el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, "🐄 What the animals eat"),
+  if (only !== "compost") el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, "🐄 What the animals eat"),
     b.needs.length ? h("table", { class: "table" },
       h("thead", null, h("tr", null, h("th", null, "Animals"), h("th", null, "Head"), h("th", null, "Green a day"), h("th", null, "Dry a day"))),
       h("tbody", null, b.needs.map((n) => h("tr", null, h("td", null, label(n.species)), h("td", null, String(n.head)), h("td", null, kg(n.green_kg)), h("td", null, kg(n.dry_kg))))))
@@ -48,7 +51,7 @@ export async function storesPage(el) {
       b.sources.flatMap((u, i) => [i ? ", " : "Sources: ", h("a", { href: u, target: "_blank", rel: "noopener" }, new URL(u).hostname)]))));
 
   el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, "📖 Guide"),
-    h("div", { class: "list" }, s.kinds.map((k) => h("div", { class: "item" }, h("span", { class: "ico" }, k.icon),
+    h("div", { class: "list" }, s.kinds.filter((k) => !only || k.group === only).map((k) => h("div", { class: "item" }, h("span", { class: "ico" }, k.icon),
       h("div", { class: "main-text" }, h("div", { class: "title" }, k.name),
         h("div", { class: "meta" }, [k.ready_days ? `ready in about ${k.ready_days} days` : "ready at once", k.water_every_days ? `check moisture every ${k.water_every_days} days` : null,
           k.turn_every_days ? `turn every ${k.turn_every_days} days` : null].filter(Boolean).join(" · ")),
@@ -78,8 +81,9 @@ export async function storeProfile(el, id) {
   const [data, all] = await Promise.all([api.get(farmPath(`/stores/${id}`)), api.get(farmPath("/stores"))]);
   const x = data.store, compost = x.group === "compost";
   const open = x.stage !== "closed";
+  markNav(x.group);
   el.append(h("div", { class: "page-head" },
-    h("div", null, h("a", { href: "#/stores", class: "small" }, "← Fodder & compost"),
+    h("div", null, h("a", { href: compost ? "#/compost" : "#/fodder", class: "small" }, compost ? "← Compost" : "← Fodder"),
       h("h1", null, `${x.icon} ${nameAndCode(x)}`),
       h("p", { class: "sub" }, [x.kind_name, x.crop, x.site, STAGE[x.stage]].filter(Boolean).join(" · "))),
     h("div", { class: "row" },

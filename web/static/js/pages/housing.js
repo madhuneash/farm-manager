@@ -35,7 +35,7 @@ function roomText(l) {
 }
 const roomBar = (l) => l.limit ? h("div", { class: "progress", style: { marginTop: "6px" } }, h("span", { style: { width: `${Math.min(100, (l.count / l.limit) * 100)}%`, ...(l.state === "over" ? { background: "var(--bad, #e11d48)" } : {}) } })) : null;
 
-// housingPage lists the places, all or one kind of animal's, and the plans kept.
+// housingPage lists the places, all or one kind of animal's.
 export async function housingPage(el, [sp = ""]) {
   const [d] = await Promise.all([api.get(farmPath("/housing")), loadUnit()]);
   const list = d.places.filter((l) => !sp || l.species_id === sp || l.living.some((r) => r.species_id === sp));
@@ -54,9 +54,6 @@ export async function housingPage(el, [sp = ""]) {
       h("div", { style: { marginTop: "8px" } }, roomText(l)), roomBar(l),
       l.invested_minor ? h("div", { class: "faint small", style: { marginTop: "6px" } }, `Invested: ${money(l.invested_minor, d.currency)}`) : null)))
       : empty("🏠", "No sheds, pens or ponds yet.")));
-  if (!sp && d.plans.length) el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, "📐 Your farm plans"),
-    h("div", { class: "list" }, d.plans.map((p) => h("a", { class: "item", href: `#/planner/${p.id}` }, h("span", { class: "ico" }, "📐"),
-      h("div", { class: "main-text" }, h("div", { class: "title" }, p.name), h("div", { class: "meta" }, fmtDate(p.created_at.slice(0, 10)) + (p.built_at ? " · sheds added" : ""))))))));
 }
 
 function wayGuide(w, feet) {
@@ -170,7 +167,7 @@ let draft = null, asked = null; // what was typed, and the land unit it was type
 export async function plannerPage(el, [id = ""]) {
   const [{ guide }] = await Promise.all([api.get(farmPath("/housing")), loadUnit()]);
   el.append(h("div", { class: "page-head" }, h("div", null, h("h1", null, "📐 Plan a farm"), h("p", { class: "sub" }, "Your land and animals in, a drawn farm out")),
-    h("a", { class: "btn", href: "#/housing" }, "Sheds & ponds")));
+    h("a", { class: "btn", href: "#/planning" }, "All plans")));
   const body = h("div", { class: "stack" });
   el.append(body);
   if (id) { const p = await api.get(farmPath("/farm-plans/" + id)); draft = null; showPlan(body, p, guide, landUnit || "cent"); } else askPlan(body, guide, draft, "");
@@ -250,7 +247,7 @@ function showPlan(body, p, guide, unit) {
   };
   const drop = async () => {
     if (!(await confirmBox("Remove this plan?", "Sheds already added from it stay on your farm.", "Yes, remove it"))) return;
-    try { await api.del(farmPath("/farm-plans/" + p.id)); toast("Plan removed"); go("housing"); } catch (ex) { toast(ex.message, "bad"); }
+    try { await api.del(farmPath("/farm-plans/" + p.id)); toast("Plan removed"); go("planning"); } catch (ex) { toast(ex.message, "bad"); }
   };
   const advice = (title, list, ordered) => list.length ? h("div", { class: "card" }, h("h2", null, title), h("div", { class: "list" }, list.map((x, i) => h("div", { class: "item" }, h("span", { class: "ico" }, ordered ? String(i + 1) : x.icon),
     h("div", { class: "main-text" }, h("div", { class: "title" }, x.title), h("div", { class: "small muted" }, x.detail || "")))))) : null;

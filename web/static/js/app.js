@@ -22,33 +22,39 @@ import { helpPage } from "./pages/help.js";
 import { plantsPage, houseplantProfile, guidePage, plantModal, plantBook } from "./pages/plants.js";
 import { apiaryPage, hiveProfile, hiveModal } from "./pages/apiary.js";
 import { remindersPage, noteModal } from "./pages/notes.js";
+import { planningPage } from "./pages/planning.js";
 import { storesPage, storeProfile, storeModal } from "./pages/stores.js";
 
 const app = document.getElementById("app");
 
+// The menu, group by group. [short] is the label in the narrow bottom bar.
 const NAV = [
-  { path: "dashboard", label: "Dashboard", ico: "🏡" },
-  { path: "animals", label: "Animals", ico: "🐄" },
-  { path: "housing", label: "Sheds & ponds", ico: "🏠" },
-  { path: "breeding", label: "Breeding", ico: "💞" },
-  { path: "health", label: "Health & alerts", ico: "💉" },
-  { path: "money", label: "Money", ico: "💰", manager: true },
-  { path: "stock", label: "Feed & stock", ico: "🌾" },
-  { path: "fish", label: "Fish & water", ico: "🐟" },
-  { path: "crops", label: "Crops & land", ico: "🌱" },
-  { path: "plants", label: "House plants", ico: "🪴" },
-  { path: "apiary", label: "Apiary", ico: "🐝" },
-  { path: "reminders", label: "Reminders", ico: "🔔" },
-  { path: "stores", label: "Fodder & compost", ico: "🪱" },
-  { path: "farm", label: "Farm setup", ico: "⚙️" },
+  { path: "dashboard", label: "Today", ico: "🏡", group: "" },
+  { path: "planning", label: "Coming up", ico: "🗓️", group: "Planning", short: "Planning" },
+  { path: "planner", label: "Plan a farm", ico: "📐", group: "Planning" },
+  { path: "breeding/plan", label: "Plan breeding", ico: "🐣", group: "Planning" },
+  { path: "reminders", label: "Reminders", ico: "🔔", group: "Planning" },
+  { path: "animals", label: "All animals", ico: "🐄", group: "Animals", short: "Animals" },
+  { path: "apiary", label: "Bees", ico: "🐝", group: "Animals" },
+  { path: "fish", label: "Fish & water", ico: "🐟", group: "Animals" },
+  { path: "housing", label: "Sheds & ponds", ico: "🏠", group: "Animals" },
+  { path: "breeding", label: "Mating & births", ico: "💞", group: "Animals" },
+  { path: "health", label: "Health & alerts", ico: "💉", group: "Animals" },
+  { path: "stock", label: "Feed & stock", ico: "🌽", group: "Feed" },
+  { path: "fodder", label: "Fodder", ico: "🌾", group: "Feed" },
+  { path: "crops", label: "Crops & land", ico: "🌱", group: "Crops", short: "Crops" },
+  { path: "plants", label: "House plants", ico: "🪴", group: "Crops", short: "Plants" },
+  { path: "compost", label: "Compost", ico: "🪱", group: "Crops" },
+  { path: "money", label: "Money", ico: "💰", group: "Money and setup", manager: true },
+  { path: "farm", label: "Farm setup", ico: "⚙️", group: "Money and setup", short: "Farm" },
 ];
-const MOBILE_NAV = ["dashboard", "animals", "crops", "money", "farm"];
+const MOBILE_NAV = ["dashboard", "animals", "crops", "planning"];
 // A home with no animals (house plants only) gets a plant-first menu.
 const HOME_NAV = ["dashboard", "plants", "money", "farm"];
 const HOME_HIDE = ["animals", "breeding", "health", "fish", "stock"];
 const homeMode = () => !enabledSpecies().length;
 // SECTION maps a detail route to the menu entry it belongs to.
-const SECTION = { animal: "animals", batch: "animals", plot: "crops", "past-trees": "crops", houseplant: "plants", "plant-guide": "plants", hive: "apiary", store: "stores", help: "health", place: "housing", planner: "housing" };
+const SECTION = { animal: "animals", batch: "animals", plot: "crops", "past-trees": "crops", houseplant: "plants", "plant-guide": "plants", hive: "apiary", store: "compost", stores: "compost", help: "health", place: "housing" };
 
 const routes = {
   dashboard: dashboardPage,
@@ -70,7 +76,10 @@ const routes = {
   apiary: apiaryPage,
   hive: (el, [id]) => hiveProfile(el, id),
   reminders: remindersPage,
-  stores: storesPage,
+  stores: (el) => storesPage(el),
+  fodder: (el) => storesPage(el, "fodder"),
+  compost: (el) => storesPage(el, "compost"),
+  planning: planningPage,
   store: (el, [id]) => storeProfile(el, id),
   housing: housingPage,
   place: (el, [id]) => placePage(el, id),
@@ -157,7 +166,7 @@ async function render() {
   if (!state.farm) await openFarm(savedFarmId());
   if (ticket !== rendering) return;
 
-  const main = shell(route);
+  const main = shell(route, args);
   const handler = routes[route] || dashboardPage;
   if (route === "money" && !isManager()) { go("dashboard"); return; }
   try {
@@ -176,16 +185,36 @@ function afterLogin() {
   if (after) location.hash = after; else render();
 }
 
-function shell(route) {
+// markNav lights up a menu entry, for a page that only knows its group once it has loaded.
+export function markNav(path) {
+  for (const a of document.querySelectorAll(".side .nav a")) a.classList.toggle("active", a.getAttribute("href") === "#/" + path);
+  showActive();
+}
+
+// showActive scrolls a long menu, never the page, so the open page's entry is in view.
+function showActive() {
+  const nav = document.querySelector(".side .nav"), on = nav?.querySelector("a.active");
+  if (on) nav.scrollTop = Math.max(0, on.offsetTop - nav.offsetTop - nav.clientHeight + on.offsetHeight + 40);
+}
+
+function shell(route, args = []) {
   clear(app);
-  const section = SECTION[route] || route;
+  document.querySelector(".fab-menu")?.remove(); // it belongs to the page it was opened on
+  const section = route === "breeding" && args[0] === "plan" ? "breeding/plan" : SECTION[route] || route;
   const navItems = () => {
     const list = NAV.filter((n) => (!n.manager || isManager()) && !(homeMode() && HOME_HIDE.includes(n.path)));
-    return homeMode() ? [...list.filter((n) => n.path === "dashboard" || n.path === "plants"), ...list.filter((n) => n.path !== "dashboard" && n.path !== "plants")] : list;
+    // A home's own plants come first; the groups stay whole.
+    return homeMode() ? [...list.filter((n) => !n.group), ...list.filter((n) => n.group === "Crops"), ...list.filter((n) => n.group && n.group !== "Crops")] : list;
   };
-  const navLinks = () => navItems().map((n) =>
-    h("a", { href: "#/" + n.path, class: section === n.path ? "active" : "" },
-      h("span", { class: "ico" }, n.ico), h("span", null, n.label)));
+  const navLinks = () => {
+    const out = [];
+    let group = "";
+    for (const n of navItems()) {
+      if (n.group !== group) { group = n.group; if (group) out.push(h("div", { class: "nav-head" }, group)); }
+      out.push(h("a", { href: "#/" + n.path, class: section === n.path ? "active" : "" }, h("span", { class: "ico" }, n.ico), h("span", null, n.label)));
+    }
+    return out;
+  };
 
   const farmSelect = h("select", { class: "farm-select", "aria-label": "Farm", onchange: async (e) => {
     if (e.target.value === "__new") {
@@ -227,12 +256,13 @@ function shell(route) {
   const mobile = navItems().filter((n) => pick.includes(n.path)).sort((a, b) => pick.indexOf(a.path) - pick.indexOf(b.path)).slice(0, 4);
   const inMore = !mobile.some((n) => n.path === section);
   app.append(h("nav", { class: "bottom-nav" }, mobile.map((n) =>
-    h("a", { href: "#/" + n.path, class: section === n.path ? "active" : "" }, h("span", { class: "ico" }, n.ico), n.path === "plants" ? "Plants" : n.label.split(" ")[0])),
+    h("a", { href: "#/" + n.path, class: section === n.path ? "active" : "" }, h("span", { class: "ico" }, n.ico), n.short || n.label)),
   h("a", { href: "#", class: inMore ? "active" : "", onclick: (e) => {
     e.preventDefault();
     const m = modal({ title: "All pages", icon: "☰", body: h("div", { class: "nav more-nav", onclick: (ev) => { if (ev.target.closest("a")) m.close(); } }, navLinks()) });
   } }, h("span", { class: "ico" }, "☰"), "More")));
   app.append(fab());
+  showActive();
   return view;
 }
 
@@ -264,29 +294,38 @@ function fab() {
   const item = (label, fn) => h("button", { class: "btn", onclick: () => { close(); fn(); } }, label);
   const btn = h("button", { class: "fab", title: "Quick add", "aria-label": "Quick add", onclick: () => {
     if (menu) return close();
-    const farmItems = homeMode() ? [] : [
-      item("🐄 Add animal", () => addAnimalModal()),
-      item("👥 Add batch / flock / fish lot", () => addBatchModal()),
-      item("🐓 Add breeding bird", () => addAnimalModal("", true)),
-      isManager() ? item("🐝 Add bee box", async () => hiveModal(null, (await api.get(farmPath("/apiary"))).apiary)) : null,
-      item("📝 Record an event", () => quickEventModal()),
-      isManager() ? item("💉 Add a vaccine", () => vaccineModal()) : null];
-    menu = h("div", { class: "fab-menu" },
-      item("🔔 Add a task", () => noteModal({ type: "farm", id: "", label: "" }, null, rerender)),
-      isManager() ? item("🪴 Add house plant", async () => plantModal(null, await plantBook())) : null,
-      item("📷 Identify a plant", () => go("plants?tab=identify")),
-      ...farmItems,
-      item("💸 Add expense" + (isManager() ? " / income" : ""), () => addMoneyModal()),
-      homeMode() ? null : item("💧 Water test", () => waterModal()),
-      isManager() && !homeMode() ? item("🌱 Add crop plot", async () => plotModal(null, await api.get(farmPath("/land")))) : null,
-      ...(isManager() && !homeMode() ? [
-        item("🌾 Add feed or other stock", () => itemModal()),
-        item("💊 Add a medicine", () => addProductModal()),
-        item("🏠 Add shed, pen or pond", () => placeModal()),
-        item("📐 Plan a new farm", () => go("planner")),
-        item("🐣 Plan breeding", () => go("breeding/plan")),
-        item("🪱 Add compost bed", async () => storeModal(null, (await api.get(farmPath("/stores"))).stores, "compost")),
-        item("🌿 Add fodder store", async () => storeModal(null, (await api.get(farmPath("/stores"))).stores, "fodder"))] : []));
+    const farm = !homeMode(), boss = isManager();
+    const stores = async () => (await api.get(farmPath("/stores"))).stores;
+    const groups = [
+      ["Every day", [
+        farm && item("📝 Record an event", () => quickEventModal()),
+        farm && item("💧 Water test", () => waterModal()),
+        item("💸 Add expense" + (boss ? " / income" : ""), () => addMoneyModal())]],
+      ["Animals", farm ? [
+        item("🐄 Add animal", () => addAnimalModal()),
+        item("👥 Add batch / flock / fish lot", () => addBatchModal()),
+        item("🐓 Add breeding bird", () => addAnimalModal("", true)),
+        boss && item("🐝 Add bee box", async () => hiveModal(null, (await api.get(farmPath("/apiary"))).apiary)),
+        boss && item("🏠 Add shed, pen or pond", () => placeModal()),
+        boss && item("💉 Add a vaccine", () => vaccineModal()),
+        boss && item("💊 Add a medicine", () => addProductModal())] : []],
+      ["Feed", farm && boss ? [
+        item("🌽 Add feed or other stock", () => itemModal()),
+        item("🌾 Add fodder store", async () => storeModal(null, await stores(), "fodder"))] : []],
+      ["Crops", [
+        farm && boss && item("🌱 Add crop plot", async () => plotModal(null, await api.get(farmPath("/land")))),
+        boss && item("🪴 Add house plant", async () => plantModal(null, await plantBook())),
+        item("📷 Identify a plant", () => go("plants?tab=identify")),
+        farm && boss && item("🪱 Add compost bed", async () => storeModal(null, await stores(), "compost"))]],
+      ["Planning", [
+        item("🔔 Add a task", () => noteModal({ type: "farm", id: "", label: "" }, null, rerender)),
+        boss && item("📐 Plan a new farm", () => go("planner")),
+        item("🐣 Plan breeding", () => go("breeding/plan"))]],
+    ];
+    menu = h("div", { class: "fab-menu" }, groups.flatMap(([head, list]) => {
+      const shown = list.filter(Boolean);
+      return shown.length ? [h("div", { class: "nav-head" }, head), ...shown] : [];
+    }));
     document.body.append(menu);
   } }, "＋");
   return btn;

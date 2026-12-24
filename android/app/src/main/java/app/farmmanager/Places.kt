@@ -83,7 +83,6 @@ fun PlacesScreen(m: AppModel, page: Page.Places) {
     val currency = m.farm?.currency ?: "INR"
     val list = h.optJSONArray("places").list { getJSONObject(it) }
         .filter { l -> page.species == null || l.s("species_id") == page.species || l.optJSONArray("living").list { getJSONObject(it) }.any { it.s("species_id") == page.species } }
-    val plans = if (page.species == null) h.optJSONArray("plans").list { getJSONObject(it) } else emptyList()
     val feet = inFeet(m.landInfo?.optString("area_unit"))
     LazyColumn(Modifier.fillMaxSize()) {
         item {
@@ -108,20 +107,6 @@ fun PlacesScreen(m: AppModel, page: Page.Places) {
                         if (l.optDouble("length_m") > 0) Text(sizeText(l.optDouble("length_m"), l.optDouble("width_m"), feet), fontSize = 13.sp, color = Muted)
                         RoomLine(l)
                         if (l.optLong("invested_minor") > 0) Text(t("Invested: %s").format(money(l.optLong("invested_minor"), currency)), fontSize = 13.sp, color = Muted)
-                    }
-                    Chevron()
-                }
-            }
-        }
-        if (plans.isNotEmpty()) item { ListHead(t("Your farm plans")) }
-        items(plans) { p ->
-            Panel {
-                Row(Modifier.fillMaxWidth().clickable { m.open(Page.Planner(p.s("id"))) }, verticalAlignment = Alignment.CenterVertically) {
-                    Text("📐", fontSize = 28.sp)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(p.s("name"), fontWeight = FontWeight.Bold)
-                        Text(shortDay(p.s("created_at").take(10)) + if (p.s("built_at").isNotEmpty()) " · " + t("sheds added") else "", fontSize = 13.sp, color = Muted)
                     }
                     Chevron()
                 }

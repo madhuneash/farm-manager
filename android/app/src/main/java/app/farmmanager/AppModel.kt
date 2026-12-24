@@ -24,7 +24,7 @@ import java.io.File
 /** A farm the account can open. */
 data class Farm(val id: String, val name: String, val currency: String, val role: String)
 
-enum class Tab(val label: String, val icon: String) { Today("Today", "🏡"), Animals("Animals", "🐄"), Feed("Feed", "🌽"), Plants("Plants", "🪴"), Crops("Crops", "🌾") }
+enum class Tab(val label: String, val icon: String) { Today("Today", "🏡"), Animals("Animals", "🐄"), Feed("Feed", "🌽"), Crops("Crops", "🌾"), Planning("Planning", "🗓️") }
 
 /** A page opened on top of the tabs: a record to look into, settings, or plant identification. */
 sealed class Page {
@@ -96,7 +96,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var query by mutableStateOf("")
     var species by mutableStateOf<String?>(null) // the Animals tab's chosen species, null for all
     var stores by mutableStateOf<JSONObject?>(null) // compost beds, fodder stores and the fodder budget (the Crops tab)
-    var cropsView by mutableStateOf("plots") // the Crops tab shows plots, compost or fodder
+    var cropsView by mutableStateOf("plots") // the Crops tab shows plots, house plants or compost
+    var feedView by mutableStateOf("feed") // the Feed tab shows bought feeds or fodder
+    var planning by mutableStateOf<JSONObject?>(null) // the farm plans kept, and what the next months hold
     var apiary by mutableStateOf<JSONObject?>(null) // the beehives and the apiary's figures (the Animals tab's Bees)
     var past by mutableStateOf(false) // the Animals tab lists animals no longer on the farm: sold, died, removed
 
@@ -405,7 +407,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun pickFarm(f: Farm) {
         farm = f
         session.farmId = f.id
-        dashboard = null; landInfo = null; animals = null; batches = null; plants = null; plots = null; stack = emptyList(); detail = null; species = null; past = false
+        dashboard = null; landInfo = null; planning = null; animals = null; batches = null; plants = null; plots = null; stack = emptyList(); detail = null; species = null; past = false
         refresh()
     }
 
@@ -417,16 +419,22 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
-    /** From Today: the Animals tab showing one species. */
-    /** Opens the Crops tab on its plots, compost or fodder view. */
+    /** Opens the Crops tab on its plots, plants or compost view. */
     fun openCrops(view: String) {
         cropsView = view
         openTab(Tab.Crops)
     }
 
+    /** Opens the Feed tab on the feeds or the fodder. */
+    fun openFeed(view: String) {
+        feedView = view
+        openTab(Tab.Feed)
+    }
+
     /** Goes up when the search is emptied from outside the Animals tab, so its box empties too. */
     var searchEpoch by mutableIntStateOf(0)
 
+    /** The Animals tab showing one species. */
     fun openSpecies(id: String?) {
         species = id
         query = ""
@@ -643,13 +651,18 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 batches = a.batches(f.id, st)
                 apiary = runCatching { a.getObject("/api/farms/${f.id}/apiary") }.getOrDefault(apiary)
             }
-            Tab.Feed -> { loadFeedTracks(a); loadGrowth(a, diy = true) }
-            Tab.Plants -> { plants = a.housePlants(f.id); loadIdList(a) }
+            Tab.Feed -> {
+                loadFeedTracks(a); loadGrowth(a, diy = true)
+                stores = runCatching { a.getObject("/api/farms/${f.id}/stores") }.getOrDefault(stores)
+            }
             Tab.Crops -> {
                 plots = a.plots(f.id)
                 landInfo = runCatching { a.getObject("/api/farms/${f.id}/land") }.getOrDefault(landInfo)
                 stores = runCatching { a.getObject("/api/farms/${f.id}/stores") }.getOrDefault(stores)
+                plants = runCatching { a.housePlants(f.id) }.getOrDefault(plants)
+                loadIdList(a)
             }
+            Tab.Planning -> planning = a.getObject("/api/farms/${f.id}/planning")
         }
         if (page != null) loadDetail(a)
     }
@@ -1377,7 +1390,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 idRun = run
             }
             loadIdList(a)
-            if (tab == Tab.Plants) plants = runCatching { a.housePlants(f) }.getOrDefault(plants)
+            if (tab == Tab.Crops) plants = runCatching { a.housePlants(f) }.getOrDefault(plants)
         }
     }
 

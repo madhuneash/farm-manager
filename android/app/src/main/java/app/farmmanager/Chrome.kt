@@ -28,7 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Forest
 import androidx.compose.material.icons.rounded.Grass
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LocalFlorist
+import androidx.compose.material.icons.rounded.EditCalendar
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Settings
@@ -45,6 +45,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,9 +57,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.getTextLayoutResult
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.time.format.DateTimeFormatter
 
 /*
@@ -70,8 +74,8 @@ private val Tab.vector: ImageVector get() = when (this) {
     Tab.Today -> Icons.Rounded.Home
     Tab.Animals -> Icons.Rounded.Pets
     Tab.Feed -> Icons.Rounded.Grass
-    Tab.Plants -> Icons.Rounded.LocalFlorist
     Tab.Crops -> Icons.Rounded.Forest
+    Tab.Planning -> Icons.Rounded.EditCalendar
 }
 
 /** [sharing] is true when the title has moved up beside these. The sync pill, the privacy eye, the bell and the settings gear, on the right of every page's top bar. */
@@ -146,15 +150,22 @@ internal fun NoticeSheet(m: AppModel, close: () -> Unit) {
 internal fun BottomTabs(m: AppModel) {
     val haptic = rememberHaptic()
     BoxWithConstraints {
-        val words = Tab.entries.map { t(it.label).uppercase() }
-        val style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
-        val fit = rememberEqualFit(listOf(words), style, maxWidth - 32.dp, 6.dp)
+        val full = Tab.entries.map { t(it.label).uppercase() }
+        val forms = listOf(full, Tab.entries.map { t(if (it == Tab.Planning) "Plan" else it.label).uppercase() })
+        val style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+        val fit = rememberEqualFit(forms, style, maxWidth - 32.dp, 6.dp)
+        val words = forms[fit.form]
         NavigationBar(containerColor = Palette.Deep.copy(alpha = if (Look.scene) 0.96f else 1f), tonalElevation = 0.dp) {
             Tab.entries.forEachIndexed { i, tab ->
                 val on = m.page == null && m.tab == tab
                 NavigationBarItem(selected = on, onClick = { if (!on) haptic(HapticFeedbackType.SegmentTick); m.openTab(tab) },
                     icon = { Icon(tab.vector, t(tab.label)) },
-                    label = { Text(words[i], style = style.scaled(fit.scale), maxLines = 1, softWrap = false, modifier = Modifier.clearAndSetSemantics { contentDescription = t(tab.label) }) },
+                    label = {
+                        val laid = remember { arrayOfNulls<TextLayoutResult>(1) }
+                        // read out in full; the layout is kept so a test can measure the words
+                        Text(words[i], style = style.scaled(fit.scale), maxLines = 1, softWrap = false, onTextLayout = { laid[0] = it },
+                            modifier = Modifier.clearAndSetSemantics { contentDescription = t(tab.label); getTextLayoutResult { out -> laid[0]?.let(out::add) ?: false } })
+                    },
                     colors = NavigationBarItemDefaults.colors(indicatorColor = Palette.CardHigh, selectedIconColor = Palette.Platinum,
                         unselectedIconColor = Muted, selectedTextColor = Palette.Text, unselectedTextColor = Muted))
             }

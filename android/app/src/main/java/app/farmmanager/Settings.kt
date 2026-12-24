@@ -100,7 +100,6 @@ private fun FarmSection(m: AppModel) {
         GhostButton({ form = "plot" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText("🌱 " + t("Add a plot")) }
         GhostButton({ form = "place" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText("📍 " + t("Add a shed, pen, pond or tank")) }
         GhostButton({ m.open(Page.Places()) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText("🏠 " + t("Sheds and ponds")) }
-        GhostButton({ m.newPlan(); m.open(Page.Planner()) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText("📐 " + t("Plan a farm")) }
         GhostButton({ form = "stock" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText("🌾 " + t("Add feed, medicine or other stock"), "🌾 " + t("Add stock")) }
         when (form) {
             "land" -> LandDialog(m) { form = "" }
