@@ -66,7 +66,7 @@ export async function dashboardPage(el) {
       h("span", { class: "big-ico" }, "🐝"), num, h("div", { class: "lbl" }, "Hives"), h("div", { class: "meta" }, "apiary")));
     countUp(num, ap.kept);
   }
-  if (!ids.length && !(ap && ap.kept > 0)) tiles.append(h("div", { class: "card" }, empty("🌱", "No animals yet.", h("a", { class: "btn primary", href: "#/farm/species" }, "Choose species"))));
+  if (!ids.length && !(ap && ap.kept > 0)) tiles.append(h("div", { class: "card" }, empty("🌱", "No animals yet. Starting a new farm? Say how much land you have, and the app plans the sheds, the animals and their feed.", h("div", { class: "row" }, h("a", { class: "btn primary", href: "#/planner" }, "📐 Plan a new farm"), h("a", { class: "btn", href: "#/farm/species" }, "Choose species")))));
 
   // The farmer's own tasks, and apart from them the way into the alerts.
   const remCard = h("div", { class: "stack" }, tasksCard(d.reminders), home ? null : alertsCard(d.reminders));
@@ -74,7 +74,7 @@ export async function dashboardPage(el) {
   const recent = h("div", { class: "card" }, h("h2", null, "🕘 Recent activity"),
     d.recent.length ? h("div", { class: "timeline" }, d.recent.map((e) =>
       h("div", { class: "tl" + (e.voided_at ? " voided" : ""), "data-ico": eventIcon(e.type) },
-        h("div", { class: "what" }, h("a", { href: `#/${e.subject_type === "location" ? "farm" : e.subject_type}/${e.subject_type === "location" ? "locations" : e.subject_id}` }, e.subject_tag), " · ", label(e.type)),
+        h("div", { class: "what" }, h("a", { href: `#/${e.subject_type === "location" ? "place" : e.subject_type}/${e.subject_id}` }, e.subject_tag), " · ", label(e.type)),
         h("div", { class: "detail" }, eventSummary(e)),
         h("div", { class: "by" }, `${fmtDate(e.date)} · ${e.created_by_name}`)))) : empty("📝", "Nothing recorded yet."));
 

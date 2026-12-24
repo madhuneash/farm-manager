@@ -45,6 +45,11 @@ internal fun moneyCategories(kind: String, c: QuickContext): List<String> {
             "setup" -> setOf("land_preparation", "irrigation", "nursery", "equipment", "utilities", "fencing", "vehicle")
             else -> setOf("seeds", "fertilizer", "labour", "water", "electricity", "transport", "repairs")
         }
+        c.subjectType == "location" -> when (kind) {
+            "income" -> emptySet()
+            "setup" -> setOf(if (isFish(sp)) "ponds_tanks" else "housing", "equipment", "utilities", "fencing")
+            else -> setOf("repairs", "bedding", "electricity", "water", "labour", "transport")
+        }
         c.plants || c.subjectType == "houseplant" -> when (kind) {
             "income" -> setOf("plant_sale")
             "setup" -> setOf("nursery", "irrigation", "equipment")
@@ -68,6 +73,9 @@ internal fun concerns(page: Page?, task: JSONObject): Boolean = when (page) {
     is Page.Plot -> page.id
     is Page.Hive -> page.id
     is Page.Store -> page.id
+    is Page.Place -> page.id
+    is Page.Places -> page.species?.let { "" }
+    is Page.Planner -> ""
     is Page.Vaccines -> page.subject?.substringAfter('|') ?: page.species?.let { "" }
     is Page.PastTrees -> page.plot.ifEmpty { null }
     is Page.Help -> page.id.takeIf { page.type.isNotEmpty() }

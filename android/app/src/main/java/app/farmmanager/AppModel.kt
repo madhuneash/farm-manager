@@ -34,6 +34,11 @@ sealed class Page {
     data class Plot(val id: String) : Page()
     data class Hive(val id: String) : Page()
     data class Store(val id: String) : Page()
+    data class Place(val id: String) : Page()
+    /** Every shed, pen and pond, or those for one kind of animal. */
+    data class Places(val species: String? = null) : Page()
+    /** The planner for a new farm, or a plan kept earlier. */
+    data class Planner(val id: String = "") : Page()
     data object Settings : Page()
     data object Identify : Page()
     data object Reminders : Page()
@@ -459,6 +464,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             is Page.Plot -> { detail = a.plot(f.id, p.id); landInfo = runCatching { a.getObject("/api/farms/${f.id}/land") }.getOrDefault(landInfo) }
             is Page.Hive -> detail = a.getObject("/api/farms/${f.id}/hives/${p.id}")
             is Page.Store -> detail = a.getObject("/api/farms/${f.id}/stores/${p.id}")
+            is Page.Place -> { detail = a.getObject("/api/farms/${f.id}/locations/${p.id}"); landUnit(a) }
+            is Page.Places -> { loadHousingNow(a); landUnit(a) }
+            is Page.Planner -> {
+                loadHousingNow(a); landUnit(a)
+                if (p.id.isNotEmpty() && plan?.s("id") != p.id) showPlan(a.getObject("/api/farms/${f.id}/farm-plans/${p.id}"), fill = true)
+            }
             is Page.Reminders -> detailNotes = notesFor(a, "", "", "all")
             is Page.Alerts -> detail = JSONObject().put("alerts", a.healthAlerts(f.id).getJSONArray("alerts")).put("benefits", a.healthBenefits(f.id).getJSONArray("benefits"))
             is Page.Feed -> detail = a.getObject("/api/farms/${f.id}/feed")
@@ -485,6 +496,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         is Page.Plot -> "plot" to p.id
         is Page.Hive -> "hive" to p.id
         is Page.Store -> "store" to p.id
+        is Page.Place -> "location" to p.id
         else -> null
     }
 
@@ -847,6 +859,76 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val l = a.post("/api/farms/${farm!!.id}/locations", body)
         message = saved("📍 " + t("%s added").format(l.optString("code")))
         loadQuickNow(a)
+        if (page is Page.Places) loadHousingNow(a)
+    }
+
+    // ---------------------------------------------------------------- sheds and farm plans
+
+    /** Every shed and pond with its room and cost, the space guide, and the plans kept. */
+    var housing by mutableStateOf<JSONObject?>(null)
+
+    fun loadHousing() = work { a -> loadHousingNow(a) }
+
+    private suspend fun loadHousingNow(a: Api) { housing = a.getObject("/api/farms/${farm!!.id}/housing") }
+
+    /** Sizes show in feet or metres, whichever goes with the unit the farm's land is in. */
+    private suspend fun landUnit(a: Api) { if (landInfo == null) landInfo = runCatching { a.getObject("/api/farms/${farm!!.id}/land") }.getOrNull() }
+
+    /** Changes a place. [gone]: it is no longer used, so its page closes. */
+    fun savePlace(id: String, body: JSONObject, gone: Boolean = false) = work { a ->
+        a.put("/api/farms/${farm!!.id}/locations/$id", body)
+        message = saved("🏠 " + if (gone) t("No longer in use") else t("Changes saved"))
+        loadQuickNow(a)
+        if (gone && page is Page.Place) back() else refreshNow(a)
+    }
+
+    val planForm = PlanForm()
+    var plan by mutableStateOf<JSONObject?>(null)
+    /** The planner shows its questions, not its answer. */
+    var planAsking by mutableStateOf(true)
+
+    /** Opens the planner on what was last typed; after a saved plan, on empty questions. */
+    fun newPlan() {
+        if (plan?.s("id").orEmpty().isNotEmpty()) { plan = null; planForm.clear(landInfo?.optString("area_unit")) }
+        planAsking = plan == null
+    }
+
+    private fun showPlan(p: JSONObject, fill: Boolean = false) {
+        plan = p
+        planAsking = false
+        if (fill) planForm.fill(p.getJSONObject("input"), landInfo?.optString("area_unit"), minorIn(farm!!.currency))
+    }
+
+    fun workOutPlan() = work { a ->
+        val p = a.post("/api/farms/${farm!!.id}/farm-plans/preview", planForm.json(farm!!.currency))
+        plan?.s("id")?.ifEmpty { null }?.let { id -> // a kept plan that was changed is kept again
+            showPlan(a.post("/api/farms/${farm!!.id}/farm-plans", JSONObject().put("id", id).put("input", p.getJSONObject("input"))))
+            message = saved("💾 " + t("Plan saved"))
+        } ?: showPlan(p)
+    }
+
+    private suspend fun keepPlan(a: Api): JSONObject = plan!!.let { p ->
+        if (p.s("id").isNotEmpty()) p else a.post("/api/farms/${farm!!.id}/farm-plans", JSONObject().put("input", p.getJSONObject("input"))).also { showPlan(it) }
+    }
+
+    fun savePlan() = work { a -> keepPlan(a); message = saved("💾 " + t("Plan saved")) }
+
+    /** Puts the plan's sheds and ponds on the farm and opens them. */
+    fun buildPlan() = work { a ->
+        val id = keepPlan(a).s("id")
+        val n = a.post("/api/farms/${farm!!.id}/farm-plans/$id/build", JSONObject()).optJSONArray("places")?.length() ?: 0
+        message = saved("🏠 " + t("%d places added").format(n))
+        plan = null; planAsking = true; planForm.clear(landInfo?.optString("area_unit"))
+        loadQuickNow(a)
+        stack = stack.filter { it !is Page.Planner && it !is Page.Places } + Page.Places()
+        loadDetail(a)
+    }
+
+    fun removePlan(id: String) = work { a ->
+        a.delete("/api/farms/${farm!!.id}/farm-plans/$id")
+        plan = null; planAsking = true
+        message = saved("🗑️ " + t("Plan removed"))
+        back()
     }
 
     /** Each feed's stock over the last 30 days, the forecast and its cost: the Feed tab. */

@@ -27,6 +27,8 @@ to research crops and identify plants. This one is called *by your assistant* to
 | `tasks` | Today's tasks: reminders the team wrote (due within 3 days or overdue), births, checks, vaccines, low feed, water problems, crop and plant care |
 | `reminders` | Reminders the farmer or team wrote ("replace the queen" on a hive, "deworm" on a goat), with what each is on, when it is due, how it repeats and who it is for; filter by thing (`about`), by days ahead, or ask for the finished ones |
 | `notes` | What the team wrote in the Notes of an animal, flock, hive, plot, house plant, compost bed, store or feed item, with the day and who wrote it; filter by thing (`about`) or by words (`search`) |
+| `sheds` | Every shed, pen and pond: size, who lives there, how many it has room for, whether it is crowded, and (owners and managers) what was invested |
+| `plan_farm` | Works out a new farm from the land and the animals wanted: how many fit, sheds with size and direction, feed, water, workers and cost. Saves nothing |
 | `money` | Profit report per species, crop and house plants, by category and month, with payback |
 | `money_entries` | Individual setup, running and income entries |
 | `events` | Births, treatments, sales, milk, eggs, harvests and other records |

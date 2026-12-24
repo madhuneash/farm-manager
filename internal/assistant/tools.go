@@ -112,6 +112,26 @@ var tools = map[string]tool{
 		req:  []string{"title", "day"},
 		adds: true,
 	},
+	"sheds": {
+		desc: "The farm's sheds, pens, cages, ponds and tanks: size, what each is for, who lives there now, how many full-grown animals fit, " +
+			"whether it is crowded and, for owners and managers, how much money was invested in it.",
+		args: map[string]arg{"farm": farmArg()},
+	},
+	"plan_farm": {
+		desc: "Work out a new farm or new animal housing from the land available: how many animals fit, the sheds with their size, direction and place, " +
+			"feed, fodder, water, workers and building cost. First ask the owner how much land is for the animals and which kinds they want, with numbers if they have them. " +
+			"Nothing is saved; for the drawn blueprint, tell them to open Plan a farm in the app.",
+		args: map[string]arg{
+			"area":       {kind: "int", min: 1, max: 10000000, desc: "Land for the animals and their sheds, as a whole number of units."},
+			"unit":       {kind: "string", max: 8, enum: []string{"cent", "acre", "guntha", "hectare", "m2", "sqft"}},
+			"animals":    {kind: "string", max: 300, desc: "Kinds and numbers separated by commas, e.g. \"cow 5, goat 20, chicken broiler 500, quail\". Leave a number out for as many as fit. Kinds are species ids; for poultry add the purpose: layer, broiler, dual (country chicken), meat."},
+			"road":       {kind: "string", max: 5, enum: []string{"north", "south", "east", "west"}, desc: "Side the road is on. Default south."},
+			"near_sea":   {kind: "string", max: 3, enum: []string{"yes", "no"}},
+			"rate_sq_ft": {kind: "int", min: 0, max: 100000, desc: "Local building price for a square foot of shed, in the farm's currency, if the owner knows it."},
+			"farm":       farmArg(),
+		},
+		req: []string{"area", "unit", "animals"},
+	},
 	"money": {
 		desc: "Profit report for a period: income, running costs, setup costs with depreciation, and profit for each species, crop and " +
 			"house plants, cost per litre, egg or kg, monthly totals, money still to recover from setup, and payback time. " +
@@ -268,7 +288,8 @@ func toolList() []any {
 // check rejects unknown fields, wrong types, out-of-range numbers, bad dates and missing required fields.
 func (t tool) check(args map[string]any) error {
 	for _, r := range t.req {
-		if v, ok := args[r].(string); !ok || strings.TrimSpace(v) == "" {
+		v, given := args[r]
+		if text, ok := v.(string); !given || v == nil || ok && strings.TrimSpace(text) == "" {
 			return fmt.Errorf("%s is required", r)
 		}
 	}
@@ -501,6 +522,10 @@ func (s *Server) answer(ctx context.Context, name string, args map[string]any) (
 		out["reminders"] = firstN(kept, 100)
 	case "notes":
 		err = s.notes(ctx, f, args, out)
+	case "sheds":
+		err = s.sheds(ctx, f, out)
+	case "plan_farm":
+		err = s.planFarm(ctx, f, args, out)
 	case "money":
 		err = s.profit(ctx, f, args, out)
 	case "money_entries":

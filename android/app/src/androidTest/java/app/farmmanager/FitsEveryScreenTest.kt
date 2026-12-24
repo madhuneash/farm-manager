@@ -89,6 +89,13 @@ class FitsEveryScreenTest {
     @Test(timeout = 170_000) fun moreFormsTamil() = fits(Shape("more-tamil", 360, 800, mode = "light", lang = "ta"), forms = true, more = true)
     @Test(timeout = 170_000) fun moreFormsHindi() = fits(Shape("more-hindi", 320, 568, lang = "hi"), forms = true, more = true)
 
+    // Sheds and ponds, and planning a new farm with its drawing.
+    @Test(timeout = 170_000) fun shedsNarrow() = fits(Shape("sheds", 360, 800), forms = true, sheds = true)
+    @Test(timeout = 170_000) fun shedsHugeText() = fits(Shape("sheds-huge-text", 320, 640, 2f, mode = "light"), forms = true, sheds = true)
+    @Test(timeout = 170_000) fun shedsSideways() = fits(Shape("sheds-sideways", 800, 360), forms = true, sheds = true)
+    @Test(timeout = 170_000) fun shedsTamil() = fits(Shape("sheds-tamil", 360, 800, mode = "light", lang = "ta"), forms = true, sheds = true)
+    @Test(timeout = 170_000) fun shedsHindi() = fits(Shape("sheds-hindi", 320, 568, lang = "hi"), forms = true, sheds = true)
+
     private fun shell(command: String) =
         ParcelFileDescriptor.AutoCloseInputStream(tools.uiAutomation.executeShellCommand(command)).use { it.readBytes().decodeToString().trim() }
 
@@ -120,14 +127,14 @@ class FitsEveryScreenTest {
         }
     }
 
-    private fun fits(s: Shape, forms: Boolean = false, more: Boolean = false) {
+    private fun fits(s: Shape, forms: Boolean = false, more: Boolean = false, sheds: Boolean = false) {
         assumeTrue("emulator only", Build.HARDWARE in listOf("ranchu", "goldfish"))
         val farm = JSONObject(tools.context.assets.open("farm.json").use { it.readBytes().decodeToString() })
         val engine = FakeEngine(farm.getJSONObject("replies"))
         try {
             shell("wm size ${s.wide * 2}x${s.high * 2}"); shell("wm density 320"); shell("settings put system font_scale ${s.text}")
             Thread.sleep(1200)
-            walk(s, engine, farm.getJSONObject("ids"), forms, more)
+            walk(s, engine, farm.getJSONObject("ids"), forms, more, sheds)
         } finally {
             shell("wm size reset"); shell("wm density reset"); shell("settings put system font_scale 1.0")
             engine.close()
@@ -136,7 +143,7 @@ class FitsEveryScreenTest {
         assertTrue(problems.distinct().joinToString("\n", prefix = "\n"), problems.isEmpty())
     }
 
-    private fun walk(s: Shape, engine: FakeEngine, ids: JSONObject, forms: Boolean, more: Boolean) {
+    private fun walk(s: Shape, engine: FakeEngine, ids: JSONObject, forms: Boolean, more: Boolean, sheds: Boolean) {
         lateinit var m: AppModel
         tools.runOnMainSync { m = AppModel(context.applicationContext as Application) }
         compose.waitUntil(20_000) { m.phase != Phase.Starting } // its real engine is not built for the emulator
@@ -212,11 +219,23 @@ class FitsEveryScreenTest {
                     on { Ui.quickAdd = true }; compose.waitUntil(10_000) { m.quick != null }; compose.waitForIdle(); Thread.sleep(400)
                     tap(words); at(name); down(name, scroll); shut(); tools.runOnMainSync { Ui.quickAdd = false }; compose.waitForIdle()
                 }
+                if (sheds) {
+                    on { m.open(Page.Places()) }; at("list"); down("list", 2)
+                    on { m.open(Page.Place(ids.s("place"))) }; at("shed"); down("shed", 3)
+                    tab("Money"); at("shed money"); down("shed money", 1); tab("Notes"); at("shed notes"); top()
+                    tap("Edit"); at("edit shed"); down("edit shed", 4); shut(); on { m.back() }
+                    on { m.open(Page.Planner()) }; at("questions"); down("questions", 6)
+                    on { m.planForm.area = "50"; m.planForm.counts["chicken"] = "300"; m.planForm.counts["cow"] = "" }; top(); at("answered"); down("answered", 8); on { m.back() }
+                    on { m.open(Page.Planner(ids.s("plan"))) }; at("plan"); down("plan", 24)
+                    tap("Add these sheds to my farm"); at("add sheds"); shut()
+                    tap("Remove this plan"); at("remove plan"); shut()
+                    return
+                }
                 if (more) {
                     on { Ui.quickAdd = true }; compose.waitUntil(10_000) { m.quick != null }; Thread.sleep(400); at("menu"); down("menu", 6)
                     tools.runOnMainSync { Ui.quickAdd = false }; compose.waitForIdle()
                     add("Medicine or deworming", "treatment"); add("Water test", "water"); add("Weight", "weight", 1); add("Heat seen", "heat", 0); add("Pregnancy check", "preg check", 0)
-                    add("Move to another place", "move", 0); add("Money received", "income", 1); add("New house plant", "new plant", 1); add("New shed, pen or pond", "place", 0)
+                    add("Move to another place", "move", 0); add("Money received", "income", 1); add("New house plant", "new plant", 1); add("New shed, pen or pond", "place", 3)
                     on { m.open(Page.Help("", "", "")) }; at("help anything"); on { m.back() }
                     on { m.open(Page.Help("animal", ids.s("animal"), "COW-0001 · Lakshmi")) }
                     tools.runOnMainSync { m.helpPhotos = List(2) { HelpPhoto(android.graphics.Bitmap.createBitmap(90, 90, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF557733.toInt()) }, "") } }

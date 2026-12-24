@@ -1,0 +1,684 @@
+{
+ "note": "Space for each full-grown animal, for planning. Young ones need less, but they grow into it. Values without a source are typical ones, so please check them with your animal husbandry office.",
+ "direction_source": "https://agritech.tnau.ac.in/expert_system/poultry/Poultry%20House%20Construction.html",
+ "siting_source": "https://www.drishtiias.com/daily-updates/daily-news-analysis/new-guidelines-for-poultry-farmers",
+ "fodder_yield_kg_m2": 25,
+ "ways": [
+  {
+   "species": "cow",
+   "id": "loose",
+   "name": "Loose shed with an open yard",
+   "covered_m2": 3.5,
+   "open_m2": 7,
+   "max_width_m": 8,
+   "height_m": 3,
+   "group": 50,
+   "note": "The animals walk freely between a roofed part and an open yard. Cheaper to build, and they keep cooler and cleaner.",
+   "verified": true,
+   "sources": [
+    "https://agritech.tnau.ac.in/animal_husbandry/animhus_cb_housing_space.html"
+   ]
+  },
+  {
+   "species": "cow",
+   "id": "tied",
+   "name": "Tied in stalls",
+   "covered_m2": 6.3,
+   "open_m2": 0,
+   "max_width_m": 10,
+   "height_m": 3,
+   "group": 50,
+   "note": "Each animal has its own standing with a manger in front and a dung channel behind. The size includes the passages.",
+   "verified": true,
+   "sources": [
+    "https://agritech.tnau.ac.in/animal_husbandry/animhus_cattle_housing.html"
+   ]
+  },
+  {
+   "species": "buffalo",
+   "id": "loose",
+   "name": "Loose shed with an open yard",
+   "covered_m2": 4,
+   "open_m2": 8,
+   "max_width_m": 8,
+   "height_m": 3,
+   "group": 50,
+   "note": "The animals walk freely between a roofed part and an open yard. Cheaper to build, and they keep cooler and cleaner.",
+   "verified": true,
+   "sources": [
+    "https://agritech.tnau.ac.in/animal_husbandry/animhus_cb_housing_space.html"
+   ]
+  },
+  {
+   "species": "buffalo",
+   "id": "tied",
+   "name": "Tied in stalls",
+   "covered_m2": 6.3,
+   "open_m2": 0,
+   "max_width_m": 10,
+   "height_m": 3,
+   "group": 50,
+   "note": "Each animal has its own standing with a manger in front and a dung channel behind. The size includes the passages.",
+   "verified": true,
+   "sources": [
+    "https://agritech.tnau.ac.in/animal_husbandry/animhus_cattle_housing.html"
+   ]
+  },
+  {
+   "species": "goat",
+   "id": "loose",
+   "name": "Shed with an open yard",
+   "covered_m2": 1.5,
+   "open_m2": 3,
+   "max_width_m": 6,
+   "height_m": 3,
+   "group": 60,
+   "note": "A roofed shed on dry ground with a fenced yard beside it. Keep males and young kids in their own pens.",
+   "verified": true,
+   "sources": [
+    "https://vikaspedia.in/agriculture/livestock/sheep-and-goat-farming/housing-management"
+   ]
+  },
+  {
+   "species": "goat",
+   "id": "raised",
+   "name": "Raised slatted floor",
+   "covered_m2": 1.0,
+   "open_m2": 3,
+   "max_width_m": 4,
+   "height_m": 3,
+   "group": 60,
+   "note": "The floor stands about 1 to 1.2 m above the ground, so dung and urine fall through. Good for wet places, and there are fewer parasites.",
+   "verified": true,
+   "sources": [
+    "https://agritech.tnau.ac.in/expert_system/sheepgoat/Housing%20of%20sheep%20and%20goats.html"
+   ]
+  },
+  {
+   "species": "sheep",
+   "id": "loose",
+   "name": "Shed with an open yard",
+   "covered_m2": 1.5,
+   "open_m2": 3,
+   "max_width_m": 6,
+   "height_m": 3,
+   "group": 60,
+   "note": "A roofed shed on dry ground with a fenced yard beside it. Keep males and young kids in their own pens.",
+   "verified": true,
+   "sources": [
+    "https://vikaspedia.in/agriculture/livestock/sheep-and-goat-farming/housing-management"
+   ]
+  },
+  {
+   "species": "sheep",
+   "id": "raised",
+   "name": "Raised slatted floor",
+   "covered_m2": 1.0,
+   "open_m2": 3,
+   "max_width_m": 4,
+   "height_m": 3,
+   "group": 60,
+   "note": "The floor stands about 1 to 1.2 m above the ground, so dung and urine fall through. Good for wet places, and there are fewer parasites.",
+   "verified": true,
+   "sources": [
+    "https://agritech.tnau.ac.in/expert_system/sheepgoat/Housing%20of%20sheep%20and%20goats.html"
+   ]
+  },
+  {
+   "species": "pig",
+   "id": "fattening",
+   "name": "Fattening pens",
+   "covered_m2": 1,
+   "open_m2": 1,
+   "max_width_m": 6,
+   "height_m": 2.5,
+   "group": 15,
+   "note": "For pigs grown for meat, with a small open run. Give a wallow or sprinkler in hot weather.",
+   "verified": true,
+   "sources": [
+    "https://www.fibl.org/fileadmin/documents/shop/1713-animal-friendly-pig-husbandry.pdf"
+   ]
+  },
+  {
+   "species": "pig",
+   "id": "breeding",
+   "name": "Breeding sows with litters",
+   "covered_m2": 7,
+   "open_m2": 5,
+   "max_width_m": 6,
+   "height_m": 2.5,
+   "group": 1,
+   "note": "One pen for each sow and her piglets, with a rail that stops her crushing them.",
+   "verified": true,
+   "sources": [
+    "https://www.fibl.org/fileadmin/documents/shop/1713-animal-friendly-pig-husbandry.pdf"
+   ]
+  },
+  {
+   "species": "horse",
+   "id": "stable",
+   "name": "Stable with a paddock",
+   "covered_m2": 13,
+   "open_m2": 20,
+   "max_width_m": 5,
+   "height_m": 3,
+   "group": 1,
+   "note": "A stall of about 3.6 m by 3.6 m for each horse, and a paddock to move about in."
+  },
+  {
+   "species": "rabbit",
+   "id": "cages",
+   "name": "Cages in a shed",
+   "covered_m2": 0.8,
+   "open_m2": 0,
+   "max_width_m": 6,
+   "height_m": 2.5,
+   "group": 50,
+   "note": "About 0.46 m² of cage for each adult rabbit, and the rest is room to walk between the rows. Rabbits suffer above about 30 °C, so shade and a breeze matter most.",
+   "verified": false,
+   "sources": [
+    "https://extension.unh.edu/sites/default/files/migrated_unmanaged_files/Resource008185_Rep11938.pdf"
+   ],
+   "cage_m2": 0.46
+  },
+  {
+   "species": "dog",
+   "id": "kennel",
+   "name": "Kennel with a run",
+   "covered_m2": 3,
+   "open_m2": 5,
+   "max_width_m": 4,
+   "height_m": 2.2,
+   "group": 2,
+   "note": "A dry, raised sleeping place and a fenced run for each dog."
+  },
+  {
+   "species": "chicken",
+   "id": "layer_litter",
+   "name": "Laying hens on deep litter",
+   "covered_m2": 0.186,
+   "open_m2": 0,
+   "max_width_m": 9,
+   "height_m": 3,
+   "group": 250,
+   "note": "Birds live on 5 to 10 cm of dry litter, such as rice husk or coir pith. Give one nest box for every 5 hens.",
+   "verified": true,
+   "sources": [
+    "https://en.vikaspedia.in/viewcontent/agriculture/poultry/breeds-of-poultry/housing-management"
+   ],
+   "purposes": [
+    "layer",
+    "breeder"
+   ]
+  },
+  {
+   "species": "chicken",
+   "id": "layer_cage",
+   "name": "Laying hens in cages",
+   "covered_m2": 0.1,
+   "open_m2": 0,
+   "max_width_m": 9,
+   "height_m": 3,
+   "group": 2000,
+   "note": "About 0.05 m² of cage for each hen, and the rest is room to walk between the rows. Cages stacked in tiers hold more.",
+   "verified": false,
+   "sources": [
+    "https://en.vikaspedia.in/viewcontent/agriculture/poultry/breeds-of-poultry/housing-management"
+   ],
+   "cage_m2": 0.0465,
+   "purposes": [
+    "layer"
+   ]
+  },
+  {
+   "species": "chicken",
+   "id": "broiler",
+   "name": "Broilers on deep litter",
+   "covered_m2": 0.1,
+   "open_m2": 0,
+   "max_width_m": 9,
+   "height_m": 3,
+   "group": 2000,
+   "note": "Meat birds grown in one batch and sold together. Empty and clean the shed for two weeks between batches.",
+   "verified": true,
+   "sources": [
+    "https://en.vikaspedia.in/viewcontent/agriculture/poultry/breeds-of-poultry/housing-management"
+   ],
+   "purposes": [
+    "broiler"
+   ]
+  },
+  {
+   "species": "chicken",
+   "id": "free_range",
+   "name": "Country chickens with a run",
+   "covered_m2": 0.186,
+   "open_m2": 1,
+   "max_width_m": 6,
+   "height_m": 2.5,
+   "group": 250,
+   "note": "A safe house for the night and a fenced run for the day. Move the run now and then so the grass recovers.",
+   "purposes": [
+    "dual"
+   ]
+  },
+  {
+   "species": "duck",
+   "id": "house_run",
+   "name": "Night house with a run",
+   "covered_m2": 0.37,
+   "open_m2": 1.5,
+   "max_width_m": 6,
+   "height_m": 2.5,
+   "group": 250,
+   "note": "Dry litter inside, and a run with water deep enough for ducks to wash their heads. They don't need a pond.",
+   "verified": true,
+   "sources": [
+    "https://www.vet.cornell.edu/animal-health-diagnostic-center/programs/duck-research-laboratory/duck-housing-and-management"
+   ]
+  },
+  {
+   "species": "quail",
+   "id": "litter",
+   "name": "Deep litter",
+   "covered_m2": 0.02,
+   "open_m2": 0,
+   "max_width_m": 6,
+   "height_m": 2.5,
+   "group": 500,
+   "note": "Dry litter and fine mesh all round: quail are small, and rats and snakes take them.",
+   "verified": false,
+   "sources": [
+    "https://krishikosh.egranth.ac.in/handle/1/5810143538"
+   ]
+  },
+  {
+   "species": "quail",
+   "id": "cages",
+   "name": "Cages in a shed",
+   "covered_m2": 0.04,
+   "open_m2": 0,
+   "max_width_m": 6,
+   "height_m": 2.5,
+   "group": 500,
+   "note": "About 0.02 m² of cage for each quail, and the rest is room to walk between the rows.",
+   "verified": false,
+   "sources": [
+    "https://krishikosh.egranth.ac.in/handle/1/5810143538"
+   ],
+   "cage_m2": 0.02
+  },
+  {
+   "species": "rohu",
+   "id": "pond",
+   "name": "Pond",
+   "covered_m2": 1.0,
+   "open_m2": 0,
+   "max_width_m": 30,
+   "height_m": 1.5,
+   "group": 0,
+   "note": "About 8,000 to 10,000 young fish a hectare, with several kinds of carp together so that each feeds at its own depth.",
+   "verified": true,
+   "sources": [
+    "https://vikaspedia.in/agriculture/fisheries/fish-production/culture-fisheries/culture-techniques-of-fishes/carp-culture-in-ponds"
+   ],
+   "water": true
+  },
+  {
+   "species": "catla",
+   "id": "pond",
+   "name": "Pond",
+   "covered_m2": 1.0,
+   "open_m2": 0,
+   "max_width_m": 30,
+   "height_m": 1.5,
+   "group": 0,
+   "note": "About 8,000 to 10,000 young fish a hectare, with several kinds of carp together so that each feeds at its own depth.",
+   "verified": true,
+   "sources": [
+    "https://vikaspedia.in/agriculture/fisheries/fish-production/culture-fisheries/culture-techniques-of-fishes/carp-culture-in-ponds"
+   ],
+   "water": true
+  },
+  {
+   "species": "mrigal",
+   "id": "pond",
+   "name": "Pond",
+   "covered_m2": 1.0,
+   "open_m2": 0,
+   "max_width_m": 30,
+   "height_m": 1.5,
+   "group": 0,
+   "note": "About 8,000 to 10,000 young fish a hectare, with several kinds of carp together so that each feeds at its own depth.",
+   "verified": true,
+   "sources": [
+    "https://vikaspedia.in/agriculture/fisheries/fish-production/culture-fisheries/culture-techniques-of-fishes/carp-culture-in-ponds"
+   ],
+   "water": true
+  },
+  {
+   "species": "common_carp",
+   "id": "pond",
+   "name": "Pond",
+   "covered_m2": 1.0,
+   "open_m2": 0,
+   "max_width_m": 30,
+   "height_m": 1.5,
+   "group": 0,
+   "note": "About 8,000 to 10,000 young fish a hectare, with several kinds of carp together so that each feeds at its own depth.",
+   "verified": true,
+   "sources": [
+    "https://vikaspedia.in/agriculture/fisheries/fish-production/culture-fisheries/culture-techniques-of-fishes/carp-culture-in-ponds"
+   ],
+   "water": true
+  },
+  {
+   "species": "grass_carp",
+   "id": "pond",
+   "name": "Pond",
+   "covered_m2": 1.0,
+   "open_m2": 0,
+   "max_width_m": 30,
+   "height_m": 1.5,
+   "group": 0,
+   "note": "About 8,000 to 10,000 young fish a hectare, with several kinds of carp together so that each feeds at its own depth.",
+   "verified": true,
+   "sources": [
+    "https://vikaspedia.in/agriculture/fisheries/fish-production/culture-fisheries/culture-techniques-of-fishes/carp-culture-in-ponds"
+   ],
+   "water": true
+  },
+  {
+   "species": "silver_carp",
+   "id": "pond",
+   "name": "Pond",
+   "covered_m2": 1.0,
+   "open_m2": 0,
+   "max_width_m": 30,
+   "height_m": 1.5,
+   "group": 0,
+   "note": "About 8,000 to 10,000 young fish a hectare, with several kinds of carp together so that each feeds at its own depth.",
+   "verified": true,
+   "sources": [
+    "https://vikaspedia.in/agriculture/fisheries/fish-production/culture-fisheries/culture-techniques-of-fishes/carp-culture-in-ponds"
+   ],
+   "water": true
+  },
+  {
+   "species": "nile_tilapia",
+   "id": "pond",
+   "name": "Pond",
+   "covered_m2": 0.6667,
+   "open_m2": 0,
+   "max_width_m": 30,
+   "height_m": 1.5,
+   "group": 0,
+   "note": "About 6,000 young fish an acre. Above that the pond needs aerators. Tilapia farming needs a licence in some places.",
+   "verified": true,
+   "sources": [
+    "https://thefishsite.com/articles/can-gift-gain-ground-in-eastern-india-odisha"
+   ],
+   "water": true
+  },
+  {
+   "species": "pangasius",
+   "id": "pond",
+   "name": "Pond",
+   "covered_m2": 0.5,
+   "open_m2": 0,
+   "max_width_m": 30,
+   "height_m": 1.5,
+   "group": 0,
+   "note": "A cautious number for a still pond. More fish need aerators and frequent water changes.",
+   "water": true
+  },
+  {
+   "species": "murrel",
+   "id": "pond",
+   "name": "Pond",
+   "covered_m2": 0.6667,
+   "open_m2": 0,
+   "max_width_m": 30,
+   "height_m": 1.5,
+   "group": 0,
+   "note": "A cautious number for a still pond. More fish need aerators and frequent water changes.",
+   "water": true
+  },
+  {
+   "species": "clarias",
+   "id": "pond",
+   "name": "Pond",
+   "covered_m2": 0.3333,
+   "open_m2": 0,
+   "max_width_m": 30,
+   "height_m": 1.5,
+   "group": 0,
+   "note": "A cautious number for a still pond. More fish need aerators and frequent water changes.",
+   "water": true
+  },
+  {
+   "species": "rainbow_trout",
+   "id": "pond",
+   "name": "Pond",
+   "covered_m2": 0.2,
+   "open_m2": 0,
+   "max_width_m": 30,
+   "height_m": 1.5,
+   "group": 0,
+   "note": "A cautious number for a still pond. More fish need aerators and frequent water changes.",
+   "water": true
+  },
+  {
+   "species": "freshwater_prawn",
+   "id": "pond",
+   "name": "Pond",
+   "covered_m2": 0.5,
+   "open_m2": 0,
+   "max_width_m": 30,
+   "height_m": 1.5,
+   "group": 0,
+   "note": "A cautious number for a still pond. More fish need aerators and frequent water changes.",
+   "water": true
+  },
+  {
+   "species": "guppy",
+   "id": "pond",
+   "name": "Pond",
+   "covered_m2": 0.0167,
+   "open_m2": 0,
+   "max_width_m": 30,
+   "height_m": 1.5,
+   "group": 0,
+   "note": "A cautious number for a small tank or cement pond with some water changes. Filters and air pumps allow more.",
+   "water": true
+  },
+  {
+   "species": "molly",
+   "id": "pond",
+   "name": "Pond",
+   "covered_m2": 0.025,
+   "open_m2": 0,
+   "max_width_m": 30,
+   "height_m": 1.5,
+   "group": 0,
+   "note": "A cautious number for a small tank or cement pond with some water changes. Filters and air pumps allow more.",
+   "water": true
+  },
+  {
+   "species": "platy",
+   "id": "pond",
+   "name": "Pond",
+   "covered_m2": 0.025,
+   "open_m2": 0,
+   "max_width_m": 30,
+   "height_m": 1.5,
+   "group": 0,
+   "note": "A cautious number for a small tank or cement pond with some water changes. Filters and air pumps allow more.",
+   "water": true
+  },
+  {
+   "species": "swordtail",
+   "id": "pond",
+   "name": "Pond",
+   "covered_m2": 0.025,
+   "open_m2": 0,
+   "max_width_m": 30,
+   "height_m": 1.5,
+   "group": 0,
+   "note": "A cautious number for a small tank or cement pond with some water changes. Filters and air pumps allow more.",
+   "water": true
+  },
+  {
+   "species": "goldfish",
+   "id": "pond",
+   "name": "Pond",
+   "covered_m2": 0.1,
+   "open_m2": 0,
+   "max_width_m": 30,
+   "height_m": 1.5,
+   "group": 0,
+   "note": "A cautious number for a small tank or cement pond with some water changes. Filters and air pumps allow more.",
+   "water": true
+  },
+  {
+   "species": "koi",
+   "id": "pond",
+   "name": "Pond",
+   "covered_m2": 1.0,
+   "open_m2": 0,
+   "max_width_m": 30,
+   "height_m": 1.5,
+   "group": 0,
+   "note": "A cautious number for a small tank or cement pond with some water changes. Filters and air pumps allow more.",
+   "water": true
+  },
+  {
+   "species": "betta",
+   "id": "pond",
+   "name": "Pond",
+   "covered_m2": 0.1,
+   "open_m2": 0,
+   "max_width_m": 30,
+   "height_m": 1.5,
+   "group": 0,
+   "note": "A cautious number for a small tank or cement pond with some water changes. Filters and air pumps allow more.",
+   "water": true
+  },
+  {
+   "species": "angelfish",
+   "id": "pond",
+   "name": "Pond",
+   "covered_m2": 0.1,
+   "open_m2": 0,
+   "max_width_m": 30,
+   "height_m": 1.5,
+   "group": 0,
+   "note": "A cautious number for a small tank or cement pond with some water changes. Filters and air pumps allow more.",
+   "water": true
+  },
+  {
+   "species": "gourami",
+   "id": "pond",
+   "name": "Pond",
+   "covered_m2": 0.05,
+   "open_m2": 0,
+   "max_width_m": 30,
+   "height_m": 1.5,
+   "group": 0,
+   "note": "A cautious number for a small tank or cement pond with some water changes. Filters and air pumps allow more.",
+   "water": true
+  },
+  {
+   "species": "oscar",
+   "id": "pond",
+   "name": "Pond",
+   "covered_m2": 0.5,
+   "open_m2": 0,
+   "max_width_m": 30,
+   "height_m": 1.5,
+   "group": 0,
+   "note": "A cautious number for a small tank or cement pond with some water changes. Filters and air pumps allow more.",
+   "water": true
+  },
+  {
+   "species": "discus",
+   "id": "pond",
+   "name": "Pond",
+   "covered_m2": 0.25,
+   "open_m2": 0,
+   "max_width_m": 30,
+   "height_m": 1.5,
+   "group": 0,
+   "note": "A cautious number for a small tank or cement pond with some water changes. Filters and air pumps allow more.",
+   "water": true
+  }
+ ],
+ "daily": {
+  "cow": {
+   "water_l": 70,
+   "manure_kg": 20,
+   "per_worker": 10,
+   "first_income": "At once with cows in milk; about 2 to 2.5 years with calves"
+  },
+  "buffalo": {
+   "water_l": 80,
+   "manure_kg": 25,
+   "per_worker": 10,
+   "first_income": "At once with buffaloes in milk; about 3 years with calves"
+  },
+  "goat": {
+   "water_l": 5,
+   "manure_kg": 1,
+   "per_worker": 75,
+   "first_income": "About 9 to 12 months, when the first kids are sold"
+  },
+  "sheep": {
+   "water_l": 5,
+   "manure_kg": 1,
+   "per_worker": 75,
+   "first_income": "About 9 to 12 months, when the first lambs are sold"
+  },
+  "pig": {
+   "water_l": 12,
+   "manure_kg": 3,
+   "per_worker": 50,
+   "first_income": "About 6 to 8 months, when the first pigs are sold"
+  },
+  "horse": {
+   "water_l": 40,
+   "manure_kg": 20,
+   "per_worker": 8,
+   "first_income": ""
+  },
+  "rabbit": {
+   "water_l": 0.4,
+   "manure_kg": 0.12,
+   "per_worker": 200,
+   "first_income": "About 5 to 6 months, when the first young are sold"
+  },
+  "dog": {
+   "water_l": 1.5,
+   "manure_kg": 0.3,
+   "per_worker": 30,
+   "first_income": ""
+  },
+  "chicken": {
+   "water_l": 0.3,
+   "manure_kg": 0.1,
+   "per_worker": 2000,
+   "first_income": "About 6 weeks with broilers; about 5 months with laying hens"
+  },
+  "duck": {
+   "water_l": 0.8,
+   "manure_kg": 0.15,
+   "per_worker": 1000,
+   "first_income": "About 7 weeks with meat ducks; about 5 months with laying ducks"
+  },
+  "quail": {
+   "water_l": 0.05,
+   "manure_kg": 0.02,
+   "per_worker": 3000,
+   "first_income": "About 5 weeks for meat; about 7 weeks for eggs"
+  }
+ }
+}

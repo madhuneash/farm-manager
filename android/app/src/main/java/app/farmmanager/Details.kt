@@ -92,6 +92,12 @@ internal fun LinkRow(label: String, value: String, open: () -> Unit) {
     }
 }
 
+/** Where an animal or batch lives: a tap opens that shed or pond. */
+@Composable
+private fun PlaceRow(m: AppModel, label: String, o: JSONObject) {
+    if (o.s("location_id").isNotEmpty()) LinkRow(t(label), o.s("location_code")) { m.open(Page.Place(o.s("location_id"))) } else Field(t(label), o.s("location_code"))
+}
+
 /** Money entries for a record, newest first: what was spent on it and what it earned. */
 private fun LazyListScope.moneySection(m: AppModel, totals: JSONObject?, entries: JSONArray?) {
     val currency = m.farm?.currency ?: "INR"
@@ -224,7 +230,7 @@ fun AnimalDetail(m: AppModel) {
                     Field(t("Breed"), a.s("breed"))
                     Field(t("Sex"), sexWord(a.s("species_id"), a.s("sex")))
                     Field(t("Born"), a.s("dob") + if (a.optBoolean("dob_estimated")) " (estimated)" else "")
-                    Field(t("Shed"), a.s("location_code"))
+                    PlaceRow(m, "Shed", a)
                     Field(t("Came from"), a.s("source").replace('_', ' '))
                     Field(t("Own ear tag"), a.s("own_tag"))
                     if (a.s("dam_id").isNotEmpty()) LinkRow(t("Mother"), a.s("dam_tag")) { m.open(Page.Animal(a.s("dam_id"))) } else Field(t("Mother"), a.s("dam_tag"))
@@ -294,7 +300,7 @@ fun BatchDetail(m: AppModel) {
                 Panel(t("Details")) {
                     Field(t("Purpose"), b.s("purpose"))
                     Field(t("Stage"), t(b.s("stage").replace('_', ' ')))
-                    Field(t("Shed or pond"), b.s("location_code"))
+                    PlaceRow(m, "Shed or pond", b)
                     Field(t("Started"), b.s("start_date"))
                     Field(t("Hatched or born"), b.s("born_on"))
                     d.optJSONObject("stats")?.let { st ->

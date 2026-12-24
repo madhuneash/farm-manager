@@ -234,11 +234,11 @@ func (s *Server) listLocations(w http.ResponseWriter, r *http.Request, u account
 }
 
 func (s *Server) createLocation(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
-	var in farm.Location
+	var in farm.NewPlace
 	if !decode(w, r, &in) {
 		return
 	}
-	l, err := s.Farms.CreateLocation(r.Context(), f.ID, u.ID, in)
+	l, err := s.Farms.AddPlace(r.Context(), f.ID, u.ID, f.Currency, in)
 	if err != nil {
 		s.fail(w, r, err)
 		return

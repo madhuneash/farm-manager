@@ -39,7 +39,7 @@ export async function fishPage(el) {
           h("div", { class: "faint" }, fmtDate(l.date)),
           l.alerts.length ? h("div", { class: "error-text" }, l.alerts.map((a) => h("div", null, "⚠️ " + a))) : h("div", { class: "pos" }, "✅ All within range")) :
           h("div", { class: "faint" }, "No tests yet"));
-    })) : empty("💧", "No ponds or tanks yet.", h("button", { class: "btn", onclick: () => go("farm/locations") }, "Add a pond or tank"))));
+    })) : empty("💧", "No ponds or tanks yet.", h("button", { class: "btn", onclick: () => go("housing") }, "Add a pond or tank"))));
 
   el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, "📚 Species guide"),
     h("p", { class: "muted small" }, "Default values from the open catalog. Values marked ⚠ are typical textbook figures still waiting for a source; you can override any of them for your farm."),
@@ -69,7 +69,7 @@ function guideCard(s) {
 
 export function waterModal(locationId = "") {
   const waters = state.locations.filter((l) => l.kind === "pond" || l.kind === "tank");
-  if (!waters.length) { toast("Add a pond or tank first (Farm setup → Locations)", "warn"); go("farm/locations"); return; }
+  if (!waters.length) { toast("Add a pond or tank first (Sheds & ponds)", "warn"); go("housing"); return; }
   const err = h("p", { class: "error-text" });
   const result = h("div");
   const form = h("form", { class: "form" },

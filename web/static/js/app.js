@@ -12,7 +12,8 @@ import { healthPage, vaccineModal, addProductModal } from "./pages/health.js";
 import { moneyPage, addMoneyModal } from "./pages/money.js";
 import { stockPage, itemModal } from "./pages/stock.js";
 import { fishPage, waterModal } from "./pages/fish.js";
-import { farmPage, addLocationModal } from "./pages/farm.js";
+import { farmPage } from "./pages/farm.js";
+import { housingPage, placePage, plannerPage, placeModal } from "./pages/housing.js";
 import { scanPage, findTag } from "./pages/scan.js";
 import { quickEventModal } from "./pages/events.js";
 import { cropsPage, plotProfile, plotModal } from "./pages/crops.js";
@@ -28,6 +29,7 @@ const app = document.getElementById("app");
 const NAV = [
   { path: "dashboard", label: "Dashboard", ico: "🏡" },
   { path: "animals", label: "Animals", ico: "🐄" },
+  { path: "housing", label: "Sheds & ponds", ico: "🏠" },
   { path: "breeding", label: "Breeding", ico: "💞" },
   { path: "health", label: "Health & alerts", ico: "💉" },
   { path: "money", label: "Money", ico: "💰", manager: true },
@@ -46,7 +48,7 @@ const HOME_NAV = ["dashboard", "plants", "money", "farm"];
 const HOME_HIDE = ["animals", "breeding", "health", "fish", "stock"];
 const homeMode = () => !enabledSpecies().length;
 // SECTION maps a detail route to the menu entry it belongs to.
-const SECTION = { animal: "animals", batch: "animals", plot: "crops", "past-trees": "crops", houseplant: "plants", "plant-guide": "plants", hive: "apiary", store: "stores", help: "health" };
+const SECTION = { animal: "animals", batch: "animals", plot: "crops", "past-trees": "crops", houseplant: "plants", "plant-guide": "plants", hive: "apiary", store: "stores", help: "health", place: "housing", planner: "housing" };
 
 const routes = {
   dashboard: dashboardPage,
@@ -70,6 +72,9 @@ const routes = {
   reminders: remindersPage,
   stores: storesPage,
   store: (el, [id]) => storeProfile(el, id),
+  housing: housingPage,
+  place: (el, [id]) => placePage(el, id),
+  planner: plannerPage,
   farm: farmPage,
   scan: scanPage,
   find: (el, [tag]) => findTag(el, decodeURIComponent(tag || "")),
@@ -244,7 +249,7 @@ function searchBox() {
         const found = await api.get(farmPath("/lookup?q=" + encodeURIComponent(q)));
         const icon = { animal: "🐾", batch: "👥", location: "📍", plot: "🌱", houseplant: "🪴", propagation: "✂️" };
         results.append(h("div", { class: "card", style: { padding: "8px" } }, found.length ? h("div", { class: "list" }, found.map((r) =>
-          h("a", { class: "item", href: r.type === "location" ? "#/farm/locations" : r.type === "propagation" ? "#/plants?tab=props" : `#/${r.type}/${r.id}`, onclick: () => { input.value = ""; clear(results); } },
+          h("a", { class: "item", href: r.type === "location" ? `#/place/${r.id}` : r.type === "propagation" ? "#/plants?tab=props" : `#/${r.type}/${r.id}`, onclick: () => { input.value = ""; clear(results); } },
             h("span", { class: "ico" }, icon[r.type]), h("div", { class: "main-text" }, h("div", { class: "title" }, [r.label.replace(/^ · /, ""), r.tag].filter(Boolean).join(" · ")), h("div", { class: "meta" }, r.type))))) :
           h("div", { class: "faint", style: { padding: "8px" } }, "Nothing found")));
       }, 200);
@@ -277,7 +282,8 @@ function fab() {
       ...(isManager() && !homeMode() ? [
         item("🌾 Add feed or other stock", () => itemModal()),
         item("💊 Add a medicine", () => addProductModal()),
-        item("📍 Add shed, pen or pond", () => addLocationModal()),
+        item("🏠 Add shed, pen or pond", () => placeModal()),
+        item("📐 Plan a new farm", () => go("planner")),
         item("🪱 Add compost bed", async () => storeModal(null, (await api.get(farmPath("/stores"))).stores, "compost")),
         item("🌿 Add fodder store", async () => storeModal(null, (await api.get(farmPath("/stores"))).stores, "fodder"))] : []));
     document.body.append(menu);

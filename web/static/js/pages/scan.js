@@ -13,7 +13,7 @@ export async function findTag(el, tag) {
     clear(el).append(h("div", { class: "card center" }, h("p", null, `Nothing on this farm has the ID ${tag}.`), h("a", { class: "btn", href: "#/animals" }, "Back to animals")));
     return;
   }
-  go(exact.type === "location" ? "farm/locations" : `${exact.type}/${exact.id}`);
+  go(exact.type === "location" ? "place/" + exact.id : `${exact.type}/${exact.id}`);
 }
 
 export async function scanPage(el) {

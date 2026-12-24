@@ -644,3 +644,37 @@ func TestWrittenNotesTravel(t *testing.T) {
 		t.Fatalf("still on the phone: %+v", l)
 	}
 }
+
+func TestShedsAndFarmPlansTravel(t *testing.T) {
+	ctx := context.Background()
+	p := pairUp(t, nil)
+	p.syncOK(t)
+	l, err := p.phone.farms.AddPlace(ctx, p.farmID, p.user.ID, "INR", farm.NewPlace{Location: farm.Location{Kind: "shed", Name: "Hen house", SpeciesID: "chicken", LengthM: 10, WidthM: 5}, CostMinor: 5000000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.phone.farms.AddWrittenNote(ctx, p.farmID, p.user.ID, farm.WrittenNote{SubjectType: "location", SubjectID: l.ID, Text: "Roof leaks"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.phone.farms.SaveFarmPlan(ctx, p.farmID, p.user.ID, "", farm.PlanInput{AreaM2: 2000, Animals: []farm.PlanAnimal{{SpeciesID: "goat", Count: 10}}}); err != nil {
+		t.Fatal(err)
+	}
+	p.syncOK(t)
+	if count(t, p.laptop, `SELECT COUNT(*) FROM locations WHERE id=? AND species_id='chicken' AND length_m=10`, l.ID) != 1 {
+		t.Fatal("the shed did not reach the laptop")
+	}
+	if n, _ := p.laptop.farms.WrittenNotes(ctx, p.farmID, "location", l.ID); len(n) != 1 {
+		t.Fatalf("its note: %+v", n)
+	}
+	plans, err := p.laptop.farms.FarmPlans(ctx, p.farmID)
+	if err != nil || len(plans) != 1 {
+		t.Fatalf("plans: %+v %v", plans, err)
+	}
+	if err := p.laptop.farms.RemoveFarmPlan(ctx, p.farmID, p.user.ID, plans[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	p.syncOK(t)
+	if left, _ := p.phone.farms.FarmPlans(ctx, p.farmID); len(left) != 0 {
+		t.Fatal("removing the plan did not reach the phone")
+	}
+}

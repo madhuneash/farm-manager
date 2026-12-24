@@ -117,7 +117,7 @@ enum class Quick(val icon: String, val label: String, val group: String, val man
     NewAnimal("➕", "New animal", "New on the farm"), NewBatch("🐣", "New flock or batch", "New on the farm"), Breeder("🐓", "New breeding bird", "New on the farm"),
     NewFish("🐟", "New fish batch", "New on the farm"), NewHive("🐝", "New bee box", "New on the farm", true), NewPlot("🌱", "New crop plot", "New on the farm", true),
     Identify("📷", "Identify and add a plant", "New on the farm"), NewPlant("🪴", "New house plant", "New on the farm", true), NewStock("🌾", "New feed or other stock", "New on the farm", true),
-    NewPlace("📍", "New shed, pen or pond", "New on the farm", true), NewCompost("🪱", "New compost bed", "New on the farm", true), NewFodder("🌿", "New fodder store", "New on the farm", true),
+    NewPlace("🏠", "New shed, pen or pond", "New on the farm", true), PlanFarm("📐", "Plan a new farm", "New on the farm", true), NewCompost("🪱", "New compost bed", "New on the farm", true), NewFodder("🌿", "New fodder store", "New on the farm", true),
 }
 
 /** What a reminder added from this + is on: the page's animal, hive, plot or plant, or the farm. */
@@ -146,7 +146,7 @@ internal val mammals = setOf("cow", "buffalo", "goat", "sheep", "pig", "horse", 
 private val litters = setOf("rabbit") // young kept as a litter; breeders have their own IDs
 
 /** The entries that fit where the + was pressed. Every place offers a reminder. */
-fun quickOptions(c: QuickContext): List<Quick> = baseOptions(c) + listOfNotNull(Quick.Help.takeIf { !c.feed && !(c.plants && c.subjectId == null) }, Quick.Reminder)
+fun quickOptions(c: QuickContext): List<Quick> = baseOptions(c) + listOfNotNull(Quick.Help.takeIf { !c.feed && !(c.plants && c.subjectId == null) && c.subjectType != "location" }, Quick.Reminder.takeIf { c.subjectType != "location" })
 
 private fun baseOptions(c: QuickContext): List<Quick> {
     val sp = c.species
@@ -155,6 +155,7 @@ private fun baseOptions(c: QuickContext): List<Quick> {
     return when {
         c.subjectType == "plot" -> listOfNotNull(Quick.Work, Quick.Note, Quick.Trees.takeIf { c.trees }, Quick.Expense, Quick.Income)
         c.subjectType == "houseplant" -> listOf(Quick.Note, Quick.Expense, Quick.Income)
+        c.subjectType == "location" -> listOf(Quick.Expense, Quick.Note)
         c.plants -> listOf(Quick.Identify, Quick.NewPlant, Quick.Expense)
         c.feed -> listOf(Quick.Feed, Quick.FeedBought, Quick.NewStock)
         c.crops -> listOf(Quick.NewPlot, Quick.Expense, Quick.Income)
@@ -172,7 +173,7 @@ private fun baseOptions(c: QuickContext): List<Quick> {
         }
         sp == null -> listOf(Quick.Eggs, Quick.Milk, Quick.Feed, Quick.Water, Quick.Treatment, Quick.Vaccines, Quick.Weigh, Quick.Condition,
             Quick.Heat, Quick.Mating, Quick.PregCheck, Quick.Birth, Quick.Hatch, Quick.Move, Quick.FeedBought, Quick.Expense, Quick.Income, Quick.Sale, Quick.Death,
-            Quick.NewAnimal, Quick.NewBatch, Quick.Breeder, Quick.NewFish, Quick.NewHive, Quick.NewPlot, Quick.NewPlant, Quick.NewStock, Quick.NewPlace, Quick.NewCompost, Quick.NewFodder)
+            Quick.NewAnimal, Quick.NewBatch, Quick.Breeder, Quick.NewFish, Quick.NewHive, Quick.NewPlot, Quick.NewPlant, Quick.NewStock, Quick.NewPlace, Quick.PlanFarm, Quick.NewCompost, Quick.NewFodder)
         sp in poultry -> listOf(Quick.Eggs, Quick.Feed, Quick.Treatment, Quick.Vaccines, Quick.Weigh, Quick.Hatch, Quick.Move, Quick.Sale, Quick.Death, Quick.Cull, Quick.NewBatch, Quick.Breeder, Quick.NewPlace)
         sp in mammals -> listOfNotNull(Quick.Milk.takeIf { sp in dairy }, Quick.Feed, Quick.Treatment, Quick.Vaccines.takeIf { sp !in litters }, Quick.Weigh, Quick.Condition,
             Quick.Heat.takeIf { sp !in litters }, Quick.Mating, Quick.PregCheck, Quick.Birth, Quick.Move, Quick.Sale, Quick.Death, Quick.NewAnimal, Quick.NewBatch.takeIf { sp in litters }, Quick.NewPlace)
@@ -223,6 +224,7 @@ fun QuickAdd(m: AppModel, c: QuickContext, start: Quick? = null, close: () -> Un
     if (k == Quick.Identify) { LaunchedEffect(Unit) { close(); m.open(Page.Identify) }; return }
     if (k == Quick.Help) { LaunchedEffect(Unit) { close(); m.open(c.helpPage()) }; return }
     if (k == Quick.Vaccines) { LaunchedEffect(Unit) { close(); m.open(Page.Vaccines(c.species, c.subjectId?.let { "${c.subjectType}|$it" }, c.label)) }; return }
+    if (k == Quick.PlanFarm) { LaunchedEffect(Unit) { close(); m.newPlan(); m.open(Page.Planner()) }; return }
     if (k == Quick.NewHive) return NewHiveForm(m, close = close)
     if (k == Quick.Work) return PlotWorkForm(m, close)
     if (k == Quick.Trees) return TreeForm(m, "died", close = close)
@@ -675,6 +677,9 @@ private fun NewBatchForm(m: AppModel, q: QuickData, preset: String?, close: () -
 internal val expenseCategories = listOf("feed", "medicine", "vet", "labour", "electricity", "water", "transport", "repairs", "bedding", "fertilizer", "seeds", "other")
 
 /** An amount typed in the farm's currency, in minor units (paise), or null if it isn't a number. */
+/** How many minor units make one: 100 paise in a rupee. */
+fun minorIn(currency: String): Double = Math.pow(10.0, runCatching { Currency.getInstance(currency).defaultFractionDigits }.getOrDefault(2).coerceAtLeast(0).toDouble())
+
 fun toMinor(text: String, currency: String): Long? {
     val v = text.replace(",", "").trim().toDoubleOrNull() ?: return null
     val digits = runCatching { Currency.getInstance(currency).defaultFractionDigits }.getOrDefault(2).coerceAtLeast(0)
@@ -1002,7 +1007,7 @@ private fun NewFishForm(m: AppModel, q: QuickData, preset: String?, close: () ->
                 if (ponds.isEmpty()) Text(t("No pond or tank yet. You can add one now, or leave it and move the batch later."), fontSize = 12.sp, color = Muted)
                 ChipRow {
                     ponds.forEach { p -> PickChip(selected = pond == p.s("id"), onClick = { pond = if (pond == p.s("id")) null else p.s("id") },
-                        label = { ChipText(p.s("code") + " · " + p.s("name")) }) }
+                        label = { ChipText(placeLabel(p), p.s("code")) }) }
                     if (canSetUp(m)) PickChip(false, { addPond = true }, label = { ChipText("＋ " + t("Pond or tank")) })
                 }
                 if (addPond) PlaceDialog(m, "pond", sp) { addPond = false }

@@ -170,7 +170,8 @@ private fun hintFor(q: Quick, fish: Boolean): String? = when (q) {
     else -> null
 }
 
-internal fun placeLabel(l: JSONObject) = listOf(l.s("code"), l.s("name").takeIf { it != l.s("code") }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
+/** The farmer's own name first, then the code. */
+internal fun placeLabel(l: JSONObject) = listOf(l.s("name").takeIf { it != l.s("code") }.orEmpty(), l.s("code")).filter { it.isNotEmpty() }.joinToString(" · ")
 
 // ---------------------------------------------------------------- medicine
 
@@ -309,15 +310,15 @@ internal val setupCategories = listOf("land_preparation", "housing", "ponds_tank
 /** Money spent, invested or received. From a page of its own, it counts for that animal, flock, plot, hive or plant. */
 @Composable
 internal fun MoneyForm(m: AppModel, c: QuickContext, income: Boolean, close: () -> Unit) {
-    var kind by remember { mutableStateOf(if (income) "income" else "running") }
+    var kind by remember { mutableStateOf(if (income) "income" else if (c.subjectType == "location") "setup" else "running") }
     val cats = moneyCategories(kind, c)
-    var cat by remember(kind) { mutableStateOf(when { kind == "income" -> firstIncome(c).takeIf { it in cats } ?: cats.first(); kind == "running" && c.subjectType == "plot" -> "seeds"; else -> cats.first() }) }
+    var cat by remember(kind) { mutableStateOf(when { kind == "income" -> firstIncome(c).takeIf { it in cats } ?: cats.first(); kind == "running" && c.subjectType == "plot" -> "seeds"; kind == "running" && c.subjectType == "location" -> "repairs"; else -> cats.first() }) }
     var amount by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(LocalDate.now().toString()) }
     val currency = m.farm?.currency ?: "INR"
     val minor = toMinor(amount, currency)
-    val link = c.subjectType?.takeIf { it in setOf("animal", "batch", "plot", "hive", "houseplant") && c.subjectId != null }
+    val link = c.subjectType?.takeIf { it in setOf("animal", "batch", "plot", "hive", "houseplant", "location") && c.subjectId != null }
     FormSheet(
         onDismissRequest = close,
         title = { Text(if (kind == "income") "💵 " + t("Money received") else "💸 " + t("An expense")) },

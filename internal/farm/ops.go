@@ -787,6 +787,19 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 		}
 	}
 
+	// More animals in a shed or pond than it has room for.
+	places, err := s.ListLocations(ctx, farmID)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range places {
+		if l.State == "over" {
+			add(Reminder{Kind: "crowded", Level: "warn", Date: today, SubjectType: "location", SubjectID: l.ID, SubjectTag: l.Code,
+				Title:  fmt.Sprintf("%s has %d animals and room for %d", called(l.Name, l.Code), l.Count, l.Limit),
+				Detail: "Crowded animals fall ill more easily. Move some, sell some or make the place bigger. Young ones need less room, but they grow into it."})
+		}
+	}
+
 	// Latest water test per location.
 	logs, err := s.ListWaterLogs(ctx, farmID, "", 200)
 	if err != nil {

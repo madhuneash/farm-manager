@@ -1,0 +1,35 @@
+package assistant
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/madhuneash/farm-manager/internal/farm"
+)
+
+func TestShedsAndPlanTools(t *testing.T) {
+	s, _ := setup(t)
+	if _, err := s.Farms.AddPlace(context.Background(), "f1", "u1", "INR", farm.NewPlace{Location: farm.Location{Kind: "shed", Name: "Goat shed", SpeciesID: "goat", LengthM: 10, WidthM: 5}, CostMinor: 7500000}); err != nil {
+		t.Fatal(err)
+	}
+	ans, errText := call(t, s, "sheds", nil)
+	if shed := ans["sheds"].([]any)[0].(map[string]any); errText != "" || shed["invested"].(float64) != 75000 || shed["room_for"].(float64) < 10 {
+		t.Fatalf("sheds: %v %s", ans, errText)
+	}
+	ans, errText = call(t, s, "plan_farm", map[string]any{"area": 50, "unit": "cent", "animals": "5 cows, goat 20, chicken broiler"})
+	if errText != "" || !strings.Contains(fmt.Sprint(ans), "cow") {
+		t.Fatalf("plan: %v %s", ans, errText)
+	}
+	if _, errText = call(t, s, "plan_farm", map[string]any{"area": 50, "unit": "cent", "animals": "dragon 3"}); errText == "" {
+		t.Fatal("planned for an animal it doesn't know")
+	}
+	if _, err := s.Farms.DB.Exec(`UPDATE farm_members SET role='worker'`); err != nil {
+		t.Fatal(err)
+	}
+	ans, _ = call(t, s, "sheds", nil)
+	if _, ok := ans["sheds"].([]any)[0].(map[string]any)["invested"]; ok {
+		t.Fatal("a worker sees what the shed cost")
+	}
+}

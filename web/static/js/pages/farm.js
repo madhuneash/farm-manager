@@ -1,4 +1,4 @@
-// Farm setup: locations, species (with overrides), team and roles, farm settings, activity log.
+// Farm setup: species (with overrides), team and roles, farm settings, activity log.
 
 import { api } from "../api.js";
 import { h, clear, modal, field, formData, busy, toast, empty, label, confirmBox } from "../ui.js";
@@ -8,7 +8,6 @@ import { speciesPicker } from "./auth.js";
 import { locationFields, saveLocation } from "../location.js";
 
 const TABS = [
-  ["locations", "📍 Locations"],
   ["species", "🐾 Species"],
   ["team", "👥 Team"],
   ["phones", "📱 Phones"],
@@ -16,51 +15,14 @@ const TABS = [
   ["activity", "🧾 Activity log"],
 ];
 
-export async function farmPage(el, [tab = "locations"]) {
+export async function farmPage(el, [tab = "species"]) {
   el.append(h("div", { class: "page-head" }, h("div", null, h("h1", null, "⚙️ Farm setup"), h("p", { class: "sub" }, state.farm.name))),
     h("div", { class: "chips", style: { marginBottom: "16px" } }, TABS.filter(([t]) => (t !== "activity" || isOwner()) && (t !== "phones" || isManager())).map(([t, l]) =>
       h("a", { class: "chip" + (t === tab ? " on" : ""), href: `#/farm/${t}` }, l))));
+  if (tab === "locations") return go("housing"); // where the places used to be
   const body = h("div");
   el.append(body);
-  await ({ locations, species: speciesTab, team, phones, settings, activity }[tab] || locations)(body);
-}
-
-const KIND_ICON = { shed: "🏚️", pen: "🚧", pond: "🌊", tank: "🫙", cage: "🐇", incubator: "🥚", field: "🌱", store: "📦" };
-
-async function locations(el) {
-  await refreshFarmData();
-  el.append(h("div", { class: "card" },
-    h("div", { class: "row between" }, h("h2", { style: { margin: 0 } }, "📍 Sheds, pens, ponds and tanks"),
-      isManager() ? h("button", { class: "btn primary", onclick: addLocationModal }, "＋ Add location") : null),
-    h("p", { class: "muted small" }, "Each place gets its own code (SHD-01, PND-02…). Print its QR label and stick it on the door or tank."),
-    state.locations.length ? h("div", { class: "grid cols-3 stagger" }, state.locations.map((l) =>
-      h("div", { class: "fact" },
-        h("div", { class: "row" }, h("span", { style: { fontSize: "1.8rem" } }, KIND_ICON[l.kind] || "📍"),
-          h("div", null, h("b", null, l.code), h("div", { class: "faint" }, `${l.name !== l.code ? l.name + " · " : ""}${label(l.kind)}`)),
-          h("span", { class: "spacer" }), h("img", { src: farmPath(`/qr?tag=${encodeURIComponent(l.code)}`), alt: "", style: { width: "48px", height: "48px", borderRadius: "6px", background: "#fff" } })),
-        h("div", { style: { marginTop: "8px" } }, h("b", null, l.count.toLocaleString()), " animals here", l.capacity ? ` · capacity ${l.capacity}` : ""),
-        l.capacity ? h("div", { class: "progress", style: { marginTop: "6px" } }, h("span", { style: { width: `${Math.min(100, (l.count / l.capacity) * 100)}%` } })) : null))) :
-      empty("📍", "No locations yet. Add your sheds, pens, ponds and tanks.")));
-}
-
-export function addLocationModal() {
-  const err = h("p", { class: "error-text" });
-  const form = h("form", { class: "form" },
-    h("div", { class: "two" }, field("kind", "Type", { options: Object.keys(state.meta.location_kinds).map((k) => [k, `${KIND_ICON[k] || ""} ${label(k)}`]) }),
-      field("name", "Name (optional)", { placeholder: "e.g. Cow shed, Nursery pond" })),
-    h("div", { class: "two" }, field("capacity", "Capacity (optional)", { type: "number", min: 1 }), field("notes", "Notes")),
-    err,
-    h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"), h("button", { class: "btn primary" }, "Add")));
-  const m = modal({ title: "Add location", icon: "📍", body: form });
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const d = formData(form);
-    try {
-      const l = await busy(form.querySelector("button.primary"), () => api.post(farmPath("/locations"), { kind: d.kind, name: d.name, notes: d.notes, capacity: d.capacity ? Number(d.capacity) : null }));
-      await refreshFarmData();
-      m.close(); toast(`📍 ${l.code} added`); rerender();
-    } catch (ex) { err.textContent = ex.message; }
-  });
+  await ({ species: speciesTab, team, phones, settings, activity }[tab] || speciesTab)(body);
 }
 
 async function speciesTab(el) {

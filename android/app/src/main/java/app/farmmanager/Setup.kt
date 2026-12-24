@@ -424,33 +424,7 @@ fun StockDialog(m: AppModel, kind: String = "feed", item: JSONObject? = null, fo
 
 /** A new place: a shed, pen, pond, tank, cage, incubator, field or store room. */
 @Composable
-fun PlaceDialog(m: AppModel, kind: String = "shed", species: String? = null, close: () -> Unit) {
-    var type by rememberSaveable { mutableStateOf(kind) }
-    var name by rememberSaveable { mutableStateOf("") }
-    var capacity by rememberSaveable { mutableStateOf("") }
-    FormSheet(
-        onDismissRequest = close,
-        title = { Text("📍 " + t("Add a place")) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChipRow {
-                    placeKinds.filter { livesIn(species, it.first) }.forEach { (k, l) -> PickChip(type == k, { type = k }, label = { ChipText(t(l)) }) }
-                }
-                InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, placeholder = { Text(t("e.g. Cow shed, Nursery pond")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                InputField(capacity, { capacity = it.filter(Char::isDigit).take(7) }, label = { Text(t("Capacity (optional)")) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-                Text(t("It gets a code such as SHD-01 or PND-02 that you can paint on the door or a post."), fontSize = 12.sp, color = Muted)
-            }
-        },
-        confirmButton = {
-            PopButton({
-                m.addPlace(JSONObject().put("kind", type).put("name", name.trim()).put("notes", "").put("capacity", capacity.toIntOrNull() ?: JSONObject.NULL))
-                close()
-            }) { ButtonText(t("Save")) }
-        },
-        dismissButton = { TextButton(close) { ButtonText(t("Close")) } },
-    )
-}
+fun PlaceDialog(m: AppModel, kind: String = "shed", species: String? = null, close: () -> Unit) = PlaceForm(m, kind, species, null, close)
 
 /** For a worker, in place of a setup button: who can add it. */
 @Composable

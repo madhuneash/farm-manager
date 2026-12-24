@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/madhuneash/farm-manager/internal/catalog"
@@ -221,64 +220,6 @@ func yearOf(date string) int {
 		return time.Now().Year()
 	}
 	return t.Year()
-}
-
-// ---------- Locations ----------
-
-// Location is a shed, pen, pond, tank, cage, incubator or field.
-type Location struct {
-	ID       string `json:"id"`
-	Code     string `json:"code"`
-	Kind     string `json:"kind"`
-	Name     string `json:"name"`
-	Capacity *int   `json:"capacity"`
-	Notes    string `json:"notes"`
-	Count    int    `json:"count"` // animals + batch heads currently there
-}
-
-// CreateLocation adds a location with the next code for its kind.
-func (s *Store) CreateLocation(ctx context.Context, farmID, userID string, l Location) (Location, error) {
-	prefix, ok := LocationKinds[l.Kind]
-	if !ok {
-		return l, Invalid("unknown location kind %q", l.Kind)
-	}
-	err := s.withTx(ctx, func(tx *sql.Tx) error {
-		_, code, err := freeNumber(ctx, tx, farmID, "LOC-"+prefix, 0, "locations", "code", func(n int) string { return LocationCode(prefix, n) })
-		if err != nil {
-			return err
-		}
-		l.ID, l.Code = NewID(), code
-		if strings.TrimSpace(l.Name) == "" {
-			l.Name = l.Code
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO locations(id,farm_id,code,kind,name,capacity,notes,created_at) VALUES (?,?,?,?,?,?,?,?)`,
-			l.ID, farmID, l.Code, l.Kind, l.Name, l.Capacity, l.Notes, s.stamp()); err != nil {
-			return err
-		}
-		return s.Audit(ctx, tx, farmID, userID, "location.create", "location", l.ID, l.Code)
-	})
-	return l, err
-}
-
-// ListLocations returns all locations with current head counts.
-func (s *Store) ListLocations(ctx context.Context, farmID string) ([]Location, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT l.id, l.code, l.kind, l.name, l.capacity, l.notes,
-		(SELECT COUNT(*) FROM animals a WHERE a.location_id=l.id AND a.status IN (`+activeStatusesSQL+`)) +
-		(SELECT COALESCE(SUM(b.live_count),0) FROM batches b WHERE b.location_id=l.id AND b.status='active' AND b.stage<>'incubating')
-		FROM locations l WHERE l.farm_id=? ORDER BY l.code`, farmID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []Location{}
-	for rows.Next() {
-		var l Location
-		if err := rows.Scan(&l.ID, &l.Code, &l.Kind, &l.Name, &l.Capacity, &l.Notes, &l.Count); err != nil {
-			return nil, err
-		}
-		out = append(out, l)
-	}
-	return out, rows.Err()
 }
 
 func (s *Store) locationBelongs(ctx context.Context, q queryer, farmID string, id *string) error {

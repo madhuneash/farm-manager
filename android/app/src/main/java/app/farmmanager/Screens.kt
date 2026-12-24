@@ -241,6 +241,9 @@ fun MainScreen(m: AppModel) {
                                     is Page.Plot -> PlotDetail(m)
                                     is Page.Hive -> HiveDetail(m)
                                     is Page.Store -> StoreDetail(m)
+                                    is Page.Place -> PlaceDetail(m)
+                                    is Page.Places -> PlacesScreen(m, page)
+                                    is Page.Planner -> PlannerScreen(m)
                                     is Page.FeedItem -> FeedItemDetail(m, page.id)
                                     is Page.Vaccines -> VaccinesScreen(m, page)
                                     is Page.PastTrees -> PastTreesScreen(m, page)
@@ -306,6 +309,9 @@ fun quickContext(m: AppModel): QuickContext? = when (val p = m.page) {
     }
     is Page.Batch -> m.detail?.optJSONObject("batch")?.takeIf { it.s("id") == p.id && it.s("status") == "active" }?.let {
         QuickContext(it.s("species_id"), "batch", p.id, batchLabel(it), status = it.s("stage"))
+    }
+    is Page.Place -> m.detail?.optJSONObject("place")?.takeIf { it.s("id") == p.id && canSetUp(m) }?.let {
+        QuickContext(it.s("species_id").ifEmpty { null }, "location", p.id, placeLabel(it))
     }
     is Page.Store -> m.detail?.optJSONObject("store")?.takeIf { it.s("id") == p.id && it.s("stage") != "closed" }?.let {
         QuickContext(subjectType = "store", subjectId = p.id, label = it.s("code"), storeGroup = it.s("group"))
@@ -386,6 +392,9 @@ private fun PageTitle(m: AppModel) {
         is Page.PastTrees -> t("Past trees") + (if (p.label.isEmpty()) "" else " · " + p.label)
         is Page.Help -> t("Ask for help")
         is Page.Alerts -> t("Alerts")
+        is Page.Place -> t("Sheds and ponds")
+        is Page.Places -> p.species?.let { t("Housing") + " · " + t(speciesName(it)) } ?: t("Sheds and ponds")
+        is Page.Planner -> t("Plan a farm")
         is Page.Identify -> t("Identify a plant")
         else -> null
     }
@@ -468,6 +477,7 @@ fun taskPage(r: JSONObject): Page? {
         "houseplant" -> Page.Plant(id)
         "hive" -> Page.Hive(id)
         "store" -> Page.Store(id)
+        "location" -> Page.Place(id)
         else -> null
     }
 }
@@ -482,7 +492,10 @@ fun TodayScreen(m: AppModel) {
             Panel(t("Animals")) {
                 val keys = counts?.keys()?.asSequence()?.toList()?.sorted().orEmpty()
                 val hivesKept = m.apiary?.optJSONObject("apiary")?.optInt("kept") ?: 0
-                if (keys.isEmpty() && hivesKept == 0) Text(t("No animals yet."), color = Muted)
+                if (keys.isEmpty() && hivesKept == 0) {
+                    Text(t("No animals yet. Starting a new farm? Say how much land you have, and the app plans the sheds, the animals and their feed."), color = Muted, modifier = Modifier.padding(bottom = 8.dp))
+                    PopButton({ m.newPlan(); m.open(Page.Planner()) }) { ButtonText("📐 " + t("Plan a new farm")) }
+                }
                 else Text(t("Tap an animal to see its list."), fontSize = 12.sp, color = Muted)
                 TileRow {
                     keys.forEach { k ->
@@ -505,6 +518,8 @@ fun TodayScreen(m: AppModel) {
                     ScanButton(m, "🏷️ " + t("Scan a tag"))
                     GhostButton({ m.open(Page.Identify) }) { ButtonText("📷 " + t("Identify a plant")) }
                     GhostButton({ m.openTab(Tab.Crops) }) { ButtonText("💧 " + t("Watering")) }
+                    GhostButton({ m.open(Page.Places()) }) { ButtonText("🏠 " + t("Sheds and ponds")) }
+                    if ((d.optJSONObject("counts")?.length() ?: 0) > 0) GhostButton({ m.newPlan(); m.open(Page.Planner()) }) { ButtonText("📐 " + t("Plan a farm")) }
                     if ((d.optJSONObject("counts")?.length() ?: 0) > 0) GhostButton({ m.open(Page.Feed) }) { ButtonText("🏷️ " + t("Feed prices")) }
                 }
             }
@@ -651,6 +666,7 @@ fun AnimalsScreen(m: AppModel) {
                 }
                 if (!m.past) ButtonRow(Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp)) {
                     GhostButton({ m.open(if (sel == null) Page.Help("", "", "") else Page.Help("species", sel, t(speciesName(sel)))) }, Modifier.fillMaxWidth()) { ButtonText("🩺 " + t("Ask for help")) }
+                    GhostButton({ m.open(Page.Places(sel)) }, Modifier.fillMaxWidth()) { ButtonText("🏠 " + t(if (sel == null) "Sheds and ponds" else if (isFish(sel)) "Ponds" else "Sheds")) }
                 }
                 if (m.past) Text(t("Sold, died, given away or removed. Open one to see its full history: breeding, vaccinations, money and photos."),
                     fontSize = 12.sp, color = Muted, modifier = Modifier.padding(horizontal = 16.dp))

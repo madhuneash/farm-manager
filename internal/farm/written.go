@@ -32,6 +32,7 @@ var writtenSubjects = []struct{ typ, table, code, names string }{
 	{"houseplant", "houseplants", "code", "nickname||' '||custom_name"},
 	{"store", "stores", "code", "name"},
 	{"stock", "stock_items", "name", "''"},
+	{"location", "locations", "code", "name"},
 }
 
 const writtenCols = `w.id, w.subject_type, w.subject_id, w.text, w.created_by, COALESCE(u.name,''), w.created_at, w.updated_at`
@@ -105,7 +106,7 @@ func (s *Store) AddWrittenNote(ctx context.Context, farmID, userID string, n Wri
 		}
 	}
 	if table == "" {
-		return n, Invalid("a note can be on an animal, a flock or batch, a hive, a plot, a house plant, a store or a stock item")
+		return n, Invalid("a note can be on an animal, a flock or batch, a hive, a plot, a house plant, a store, a stock item or a shed or pond")
 	}
 	var one int
 	err = s.DB.QueryRowContext(ctx, `SELECT 1 FROM `+table+` WHERE id=? AND farm_id=?`, n.SubjectID, farmID).Scan(&one)

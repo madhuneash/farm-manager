@@ -62,9 +62,22 @@ or batch. A batch split off another, or a bird kept from it as a breeder, starts
 - **On any animal, flock, hive, plot, house plant, compost bed or store**: **📝 a note**.
 - **Everywhere**: **🔔 a reminder**, on the animal, flock, hive, plot or plant whose page you are on, or on the farm.
 
-**Notes**: every animal, flock, hive, plot, house plant, compost bed, store and feed item has a **Notes** tab for anything worth
+**Notes**: every animal, flock, shed, pond, hive, plot, house plant, compost bed, store and feed item has a **Notes** tab for anything worth
 remembering, such as habits or what the vet said. Tap a note to change or remove it. The team shares them, they sync with the laptop,
 and your assistant can look things up in them.
+
+**Sheds and ponds** (Home, under Quick actions, or the button on Animals): give a shed, pen or pond its length, width and the animal it is
+for, and the app says how many full-grown animals it has room for, under the roof and in the yard. Its page shows who lives there, what was
+invested in it, repairs and running costs, and its own notes. A crowded shed is flagged on the page and among the reminders. You can set your own
+limit instead. The space for each animal comes from `internal/catalog/housing.json`, which names its sources and says where a value is only a
+typical one.
+
+**Plan a farm** is for land with nothing on it yet. Enter the area (50 cents, say) or its two sides, the side the road is on, and the animals you
+want, with numbers or "as many as fit". The app draws the farm to scale with north at the top: each shed with its size, open yard and direction
+(long sides facing north and south), ponds, the feed store, the sick pen and the dung heap. Below it are how many of each animal fit, feed, fodder and
+water, the land needed to grow green fodder, workers, the building and feed cost at the prices you give, the distances to keep and what to do
+first. A plan can be saved, changed, and turned into sheds on the farm with one button. It is guidance, not a building permit or an engineer's
+drawing.
 
 **Reminders** are notes with a day and an optional time, like "Replace the queen tomorrow at 7". Each animal,
 flock, hive, plot, house plant and compost or fodder store has a **🔔 Reminders** box at the top of its page, with
