@@ -42,6 +42,8 @@ sealed class Page {
     /** Working back from what to sell each month to the parents, eggs, room and feed. */
     data object Breeding : Page()
     data object Settings : Page()
+    /** What the records say about doing better, or the farm's business. [arg] keeps it to a kind of animal, a plot, a week or a month. */
+    data class Improve(val what: app.farmmanager.Improve, val arg: String = "", val label: String = "") : Page()
     data object Identify : Page()
     data object Reminders : Page()
     data class Alerts(val part: AlertPart) : Page()
@@ -443,6 +445,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun open(p: Page) {
+        if (p is Page.Improve && p.what.manager && !canSetUp(this)) return // money pages are the owner's and managers'
         stack = stack + p
         detail = null
         detailMoney = null
@@ -481,6 +484,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 if (p.id.isNotEmpty() && plan?.s("id") != p.id) showPlan(a.getObject("/api/farms/${f.id}/farm-plans/${p.id}"), fill = true)
             }
             is Page.Breeding -> { landUnit(a); if (breedGuide == null) { breedGuide = a.getObject("/api/farms/${f.id}/breeding/guide"); lastBreeding() } }
+            is Page.Improve -> loadImprove(a, p)
             is Page.Reminders -> detailNotes = notesFor(a, "", "", "all")
             is Page.Alerts -> detail = JSONObject().put("alerts", a.healthAlerts(f.id).getJSONArray("alerts")).put("benefits", a.healthBenefits(f.id).getJSONArray("benefits"))
             is Page.Feed -> detail = a.getObject("/api/farms/${f.id}/feed")
@@ -492,6 +496,39 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
         noteSubject(page)?.let { (type, id) -> detailNotes = notesFor(a, type, id, "open") }
         loadWritten(a)
+    }
+
+    /** How many days back "What earns most" and "Deaths" look. */
+    var improveDays by mutableStateOf(90)
+
+    private suspend fun loadImprove(a: Api, p: Page.Improve) {
+        val path = "/api/farms/${farm!!.id}/${p.what.path}"
+        detail = when (p.what) {
+            Improve.NextCrop -> JSONObject().put("plots", a.getArray("$path?plot=${p.arg}"))
+            Improve.Weekly -> a.getObject("$path?week=${p.arg}")
+            Improve.Workers -> a.getObject("$path?month=${p.arg}")
+            Improve.Deaths -> a.getObject("$path?days=$improveDays&species=${p.arg}")
+            Improve.Earners -> a.getObject("$path?days=$improveDays")
+            else -> a.getObject(path)
+        }
+    }
+
+    /** The page again, with fresh answers. */
+    fun reload() = work { a -> loadDetail(a) }
+
+    /** The same page for another week or month: back still leads to where it was opened. */
+    fun turnTo(p: Page) {
+        stack = stack.dropLast(1) + p
+        detail = null
+        work { a -> loadDetail(a) }
+    }
+
+    /** Saves something, says so, and shows the page with it. */
+    fun change(done: String, block: suspend (Api, String) -> Any?) = work { a ->
+        block(a, "/api/farms/${farm!!.id}")
+        message = saved(done)
+        if (page != null) loadDetail(a)
+        refreshNow(a)
     }
 
     private suspend fun loadWritten(a: Api) {

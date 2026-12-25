@@ -153,6 +153,19 @@ var tools = map[string]tool{
 		},
 		req: []string{"animal", "sell"},
 	},
+	"farm_insights": {
+		desc: "What the farm's own records say about doing better, by topic. warnings: eggs, milk or feed that dropped below usual, with what to check. weekly: the week's report. deaths: patterns by age, place, season and cause. " +
+			"weather: heat, rain, cold and wind ahead for the animals. next_crop: what to plant next on each plot and what to avoid. earners: which animals to keep, breed from or sell. sell_time: the best time to sell. " +
+			"prices: what the owner gets and prices found near the farm, each with its market, date and page. orders: customer orders and who owes money. workers: days worked, wages and what is owed. " +
+			"The last five are for owners and managers only. Amounts are in the farm's currency.",
+		args: map[string]arg{
+			"topic": {kind: "string", max: 20, enum: []string{"warnings", "weekly", "deaths", "weather", "next_crop", "earners", "sell_time", "prices", "orders", "workers"}, desc: "What to look at."},
+			"days":  {kind: "int", min: 7, max: 730, desc: "How far back, for deaths and earners. Default 90."},
+			"date":  {kind: "date", desc: "A day in the week (weekly) or month (workers) to look at. Default: today."},
+			"farm":  farmArg(),
+		},
+		req: []string{"topic"},
+	},
 	"money": {
 		desc: "Profit report for a period: income, running costs, setup costs with depreciation, and profit for each species, crop and " +
 			"house plants, cost per litre, egg or kg, monthly totals, money still to recover from setup, and payback time. " +
@@ -550,6 +563,8 @@ func (s *Server) answer(ctx context.Context, name string, args map[string]any) (
 		err = s.planFarm(ctx, f, args, out)
 	case "plan_breeding":
 		err = s.planBreeding(f, args, out)
+	case "farm_insights":
+		err = s.insights(ctx, f, args, out)
 	case "money":
 		err = s.profit(ctx, f, args, out)
 	case "money_entries":

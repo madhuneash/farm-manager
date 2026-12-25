@@ -644,7 +644,7 @@ func (s *Store) ListWaterLogs(ctx context.Context, farmID, locationID string, li
 
 // Reminder is a task or alert for the dashboard.
 type Reminder struct {
-	Kind        string `json:"kind"`  // note (written by someone), birth_due, overdue, preg_check, heat, hatch_due, vaccine_due, low_stock, feed_running_out, water, egg_drop, withdrawal, weaning
+	Kind        string `json:"kind"`  // note (written by someone), birth_due, overdue, preg_check, heat, hatch_due, vaccine_due, low_stock, feed_running_out, water, drop, deaths, weather, order_due, dues, withdrawal, weaning
 	Level       string `json:"level"` // info | warn | alert
 	Date        string `json:"date"`
 	DaysLeft    int    `json:"days_left"`
@@ -820,7 +820,7 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 		return nil, err
 	}
 
-	// Batches: incubation hatch dates and sudden drops in egg laying.
+	// Batches: incubation hatch dates.
 	batches, err := s.ListBatches(ctx, farmID, "", "", "")
 	if err != nil {
 		return nil, err
@@ -839,14 +839,41 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 				add(r)
 			}
 		}
-		if sp.Category == "poultry" && b.Stage == "laying" {
-			if drop, err := s.eggDrop(ctx, farmID, b.ID, today); err == nil && drop > 0 {
-				r := base
-				r.Date, r.Kind, r.Level = today, "egg_drop", "alert"
-				r.Title = fmt.Sprintf("Egg collection in %s dropped %d%% this week: check for disease, feed or stress", called(b.Name, b.Tag), drop)
-				add(r)
-			}
+	}
+
+	// Eggs, milk or feed well below the usual amount, and flocks losing more birds than normal.
+	drops, _, err := s.EarlyWarnings(ctx, farmID)
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range drops {
+		add(Reminder{Kind: "drop", Level: d.Level, Date: today, Title: d.Title, Detail: d.Detail + " " + d.Checks[0] + ".", SubjectType: d.SubjectType, SubjectID: d.SubjectID, SubjectTag: d.Tag})
+	}
+	lost, err := s.Deaths(ctx, farmID, "", 7)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range lost.Flocks {
+		if deathsHigh(f.Last7, f.Of) {
+			add(Reminder{Kind: "deaths", Level: "alert", Date: today, Title: fmt.Sprintf("%s lost %d in the last 7 days: more than normal", f.Label, f.Last7),
+				Detail: "Keep them apart from the rest and ask a vet to examine a fresh body.", SubjectType: "batch", SubjectID: f.BatchID, SubjectTag: f.Label})
 		}
+	}
+
+	// Heat, heavy rain, cold nights or wind in the forecast, for the animals.
+	sky, err := s.AnimalWeather(ctx, farmID, false)
+	if err != nil {
+		return nil, err
+	}
+	for _, w := range sky.Warnings {
+		if w.Remind && daysBetween(today, w.Date) <= 3 {
+			add(Reminder{Kind: "weather", Level: w.Level, Date: w.Date, Title: w.Title, Detail: strings.Join(w.Steps[:2], ". ") + "."})
+		}
+	}
+
+	// Orders to deliver, and old dues.
+	if err := s.orderReminders(ctx, farmID, add); err != nil {
+		return nil, err
 	}
 
 	// Feed and medicine running low or expiring.
@@ -995,31 +1022,6 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 		return out[i].Date < out[j].Date
 	})
 	return out, nil
-}
-
-// eggDrop returns the % fall in daily eggs (last 3 days vs the 7 days before), or 0 if under 20%.
-func (s *Store) eggDrop(ctx context.Context, farmID, batchID, today string) (int, error) {
-	var recent, before float64
-	var recentDays, beforeDays int
-	err := s.DB.QueryRowContext(ctx, `SELECT
-		COALESCE(SUM(CASE WHEN date> ? THEN json_extract(data,'$.qty') END),0), COUNT(DISTINCT CASE WHEN date> ? THEN date END),
-		COALESCE(SUM(CASE WHEN date<=? AND date> ? THEN json_extract(data,'$.qty') END),0), COUNT(DISTINCT CASE WHEN date<=? AND date> ? THEN date END)
-		FROM events WHERE farm_id=? AND subject_type='batch' AND subject_id=? AND type='production' AND voided_at IS NULL
-		AND json_extract(data,'$.product')='eggs'`,
-		addDays(today, -3), addDays(today, -3), addDays(today, -3), addDays(today, -10), addDays(today, -3), addDays(today, -10), farmID, batchID).
-		Scan(&recent, &recentDays, &before, &beforeDays)
-	if err != nil || recentDays == 0 || beforeDays < 3 {
-		return 0, err
-	}
-	r, b := recent/float64(recentDays), before/float64(beforeDays)
-	if b <= 0 {
-		return 0, nil
-	}
-	drop := int((1 - r/b) * 100)
-	if drop >= 20 {
-		return drop, nil
-	}
-	return 0, nil
 }
 
 // thousands rounds n and groups its digits: 19335.4 -> "19,335".

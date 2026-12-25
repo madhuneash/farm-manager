@@ -1,0 +1,689 @@
+package farm
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"sort"
+	"strconv"
+	"strings"
+	"unicode"
+
+	"github.com/madhuneash/farm-manager/internal/catalog"
+	"github.com/madhuneash/farm-manager/internal/geo"
+)
+
+// Spoken entries: "Hill flock ate 5 kg today", "இன்று 20 முட்டை", "कल 3 लीटर दूध". A sentence is turned into a draft by
+// plain rules, on the device and without the internet; the farmer sees it and saves it.
+
+// Said is what one sentence was understood to mean.
+type Said struct {
+	Text        string     `json:"text"`
+	Kind        string     `json:"kind"` // feed | eggs | milk | weight | death | expense | income | reminder | ""
+	SubjectType string     `json:"subject_type"`
+	SubjectID   string     `json:"subject_id"`
+	SubjectName string     `json:"subject_name"`
+	ItemID      string     `json:"item_id"` // the feed
+	ItemName    string     `json:"item_name"`
+	Qty         float64    `json:"qty"`
+	Unit        string     `json:"unit"`
+	AmountMinor int64      `json:"amount_minor"`
+	Category    string     `json:"category"`
+	Title       string     `json:"title"` // of a reminder
+	Date        string     `json:"date"`
+	Needs       []string   `json:"needs"` // kind | qty | amount | subject | item
+	Subjects    []SaidPick `json:"subjects"`
+	Items       []SaidPick `json:"items"`
+}
+
+// SaidPick is one animal, flock or feed it could be.
+type SaidPick struct {
+	Type string `json:"type"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// Words are matched by how they begin, because Tamil and Hindi add endings.
+var saidWords = map[string][]string{
+	"remind": {"remind", "நினைவூட்ட", "நினைவு", "ஞாபக", "नினைவ", "याद"},
+	"eggs":   {"egg", "முட்டை", "अंड", "अण्ड"},
+	"milk":   {"milk", "பால்", "பாலு", "दूध"},
+	"weight": {"weigh", "எடை", "वजन", "वज़न"},
+	"death":  {"died", "dead", "death", "செத்த", "செத்து", "இறந்த", "இறந்து", "मर", "मौत"},
+	"feed":   {"feed", "ate", "eat", "fed", "fodder", "தீவன", "தீனி", "சாப்பி", "சாப்ட", "தின்", "चारा", "दाना", "खाया", "खाई", "खाए", "खिला"},
+	"bought": {"bought", "buy", "spent", "paid", "expense", "cost", "வாங்கி", "வாங்கு", "செலவ", "खरीद", "ख़रीद", "खर्च", "ख़र्च"},
+	// "Gave" is money given only when the sentence is about nothing else: a cow gives milk too.
+	"gave": {"gave", "கொடுத்த", "குடுத்த", "दिया", "दिए", "दिये"},
+	"sold": {"sold", "sale", "sell", "earned", "income", "received", "விற்ற", "வித்த", "விற்பனை", "வருமான", "बेच", "बिक", "आमदनी"},
+}
+
+var saidSpecies = map[string][]string{
+	"chicken": {"chicken", "hen", "rooster", "bird", "கோழி", "சேவல்", "मुर्ग"},
+	"duck":    {"duck", "வாத்து", "बत्तख"},
+	"quail":   {"quail", "காடை", "बटेर"},
+	"cow":     {"cow", "cattle", "மாடு", "மாட்ட", "பசு", "गाय"},
+	"buffalo": {"buffalo", "எரும", "भैंस"},
+	"goat":    {"goat", "ஆடு", "ஆட்ட", "ஆடுக", "வெள்ளாட", "बकर"},
+	"sheep":   {"sheep", "செம்மறி", "भेड़"},
+	"rabbit":  {"rabbit", "முயல்", "खरगोश"},
+	"pig":     {"pig", "பன்றி", "सूअर"},
+}
+
+var saidCategories = []struct {
+	category string
+	words    []string
+}{
+	{"feed", []string{"feed", "fodder", "தீவன", "தீனி", "चारा", "दाना"}},
+	{"medicine", []string{"medicine", "tablet", "vaccine", "மருந்து", "தடுப்பூசி", "दवा", "टीका"}},
+	{"vet", []string{"vet", "doctor", "டாக்டர்", "மருத்துவ", "डॉक्टर"}},
+	{"labour", []string{"labour", "labor", "wage", "worker", "கூலி", "சம்பள", "मज़दूर", "मजदूर", "वेतन"}},
+	{"electricity", []string{"electric", "current", "மின்", "கரண்ட்", "बिजली"}},
+	{"transport", []string{"transport", "auto", "lorry", "வண்டி", "லாரி", "किराया", "ढुलाई"}},
+	{"seeds", []string{"seed", "விதை", "बीज"}},
+	{"fertilizer", []string{"fertili", "உரம்", "உரத்", "खाद"}},
+	{"repairs", []string{"repair", "ரிப்பேர்", "பழுது", "मरम्मत"}},
+}
+
+var saidDays = []struct {
+	words        []string
+	past, future int
+}{
+	{[]string{"day before yesterday", "முந்தாநாள்", "முந்தா", "நேற்றுமுன்", "முந்தைய"}, -2, -2},
+	{[]string{"yesterday", "நேற்று", "நேத்து", "நேத்தி"}, -1, -1},
+	{[]string{"day after tomorrow", "நாளை மறுநாள்", "நாளைமறு", "நாளன்னைக்கு"}, 2, 2},
+	{[]string{"tomorrow", "நாளை", "நாளைக்கு"}, 1, 1},
+	{[]string{"परसों"}, -2, 2},
+	{[]string{"कल"}, -1, 1},
+	{[]string{"today", "இன்று", "இன்னை", "இன்னிக்கு", "आज"}, 0, 0},
+}
+
+// numberWords of the three languages. Hundreds and thousands multiply what is before them.
+var numberWords = map[string]float64{
+	"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
+	"thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40,
+	"fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90, "half": 0.5,
+	"ஒன்று": 1, "ஒண்ணு": 1, "ஒரு": 1, "இரண்டு": 2, "ரெண்டு": 2, "மூன்று": 3, "மூணு": 3, "நான்கு": 4, "நாலு": 4, "ஐந்து": 5, "அஞ்சு": 5, "ஆறு": 6, "ஏழு": 7, "எட்டு": 8,
+	"ஒன்பது": 9, "ஒம்பது": 9, "பத்து": 10, "பதினொன்று": 11, "பதினொண்ணு": 11, "பன்னிரண்டு": 12, "பன்னெண்டு": 12, "பதின்மூன்று": 13, "பதிமூணு": 13, "பதினான்கு": 14, "பதினாலு": 14,
+	"பதினைந்து": 15, "பதினஞ்சு": 15, "பதினாறு": 16, "பதினேழு": 17, "பதினெட்டு": 18, "பத்தொன்பது": 19, "இருபது": 20, "இருபத்தைந்து": 25, "இருபத்தஞ்சு": 25, "முப்பது": 30, "நாற்பது": 40,
+	"ஐம்பது": 50, "அம்பது": 50, "அறுபது": 60, "எழுபது": 70, "எண்பது": 80, "தொண்ணூறு": 90, "அரை": 0.5, "ஒன்றரை": 1.5, "ஒன்னரை": 1.5, "இரண்டரை": 2.5, "ரெண்டரை": 2.5, "மூன்றரை": 3.5, "மூணரை": 3.5,
+	"इकाई": 1, "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पांच": 5, "पाँच": 5, "छह": 6, "छः": 6, "छे": 6, "सात": 7, "आठ": 8, "नौ": 9, "दस": 10, "ग्यारह": 11, "बारह": 12, "तेरह": 13, "चौदह": 14,
+	"पंद्रह": 15, "पन्द्रह": 15, "सोलह": 16, "सत्रह": 17, "अठारह": 18, "उन्नीस": 19, "बीस": 20, "पच्चीस": 25, "तीस": 30, "चालीस": 40, "पचास": 50, "साठ": 60, "सत्तर": 70, "अस्सी": 80, "नब्बे": 90,
+	"आधा": 0.5, "डेढ़": 1.5, "ढाई": 2.5,
+}
+
+var numberScales = map[string]float64{"hundred": 100, "thousand": 1000, "lakh": 100000, "நூறு": 100, "நூத்தி": 100, "ஆயிரம்": 1000, "லட்சம்": 100000, "सौ": 100, "हज़ार": 1000, "हजार": 1000, "लाख": 100000,
+	"இருநூறு": 200, "முன்னூறு": 300, "நானூறு": 400, "ஐநூறு": 500, "ஐந்நூறு": 500}
+
+var saidUnits = []struct {
+	unit  string
+	words []string
+}{
+	{"kg", []string{"kg", "kilo", "கிலோ", "किलो"}},
+	{"g", []string{"gram", "கிராம்", "ग्राम"}},
+	{"litre", []string{"lit", "ltr", "லிட்ட", "लीटर", "लिटर"}},
+	{"bag", []string{"bag", "sack", "மூட்டை", "மூட்ட", "பேக்", "बोरी", "बोरा", "बैग"}},
+	{"money", []string{"rs", "rupee", "₹", "ரூபாய்", "ரூபா", "ரூ", "रुपए", "रुपये", "रुपय", "रुपया", "रू"}},
+}
+
+// saidTokens splits a sentence into words and numbers, with the digits of every script as 0 to 9.
+func saidTokens(text string) []string {
+	var b strings.Builder
+	prev := rune(0)
+	for _, r := range strings.ToLower(text) {
+		switch {
+		case r >= '௦' && r <= '௯':
+			r = '0' + r - '௦'
+		case r >= '०' && r <= '९':
+			r = '0' + r - '०'
+		}
+		digit := r >= '0' && r <= '9'
+		wasDigit := prev >= '0' && prev <= '9'
+		if (r == '.' || r == ',') && wasDigit {
+			if r == '.' {
+				b.WriteRune(r)
+			}
+			continue // 1,500 is one number
+		}
+		if digit != wasDigit && prev != 0 && prev != '.' { // "5kg", "₹200"
+			b.WriteByte(' ')
+		}
+		if unicode.IsLetter(r) || unicode.IsMark(r) || digit || r == '₹' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte(' ')
+		}
+		prev = r
+	}
+	return strings.Fields(b.String())
+}
+
+type saidNumber struct {
+	v        float64
+	from, to int // tokens
+	unit     string
+}
+
+func unitOf(tok string) string {
+	for _, u := range saidUnits {
+		for _, w := range u.words {
+			if tok == w || len([]rune(w)) > 2 && strings.HasPrefix(tok, w) {
+				return u.unit
+			}
+		}
+	}
+	return ""
+}
+
+func saidNumbers(toks []string) []saidNumber {
+	var out []saidNumber
+	for i := 0; i < len(toks); {
+		total, cur, any := 0.0, 0.0, false
+		j := i
+		for ; j < len(toks); j++ {
+			tok := strings.Trim(toks[j], ".")
+			if v, err := strconv.ParseFloat(tok, 64); err == nil && tok != "" && (tok[0] >= '0' && tok[0] <= '9') {
+				if any {
+					break
+				}
+				cur, any = v, true
+				continue
+			}
+			if v, ok := numberWords[tok]; ok {
+				if any && (cur < 20 || v >= 10) && cur != 0 { // "twenty five" is one number, "two three" isn't
+					break
+				}
+				cur, any = cur+v, true
+				continue
+			}
+			if v, ok := numberScales[tok]; ok {
+				if v > 100 && v < 1000 { // இருநூறு is 200 by itself
+					cur += v
+				} else {
+					total, cur = total+math.Max(1, cur)*v, 0
+				}
+				any = true
+				continue
+			}
+			break
+		}
+		if !any {
+			i++
+			continue
+		}
+		n := saidNumber{v: total + cur, from: i, to: j}
+		if j < len(toks) {
+			n.unit = unitOf(toks[j])
+		}
+		if n.unit == "" && i > 0 && unitOf(toks[i-1]) == "money" { // "₹ 200", "ரூ 200"
+			n.unit = "money"
+		}
+		out = append(out, n)
+		i = j
+	}
+	return out
+}
+
+func saidHas(toks []string, words []string) bool {
+	for _, t := range toks {
+		for _, w := range words {
+			if t == w || strings.HasPrefix(t, w) && len([]rune(w)) >= 3 || strings.HasPrefix(t, w) && w[0] > 127 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// sound is a rough consonant skeleton, so that "ஹில்" fits "Hill" and "लक्ष्मी" fits "Lakshmi".
+func sound(s string) string {
+	groups := []struct{ to, from string }{
+		{"k", "kgqcககगघखकഗ"}, {"t", "tdடததतटदडथधठढ"}, {"p", "pbfvwபவफपबभव"}, {"s", "sjzxசஜஸஷशषसजझच"}, {"n", "nநனணஞஙनणञङ"}, {"m", "mமम"},
+		{"l", "lலளழलळ"}, {"r", "rரறरड़ढ़"}, {"h", "hஹह"}, {"y", "yயय"},
+	}
+	var b strings.Builder
+	last := ""
+	for _, r := range strings.ToLower(s) {
+		for _, g := range groups {
+			if strings.ContainsRune(g.from, r) {
+				if g.to != last && g.to != "y" && !(g.to == "h" && b.Len() > 0) {
+					b.WriteString(g.to)
+				}
+				last = g.to
+				break
+			}
+		}
+		if strings.ContainsRune(" aeiou", r) {
+			last = ""
+		}
+	}
+	return b.String()
+}
+
+func near(a, b string) bool {
+	if a == b {
+		return true
+	}
+	if len(a) < 4 || len(b) < 4 {
+		return false
+	}
+	// one sound more, less or different
+	for i := 0; i <= len(a); i++ {
+		if i < len(a) && a[:i]+a[i+1:] == b {
+			return true
+		}
+		if i < len(b) && i <= len(a) && b[:i]+b[i+1:] == a {
+			return true
+		}
+		if i < len(a) && len(a) == len(b) && a[:i] == b[:i] && a[i+1:] == b[i+1:] {
+			return true
+		}
+	}
+	return false
+}
+
+// namedIn is how surely a name is in the sentence: 3 written as it is, 2 most of its words, 1 by its sound.
+func namedIn(name string, toks []string) int {
+	name = strings.ToLower(strings.TrimSpace(name))
+	if name == "" {
+		return 0
+	}
+	text := " " + strings.Join(toks, " ") + " "
+	words := saidTokens(name)
+	if strings.Contains(text, " "+strings.Join(words, " ")+" ") {
+		return 3
+	}
+	for _, w := range words {
+		if len([]rune(w)) > 3 && w != "flock" && w != "batch" && strings.Contains(text, " "+w+" ") {
+			return 2
+		}
+	}
+	want := sound(words[0])
+	if len(want) < 2 {
+		return 0
+	}
+	for _, t := range toks {
+		if t[0] > 127 && near(sound(t), want) {
+			return 1
+		}
+	}
+	return 0
+}
+
+// Understand turns a spoken or typed sentence into a draft entry. Nothing is saved.
+func (s *Store) Understand(ctx context.Context, farmID, text string) (Said, error) {
+	text = strings.TrimSpace(text)
+	d := Said{Text: text, Needs: []string{}, Subjects: []SaidPick{}, Items: []SaidPick{}}
+	if text == "" {
+		return d, Invalid("say or type what happened")
+	}
+	if len([]rune(text)) > 300 {
+		return d, Invalid("that is too long; say one thing at a time")
+	}
+	toks := saidTokens(text)
+	has := func(k string) bool { return saidHas(toks, saidWords[k]) }
+	nums := saidNumbers(toks)
+	money := -1
+	for i, n := range nums {
+		if n.unit == "money" {
+			money = i
+		}
+	}
+	switch {
+	case has("remind"):
+		d.Kind = "reminder"
+	case has("sold"):
+		d.Kind = "income"
+	case has("bought") || money >= 0:
+		d.Kind = "expense"
+	case has("death"):
+		d.Kind = "death"
+	case has("eggs"):
+		d.Kind = "eggs"
+	case has("milk"):
+		d.Kind = "milk"
+	case has("weight"):
+		d.Kind = "weight"
+	case has("feed"):
+		d.Kind = "feed"
+	case has("gave"):
+		d.Kind = "expense"
+	default:
+		// "15 kg Hill flock" alone could be feed or a weight: ask.
+		d.Needs = append(d.Needs, "kind")
+	}
+
+	today := s.today()
+	d.Date = today
+	low := " " + strings.Join(toks, " ")
+	for _, x := range saidDays {
+		hit := false
+		for _, w := range x.words {
+			hit = hit || strings.Contains(low, " "+w)
+		}
+		if hit {
+			if d.Kind == "reminder" {
+				d.Date = addDays(today, max(0, x.future))
+			} else {
+				d.Date = addDays(today, min(0, x.past))
+			}
+			break
+		}
+	}
+
+	if d.Kind == "reminder" {
+		d.Title = reminderTitle(text)
+		if d.Title == "" {
+			d.Needs = append(d.Needs, "title")
+		}
+	}
+
+	// Who it is about: by name, else by kind, else the only one it can be.
+	type cand struct {
+		SaidPick
+		species string
+		score   int
+	}
+	var all []cand
+	batches, err := s.ListBatches(ctx, farmID, "", "active", "")
+	if err != nil {
+		return d, err
+	}
+	for _, b := range batches {
+		if b.LiveCount <= 0 || (b.Stage == "incubating" && d.Kind != "reminder") {
+			continue
+		}
+		all = append(all, cand{SaidPick{"batch", b.ID, called(b.Name, b.Tag)}, b.SpeciesID, max(namedIn(b.Name, toks), namedIn(b.Tag, toks))})
+	}
+	animals, err := s.ListAnimals(ctx, farmID, AnimalFilter{})
+	if err != nil {
+		return d, err
+	}
+	for _, a := range animals {
+		if !isActiveStatus(a.Status) || d.Kind == "milk" && a.Sex != "female" {
+			continue
+		}
+		all = append(all, cand{SaidPick{"animal", a.ID, called(a.Nickname, a.Tag)}, a.SpeciesID, max(namedIn(a.Nickname, toks), namedIn(a.Tag, toks), namedIn(a.OwnTag, toks))})
+	}
+	kind := ""
+	for sp, words := range saidSpecies {
+		if saidHas(toks, words) {
+			kind = sp
+			break
+		}
+	}
+	fits := func(c cand) bool {
+		sp, ok := catalog.Get(c.species)
+		if !ok {
+			return false
+		}
+		gives := func(p string) bool {
+			for _, x := range sp.Products {
+				if x == p {
+					return true
+				}
+			}
+			return false
+		}
+		switch d.Kind {
+		case "eggs":
+			return c.Type == "batch" && gives("eggs")
+		case "milk":
+			return c.Type == "animal" && gives("milk")
+		}
+		return true
+	}
+	best := 0
+	var picks []cand
+	for _, c := range all {
+		if !fits(c) {
+			continue
+		}
+		if c.score == 0 && kind != "" && c.species != kind {
+			continue
+		}
+		switch {
+		case c.score > best:
+			best, picks = c.score, []cand{c}
+		case c.score == best:
+			picks = append(picks, c)
+		}
+	}
+	sort.SliceStable(picks, func(i, j int) bool { return picks[i].Type > picks[j].Type }) // flocks first
+	named := best > 0 || kind != ""
+	needsWho := d.Kind == "eggs" || d.Kind == "milk" || d.Kind == "weight" || d.Kind == "death"
+	switch {
+	case len(picks) == 1 && (named || needsWho || d.Kind == "feed"):
+		d.SubjectType, d.SubjectID, d.SubjectName = picks[0].Type, picks[0].ID, picks[0].Name
+	case needsWho:
+		d.Needs = append(d.Needs, "subject")
+	}
+	if len(picks) != 1 || d.SubjectID == "" {
+		for _, p := range picks {
+			if len(d.Subjects) < 40 {
+				d.Subjects = append(d.Subjects, p.SaidPick)
+			}
+		}
+	}
+
+	// A number that is part of the name ("Shed 2 hens") isn't the amount.
+	inName := map[string]bool{}
+	for _, t := range saidTokens(d.SubjectName) {
+		inName[t] = true
+	}
+	want := map[string][]string{"feed": {"kg", "bag", "g"}, "eggs": {}, "milk": {"litre"}, "weight": {"kg", "g"}}[d.Kind]
+	pick := func(units []string) *saidNumber {
+		for _, u := range units {
+			for i := range nums {
+				if nums[i].unit == u {
+					return &nums[i]
+				}
+			}
+		}
+		for i := range nums {
+			if nums[i].unit == "" && !(nums[i].to-nums[i].from == 1 && inName[toks[nums[i].from]]) {
+				return &nums[i]
+			}
+		}
+		return nil
+	}
+	switch d.Kind {
+	case "feed", "eggs", "milk", "weight", "death":
+		n := pick(want)
+		if n == nil && d.Kind == "death" && d.SubjectType == "animal" {
+			n = &saidNumber{v: 1}
+		}
+		if n == nil || n.v <= 0 {
+			d.Needs = append(d.Needs, "qty")
+			break
+		}
+		d.Qty, d.Unit = n.v, map[string]string{"feed": "kg", "eggs": "eggs", "milk": "litre", "weight": "kg", "death": ""}[d.Kind]
+		if n.unit == "g" {
+			d.Qty /= 1000
+		}
+		if n.unit == "bag" && d.Kind == "feed" {
+			d.Unit = "bag"
+		}
+	case "expense", "income":
+		n := &saidNumber{}
+		if money >= 0 {
+			n = &nums[money]
+		} else if len(nums) > 0 {
+			for i := range nums { // the largest number without a unit is the money
+				if nums[i].unit == "" && nums[i].v > n.v {
+					n = &nums[i]
+				}
+			}
+		}
+		if n.v <= 0 {
+			d.Needs = append(d.Needs, "amount")
+		} else {
+			currency, err := s.FarmCurrency(ctx, farmID)
+			if err != nil {
+				return d, err
+			}
+			d.AmountMinor = int64(math.Round(n.v * math.Pow10(geo.MinorDigits(currency))))
+		}
+		d.Title, d.Category = text, "other"
+		if d.Kind == "income" {
+			switch {
+			case has("eggs"):
+				d.Category = "eggs"
+			case has("milk"):
+				d.Category = "milk"
+			case kind != "":
+				if sp, ok := catalog.Get(kind); ok && sp.Category == "poultry" {
+					d.Category = "bird_sale"
+				} else {
+					d.Category = "animal_sale"
+				}
+			}
+			break
+		}
+		for _, c := range saidCategories {
+			if saidHas(toks, c.words) {
+				d.Category = c.category
+				break
+			}
+		}
+	}
+
+	if d.Kind == "feed" {
+		stock, err := s.ListStock(ctx, farmID)
+		if err != nil {
+			return d, err
+		}
+		species := kind
+		for _, c := range picks {
+			if c.ID == d.SubjectID {
+				species = c.species
+			}
+		}
+		var hits []SaidPick
+		top := 0
+		for _, it := range stock {
+			if it.Kind != "feed" || it.OnHand <= 0 {
+				continue
+			}
+			score := namedIn(it.Name, toks) * 2
+			if species != "" && it.SpeciesID == species {
+				score++
+			} else if species != "" && it.SpeciesID != "" && score == 0 {
+				continue
+			}
+			p := SaidPick{"stock", it.ID, it.Name}
+			if score > top {
+				top, hits = score, nil
+			}
+			if score == top {
+				hits = append(hits, p)
+			}
+		}
+		if len(hits) == 1 {
+			d.ItemID, d.ItemName = hits[0].ID, hits[0].Name
+		} else {
+			d.Items = append(d.Items, hits...)
+			d.Needs = append(d.Needs, "item")
+		}
+	}
+	return d, nil
+}
+
+// reminderTitle is the sentence without "remind me to" and the day.
+func reminderTitle(text string) string {
+	low := strings.ToLower(text)
+	for _, w := range []string{"please ", "remind me to ", "remind me ", "remind "} {
+		if i := strings.Index(low, w); i == 0 {
+			text = text[len(w):]
+			low = strings.ToLower(text)
+		}
+	}
+	out := []string{}
+	for _, w := range strings.Fields(text) {
+		l := strings.ToLower(strings.Trim(w, ".,!?"))
+		drop := l == "எனக்கு" || l == "मुझे" || l == "दिलाना" || l == "दिला" || l == "दो" && strings.Contains(text, "याद") || l == "செய்" || l == "படுத்து"
+		for _, x := range saidWords["remind"] {
+			drop = drop || strings.HasPrefix(l, x)
+		}
+		for _, x := range saidDays {
+			for _, y := range x.words {
+				drop = drop || l == y || y[0] > 127 && strings.HasPrefix(l, y)
+			}
+		}
+		if !drop {
+			out = append(out, w)
+		}
+	}
+	t := []rune(strings.Trim(strings.Join(out, " "), " .,!?"))
+	if len(t) == 0 {
+		return ""
+	}
+	t[0] = unicode.ToUpper(t[0])
+	return clipRunes(string(t), 120)
+}
+
+// SaveSaid saves a draft the farmer looked at, through the same rules as the forms.
+func (s *Store) SaveSaid(ctx context.Context, farmID, userID, currency string, d Said) error {
+	who := func() error {
+		if d.SubjectID == "" {
+			return Invalid("choose which animal or flock")
+		}
+		return nil
+	}
+	event := func(typ string, data map[string]any) error {
+		if err := who(); err != nil {
+			return err
+		}
+		data["note"] = "Said: " + clipRunes(d.Text, 200)
+		_, err := s.RecordEvent(ctx, farmID, userID, currency, Event{SubjectType: d.SubjectType, SubjectID: d.SubjectID, Type: typ, Date: d.Date, Data: data})
+		return err
+	}
+	if d.Qty <= 0 && (d.Kind == "feed" || d.Kind == "eggs" || d.Kind == "milk" || d.Kind == "weight" || d.Kind == "death") {
+		return Invalid("enter how much")
+	}
+	switch d.Kind {
+	case "feed":
+		if d.ItemID == "" {
+			return Invalid("choose the feed")
+		}
+		m := StockMove{ItemID: d.ItemID, Direction: "out", Date: d.Date}
+		if d.Unit == "bag" {
+			m.Qty = d.Qty
+		} else {
+			m.Kg = d.Qty
+		}
+		if d.SubjectID != "" {
+			m.LinkType, m.LinkID = d.SubjectType, d.SubjectID
+		}
+		_, err := s.MoveStock(ctx, farmID, userID, currency, m)
+		return err
+	case "eggs":
+		return event("production", map[string]any{"product": "eggs", "qty": d.Qty, "unit": "eggs"})
+	case "milk":
+		return event("production", map[string]any{"product": "milk", "qty": d.Qty, "unit": "litres"})
+	case "weight":
+		if d.SubjectType == "batch" {
+			return event("weigh", map[string]any{"avg_weight_g": math.Round(d.Qty * 1000)})
+		}
+		return event("weigh", map[string]any{"weight_kg": d.Qty})
+	case "death":
+		if d.SubjectType == "batch" {
+			return event("death", map[string]any{"count": d.Qty})
+		}
+		return event("death", map[string]any{})
+	case "expense", "income":
+		m := MoneyEntry{Kind: map[string]string{"expense": "running", "income": "income"}[d.Kind], Category: d.Category, AmountMinor: d.AmountMinor, Date: d.Date, Description: clipRunes(d.Title, 200)}
+		if d.SubjectID != "" {
+			m.LinkType, m.LinkID = d.SubjectType, d.SubjectID
+		}
+		_, err := s.AddMoney(ctx, farmID, userID, currency, m)
+		return err
+	case "reminder":
+		n := Note{Title: d.Title, DueOn: d.Date, SubjectType: "farm"}
+		if d.SubjectID != "" {
+			n.SubjectType, n.SubjectID = d.SubjectType, d.SubjectID
+		}
+		_, err := s.CreateNote(ctx, farmID, userID, n)
+		return err
+	}
+	return fmt.Errorf("%w", Invalid("choose what to record"))
+}

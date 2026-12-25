@@ -152,7 +152,7 @@ fun AlertsPanel(m: AppModel) = Panel(t("Alerts")) {
         Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { m.open(Page.Alerts(p)) }.padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(p.icon, fontSize = 20.sp)
             Spacer(Modifier.width(10.dp))
-            Text(t(p.label), Modifier.weight(1f))
+            FitText(t(p.label), t(p.short), modifier = Modifier.weight(1f), align = Alignment.CenterStart)
             Text(if (n == 0) t("None") else "$n", fontWeight = if (n == 0) FontWeight.Normal else FontWeight.Bold, color = if (n == 0) Muted else Palette.Text)
             Chevron()
         }
@@ -218,8 +218,8 @@ private fun CareLine(m: AppModel, r: JSONObject) {
         Text(when (r.s("level")) { "alert" -> "🔴"; "warn" -> "🟠"; else -> "🟢" })
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            Text(r.s("title"))
-            if (r.s("detail").isNotEmpty()) Text(r.s("detail"), fontSize = 13.sp, color = Muted)
+            Text(said(r.s("title")))
+            if (r.s("detail").isNotEmpty()) Text(said(r.s("detail")), fontSize = 13.sp, color = Muted)
             Text(whenDue(r.optInt("days_left")), fontSize = 12.sp, color = Muted)
         }
         if (target != null) Chevron()

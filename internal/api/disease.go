@@ -374,6 +374,7 @@ func (s *Server) KeepNightlyCheck(ctx context.Context) {
 			}
 			s.keepWeeklyFeedCheck(ctx, since)
 			s.keepRunOutFeedCheck(ctx)
+			s.keepWeeklyMarketCheck(ctx, since)
 		}
 		select {
 		case <-ctx.Done():

@@ -326,3 +326,22 @@ Answer `200` with:
 `price` is per pack, in whole currency units. `kind` is one of `complete`, `concentrate`, `mineral`, `supplement`, `fodder`, `fish` or `other`; `seller_type` one of `local_dealer`, `cooperative`, `government`, `online` or `brand`. Mark one `pick` per kind of animal.
 
 With your own model, the server opens every source: an offer whose page doesn't name the brand or product is dropped, and a price that doesn't appear on the page is shown as "not confirmed". Answers from a remote agent are always shown as not confirmed. A price that changes from one week to the next shows the old one beside it, and a hidden offer comes back when its price changes.
+
+## Selling prices: `POST /v1/market-prices`
+
+Once a week, or when a manager presses **Look now**, the server asks the agent what the farm's eggs, milk, animals and crops sell for at markets near it. No names, emails or coordinates are sent. The request:
+
+```json
+{ "today": "2026-12-25", "country": "IN", "state": "Tamil Nadu", "district": "Thanjavur", "currency": "INR",
+  "items": [ { "id": "crop:tomato", "name": "Tomato", "unit": "kg" }, { "id": "eggs:chicken", "name": "Chicken eggs", "unit": "egg" } ] }
+```
+
+Answer `200` with:
+
+```json
+{ "summary": "What was checked and found.",
+  "prices": [ { "item": "crop:tomato", "price": 2400, "low": 2000, "high": 2800, "per": 100, "market": "Market and town",
+    "price_on": "2026-12-24", "sources": [ { "title": "…", "url": "https://…" } ] } ] }
+```
+
+`price` is as the page shows it, in whole currency units, and `per` is how many of the item's unit it is for (100 for a quintal). A price needs a date and a source. With your own model, the server opens the source and drops a price that isn't on the page.

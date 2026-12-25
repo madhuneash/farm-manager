@@ -3,7 +3,7 @@
 
 import { api } from "../api.js";
 import { h, clear, empty, fmtDate, relDays } from "../ui.js";
-import { farmPath } from "../state.js";
+import { farmPath, isManager } from "../state.js";
 import { rerender } from "../app.js";
 import { noteModal } from "./notes.js";
 
@@ -42,6 +42,8 @@ export async function planningPage(el) {
       h("div", { class: "card" }, h("h2", null, "✏️ Make a plan"), h("div", { class: "list" },
         row("#/planner", "📐", "Plan a farm", "Your land and animals in. Sheds, room, feed and first steps out."),
         row("#/breeding/plan", "🐣", "Plan breeding", "Say what you want to sell each month. See the parents, eggs, room and feed you need."),
+        row("#/rotations", "🔄", "What to plant next", "Crops that follow well on each plot."),
+        isManager() ? row("#/sell-time", "⚖️", "Best time to sell", "When more feed costs more than it adds.") : null,
         row("#/reminders", "🔔", "Reminders", "Your own jobs for any day ahead."))),
       d.plans.length ? h("div", { class: "card" }, h("h2", null, "🗺️ Your farm plans"), h("div", { class: "list" }, d.plans.map((p) =>
         row(`#/planner/${p.id}`, "🗺️", p.name, fmtDate(p.created_at.slice(0, 10)) + (p.built_at ? " · sheds added" : ""))))) : null)));

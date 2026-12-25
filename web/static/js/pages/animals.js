@@ -34,6 +34,7 @@ export async function animalsPage(el) {
   const head = h("div", { class: "page-head" },
     h("div", null, h("h1", null, "🐾 Animals"), h("p", { class: "sub" }, "Every animal, flock and fish lot on the farm. Tap one to see its full record.")),
     h("div", { class: "row" },
+      h("a", { class: "btn", href: "#/warnings" + (sp ? "?species=" + sp : "") }, "📈 Do better"),
       h("button", { class: "btn", onclick: () => addBatchModal(sp) }, "👥 Add batch"),
       h("button", { class: "btn primary", onclick: () => addAnimalModal(sp) }, "＋ Add animal")));
 

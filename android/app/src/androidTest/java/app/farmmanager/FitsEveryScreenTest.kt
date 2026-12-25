@@ -96,6 +96,13 @@ class FitsEveryScreenTest {
     @Test(timeout = 170_000) fun shedsTamil() = fits(Shape("sheds-tamil", 360, 800, mode = "light", lang = "ta"), forms = true, sheds = true)
     @Test(timeout = 170_000) fun shedsHindi() = fits(Shape("sheds-hindi", 320, 568, lang = "hi"), forms = true, sheds = true)
 
+    // What helps a farmer do better, and the farm's business: orders, workers, prices, and saying an entry.
+    @Test(timeout = 170_000) fun improveNarrow() = fits(Shape("improve", 360, 800), forms = true, improve = true)
+    @Test(timeout = 170_000) fun improveHugeText() = fits(Shape("improve-huge-text", 320, 640, 2f, mode = "light"), forms = true, improve = true)
+    @Test(timeout = 170_000) fun improveSideways() = fits(Shape("improve-sideways", 800, 360), forms = true, improve = true)
+    @Test(timeout = 170_000) fun improveTamil() = fits(Shape("improve-tamil", 360, 800, mode = "light", lang = "ta"), forms = true, improve = true)
+    @Test(timeout = 170_000) fun improveHindi() = fits(Shape("improve-hindi", 320, 568, lang = "hi"), forms = true, improve = true)
+
     private fun shell(command: String) =
         ParcelFileDescriptor.AutoCloseInputStream(tools.uiAutomation.executeShellCommand(command)).use { it.readBytes().decodeToString().trim() }
 
@@ -129,14 +136,14 @@ class FitsEveryScreenTest {
         }
     }
 
-    private fun fits(s: Shape, forms: Boolean = false, more: Boolean = false, sheds: Boolean = false) {
+    private fun fits(s: Shape, forms: Boolean = false, more: Boolean = false, sheds: Boolean = false, improve: Boolean = false) {
         assumeTrue("emulator only", Build.HARDWARE in listOf("ranchu", "goldfish"))
         val farm = JSONObject(tools.context.assets.open("farm.json").use { it.readBytes().decodeToString() })
         val engine = FakeEngine(farm.getJSONObject("replies"))
         try {
             shell("wm size ${s.wide * 2}x${s.high * 2}"); shell("wm density 320"); shell("settings put system font_scale ${s.text}")
             Thread.sleep(1200)
-            walk(s, engine, farm.getJSONObject("ids"), forms, more, sheds)
+            walk(s, engine, farm.getJSONObject("ids"), forms, more, sheds, improve)
         } finally {
             shell("wm size reset"); shell("wm density reset"); shell("settings put system font_scale 1.0")
             engine.close()
@@ -145,7 +152,7 @@ class FitsEveryScreenTest {
         assertTrue(problems.distinct().joinToString("\n", prefix = "\n"), problems.isEmpty())
     }
 
-    private fun walk(s: Shape, engine: FakeEngine, ids: JSONObject, forms: Boolean, more: Boolean, sheds: Boolean) {
+    private fun walk(s: Shape, engine: FakeEngine, ids: JSONObject, forms: Boolean, more: Boolean, sheds: Boolean, improve: Boolean) {
         lateinit var m: AppModel
         tools.runOnMainSync { m = AppModel(context.applicationContext as Application) }
         compose.waitUntil(20_000) { m.phase != Phase.Starting } // its real engine is not built for the emulator
@@ -196,6 +203,12 @@ class FitsEveryScreenTest {
             scenario.onActivity { it.setContent { FarmTheme { MainScreen(m) } } }
             compose.waitUntil(15_000) { m.dashboard != null && !m.busy }
             if (forms) {
+                // Sideways, a form's buttons wait for the keyboard to close, as they do for a farmer.
+                fun closeKeyboard() {
+                    if (s.wide <= s.high) return
+                    tools.runOnMainSync { android.view.inspector.WindowInspector.getGlobalWindowViews().forEach { it.windowInsetsController?.hide(android.view.WindowInsets.Type.ime()) } }
+                    compose.waitForIdle(); Thread.sleep(500)
+                }
                 fun tap(words: String) {
                     val said = hasText(t(words), substring = true) or hasContentDescription(t(words), substring = true) // a short form keeps its full words there
                     if (compose.onAllNodes(said).fetchSemanticsNodes().isEmpty()) row(t(words)) // further down
@@ -206,6 +219,7 @@ class FitsEveryScreenTest {
                     n[i].performClick(); compose.waitForIdle(); Thread.sleep(500)
                 }
                 fun shut() {
+                    closeKeyboard()
                     val n = compose.onAllNodesWithText(t("Cancel")).fetchSemanticsNodes().size
                     if (n > 0) compose.onAllNodesWithText(t("Cancel"))[n - 1].performClick() else compose.onAllNodesWithText(t("Close")).onFirst().performClick()
                     compose.waitForIdle(); Thread.sleep(300)
@@ -227,6 +241,26 @@ class FitsEveryScreenTest {
                 fun add(words: String, name: String, scroll: Int = 2) {
                     on { Ui.quickAdd = true }; compose.waitUntil(10_000) { m.quick != null }; compose.waitForIdle(); Thread.sleep(400)
                     tap(words); at(name); down(name, scroll); shut(); tools.runOnMainSync { Ui.quickAdd = false }; compose.waitForIdle()
+                }
+                if (improve) {
+                    row(t("Say what you did")); at("today say"); down("today", 6)
+                    for (p in Improve.entries) {
+                        on { m.open(Page.Improve(p)) }; assertTrue("${p.path} has its answer", m.detail != null); at(p.path); down(p.path, 5)
+                        when (p) {
+                            Improve.Prices -> { top(); row(t("Village shop").takeIf { L.lang == "en" } ?: "Village shop"); tap("Change my price"); at("price form"); shut() }
+                            Improve.Orders -> { top(); tap("New order"); at("order form"); down("order form", 3); shut(); top(); row("🚚 " + t("Delivered")).performClick(); compose.waitForIdle(); Thread.sleep(400); at("delivered"); compose.waitUntil(15_000) { compose.onAllNodesWithText(t("Marked delivered")).fetchSemanticsNodes().isEmpty() } }
+                            Improve.Workers -> { top(); tap("Mark a day"); at("day form"); down("day form", 1); shut(); top(); tap("Pay"); at("pay form"); shut(); top(); tap("Add a worker"); at("worker form"); down("worker form", 2); shut() }
+                            Improve.NextCrop -> { on { m.open(Page.Improve(p, ids.s("plot"), "PLT-01")) }; at("plot rotation"); down("plot rotation", 4); top(); tap("What grew before"); at("past crop form"); shut(); on { m.back() } }
+                            else -> {}
+                        }
+                        on { m.back() }
+                    }
+                    tools.runOnMainSync { Ui.sheet = { c -> SayForm(m, false, c) } }; compose.waitForIdle(); Thread.sleep(400); at("say")
+                    compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Hill flock ate 5 kg today"); compose.waitForIdle(); Thread.sleep(900); at("say typed"); closeKeyboard(); tap("Next")
+                    compose.waitUntil(5_000) { compose.onAllNodesWithText(t("Is this right?")).fetchSemanticsNodes().isNotEmpty() }; at("say check"); down("say check", 3)
+                    tools.runOnMainSync { Ui.sheet = null }; compose.waitForIdle()
+                    on { m.openTab(Tab.Animals) }; row(t("Do better")); at("animals better")
+                    return
                 }
                 if (sheds) {
                     on { m.open(Page.Places()) }; at("list"); down("list", 2)
@@ -394,7 +428,7 @@ class FitsEveryScreenTest {
             while (true) { val h = input.readLine(); if (h.isNullOrEmpty()) break; if (h.startsWith("content-length:", true)) length = h.substringAfter(":").trim().toInt() }
             repeat(length) { input.read() }
             val found = replies.opt(path) ?: replies.opt(path.substringBefore("?"))
-            val body = (if (method != "GET" && listOf("/check", "/farm-plans/land", "/farm-plans/photo", "/breeding/plan").none { path.endsWith(it) }) "{}" else found?.toString() ?: """{"error":"not in the made-up farm"}""").toByteArray()
+            val body = (if (method != "GET" && listOf("/say", "/check", "/farm-plans/land", "/farm-plans/photo", "/breeding/plan").none { path.endsWith(it) }) "{}" else found?.toString() ?: """{"error":"not in the made-up farm"}""").toByteArray()
             it.getOutputStream().apply {
                 write("HTTP/1.1 ${if (method != "GET" || found != null) "200 OK" else "404 Not Found"}\r\nContent-Type: application/json\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
                 write(body); flush()

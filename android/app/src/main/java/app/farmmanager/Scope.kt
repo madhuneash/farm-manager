@@ -78,6 +78,7 @@ internal fun concerns(page: Page?, task: JSONObject): Boolean = when (page) {
     is Page.Places -> page.species?.let { "" }
     is Page.Planner -> ""
     is Page.Breeding -> ""
+    is Page.Improve -> if (page.what == Improve.NextCrop) page.arg else ""
     is Page.Vaccines -> page.subject?.substringAfter('|') ?: page.species?.let { "" }
     is Page.PastTrees -> page.plot.ifEmpty { null }
     is Page.Help -> page.id.takeIf { page.type.isNotEmpty() }

@@ -7,17 +7,18 @@ import { eventIcon, eventSummary } from "./events.js";
 import { cropsSummary } from "./crops.js";
 import { plantsSummary } from "./plants.js";
 import { tasksCard, alertsCard } from "./alerts.js";
+import { doingCard } from "./improve.js";
 
 const REM_ICON = {
   birth_due: "🍼", overdue: "⏰", preg_check: "🩺", heat: "💗", hatch_due: "🐣", vaccine_due: "💉", low_stock: "🌾", feed_running_out: "🛒", feed_switch: "🔁", feed_excess: "⚖️",
-  expiry: "📅", water: "💧", egg_drop: "🥚", weaning: "🍼", fertilizer_due: "🧪", water_due: "🚿", harvest_due: "🧺",
+  expiry: "📅", water: "💧", drop: "📉", deaths: "🕊️", weather: "🌦️", order_due: "📦", dues: "💵", weaning: "🍼", fertilizer_due: "🧪", water_due: "🚿", harvest_due: "🧺",
   plant_water: "💧", plant_feed: "🧪", plant_repot: "🪴", prop_ready: "🏷️", disease: "🚨", note: "🔔",
 };
 
 export function remindersList(rems, max = 99) {
   if (!rems.length) return empty("✅", "Nothing due. Enjoy the day!");
   return h("div", { class: "list" }, rems.slice(0, max).map((r) =>
-    h("a", { class: "rem " + r.level, href: r.kind === "note" && (!r.subject_type || r.subject_type === "farm") ? "#/reminders" : r.subject_type === "propagation" ? "#/plants?tab=props" : r.subject_type === "stock" ? "#/stock" : r.subject_type && r.subject_type !== "location" ? `#/${r.subject_type}/${r.subject_id}` : r.kind === "disease" ? "#/health?tab=disease" : r.kind === "benefit" ? "#/health?tab=scheme" : r.kind === "vaccine_due" ? "#/health?tab=vaccination" : r.kind === "low_stock" || r.kind === "expiry" || r.kind === "feed_running_out" ? "#/stock" : r.kind === "water" ? "#/fish" : "#/dashboard" },
+    h("a", { class: "rem " + r.level, href: ["order_due", "dues"].includes(r.kind) ? "#/orders" : r.kind === "weather" ? "#/animal-weather" : r.kind === "note" && (!r.subject_type || r.subject_type === "farm") ? "#/reminders" : r.subject_type === "propagation" ? "#/plants?tab=props" : r.subject_type === "stock" ? "#/stock" : r.subject_type && r.subject_type !== "location" ? `#/${r.subject_type}/${r.subject_id}` : r.kind === "disease" ? "#/health?tab=disease" : r.kind === "benefit" ? "#/health?tab=scheme" : r.kind === "vaccine_due" ? "#/health?tab=vaccination" : r.kind === "low_stock" || r.kind === "expiry" || r.kind === "feed_running_out" ? "#/stock" : r.kind === "water" ? "#/fish" : "#/dashboard" },
       h("span", { class: "ico" }, REM_ICON[r.kind] || "🔔"),
       h("div", null, h("div", { style: { fontWeight: 700 } }, r.title), r.detail ? h("div", { class: "small muted" }, r.detail) : null),
       h("span", { class: "when" }, relDays(r.date)))));
@@ -69,7 +70,7 @@ export async function dashboardPage(el) {
   if (!ids.length && !(ap && ap.kept > 0)) tiles.append(h("div", { class: "card" }, empty("🌱", "No animals yet. Starting a new farm? Say how much land you have, and the app plans the sheds, the animals and their feed.", h("div", { class: "row" }, h("a", { class: "btn primary", href: "#/planner" }, "📐 Plan a new farm"), h("a", { class: "btn", href: "#/farm/species" }, "Choose species")))));
 
   // The farmer's own tasks, and apart from them the way into the alerts.
-  const remCard = h("div", { class: "stack" }, tasksCard(d.reminders), home ? null : alertsCard(d.reminders));
+  const remCard = h("div", { class: "stack" }, tasksCard(d.reminders), home ? null : alertsCard(d.reminders), home ? null : doingCard());
 
   const recent = h("div", { class: "card" }, h("h2", null, "🕘 Recent activity"),
     d.recent.length ? h("div", { class: "timeline" }, d.recent.map((e) =>

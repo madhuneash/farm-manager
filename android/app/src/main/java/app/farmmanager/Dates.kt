@@ -54,7 +54,7 @@ fun dayText(iso: String, today: LocalDate = LocalDate.now()): String = runCatchi
 fun DateField(label: String, value: String, change: (String) -> Unit, optional: Boolean = false, future: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     val today = LocalDate.now()
-    val quick = if (optional) emptyList() else listOf(today to t("Today"), today.minusDays(1) to t("Yesterday"))
+    val quick = if (optional) emptyList() else listOf(today to t("Today"), if (future) today.plusDays(1) to t("Tomorrow") else today.minusDays(1) to t("Yesterday"))
     val other = value.isNotEmpty() && quick.none { it.first.toString() == value }
     Column {
         Text(label, fontSize = 13.sp, color = Muted)

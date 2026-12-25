@@ -1,0 +1,330 @@
+// Pages that help a farmer do better: the weekly report, early warnings, what earns most, when to sell, deaths, the
+// weather for the animals and the next crop. And the farm's business: selling prices, orders, and workers.
+
+import { api, newId } from "../api.js";
+import { h, clear, modal, field, formData, busy, toast, empty, label, money, toMinor, fmtDate, today, confirmBox, currencyDigits, callName } from "../ui.js";
+import { state, farmPath, isManager, species, cur } from "../state.js";
+import { go, query, rerender } from "../app.js";
+
+const fmt = (n) => (Math.round((Number(n) || 0) * 100) / 100).toLocaleString();
+const day = (iso) => fmtDate(String(iso || "").slice(0, 10));
+const plain = (minor) => minor ? String(minor / 10 ** currencyDigits(cur())) : "";
+const head = (title, sub, ...actions) => h("div", { class: "page-head" }, h("div", null, h("h1", null, title), h("p", { class: "sub" }, sub)), actions.some(Boolean) ? h("div", { class: "row" }, actions) : null);
+const line = (name, value, tone = "") => h("div", { class: "ledger-line" }, h("span", null, name), h("b", { class: tone }, value));
+const steps = (list) => h("ul", { class: "small" }, (list || []).map((s) => h("li", null, s)));
+const icon = (id) => id ? species(id).icon : "🌾";
+const recordLink = (x) => x.subject_type === "stock" ? "#/stock" : x.subject_id ? `#/${x.subject_type === "location" ? "place" : x.subject_type}/${x.subject_id}` : "#/dashboard";
+const reminderLink = (r) => ["order_due", "dues"].includes(r.kind) ? "#/orders" : r.kind === "weather" ? "#/animal-weather" : recordLink(r);
+const insights = (list) => h("div", { class: "list" }, list.map((i) => h("div", { class: "item" }, h("span", { class: "ico" }, i.icon), h("div", { class: "main-text" }, h("div", { class: "title" }, i.title), i.detail ? h("div", { class: "meta wrap" }, i.detail) : null))));
+const cardHead = (x, more) => h("div", { class: "row" }, h("span", { style: { fontSize: "1.8rem" } }, icon(x.species_id)), h("div", { style: { flex: 1, minWidth: 0 } }, h("h3", { style: { margin: 0 } }, h("a", { href: recordLink(x) }, x.label)), more || null));
+async function send(btn, fn, done) { await busy(btn, async () => { try { await fn(); toast(done); rerender(); } catch (ex) { toast(ex.message, "bad"); } }); }
+const act = (text, fn, done, kind = "") => { const b = h("button", { class: "btn small " + kind }, text); b.onclick = () => send(b, fn, done); return b; };
+
+// The pages about animals sit side by side under one row of chips, for all animals or one kind.
+const BETTER = [["warnings", "🚨 Early warnings"], ["earners", "🏆 What earns most", true], ["sell-time", "⚖️ Best time to sell", true], ["deaths", "🕊️ Deaths"], ["animal-weather", "🌦️ Weather"]];
+function chips(at) {
+  const sp = query().get("species") || "", q = sp ? "?species=" + sp : "";
+  return h("div", { class: "chips", style: { marginBottom: "14px" } }, BETTER.filter((b) => !b[2] || isManager()).map(([path, name]) => h("a", { class: "chip" + (path === at ? " on" : ""), href: `#/${path}${q}` }, name)));
+}
+const only = (list) => { const sp = query().get("species"); return sp ? list.filter((x) => x.species_id === sp) : list; };
+const forKind = () => { const sp = query().get("species"); return sp ? ` · ${species(sp).name}` : ""; };
+const spans = (path, on) => h("div", { class: "chips", style: { marginBottom: "14px" } }, [[30, "30 days"], [90, "90 days"], [365, "1 year"]].map(([n, name]) => {
+  const q = query(); q.set("days", n);
+  return h("a", { class: "chip" + (n === on ? " on" : ""), href: `#/${path}?${q}` }, name);
+}));
+
+const SIGNAL = { eggs: "🥚 Eggs", milk: "🥛 Milk", feed: "🌾 Feed" };
+
+export async function warningsPage(el) {
+  const d = await api.get(farmPath("/warnings"));
+  const list = only(d.warnings || []), learning = (d.watched || []).filter((w) => w.days_needed > 0);
+  el.append(head("🚨 Early warnings" + forKind(), "Eggs, milk or feed below the usual, often before an animal looks sick"), chips("warnings"));
+  el.append(list.length ? h("div", { class: "grid cols-2 loose" }, list.map((w) => h("div", { class: "card" }, cardHead(w),
+    w.signals.map((g) => h("div", null, line(SIGNAL[g.what], `−${g.pct}%`, w.level === "alert" ? "bad-text" : "warn-text"), h("div", { class: "faint small" }, `Now ${fmt(g.recent)} a day, usually ${fmt(g.usual)}`))),
+    h("h4", null, "Check now"), steps(w.checks))))
+    : h("div", { class: "card" }, empty(d.watched?.length ? "✅" : "🚨", d.watched?.length ? "Nothing has dropped. Everything is close to its usual amount." : "Log eggs, milk or feed each day. After about two weeks the app knows what is normal and warns you when something drops.")));
+  if (learning.length) el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, "Still learning what is normal"), learning.map((w) => line(`${w.label} · ${(SIGNAL[w.what] || "").slice(3)}`, `${w.days_needed} more days`))));
+}
+
+const VERDICT = { breed: ["⭐ Breed from", "ok-text"], keep: ["✅ Keep", "ok-text"], watch: ["👀 Watch", "warn-text"], sell: ["🔻 Think of selling", "bad-text"], early: ["⏳ Too early to say", "muted"] };
+
+export async function earnersPage(el) {
+  const days = Number(query().get("days")) || 90, d = await api.get(farmPath("/earners?days=" + days)), c = d.currency, list = only(d.items || []);
+  el.append(head("🏆 What earns most" + forKind(), "Which to keep, breed from or sell"), chips("earners"), spans("earners", days));
+  if (d.loose_income) el.append(h("p", { class: "muted small" }, `${money(d.loose_income, c)} of milk and egg money isn't counted for any animal, because no eggs or milk were logged.`));
+  el.append(list.length ? h("div", { class: "grid cols-2 loose" }, list.map((e) => h("div", { class: "card" }, cardHead(e, h("b", { class: VERDICT[e.verdict][1] }, VERDICT[e.verdict][0])),
+    line(e.net < 0 ? "Loss" : "Profit", money(e.net, c), e.net < 0 ? "bad-text" : "ok-text"), line("Brought in", money(e.income, c)), line("Costs", money(e.costs, c)),
+    e.head > 1 ? line("For each animal, a month", money(e.net_head_month, c)) : null,
+    e.cost_per_unit ? line({ egg: "Cost of one egg", litre: "Cost of a litre" }[e.unit] || "Cost of a kg", money(e.cost_per_unit, c)) : null,
+    h("p", { class: "muted small" }, e.why)))) : h("div", { class: "card" }, empty("🏆", "Add your animals, then log eggs, milk, sales and costs. The best earners show here.")));
+}
+
+const SELL = { sell: ["🔻 Sell now", "bad-text"], soon: ["🗓️ Sell soon", "warn-text"], keep: ["✅ Keep feeding", "ok-text"], need: ["✏️ Something is missing", "muted"] };
+const NEED = { price: "Say what you get for it", feed_price: "Log what the feed cost when you buy it", weight: "Weigh them twice, a week or more apart", feed: "Log the feed they eat" };
+
+export async function sellTimePage(el) {
+  const d = await api.get(farmPath("/sell-time")), c = d.currency, list = only(d.items || []);
+  el.append(head("⚖️ Best time to sell" + forKind(), "When more feed costs more than it adds"), chips("sell-time"));
+  el.append(list.length ? h("div", { class: "grid cols-2 loose" }, list.map((x) => h("div", { class: "card" }, cardHead(x, h("b", { class: SELL[x.verdict][1] }, SELL[x.verdict][0])),
+    x.detail ? h("p", null, x.detail) : null, x.sell_by ? line("Best sold by", day(x.sell_by)) : null, x.worth ? line("Worth now", money(x.worth, c)) : null,
+    x.day_value || x.day_cost ? [line("A day adds", money(x.day_value || 0, c)), line("A day's feed costs", money(x.day_cost || 0, c))] : null,
+    x.needs?.length ? [h("h4", null, "To work it out"), steps(x.needs.map((n) => NEED[n]))] : null,
+    x.needs?.includes("price") ? h("button", { class: "btn small", onclick: () => priceModal(x.item, x.label, x.unit) }, "🏷️ Set the price") : null)))
+    : h("div", { class: "card" }, empty("⚖️", "Animals kept for meat, eggs or milk show here, with the day their feed starts to cost more than it brings.")));
+}
+
+// bars: one colour, with each name and number written out.
+function bars(list, name = (x) => x.name) {
+  const top = Math.max(1, ...list.map((x) => x.count));
+  return h("div", null, list.map((x) => h("div", { class: "named-bar", title: `${name(x)}: ${x.count}` }, line(name(x), fmt(x.count)), h("div", { class: "hbar-track" }, h("span", { style: { width: `${(x.count / top) * 100}%` } })))));
+}
+
+export async function deathsPage(el) {
+  const days = Number(query().get("days")) || 90, d = await api.get(farmPath(`/deaths?days=${days}&species=${query().get("species") || ""}`));
+  el.append(head("🕊️ Deaths" + forKind(), "What they have in common, and what to do"), chips("deaths"), spans("deaths", days));
+  const month = (x) => new Date(x.name + "-01T00:00:00").toLocaleDateString(undefined, { month: "short", year: "numeric" });
+  el.append(h("div", { class: "grid cols-2 loose" },
+    h("div", { class: "card" }, h("h2", null, "In numbers"), line("Died", fmt(d.total), d.total ? "bad-text" : "ok-text"), line("Kept in that time", fmt(d.kept)), line("Share that died", fmt(d.pct) + "%")),
+    h("div", { class: "card" }, h("h2", null, "What the records show"), insights(d.patterns || [])),
+    ...(d.total ? [["By age", d.ages], ["By cause", d.causes, (x) => x.name], ["By place", d.places], ["By month", (d.months || []).slice(-12), month]].filter((p) => p[1]?.length).map(([title, list, name]) => h("div", { class: "card" }, h("h2", null, title), bars(list, name))) : []),
+    d.total && d.flocks?.length ? h("div", { class: "card" }, h("h2", null, "By flock or batch"), d.flocks.map((f) => line(h("a", { href: "#/batch/" + f.batch_id }, f.label), `${f.count} of ${f.of}`))) : null));
+}
+
+const SKY = { heat: "🥵", rain: "🌧️", cold: "🥶", wind: "💨" }, HEAT = { warm: "🌤️ Warm: keep water full", hot: "🥵 Hot for them", danger: "🔴 Dangerous heat" };
+
+export async function animalWeatherPage(el) {
+  const d = await api.get(farmPath("/animal-weather")), days = d.days || [], warns = d.warnings || [];
+  el.append(head("🌦️ Weather for animals", "Heat, rain and cold in the days ahead"), chips("animal-weather"));
+  if (!d.place) return void el.append(h("div", { class: "card" }, empty("📍", "Set where your farm is, and the app warns you before heat, heavy rain or cold.", h("a", { class: "btn primary", href: "#/crops" }, "Set the place"))));
+  if (!days.length) return void el.append(h("div", { class: "card" }, empty("🌦️", "No forecast right now. Try again when the laptop is online.")));
+  el.append(h("div", { class: "grid cols-2 loose" },
+    h("div", { class: "stack" }, warns.length ? warns.map((w) => h("div", { class: "card" }, h("h2", null, `${SKY[w.kind]} ${w.title}`), h("p", { class: "muted" }, w.detail), h("h4", null, "Get ready"), steps(w.steps)))
+      : h("div", { class: "card" }, empty("✅", "Nothing in the forecast to worry about for your animals."))),
+    h("div", { class: "card" }, h("h2", null, "The days ahead"), days.map((x) => h("div", null, line(day(x.date), `${Math.round(x.tmax_c)}° / ${Math.round(x.tmin_c)}°`),
+      h("div", { class: "faint small" }, [HEAT[x.heat], x.rain_mm >= 1 && `🌧️ ${fmt(x.rain_mm)} mm`].filter(Boolean).join(" · ") || "Comfortable"))), d.source ? h("p", { class: "faint small" }, "Forecast: " + d.source) : null)));
+}
+
+const WEEK = { eggs: "Eggs", milk: "Milk", feed: "Feed used", harvest: "Harvest", born: "Born or hatched", died: "Died or culled", sold: "Sold", income: "Income", spent: "Spent" };
+const shift = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+
+export async function weeklyPage(el) {
+  const d = await api.get(farmPath("/weekly?week=" + (query().get("week") || ""))), after = shift(d.from, 7);
+  const value = (x) => x.money ? money(x.value, cur()) : fmt(x.value) + (["kg", "litres"].includes(x.unit) ? " " + x.unit : "");
+  const move = (x) => {
+    const by = Math.round(Math.abs(x.value / x.before - 1) * 100);
+    if (!(x.before > 0) || !x.value || !by) return null;
+    const up = x.value > x.before, good = x.better && (x.better === "up") === up;
+    return h("div", { class: "small " + (x.better && by >= 5 ? good ? "ok-text" : "warn-text" : "muted") }, `${up ? "▲" : "▼"} ${by}% against the week before`);
+  };
+  el.append(head("📊 Weekly report", `${day(d.from)} – ${day(d.to)}${d.running ? " · this week so far" : ""}`,
+    h("a", { class: "btn", href: `#/weekly?week=${shift(d.from, -7)}` }, "← Week before"), after <= today() ? h("a", { class: "btn", href: `#/weekly?week=${after}` }, "Week after →") : null));
+  el.append(h("div", { class: "grid cols-2 loose" },
+    h("div", { class: "card" }, h("h2", null, "In numbers"), d.empty ? empty("📊", "Nothing was logged that week. Log eggs, milk, feed, sales or costs, and the report fills itself.") : d.numbers.map((x) => h("div", null, line(`${x.icon} ${WEEK[x.key] || label(x.key)}`, value(x)), move(x)))),
+    h("div", { class: "stack" },
+      d.good?.length ? h("div", { class: "card" }, h("h2", null, "👍 Went well"), insights(d.good)) : null,
+      d.bad?.length ? h("div", { class: "card" }, h("h2", null, "👀 Needs a look"), insights(d.bad)) : null,
+      d.next?.length ? h("div", { class: "card" }, h("h2", null, "➡️ Do next"), h("div", { class: "list" }, d.next.map((r, i) => h("a", { class: "item", href: reminderLink(r) }, h("span", { class: "ico" }, String(i + 1)),
+        h("div", { class: "main-text" }, h("div", { class: "title" }, r.title), r.detail ? h("div", { class: "meta wrap" }, r.detail) : null))))) : null)));
+}
+
+const cropLine = (c) => h("div", { class: "item" }, h("span", { class: "ico" }, c.icon || "🌱"), h("div", { class: "main-text" }, h("div", { class: "title" }, c.name + (c.days ? ` · ${c.days} days` : "")), h("div", { class: "meta wrap" }, (c.reasons || []).join(". "))));
+
+// nextCropCard is one plot's advice; the plot's own page shows all of it.
+export function nextCropCard(p, full = false) {
+  const remove = async (c) => { if (await confirmBox(`Remove ${c.name} from the plot's past?`, "The advice changes with it.", "Remove")) try { await api.del(farmPath("/past-crops/" + c.id)); rerender(); } catch (ex) { toast(ex.message, "bad"); } };
+  return h("div", { class: "card" }, h("h2", null, "🔄 ", full ? "What to plant next" : h("a", { href: "#/plot/" + p.plot_id }, callName({ name: p.name, code: p.code }))),
+    h("p", { class: "muted small" }, p.growing ? `Growing now: ${p.growing}.` : "Nothing is growing here now.", p.free_on ? ` Free from about ${day(p.free_on)}.` : ""),
+    p.good?.length ? [h("h4", null, p.trees ? "Good between the rows" : "Good to plant next"), h("div", { class: "list" }, p.good.slice(0, full ? 99 : 3).map(cropLine))] : null,
+    p.avoid?.length ? [h("h4", null, "⚠️ Better not now"), full ? h("div", { class: "list" }, p.avoid.map(cropLine)) : h("p", null, p.avoid.map((c) => c.name).join(", "))] : null,
+    h("p", { class: "muted small" }, "💡 " + p.tip),
+    p.past?.length ? [h("h4", null, "What grew here"), p.past.map((c) => line(`${c.icon || "🌱"} ${c.name}`, h("span", null, c.ended_on ? day(c.ended_on) : "Growing", c.id && isManager() ? h("button", { class: "btn ghost small", "aria-label": `Remove ${c.name}`, onclick: () => remove(c) }, "✕") : null)))] : null,
+    isManager() ? h("button", { class: "btn small", onclick: () => pastCropModal(p.plot_id) }, "＋ What grew before") : null);
+}
+
+export async function rotationsPage(el) {
+  const list = await api.get(farmPath("/rotations"));
+  el.append(head("🔄 What to plant next", "Crops that follow well on each plot, and those to leave out"), list.length ? h("div", { class: "grid cols-2 loose" }, list.map((p) => nextCropCard(p)))
+    : h("div", { class: "card" }, empty("🔄", "Add a crop plot first. Then the app can say what to plant after it.", h("a", { class: "btn primary", href: "#/crops" }, "Go to crops"))));
+}
+export const plotRotation = async (id) => { const [p] = await api.get(farmPath("/rotations?plot=" + id)); return p ? nextCropCard(p, true) : null; };
+
+// formModal: one form, one button. [read] turns the fields into the body to send, or says what is wrong.
+function formModal(title, ico, fields, text, save, done, after) {
+  const err = h("p", { class: "error-text" }), btn = h("button", { class: "btn primary" }, text);
+  const form = h("form", { class: "form", onsubmit: (e) => { e.preventDefault(); err.textContent = ""; busy(btn, async () => { try { await save(formData(form)); m.close(); toast(done); after ? after() : rerender(); } catch (ex) { err.textContent = ex.message; } }); } }, fields, err, h("div", { class: "modal-foot" }, btn));
+  const m = modal({ title, icon: ico, body: form });
+  return form;
+}
+const amount = (text, needed = true) => { const v = String(text || "").trim() ? toMinor(text, cur()) : 0; if (v == null || Number.isNaN(v) || v < 0 || (needed && !v)) throw new Error("Enter an amount of money."); return v; };
+const number = (text) => { const v = Number(String(text || "0").replace(",", ".")); if (!(v >= 0)) throw new Error("Enter a number."); return v; };
+
+function pastCropModal(plot) {
+  const options = h("datalist", { id: "past-crops" });
+  let found = [], timer;
+  const form = formModal("What grew before", "🔄", [field("name", "Crop", { required: true, list: "past-crops", placeholder: "Type its name" }), options, h("div", { class: "two" }, field("from", "Planted on, if you know", { type: "date" }), field("to", "Harvested on", { type: "date", required: true }))], "Save",
+    (f) => { const c = found.find((x) => x.name.toLowerCase() === f.name.trim().toLowerCase()); return api.post(farmPath(`/plots/${plot}/past-crops`), { crop_id: c?.id || "custom", name: f.name.trim(), planted_on: f.from || "", ended_on: f.to }); }, "🔄 Saved");
+  form.elements.name.setAttribute("list", "past-crops");
+  form.elements.name.addEventListener("input", (e) => { clearTimeout(timer); timer = setTimeout(async () => { found = (await api.get(farmPath("/crops/find?q=" + encodeURIComponent(e.target.value))).catch(() => ({}))).crops || []; clear(options).append(...found.slice(0, 8).map((c) => h("option", { value: c.name }))); }, 300); });
+}
+
+const PER = { egg: "for one egg", litre: "for a litre", kg: "for a kg" };
+export function priceModal(item, name, unit) {
+  formModal(name, "🏷️", [field("price", `What you get ${PER[unit] || "for a kg"} (${cur()})`, { required: true, inputmode: "decimal" }), field("buyer", "From whom (optional)")], "Save",
+    (f) => api.post(farmPath("/market/prices"), { item, price_minor: amount(f.price), market: f.buyer || "" }), "🏷️ Price saved");
+}
+
+export async function marketPage(el) {
+  const d = await api.get(farmPath("/market")), c = d.currency, last = d.last_check, looking = last?.status === "running", items = d.items || [];
+  const look = act("🔎 Look now", () => api.post(farmPath("/market/check"), {}), "Looking for prices. This can take up to half an hour.", "primary");
+  el.append(head("🏷️ Selling prices", "What you get, and prices found near you", d.can_check && items.length ? looking ? h("button", { class: "btn", onclick: rerender }, "Refresh") : look : null));
+  el.append(h("p", { class: "muted" }, looking ? "🔎 Looking for prices now. This can take up to half an hour." : !last ? "Not looked for yet." : last.status === "failed" ? "⚠️ The last look didn't work. " + (last.error || "") : `Looked on ${day(last.started_at)}${last.found ? "" : ": no recent price found for what you sell"}.`,
+    d.scheduled ? " This laptop looks once a week." : "", " Every price shows its market, date and page."));
+  if (!items.length) el.append(h("div", { class: "card" }, empty("🏷️", "Add your animals or crops, and what you can sell shows here.")));
+  for (const [g, title] of [["animals", "From your animals"], ["crops", "From your crops"]]) {
+    const part = items.filter((x) => x.group === g);
+    if (part.length) el.append(h("h2", { class: "part" }, title), h("div", { class: "grid cols-3" }, part.map((x) => h("div", { class: "card" },
+      h("div", { class: "row" }, h("span", { style: { fontSize: "1.8rem" } }, x.icon), h("div", null, h("h3", { style: { margin: 0 } }, x.name), h("div", { class: "faint small" }, PER[x.unit]))),
+      x.own ? [line("You get", money(x.own.price_minor, c)), h("div", { class: "faint small" }, [x.own.market, day(x.own.price_on)].filter(Boolean).join(" · "))] : null,
+      x.sale ? [line("Your last sale", money(x.sale.price_minor, c)), h("div", { class: "faint small" }, day(x.sale.price_on))] : null,
+      (x.web || []).map((w) => h("div", null, line(/^https?:/.test(w.url) ? h("a", { href: w.url, target: "_blank", rel: "noopener noreferrer" }, w.market) : w.market, money(w.price_minor, c) + (w.before_minor && w.before_minor !== w.price_minor ? w.price_minor > w.before_minor ? " ▲" : " ▼" : "")),
+        h("div", { class: "faint small" }, day(w.price_on), w.high_minor > w.low_minor ? ` · ${money(w.low_minor, c)} – ${money(w.high_minor, c)}` : ""))),
+      x.advice ? h("p", { class: "small" }, "💡 " + x.advice) : null,
+      h("button", { class: "btn small", onclick: () => priceModal(x.item, x.name, x.unit) }, x.own ? "✏️ Change my price" : "✏️ Set my price")))));
+  }
+}
+
+function payModal(title, owed, path, note) {
+  const id = newId();
+  formModal(title, "💵", [field("amount", `Amount (${cur()})`, { required: true, value: plain(Math.max(0, owed)), inputmode: "decimal" }), field("date", "Day", { type: "date", value: today(), max: today() }), h("p", { class: "faint small" }, note)], "Save",
+    (f) => api.post(farmPath(path), { id, amount_minor: amount(f.amount), date: f.date }), "💵 Payment saved");
+}
+const payments = (list, path, c) => (list || []).map((p) => line(`Paid ${day(p.date)}`, h("span", null, money(p.amount_minor, c), h("button", { class: "btn ghost small", "aria-label": "Remove this payment", onclick: async () => {
+  if (await confirmBox("Remove this payment?", "Its money entry goes too.", "Remove")) try { await api.del(farmPath(`/${path}/${p.id}`)); rerender(); } catch (ex) { toast(ex.message, "bad"); }
+} }, "✕"))));
+
+const ORDER_KIND = [["eggs", "Eggs"], ["milk", "Milk"], ["bird_sale", "Birds"], ["animal_sale", "Animals"], ["meat_sale", "Meat"], ["fish_sale", "Fish"], ["crop_sale", "Crops"], ["honey", "Honey"], ["manure", "Manure"], ["plant_sale", "Plants"], ["other", "Other"]];
+
+function orderModal(o = null) {
+  formModal(o ? "Change the order" : "New order", "📦", [
+    h("div", { class: "two" }, field("customer", "Customer", { required: true, value: o?.customer || "" }), field("phone", "Phone (optional)", { type: "tel", value: o?.phone || "" })),
+    h("div", { class: "two" }, field("category", "What kind", { value: o?.category || "eggs", options: ORDER_KIND }), field("item", "What they ordered", { required: true, value: o?.item || "" })),
+    h("div", { class: "two" }, field("qty", "How much", { value: o?.qty || "", inputmode: "decimal" }), field("unit", "Unit", { value: o?.unit || "", placeholder: "kg, litres, trays" })),
+    h("div", { class: "two" }, field("amount", `Price of the order (${cur()})`, { value: plain(o?.amount_minor), inputmode: "decimal" }), field("due", "Wanted on", { type: "date", required: true, value: o?.due_on || today() })),
+    field("notes", "Notes", { value: o?.notes || "" })], "Save", (f) => {
+    const b = { customer: f.customer, phone: f.phone || "", item: f.item, category: f.category, qty: number(f.qty), unit: f.unit || "", amount_minor: amount(f.amount, false), due_on: f.due, notes: f.notes || "" };
+    return o ? api.put(farmPath("/orders/" + o.id), b) : api.post(farmPath("/orders"), b);
+  }, "📦 Order saved");
+}
+
+// "60 eggs", not "60 eggs Eggs".
+const orderText = (o) => !o.qty ? o.item : o.unit.toLowerCase() === o.item.toLowerCase() ? `${fmt(o.qty)} ${o.unit}` : `${fmt(o.qty)} ${o.unit} ${o.item}`.replace("  ", " ");
+
+export async function ordersPage(el) {
+  const d = await api.get(farmPath("/orders")), c = d.currency, all = d.orders || [];
+  const status = (o, s, done) => () => api.post(farmPath(`/orders/${o.id}/status`), { status: s });
+  const open = all.filter((o) => o.status === "open"), owing = all.filter((o) => o.status === "delivered" && o.owed > 0), rest = all.filter((o) => !open.includes(o) && !owing.includes(o));
+  el.append(head("📦 Orders and dues", "Who ordered what, and who owes you", h("button", { class: "btn primary", onclick: () => orderModal() }, "＋ New order")));
+  if (!all.length) return void el.append(h("div", { class: "card" }, empty("📦", "Write down who wants what and by when. The app reminds you, and keeps count of who still owes you.")));
+  if (d.dues?.length) el.append(h("div", { class: "card" }, h("h2", null, "Still to be paid"), line("In all", money(d.total_owed, c), "warn-text"), d.dues.map((x) => h("div", null, line(x.customer, money(x.owed, c)), h("div", { class: "faint small" }, `Since ${day(x.since)}`, x.phone ? [" · ", h("a", { href: "tel:" + x.phone.replace(/[^\d+]/g, "") }, x.phone)] : null)))));
+  for (const [title, list] of [["To deliver", open], ["Delivered, not fully paid", owing], ["Finished", rest]]) if (list.length) el.append(h("h2", { class: "part" }, title), h("div", { class: "grid cols-3" }, list.map((o) => h("div", { class: "card" },
+    line(o.customer, o.amount_minor ? money(o.amount_minor, c) : ""), h("div", null, orderText(o)),
+    h("div", { class: "small " + (o.status === "open" && o.due_on < today() ? "bad-text" : "faint") }, o.status === "open" ? `Due ${day(o.due_on)}` : o.status === "delivered" ? `✅ Delivered ${day(o.delivered_on)}` : "Cancelled"),
+    o.notes ? h("div", { class: "faint small" }, o.notes) : null, payments(o.payments, "order-payments", c), o.paid && o.owed > 0 ? line("Still to pay", money(o.owed, c), "warn-text") : null,
+    h("div", { class: "row", style: { marginTop: "10px", flexWrap: "wrap" } },
+      o.status === "open" ? act("🚚 Delivered", status(o, "delivered"), "🚚 Marked delivered", "primary") : null,
+      o.status !== "cancelled" && o.owed > 0 ? h("button", { class: "btn small", onclick: () => payModal(`Paid by ${o.customer}`, o.owed, `/orders/${o.id}/payments`, "Saved as income too.") }, "💵 Paid") : null,
+      h("button", { class: "btn small", onclick: () => orderModal(o) }, "✏️ Edit"),
+      o.status === "open" && !o.paid ? act("Cancel the order", status(o, "cancelled"), "Order cancelled") : null,
+      o.status !== "open" ? act("Open again", status(o, "open"), "Open again") : null)))));
+}
+
+function workerModal(w = null) {
+  formModal(w ? "Change the worker" : "Add a worker", "👷", [
+    h("div", { class: "two" }, field("name", "Name", { required: true, value: w?.name || "" }), field("phone", "Phone (optional)", { type: "tel", value: w?.phone || "" })),
+    h("div", { class: "two" }, field("pay", "Paid by", { value: w?.pay || "day", options: [["day", "The day"], ["month", "The month"]] }), field("rate", `Pay for a day or month (${cur()})`, { required: true, value: plain(w?.rate_minor), inputmode: "decimal" })),
+    h("div", { class: "two" }, field("from", "Started on", { type: "date", required: true, value: w?.started_on || today() }), w ? field("left", "Left on, if they left", { type: "date", value: w.left_on || "" }) : null)], "Save", (f) => {
+    const b = { name: f.name, phone: f.phone || "", pay: f.pay, rate_minor: amount(f.rate), started_on: f.from, left_on: f.left || "", notes: w?.notes || "" };
+    return w ? api.put(farmPath("/workers/" + w.id), b) : api.post(farmPath("/workers"), b);
+  }, "👷 Worker saved");
+}
+
+function dayModal(workers) {
+  const rows = h("div");
+  const mark = (w, date) => w.days?.find((x) => x.date === date);
+  const here = (date) => workers.filter((w) => w.started_on <= date && (!w.left_on || w.left_on >= date));
+  const draw = (date) => clear(rows).append(...(here(date).length ? here(date).map((w) => field("w_" + w.id, w.name, { value: String(mark(w, date)?.part ?? 1), options: [["1", "Full day"], ["0.5", "Half day"], ["0", "Absent"]] })) : [h("p", { class: "muted" }, "Nobody was working for you on that day.")]));
+  const form = formModal("Who worked", "✅", [field("date", "Day", { type: "date", required: true, value: today(), max: today() }), rows], "Save",
+    (f) => api.post(farmPath("/work-days"), { days: here(f.date).map((w) => ({ worker_id: w.id, date: f.date, part: Number(form.elements["w_" + w.id].value), extra_minor: mark(w, f.date)?.extra_minor || 0, note: mark(w, f.date)?.note || "" })) }), "✅ Day saved");
+  form.elements.date.addEventListener("change", (e) => draw(e.target.value)); draw(today());
+}
+
+export async function workersPage(el) {
+  const month = query().get("month") || today().slice(0, 7), d = await api.get(farmPath("/workers?month=" + month)), c = d.currency, list = d.workers || [];
+  const next = shift(month + "-28", 7).slice(0, 7), before = shift(month + "-01", -1).slice(0, 7);
+  el.append(head("👷 Workers and wages", new Date(month + "-01T00:00:00").toLocaleDateString(undefined, { month: "long", year: "numeric" }),
+    list.length ? h("button", { class: "btn primary", onclick: () => dayModal(list) }, "✅ Mark a day") : null, h("button", { class: "btn" + (list.length ? "" : " primary"), onclick: () => workerModal() }, "＋ Add a worker"),
+    list.length ? h("a", { class: "btn", href: "#/workers?month=" + before }, "← Month before") : null, next <= today().slice(0, 7) ? h("a", { class: "btn", href: "#/workers?month=" + next }, "Month after →") : null));
+  el.append(list.length ? h("div", { class: "grid cols-3" }, list.map((w) => h("div", { class: "card" }, h("h3", { style: { margin: 0 } }, "👷 " + w.name),
+    h("div", { class: "faint small" }, `${money(w.rate_minor, c)} ${w.pay === "month" ? "a month" : "a day"}`, w.phone ? [" · ", h("a", { href: "tel:" + w.phone.replace(/[^\d+]/g, "") }, w.phone)] : null, w.left_on ? ` · left ${day(w.left_on)}` : ""),
+    line("Days worked", fmt(w.month_days)), line("Earned", money(w.month_earned, c)), line("Paid", money(w.month_paid, c)), line(w.owed < 0 ? "Paid ahead, in all" : "You owe, in all", money(Math.abs(w.owed), c), w.owed > 0 ? "warn-text" : "ok-text"),
+    payments(w.payments, "worker-payments", c),
+    h("div", { class: "row", style: { marginTop: "10px" } }, h("button", { class: "btn small primary", onclick: () => payModal(`Pay ${w.name}`, w.owed, `/workers/${w.id}/payments`, "Saved as a labour cost too.") }, "💵 Pay"), h("button", { class: "btn small", onclick: () => workerModal(w) }, "✏️ Edit")))))
+    : h("div", { class: "card" }, empty("👷", "Add the people who work for you. Mark their days with one tap, and the app works out what you owe.")));
+}
+
+// ---- say what you did
+
+const SAY = [["feed", "🌾 Feed used"], ["eggs", "🥚 Eggs"], ["milk", "🥛 Milk"], ["weight", "⚖️ Weight"], ["death", "🕊️ A death"], ["expense", "💸 An expense"], ["income", "💵 Money received"], ["reminder", "🔔 A reminder"]];
+const TONGUES = [["en-IN", "English"], ["ta-IN", "தமிழ்"], ["hi-IN", "हिन्दी"]];
+
+// sayModal turns a spoken or typed sentence into an entry. Nothing is saved until it has been looked at.
+export function sayModal() {
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let tongue = localStorage.getItem("fm-say") || "en-IN";
+  const mic = h("button", { class: "btn", type: "button" }, "🎤 Speak"), langs = h("select", { "aria-label": "Language", onchange: (e) => { tongue = e.target.value; localStorage.setItem("fm-say", tongue); } }, TONGUES.map(([v, n]) => h("option", { value: v, selected: v === tongue }, n)));
+  const form = formModal("Say what you did", "🎤", [field("text", "What happened", { required: true, placeholder: "The chickens ate 5 kg today" }), Speech ? h("div", { class: "row" }, langs, mic) : null,
+    h("p", { class: "faint small" }, "In English, Tamil or Hindi. For example: “12 eggs yesterday”, “கோழி இன்று 5 கிலோ தீவனம் சாப்பிட்டது”, “दवा खरीदी 350 रुपये”.")], "Next",
+  async (f) => { draftModal(await api.post(farmPath("/say"), { text: f.text })); }, "Check it, then save", () => {});
+  mic.onclick = () => {
+    const ear = new Speech(); ear.lang = tongue; mic.textContent = "👂 Listening…"; mic.disabled = true;
+    ear.onresult = (e) => { form.elements.text.value = e.results[0][0].transcript; form.requestSubmit(); };
+    ear.onerror = () => toast("Couldn't hear that. Try again, or type it.", "warn");
+    ear.onend = () => { mic.textContent = "🎤 Speak"; mic.disabled = false; };
+    ear.start();
+  };
+}
+
+async function draftModal(d) {
+  const [animals, batches, stock] = await Promise.all([api.get(farmPath("/animals")), api.get(farmPath("/batches")), api.get(farmPath("/stock"))].map((p) => p.catch(() => null)));
+  const rows = (x, key) => Array.isArray(x) ? x : x?.[key] || [];
+  const gone = ["sold", "died", "dead", "slaughtered", "given_away", "culled", "removed"];
+  const everyone = [...rows(batches, "batches").filter((b) => !b.closed_on).map((b) => ["batch|" + b.id, `${icon(b.species_id)} ${callName(b)}`]), ...rows(animals, "animals").filter((a) => !gone.includes(a.status)).map((a) => ["animal|" + a.id, `${icon(a.species_id)} ${callName(a)}`, a])];
+  const feeds = rows(stock, "items").concat(rows(stock, "stock")).filter((s) => s.kind === "feed").map((s) => [s.id, s.name]);
+  const box = h("div", { class: "form" });
+  const kept = { kind: d.kind || "feed", who: d.subject_id ? `${d.subject_type}|${d.subject_id}` : "", item: d.item_id || feeds[0]?.[0] || "", unit: d.unit === "bag" ? "bag" : "kg", qty: d.qty || "", amount: plain(d.amount_minor), title: d.title || d.text, date: d.date || today() };
+  const draw = () => {
+    const k = kept.kind, cash = k === "expense" || k === "income";
+    // Milk comes from one female animal, eggs from a flock.
+    const who = everyone.filter(([id, , a]) => k === "milk" ? a && a.sex === "female" : k === "eggs" ? id.startsWith("batch") : true).map(([id, name]) => [id, name]);
+    clear(box).append(...[field("kind", "What it is", { value: k, options: SAY }),
+      k === "feed" ? h("div", { class: "two" }, field("item", "Feed", { value: kept.item, options: feeds }), field("unit", "Unit", { value: kept.unit, options: [["kg", "kg"], ["bag", "bags"]] })) : null,
+      !cash && k !== "reminder" ? field("qty", { milk: "Litres", eggs: "Number of eggs", death: "How many", weight: "Weight in kg" }[k] || "How much", { value: kept.qty, inputmode: "decimal", required: true }) : null,
+      cash ? field("amount", `Amount (${cur()})`, { value: kept.amount, inputmode: "decimal", required: true }) : null,
+      k === "reminder" ? field("title", "What to do", { value: kept.title, required: true }) : null,
+      field("who", k === "feed" ? "Who ate it" : "Which one", { value: kept.who, options: [["", k === "feed" ? "All of them" : cash || k === "reminder" ? "The farm" : "Choose"], ...who] }),
+      field("date", "Day", { type: "date", value: kept.date, required: true })].filter(Boolean));
+  };
+  draw();
+  box.addEventListener("input", (e) => { if (e.target.name in kept) kept[e.target.name] = e.target.value; if (e.target.name === "kind") draw(); });
+  formModal("Is this right?", "✅", [h("p", { class: "muted" }, `“${d.text}”`), box], "Save", () => {
+    const [type, id] = kept.who.split("|"), cash = ["expense", "income"].includes(kept.kind);
+    if (["eggs", "milk", "weight", "death"].includes(kept.kind) && !id) throw new Error("Choose which animal or flock it was.");
+    return api.post(farmPath("/say/save"), { ...d, kind: kept.kind, subject_type: type || "", subject_id: id || "", item_id: kept.item, unit: kept.kind === "feed" ? kept.unit : d.unit || "", qty: number(kept.qty), amount_minor: cash ? amount(kept.amount) : 0, category: d.category || "other", title: kept.title, date: kept.date });
+  }, "✅ Saved");
+}
+
+// doingCard, for the dashboard: how the farm is doing, one click from each answer.
+export const doingCard = () => h("div", { class: "card" }, h("h2", null, "📈 How your farm is doing"), h("div", { class: "list" }, [["weekly", "📊", "Weekly report", "What went well, what didn't, and what to do next."], ["warnings", "🚨", "Early warnings", "Eggs, milk or feed below the usual."], ["animal-weather", "🌦️", "Weather for animals", "Heat, rain and cold in the days ahead."],
+  ...(isManager() ? [["earners", "🏆", "What earns most", "Which to keep, breed from or sell."], ["orders", "📦", "Orders and dues", "Who ordered what, and who owes you."]] : [])].map(([path, ico, title, meta]) =>
+  h("a", { class: "item", href: "#/" + path }, h("span", { class: "ico" }, ico), h("div", { class: "main-text" }, h("div", { class: "title" }, title), h("div", { class: "meta" }, meta))))),
+  h("button", { class: "btn primary", style: { marginTop: "12px" }, onclick: sayModal }, "🎤 Say what you did"));

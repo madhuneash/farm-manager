@@ -243,6 +243,9 @@ func (s *Server) LinkAsk(ctx context.Context, userID, kind string, body []byte) 
 		b, _ := json.Marshal(map[string]string{"error": msg})
 		return code, b
 	}
+	if kind == "market-check" {
+		return s.linkMarketCheck(ctx, userID, body)
+	}
 	if kind == "feed-check" {
 		return s.linkFeedCheck(ctx, userID, body)
 	}

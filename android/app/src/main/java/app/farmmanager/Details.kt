@@ -466,6 +466,7 @@ fun PlotDetail(m: AppModel) {
                 if (manager) ({ edit = true }) else null, unnamed = plotOwn(p).isEmpty())
             NotesPanel(m, NoteSubject("plot", p.s("id"), plotLabel(p)))
             HelpPanel(m, "plot", p.s("id"), plotLabel(p))
+            ImproveButtons(m, Improve.NextCrop, arg = p.s("id"), label = p.s("code"), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             val names = listOf("Overview", notesTab(m), "Crops (${1 + p.optJSONArray("crops").list { it }.size})") + (if (treeCrops(p).isEmpty()) emptyList() else listOf("Trees" + (treesIn(p)?.let { " ($it)" } ?: ""))) +
                 listOf("Watering", "Fertilizer", "Work log (${logs.size})", "Money")
             Sections(names, names.firstOrNull { it.startsWith(section) } ?: names[0]) { section = it.substringBefore(" (") }

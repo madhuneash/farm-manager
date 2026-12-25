@@ -32,5 +32,23 @@ fun t(en: String): String {
     return en
 }
 
+/** A sentence the engine made, with names and figures in it ("Eggs went up 20%, to 84"): found by its pattern, {} standing for each. */
+fun said(en: String): String {
+    if (L.lang == "en" || en.isEmpty()) return en
+    t(en).let { if (it != en) return it }
+    for ((rule, both) in patterns) {
+        val parts = rule.matchEntire(en)?.groupValues?.drop(1) ?: continue
+        val inWords = if (L.lang == "ta") both.first else both.second // {1}, {2}: their order can differ
+        return Regex("\\{(\\d)\\}").replace(inWords) { m -> Regex.escapeReplacement(said(parts[m.groupValues[1].toInt() - 1])) }
+    }
+    // Several sentences in one: each by itself.
+    val each = en.split(Regex("(?<=[.])\\s+(?=[A-Z])"))
+    return if (each.size > 1) each.joinToString(" ") { s -> said(s).let { if (it == s) said(s.dropLast(1)).let { w -> if (w == s.dropLast(1)) s else "$w." } else it } } else en
+}
+
+private val patterns: List<Pair<Regex, Pair<String, String>>> by lazy {
+    WordsImprove.sentences.map { (k, v) -> Regex(k.split("{}").joinToString("(.+?)") { Regex.escape(it) }) to v }
+}
+
 /** English → (Tamil, Hindi). */
 internal val words: Map<String, Pair<String, String>> by lazy { Words.all }

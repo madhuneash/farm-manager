@@ -140,8 +140,9 @@ fun FormSheet(
         BackHandler { if (form.touched) form.asking = true else onDismissRequest() }
         if (form.asking) LeaveForm({ form.asking = false }) { form.asking = false; form.touched = false; onDismissRequest() }
         CompositionLocalProvider(LocalForm provides form) {
-        val room = Ui.searching && WindowInsets.isImeVisible
-        Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp)) {
+        // On a phone on its side the keyboard leaves room for one box only: the title and buttons come back when it closes.
+        val room = (Ui.searching || isShort()) && WindowInsets.isImeVisible
+        Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = if (room) 8.dp else 20.dp, bottom = if (room) 4.dp else 16.dp)) {
             if (!room) title?.let {
                 ProvideTextStyle(MaterialTheme.typography.headlineSmall) { it() }
                 Spacer(Modifier.height(16.dp))

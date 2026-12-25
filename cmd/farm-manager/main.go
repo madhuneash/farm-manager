@@ -123,6 +123,9 @@ func main() {
 		if err := farms.FailStaleHelp(context.Background()); err != nil {
 			log.Error("clean up questions", "err", err)
 		}
+		if err := farms.FailStaleMarketRuns(context.Background()); err != nil {
+			log.Error("price checks", "err", err)
+		}
 		if err := farms.FailStaleFeedRuns(context.Background()); err != nil {
 			log.Error("clean up feed price checks", "err", err)
 		}

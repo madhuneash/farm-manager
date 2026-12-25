@@ -104,7 +104,7 @@ fun OfflineBadge(m: AppModel) {
 
 /** Everything the + can add. [group] is its heading in a long menu; [manager] ones are for owners and managers. */
 enum class Quick(val icon: String, val label: String, val group: String, val manager: Boolean = false) {
-    Eggs("🥚", "Eggs collected", "Every day"), Milk("🥛", "Milk", "Every day"), Feed("🌾", "Feed used", "Every day"), Work("📝", "Log work", "Every day"), Trees("🌳", "Trees died or replaced", "Every day"),
+    Eggs("🥚", "Eggs collected", "Every day"), Milk("🥛", "Milk", "Every day"), Feed("🌾", "Feed used", "Every day"), Work("📝", "Log work", "Every day"), Say("🎤", "Say what you did", "Every day"), Order("📦", "Orders and dues", "Money", true), Wages("👷", "Workers and wages", "Money", true), Trees("🌳", "Trees died or replaced", "Every day"),
     Water("💧", "Water test", "Every day"), Note("📝", "A note", "Every day"), Reminder("🔔", "A reminder", "Planning"),
     Help("🩺", "Ask for help", "Health"), Treatment("💊", "Medicine or deworming", "Health"), Vaccines("💉", "Vaccines", "Health"), Weigh("⚖️", "Weight", "Health"), Condition("🏷️", "Sick or well", "Health"),
     Heat("💗", "Heat seen", "Breeding"), Mating("💞", "Mating / AI", "Breeding"), PregCheck("🩺", "Pregnancy check", "Breeding"), Birth("🍼", "A birth", "Breeding"),
@@ -172,8 +172,8 @@ private fun baseOptions(c: QuickContext): List<Quick> {
             listOfNotNull(Quick.Eggs.takeIf { sp in poultry && !eggs }, Quick.Candling.takeIf { eggs }, Quick.Hatch.takeIf { eggs }, Quick.Feed.takeIf { !eggs }, Quick.Water.takeIf { fish }, Quick.Note,
                 Quick.Treatment, Quick.Vaccines.takeIf { !fish && !eggs && sp !in litters }, Quick.Weigh.takeIf { !eggs }, Quick.KeepBreeder.takeIf { !fish && !eggs }, Quick.AddMore, Quick.Stage, Quick.Move, Quick.Split, Quick.Expense, Quick.Income, Quick.Sale, Quick.Death, Quick.Cull)
         }
-        sp == null -> listOf(Quick.Eggs, Quick.Milk, Quick.Feed, Quick.Water, Quick.Treatment, Quick.Vaccines, Quick.Weigh, Quick.Condition,
-            Quick.Heat, Quick.Mating, Quick.PregCheck, Quick.Birth, Quick.Hatch, Quick.PlanBreeding, Quick.Move, Quick.FeedBought, Quick.Expense, Quick.Income, Quick.Sale, Quick.Death,
+        sp == null -> listOf(Quick.Say, Quick.Eggs, Quick.Milk, Quick.Feed, Quick.Water, Quick.Treatment, Quick.Vaccines, Quick.Weigh, Quick.Condition,
+            Quick.Heat, Quick.Mating, Quick.PregCheck, Quick.Birth, Quick.Hatch, Quick.PlanBreeding, Quick.Move, Quick.FeedBought, Quick.Expense, Quick.Income, Quick.Order, Quick.Wages, Quick.Sale, Quick.Death,
             Quick.NewAnimal, Quick.NewBatch, Quick.Breeder, Quick.NewFish, Quick.NewHive, Quick.NewPlot, Quick.NewPlant, Quick.NewStock, Quick.NewPlace, Quick.PlanFarm, Quick.NewCompost, Quick.NewFodder)
         sp in poultry -> listOf(Quick.Eggs, Quick.Feed, Quick.Treatment, Quick.Vaccines, Quick.Weigh, Quick.Hatch, Quick.PlanBreeding, Quick.Move, Quick.Sale, Quick.Death, Quick.Cull, Quick.NewBatch, Quick.Breeder, Quick.NewPlace)
         sp in mammals -> listOfNotNull(Quick.Milk.takeIf { sp in dairy }, Quick.Feed, Quick.Treatment, Quick.Vaccines.takeIf { sp !in litters }, Quick.Weigh, Quick.Condition,
@@ -225,6 +225,8 @@ fun QuickAdd(m: AppModel, c: QuickContext, start: Quick? = null, close: () -> Un
     if (k == Quick.Identify) { LaunchedEffect(Unit) { close(); m.open(Page.Identify) }; return }
     if (k == Quick.Help) { LaunchedEffect(Unit) { close(); m.open(c.helpPage()) }; return }
     if (k == Quick.Vaccines) { LaunchedEffect(Unit) { close(); m.open(Page.Vaccines(c.species, c.subjectId?.let { "${c.subjectType}|$it" }, c.label)) }; return }
+    if (k == Quick.Say) return SayForm(m, false, close)
+    if (k == Quick.Order || k == Quick.Wages) { LaunchedEffect(Unit) { close(); m.open(Page.Improve(if (k == Quick.Order) Improve.Orders else Improve.Workers)) }; return }
     if (k == Quick.PlanBreeding) { LaunchedEffect(Unit) { close(); m.open(Page.Breeding) }; return }
     if (k == Quick.PlanFarm) { LaunchedEffect(Unit) { close(); m.newPlan(); m.open(Page.Planner()) }; return }
     if (k == Quick.NewHive) return NewHiveForm(m, close = close)

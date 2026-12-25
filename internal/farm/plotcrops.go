@@ -261,6 +261,11 @@ func (s *Store) UpdatePlotCrop(ctx context.Context, farmID, userID, id string, c
 		c.CropID, c.CropName, infoJSON(c.CropInfo), c.Variety, c.Status, c.PlantedOn, c.AreaM2, c.Notes, id, farmID); err != nil {
 		return err
 	}
+	if cropLeft(cur.CropID, cur.CropName, cur.Status, cur.PlantedOn, c.CropID, c.CropName, c.PlantedOn) {
+		if err := s.keepCrop(ctx, farmID, userID, p.ID, cur.CropID, cur.CropName, cur.PlantedOn); err != nil {
+			return err
+		}
+	}
 	if c.treeKey() != cur.treeKey() {
 		if err := s.setTrees(ctx, farmID, userID, p.ID, id, c.Trees, c.PlantedOn); err != nil {
 			return err

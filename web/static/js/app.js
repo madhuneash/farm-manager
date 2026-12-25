@@ -23,6 +23,7 @@ import { plantsPage, houseplantProfile, guidePage, plantModal, plantBook } from 
 import { apiaryPage, hiveProfile, hiveModal } from "./pages/apiary.js";
 import { remindersPage, noteModal } from "./pages/notes.js";
 import { planningPage } from "./pages/planning.js";
+import { warningsPage, earnersPage, sellTimePage, deathsPage, animalWeatherPage, weeklyPage, rotationsPage, marketPage, ordersPage, workersPage, sayModal } from "./pages/improve.js";
 import { storesPage, storeProfile, storeModal } from "./pages/stores.js";
 
 const app = document.getElementById("app");
@@ -30,6 +31,7 @@ const app = document.getElementById("app");
 // The menu, group by group. [short] is the label in the narrow bottom bar.
 const NAV = [
   { path: "dashboard", label: "Today", ico: "🏡", group: "" },
+  { path: "weekly", label: "Weekly report", ico: "📊", group: "" },
   { path: "planning", label: "Coming up", ico: "🗓️", group: "Planning", short: "Planning" },
   { path: "planner", label: "Plan a farm", ico: "📐", group: "Planning" },
   { path: "breeding/plan", label: "Plan breeding", ico: "🐣", group: "Planning" },
@@ -40,21 +42,27 @@ const NAV = [
   { path: "housing", label: "Sheds & ponds", ico: "🏠", group: "Animals" },
   { path: "breeding", label: "Mating & births", ico: "💞", group: "Animals" },
   { path: "health", label: "Health & alerts", ico: "💉", group: "Animals" },
+  { path: "warnings", label: "Do better", ico: "📈", group: "Animals" },
   { path: "stock", label: "Feed & stock", ico: "🌽", group: "Feed" },
   { path: "fodder", label: "Fodder", ico: "🌾", group: "Feed" },
   { path: "crops", label: "Crops & land", ico: "🌱", group: "Crops", short: "Crops" },
+  { path: "rotations", label: "What to plant next", ico: "🔄", group: "Crops" },
   { path: "plants", label: "House plants", ico: "🪴", group: "Crops", short: "Plants" },
   { path: "compost", label: "Compost", ico: "🪱", group: "Crops" },
   { path: "money", label: "Money", ico: "💰", group: "Money and setup", manager: true },
+  { path: "market", label: "Selling prices", ico: "🏷️", group: "Money and setup", manager: true },
+  { path: "orders", label: "Orders & dues", ico: "📦", group: "Money and setup", manager: true },
+  { path: "workers", label: "Workers & wages", ico: "👷", group: "Money and setup", manager: true },
   { path: "farm", label: "Farm setup", ico: "⚙️", group: "Money and setup", short: "Farm" },
 ];
 const MOBILE_NAV = ["dashboard", "animals", "crops", "planning"];
 // A home with no animals (house plants only) gets a plant-first menu.
 const HOME_NAV = ["dashboard", "plants", "money", "farm"];
-const HOME_HIDE = ["animals", "breeding", "health", "fish", "stock"];
+const HOME_HIDE = ["animals", "breeding", "health", "fish", "stock", "warnings", "weekly", "rotations", "market", "orders", "workers"];
+const MONEY_PAGES = ["money", "earners", "sell-time", "market", "orders", "workers"];
 const homeMode = () => !enabledSpecies().length;
 // SECTION maps a detail route to the menu entry it belongs to.
-const SECTION = { animal: "animals", batch: "animals", plot: "crops", "past-trees": "crops", houseplant: "plants", "plant-guide": "plants", hive: "apiary", store: "compost", stores: "compost", help: "health", place: "housing" };
+const SECTION = { animal: "animals", batch: "animals", plot: "crops", "past-trees": "crops", houseplant: "plants", "plant-guide": "plants", hive: "apiary", store: "compost", stores: "compost", help: "health", place: "housing", earners: "warnings", "sell-time": "warnings", deaths: "warnings", "animal-weather": "warnings" };
 
 const routes = {
   dashboard: dashboardPage,
@@ -80,6 +88,16 @@ const routes = {
   fodder: (el) => storesPage(el, "fodder"),
   compost: (el) => storesPage(el, "compost"),
   planning: planningPage,
+  weekly: weeklyPage,
+  warnings: warningsPage,
+  earners: earnersPage,
+  "sell-time": sellTimePage,
+  deaths: deathsPage,
+  "animal-weather": animalWeatherPage,
+  rotations: rotationsPage,
+  market: marketPage,
+  orders: ordersPage,
+  workers: workersPage,
   store: (el, [id]) => storeProfile(el, id),
   housing: housingPage,
   place: (el, [id]) => placePage(el, id),
@@ -168,7 +186,7 @@ async function render() {
 
   const main = shell(route, args);
   const handler = routes[route] || dashboardPage;
-  if (route === "money" && !isManager()) { go("dashboard"); return; }
+  if (MONEY_PAGES.includes(route) && !isManager()) { go("dashboard"); return; }
   try {
     await handler(main, args);
   } catch (err) {
@@ -298,9 +316,12 @@ function fab() {
     const stores = async () => (await api.get(farmPath("/stores"))).stores;
     const groups = [
       ["Every day", [
+        farm && item("🎤 Say what you did", () => sayModal()),
         farm && item("📝 Record an event", () => quickEventModal()),
         farm && item("💧 Water test", () => waterModal()),
-        item("💸 Add expense" + (boss ? " / income" : ""), () => addMoneyModal())]],
+        item("💸 Add expense" + (boss ? " / income" : ""), () => addMoneyModal()),
+        farm && boss && item("📦 Orders & dues", () => go("orders")),
+        farm && boss && item("👷 Workers & wages", () => go("workers"))]],
       ["Animals", farm ? [
         item("🐄 Add animal", () => addAnimalModal()),
         item("👥 Add batch / flock / fish lot", () => addBatchModal()),

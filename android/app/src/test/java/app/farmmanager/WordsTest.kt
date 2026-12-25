@@ -104,4 +104,31 @@ class WordsTest {
         L.lang = "ta"; assertEquals("2 கூட்டங்கள்", countOf(2, "colony"))
         L.lang = "hi"; assertEquals("3 पशु", countOf(3, "animal"))
     }
+
+    /** Names, choices and advice of the pages that help to do better, and every sentence the engine makes for them. */
+    @Test fun improveAdviceIsTranslated() {
+        val shown = Improve.entries.flatMap { listOf(it.label, it.sub) } +
+            Regex(""""([^"]*)"""").findAll(File("src/main/java/app/farmmanager/Improve.kt").readText().lines().filter { l -> listOf("val verdicts", "val sellWords", "val weekWords", "val orderKinds", "val signalNames", "\"warm\" to", "Say what you get", "Cost of one").any { it in l } }.joinToString("\n"))
+                .map { it.groupValues[1] }.filter { Regex("[A-Z]").containsMatchIn(it) }
+        val made = listOf("drops", "deaths", "earners", "selltime", "weekly", "animalweather", "rotation", "market").flatMap { f ->
+            File("../../internal/farm/$f.go").readLines().filterNot { l -> listOf("Invalid(", "SELECT", "INSERT", "UPDATE", "WHERE", "import").any { it in l } }.map { it.substringBefore(" // ") }
+                .flatMap { l -> Regex(""""([A-Z%][^"]*[.a-z)%\d])"""").findAll(l).map { it.groupValues[1] } }
+        }.filter { it.count { c -> c == ' ' } >= 3 && "%s %s a day" !in it }
+            // those the phone words itself, from the figures
+            .filterNot { s -> listOf("fewer eggs", "less milk", "less feed", "is being used", "no longer pay", "only just pays", "pays well for", "A little more is needed", "stopped gaining", "went up %d%%, to %s", "went down %d%%, to %s").any { it in s && !s.startsWith("Feed use") && !s.startsWith("Income") } }
+        assertTrue("found the advice", made.size > 80)
+        for (lang in listOf("ta", "hi")) {
+            L.lang = lang
+            assertEquals("still in English in $lang", emptyList<String>(), shown.filter { t(it) == it }.distinct().sorted())
+            assertEquals("engine words still in English in $lang", emptyList<String>(), made.map { it.replace("%%", "%").replace(Regex("%(d|s|\\.0f)"), "7") }.filter { said(it) == it }.distinct().sorted())
+        }
+        L.lang = "hi"
+        for (s in listOf("Kutty laid 20% fewer eggs and ate 12% less feed than usual", "Kutty laid 20% fewer eggs than usual", "Gauri gave 31% less milk than usual", "Goats ate 15% less feed than usual",
+            "Mash: 25% less is being used than usual", "About 3.2 kg a day in the last days, usually 4.1. Check that every drinker gives clean, cool water.", "Order for Ravi: 30 eggs", "Ravi still owes you for an order from 20 days ago"))
+            assertTrue(s + " -> " + said(s), said(s) != s && !Regex("[A-Za-z]{4,} [a-z]{3,}").containsMatchIn(said(s)))
+        assertEquals("CHK-26-B001: FMD vaccine आज लगाना है। Foot-and-mouth disease (FMD) से बचाता है", said("FMD vaccine due today for CHK-26-B001: protects against Foot-and-mouth disease (FMD)"))
+        assertEquals("PLT-01: FMD vaccine लगाना है, Mon 28 Dec को। FMD से बचाता है", said("FMD vaccine due on Mon 28 Dec for PLT-01: protects against FMD"))
+        assertEquals("पशुओं के लिए गर्मी, 26 Dec को: 39 °C तक", said("Hot for your animals on 26 Dec: up to 39 °C"))
+        assertEquals("9 में से 4 पहले 3 हफ़्तों में मरे", said("4 of 9 died in their first 3 weeks"))
+    }
 }

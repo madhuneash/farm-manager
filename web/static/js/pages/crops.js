@@ -5,6 +5,7 @@ import { api, newId, postQueued } from "../api.js";
 import { h, clear, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor } from "../ui.js";
 import { state, farmPath, isManager, conv, species } from "../state.js";
 import { notesCard } from "./notes.js";
+import { plotRotation } from "./improve.js";
 import { writtenCard } from "./written.js";
 import { helpCard, helpLink } from "./help.js";
 import { correctable, holdHint } from "./correct.js";
@@ -276,6 +277,8 @@ export async function plotProfile(el, id, method = "") {
   if (data.money) grid.append(moneyCard(data.money));
 
   el.append(fertilizerCard(plan, p, el, method || p.method));
+  const next = await plotRotation(p.id).catch(() => null);
+  if (next) el.append(next);
   el.append(farmMadeCard(plan));
   el.append(agentCard(p, advice, data.agent_enabled));
   el.append(historyCard(p, logs));

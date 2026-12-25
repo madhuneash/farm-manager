@@ -126,7 +126,7 @@ func (s *Store) FeedTracks(ctx context.Context, farmID string, withMoney bool) (
 			} else {
 				t.RunsOutOn = today
 			}
-			t.MonthlyUse = roundStock(it, it.AvgDailyUse * 30)
+			t.MonthlyUse = roundStock(it, it.AvgDailyUse*30)
 			if perUnit := max(kgPer(it), 0); it.Head > 0 && perUnit > 0 {
 				t.PerHead = math.Round(it.AvgDailyUse*perUnit/float64(it.Head)*1000) / 1000
 				if it.TypicalDailyUse > 0 { // by each animal's age when known

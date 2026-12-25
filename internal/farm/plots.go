@@ -324,6 +324,11 @@ func (s *Store) UpdatePlot(ctx context.Context, farmID, userID, id string, p Plo
 		return p, err
 	}
 	_ = s.Audit(ctx, s.DB, farmID, userID, "plot.update", "plot", id, cur.Code)
+	if cropLeft(cur.CropID, cur.CropName, cur.Status, cur.PlantedOn, p.CropID, p.CropName, p.PlantedOn) {
+		if err := s.keepCrop(ctx, farmID, userID, id, cur.CropID, cur.CropName, cur.PlantedOn); err != nil {
+			return p, err
+		}
+	}
 	if p.CropID != "" && p.treeKey() != cur.treeKey() { // another crop now: its trees are counted afresh
 		if err := s.setTrees(ctx, farmID, userID, id, "", p.Trees, p.PlantedOn); err != nil {
 			return p, err

@@ -246,6 +246,7 @@ fun MainScreen(m: AppModel) {
                                     is Page.Places -> PlacesScreen(m, page)
                                     is Page.Planner -> PlannerScreen(m)
                                     is Page.Breeding -> BreedingScreen(m)
+                                    is Page.Improve -> ImproveScreen(m, page)
                                     is Page.FeedItem -> FeedItemDetail(m, page.id)
                                     is Page.Vaccines -> VaccinesScreen(m, page)
                                     is Page.PastTrees -> PastTreesScreen(m, page)
@@ -372,7 +373,7 @@ private fun TopBar(m: AppModel, bar: TopAppBarScrollBehavior, short: Boolean, on
             OfflineBadge(m)
             val urgent = urgentTasks(m.dashboard).filter { concerns(m.page, it) }
             if (urgent.isNotEmpty() && !short) { // sideways there is no height to spare, and the bell has them too
-                val text = urgent.joinToString("        ") { (if (it.s("level") == "alert") "🔴 " else "🟠 ") + it.s("title") }
+                val text = urgent.joinToString("        ") { (if (it.s("level") == "alert") "🔴 " else "🟠 ") + said(it.s("title")) }
                 Text(text, maxLines = 1, fontSize = 13.sp, color = MaterialTheme.colorScheme.onTertiaryContainer,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp).clip(RoundedCornerShape(50))
                         .background(MaterialTheme.colorScheme.tertiaryContainer)
@@ -398,6 +399,7 @@ private fun PageTitle(m: AppModel) {
         is Page.Places -> p.species?.let { t("Housing") + " · " + t(speciesName(it)) } ?: t("Sheds and ponds")
         is Page.Planner -> t("Plan a farm")
         is Page.Breeding -> t("Plan breeding")
+        is Page.Improve -> t(p.what.label) + (if (p.label.isEmpty()) "" else " · " + p.label)
         is Page.Identify -> t("Identify a plant")
         else -> null
     }
@@ -470,6 +472,8 @@ internal fun Empty(text: String, icon: String = "🌱", action: String? = null, 
 /** Where a task leads when tapped, if it is about one record. */
 fun taskPage(r: JSONObject): Page? {
     if (r.s("kind") == "feed_running_out") return Page.Feed
+    if (r.s("kind") in setOf("order_due", "dues")) return Page.Improve(Improve.Orders)
+    if (r.s("kind") == "weather") return Page.Improve(Improve.Weather)
     if (r.s("subject_type") == "stock" && r.s("subject_id").isNotEmpty()) return Page.FeedItem(r.s("subject_id"))
     val id = r.s("subject_id")
     if (id.isEmpty()) return null
@@ -514,8 +518,10 @@ fun TodayScreen(m: AppModel) {
         }
         item { CropTiles(m) }
         item { PlantTiles(m) }
+        item { SayPanel(m) }
         item { TasksPanel(m) }
         item { AlertsPanel(m) }
+        item { Panel(t("How your farm is doing")) { allowed(m, Improve.Weekly, Improve.Warnings, Improve.Weather).forEach { ImproveRow(m, it) } } }
         item {
             Panel(t("Quick actions")) {
                 ButtonRow {
@@ -537,6 +543,7 @@ fun TodayScreen(m: AppModel) {
                 }
             }
         }
+        if (canSetUp(m)) item { Panel(t("Money and people")) { allowed(m, Improve.Earners, Improve.Prices, Improve.Orders, Improve.Workers).forEach { ImproveRow(m, it) } } }
     }
 }
 
@@ -669,6 +676,7 @@ fun AnimalsScreen(m: AppModel) {
                     GhostButton({ m.open(if (sel == null) Page.Help("", "", "") else Page.Help("species", sel, t(speciesName(sel)))) }, Modifier.fillMaxWidth()) { ButtonText("🩺 " + t("Ask for help")) }
                     GhostButton({ m.open(Page.Places(sel)) }, Modifier.fillMaxWidth()) { ButtonText("🏠 " + t(if (sel == null) "Sheds and ponds" else if (isFish(sel)) "Ponds" else "Sheds")) }
                 }
+                if (!m.past && kinds.isNotEmpty()) DoBetter(m, sel)
                 if (m.past) Text(t("Sold, died, given away or removed. Open one to see its full history: breeding, vaccinations, money and photos."),
                     fontSize = 12.sp, color = Muted, modifier = Modifier.padding(horizontal = 16.dp))
                 val title = if (sel == null) t(if (m.past) "All past animals" else "All animals") else "${speciesIcon(sel)} ${t(speciesName(sel))}"
@@ -922,6 +930,8 @@ fun CropsScreen(m: AppModel) {
                 ButtonRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                     GhostButton({ m.open(Page.Help("crops", "", t("Crops"))) }) { ButtonText("🩺 " + t("Ask for help")) }
                     GhostButton({ m.open(Page.PastTrees()) }) { ButtonText("🗂️ " + t("Past trees")) }
+                    GhostButton({ m.open(Page.Improve(Improve.NextCrop)) }) { ButtonText("🔄 " + t("What to plant next"), "🔄 " + t("Next crop")) }
+                    if (canSetUp(m)) GhostButton({ m.open(Page.Improve(Improve.Prices)) }) { ButtonText("🏷️ " + t("Selling prices")) }
                 }
                 SectionHead(t("Crop plots") + " (${plots.size})")
             }
