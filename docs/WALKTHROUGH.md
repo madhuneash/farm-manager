@@ -1,6 +1,6 @@
 # Walkthrough
 
-A tour of the app in the order you would use it. All farms and people in the pictures are made up. The laptop and the phone have the same
+A tour of the app in the order you would use it. All farms, people and prices in the pictures are made up. The laptop and the phone have the same
 features, grouped the same way.
 
 1. [Start](#1-start) · 2. [Today](#2-today) · 3. [Animals](#3-animals) · 4. [Feed](#4-feed) · 5. [Crops](#5-crops) ·

@@ -13,7 +13,7 @@ Farm Manager is free and open source. It works with no internet, no account with
 in one file on your own computer, and a full copy on your phone. The two sync directly with each other. It speaks English,
 Tamil and Hindi.
 
-*All pictures show made-up farms.*
+*All pictures show made-up farms and prices.*
 
 | | |
 |---|---|

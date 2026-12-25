@@ -73,8 +73,9 @@ if (-not $NoPhone) {
     Copy-Item android\app\build\outputs\apk\release\app-release.apk "dist\FarmManager-$version.apk"
 }
 
-Get-ChildItem dist -File | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } |
-    Set-Content "$stage\SHA256SUMS.txt" -Encoding ascii
+# Plain line feeds, or sha256sum on Mac and Linux can't read it
+$sums = Get-ChildItem dist -File | ForEach-Object { "{0}  {1}`n" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name }
+Set-Content "$stage\SHA256SUMS.txt" (-join $sums) -NoNewline -Encoding ascii
 Move-Item "$stage\SHA256SUMS.txt" dist
 Write-Host "`nReady in dist\:" -ForegroundColor Green
 Get-ChildItem dist | ForEach-Object { Write-Host ('  {0,-40} {1,8:n1} MB' -f $_.Name, ($_.Length / 1MB)) }
