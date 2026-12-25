@@ -34,10 +34,28 @@ import (
 )
 
 func main() {
+	// The installed app's shortcuts: open it, or stop it (desktop.go).
+	desktop := desktopArg("desktop")
+	if desktop || desktopArg("stop") {
+		if done, err := enterDesktop(); err != nil {
+			tellUser("Farm Manager could not start: " + err.Error())
+			os.Exit(1)
+		} else if done {
+			return
+		}
+	}
 	// Keys and settings may live in .env (git ignores it); real environment variables win over it.
 	envFile := envOr("FARM_ENV_FILE", ".env")
 	loaded, envErr := loadDotEnv(envFile)
-	addr := flag.String("addr", envOr("FARM_ADDR", ":8080"), "address to listen on")
+	if desktop && os.Getenv("FARM_ADDR") == "" {
+		free, err := freeAddr()
+		if err != nil {
+			tellUser("Farm Manager could not start: " + err.Error())
+			os.Exit(1)
+		}
+		os.Setenv("FARM_ADDR", free)
+	}
+	addr := flag.String("addr", envOr("FARM_ADDR", "127.0.0.1:8080"), "address to listen on; only this computer unless you change it")
 	dbPath := flag.String("db", envOr("FARM_DB", "farm.db"), "SQLite database file")
 	secure := flag.Bool("secure-cookies", os.Getenv("FARM_SECURE_COOKIES") == "1", "mark cookies Secure (use behind HTTPS)")
 	devWeb := flag.String("dev-web", "", "serve the web app from this folder instead of the built-in copy (for development)")
@@ -53,7 +71,14 @@ func main() {
 	phoneMode := flag.Bool("phone", false, "run inside the phone app: one account, sync with a paired laptop, no phone link or assistant tools")
 	localTokenFile := flag.String("local-token-file", "", "phone mode: file holding the token the app sends to its own engine")
 	deviceName := flag.String("device-name", "Phone", "phone mode: the name the laptop shows for this phone")
+	flag.Bool("desktop", false, "run as an installed app: data in the user's own folder, this computer only, opens the browser")
+	flag.Bool("stop", false, "stop the copy that -desktop started")
+	showVersion := flag.Bool("version", false, "print the version")
 	flag.Parse()
+	if *showVersion {
+		fmt.Println("Farm Manager", version)
+		return
+	}
 
 	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	if envErr != nil {
@@ -69,6 +94,9 @@ func main() {
 	conn, err := db.Open(*dbPath)
 	if err != nil {
 		log.Error("open database", "err", err)
+		if desktop {
+			tellUser("Farm Manager could not open its data: " + err.Error())
+		}
 		os.Exit(1)
 	}
 	defer conn.Close()
@@ -139,7 +167,7 @@ func main() {
 	var recogniser *recognise.Client
 	if python := os.Getenv("FARM_RECOGNISER_PYTHON"); python != "" {
 		// Small models trained on photos of sick and healthy animals and crops (recogniser/README.md).
-		if recogniser, err = recognise.New(python, filepath.Join("recogniser", "recognise.py"), filepath.Join(filepath.Dir(*dbPath), "recogniser", "dinov2-base")); err != nil {
+		if recogniser, err = recognise.New(python, besideProgram("recogniser", "recognise.py"), filepath.Join(filepath.Dir(*dbPath), "recogniser", "dinov2-base")); err != nil {
 			log.Warn("photo recogniser off", "err", err)
 		} else {
 			log.Info("photo recogniser enabled")
@@ -202,9 +230,17 @@ func main() {
 			os.Exit(1)
 		}
 	}
+	stop := make(chan os.Signal, 1)
+	handler := srv.Handler()
+	if desktop {
+		if handler, err = desktopHandler(handler, *addr, func() { stop <- os.Interrupt }); err != nil {
+			log.Error("desktop mode", "err", err)
+			os.Exit(1)
+		}
+	}
 	httpSrv := &http.Server{
 		Addr:              *addr,
-		Handler:           srv.Handler(),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
@@ -226,12 +262,17 @@ func main() {
 		}
 	}()
 
-	stop := make(chan os.Signal, 1)
+	if desktop {
+		time.AfterFunc(300*time.Millisecond, func() { openBrowser("http://" + *addr) })
+	}
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	<-stop
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = httpSrv.Shutdown(ctx)
+	if desktop {
+		_ = os.Remove(runningFile)
+	}
 }
 
 // startAssistant serves the read-only assistant tools when a token file sits next to the database

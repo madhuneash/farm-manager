@@ -13,3 +13,7 @@ agent/agent.exe
 .env.*
 !.env.example
 __pycache__/
+
+# Release files
+/build/
+*.syso

@@ -58,6 +58,15 @@ func NewChat(base, key, model string, timeout time.Duration) (*Client, error) {
 	return &Client{URL: base, HTTP: c.http, chat: c}, nil
 }
 
+// sharedNet is the carrier range that Tailscale also gives its devices, so a link there could reach another of the
+// farmer's own computers.
+var sharedNet = net.IPNet{IP: net.IPv4(100, 64, 0, 0).To4(), Mask: net.CIDRMask(10, 32)}
+
+func publicIP(ip net.IP) bool {
+	return ip != nil && !ip.IsLoopback() && !ip.IsPrivate() && !ip.IsLinkLocalUnicast() && !ip.IsLinkLocalMulticast() &&
+		!ip.IsUnspecified() && !ip.IsMulticast() && !sharedNet.Contains(ip)
+}
+
 // publicFetcher opens only public web pages, so a link in a model's answer can't make the server reach
 // into the home network.
 func publicFetcher() *http.Client {
@@ -66,8 +75,7 @@ func publicFetcher() *http.Client {
 		if err != nil {
 			return err
 		}
-		ip := net.ParseIP(host)
-		if ip == nil || ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast() {
+		if !publicIP(net.ParseIP(host)) {
 			return fmt.Errorf("not a public address")
 		}
 		return nil

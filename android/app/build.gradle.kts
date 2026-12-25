@@ -12,8 +12,8 @@ android {
         applicationId = "app.farmmanager"
         minSdk = 28 // Android 9: hardware-backed keys for the saved sign-in
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -32,6 +32,7 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName(if (haveKey) "release" else "debug")
+            ndk { abiFilters += "arm64-v8a" } // the engine is built for 64-bit phones only
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -46,6 +47,9 @@ android {
     buildFeatures {
         compose = true
     }
+
+    // The licences of the libraries inside the app travel with it.
+    sourceSets["main"].assets.srcDir("../../packaging/licences")
 
     // The engine is started as a program, so it must be unpacked on install.
     packaging {

@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app itself, for one Windows user: no administrator rights. Built by scripts\release.ps1. -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="Farm Manager" Language="1033" Version="$(var.Version)" Manufacturer="Farm Manager contributors"
+           UpgradeCode="6f0b2f0e-3c0f-4c39-9a35-2d8d2f6a7c11">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" Description="Farm Manager $(var.Version)" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Farm Manager is already installed." AllowSameVersionUpgrades="yes" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <Icon Id="FarmIcon" SourceFile="$(var.Stage)\farm-manager.ico" />
+    <Property Id="ARPPRODUCTICON" Value="FarmIcon" />
+    <!-- Windows' guess about files in use asks for a restart when a virus scanner is only looking at the program. Without
+         it, a restart is asked for only when a file really can't be replaced. -->
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/madhuneash/farm-manager" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="ProgramsDir" Name="Programs">
+          <Directory Id="INSTALLDIR" Name="Farm Manager">
+            <!-- the recogniser folder comes from heat -->
+          </Directory>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="MenuDir" Name="Farm Manager" />
+      </Directory>
+    </Directory>
+
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="App" Guid="b8b0f0a2-62f7-4a0b-9d4e-0c9b7d1d5a01">
+        <File Id="AppExe" Source="$(var.Stage)\FarmManager.exe" />
+        <File Id="Licence" Source="$(var.Stage)\LICENSE.txt" />
+        <File Id="Notices" Source="$(var.Stage)\THIRD-PARTY-NOTICES.txt" />
+        <RegistryValue Root="HKCU" Key="Software\Farm Manager" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+        <RemoveFolder Id="RemoveInstallDir" On="uninstall" />
+      </Component>
+    </DirectoryRef>
+    <DirectoryRef Id="MenuDir">
+      <Component Id="Shortcuts" Guid="b8b0f0a2-62f7-4a0b-9d4e-0c9b7d1d5a02">
+        <Shortcut Id="Open" Name="Farm Manager" Target="[INSTALLDIR]FarmManager.exe" Arguments="-desktop" WorkingDirectory="INSTALLDIR"
+                  Icon="FarmIcon" Description="Open Farm Manager in the browser" />
+        <Shortcut Id="Stop" Name="Stop Farm Manager" Target="[INSTALLDIR]FarmManager.exe" Arguments="-stop" WorkingDirectory="INSTALLDIR"
+                  Icon="FarmIcon" Description="Stop Farm Manager running in the background" />
+        <RegistryValue Root="HKCU" Key="Software\Farm Manager" Name="Shortcuts" Type="integer" Value="1" KeyPath="yes" />
+        <RemoveFolder Id="RemoveMenuDir" On="uninstall" />
+      </Component>
+    </DirectoryRef>
+
+    <!-- A running copy would hold the file: it is asked to stop first. The farm's data is never touched. -->
+    <CustomAction Id="StopApp" Directory="INSTALLDIR" ExeCommand="&quot;[INSTALLDIR]FarmManager.exe&quot; -stop" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="StopApp" Before="InstallValidate">Installed OR WIX_UPGRADE_DETECTED</Custom>
+    </InstallExecuteSequence>
+
+    <Feature Id="Main" Title="Farm Manager">
+      <ComponentRef Id="App" />
+      <ComponentRef Id="Shortcuts" />
+      <ComponentGroupRef Id="RecogniserFiles" />
+    </Feature>
+  </Product>
+</Wix>

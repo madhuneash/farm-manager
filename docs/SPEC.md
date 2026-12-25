@@ -1,6 +1,7 @@
-# Farm Manager: Product Spec (draft v1)
+# Farm Manager: the original design
 
-Status: **for review**. Nothing here is coded yet. Items marked **[DECIDE]** still need a decision.
+> Written before the first line of code and kept as a record. Most of it is built, and some of it was done differently.
+> For what the app does today, see [FEATURES.md](FEATURES.md).
 
 ## 1. What it is
 
@@ -321,5 +322,5 @@ audit_log
 2. **[DECIDE]** Hosting for the public version (free tier such as Fly.io/Render, or a small paid VPS).
 3. **[DECIDE]** Worker expenses need approval or not.
 4. **[DECIDE]** Launch languages.
-5. **[DECIDE]** Licence (proposal: MIT for code, CC BY 4.0 for catalog data).
+5. Licence: decided, MIT.
 6. **[DECIDE]** AI "add species" assistant: yes later, or never.

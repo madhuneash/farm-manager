@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FarmManager-<version>-setup.exe: shows the licence, installs the app, then offers to open it. -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi" xmlns:bal="http://schemas.microsoft.com/wix/BalExtension">
+  <Bundle Name="Farm Manager" Version="$(var.Version)" Manufacturer="Farm Manager contributors"
+          UpgradeCode="6f0b2f0e-3c0f-4c39-9a35-2d8d2f6a7c12" IconSourceFile="$(var.Stage)\farm-manager.ico"
+          AboutUrl="https://github.com/madhuneash/farm-manager" Copyright="MIT License">
+    <BootstrapperApplicationRef Id="WixStandardBootstrapperApplication.RtfLicense">
+      <bal:WixStandardBootstrapperApplication LicenseFile="$(var.Stage)\license.rtf" LogoFile="$(var.Stage)\logo.png"
+          SuppressOptionsUI="yes" LaunchTarget="[LocalAppDataFolder]Programs\Farm Manager\FarmManager.exe" LaunchArguments="-desktop" />
+    </BootstrapperApplicationRef>
+    <Chain>
+      <MsiPackage SourceFile="$(var.Stage)\FarmManager.msi" DisplayInternalUI="no" />
+    </Chain>
+  </Bundle>
+</Wix>

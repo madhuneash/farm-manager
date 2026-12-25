@@ -325,7 +325,8 @@ Tamil and Hindi, failing if a button, tab, chip or amount is cut, wraps or runs 
 always name the emulator when a phone is plugged in too.
 
 The app is `android\app\build\outputs\apk\release\app-release.apk`. Without your own key it is signed
-with Android Studio's debug key, which is fine for your own phone. To keep updating it from another
+with Android Studio's debug key, which is fine for your own phone, but Android won't update it with the released app, or
+the other way round. To keep updating it from another
 computer, make a key in `%USERPROFILE%\.farm-manager-signing\release.p12` (alias `farmmanager`) with its
 password in `password.txt` next to it; the build finds it.
 

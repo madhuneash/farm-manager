@@ -297,3 +297,17 @@ func TestSaneFeedPrices(t *testing.T) {
 		t.Errorf("%+v", out.Items)
 	}
 }
+
+// Links come from a model, so they must never reach the farmer's own computers.
+func TestOnlyPublicAddressesAreOpened(t *testing.T) {
+	for _, a := range []string{"127.0.0.1", "10.0.0.4", "192.168.1.1", "172.20.0.1", "169.254.1.1", "100.64.0.1", "100.101.102.103", "::1", "fd7a:115c:a1e0::1", "0.0.0.0", "::ffff:100.64.0.1", ""} {
+		if publicIP(net.ParseIP(a)) {
+			t.Errorf("%q would be opened", a)
+		}
+	}
+	for _, a := range []string{"8.8.8.8", "100.63.0.1", "100.128.0.1", "2606:4700::1111"} {
+		if !publicIP(net.ParseIP(a)) {
+			t.Errorf("%q would be refused", a)
+		}
+	}
+}

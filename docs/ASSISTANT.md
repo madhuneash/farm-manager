@@ -29,6 +29,11 @@ to research crops and identify plants. This one is called *by your assistant* to
 | `notes` | What the team wrote in the Notes of an animal, flock, hive, plot, house plant, compost bed, store or feed item, with the day and who wrote it; filter by thing (`about`) or by words (`search`) |
 | `sheds` | Every shed, pen and pond: size, who lives there, how many it has room for, whether it is crowded, and (owners and managers) what was invested |
 | `plan_farm` | Works out a new farm from the land (its sides and shape, or only its area) and the animals wanted: how many fit, sheds with size and direction, feed, water, workers and cost. Saves nothing |
+| `plan_breeding` | Works out how many parents, eggs or matings, how much feed, room and water it takes to sell a number of animals every month, quarter, half-year or year. Saves nothing |
+| `growth` | Each animal's, flock's and fish batch's age and stage, the feed for that stage and what comes next |
+| `farm_insights` | What the records say about doing better: early warnings, the weekly report, deaths, weather, what earns most, best time to sell, what to plant next, selling prices, orders and workers |
+| `apiary` | Beehives: each colony, its queen's age and when to replace her, inspections and honey |
+| `compost_fodder` | Compost beds, silage, hay and straw: what is in each and when it is ready |
 | `money` | Profit report per species, crop and house plants, by category and month, with payback |
 | `money_entries` | Individual setup, running and income entries |
 | `events` | Births, treatments, sales, milk, eggs, harvests and other records |
@@ -40,6 +45,7 @@ to research crops and identify plants. This one is called *by your assistant* to
 | `buyers` | Everyone the farm sold to, from the sale entries: name, phone, email, what they bought, when and the total paid. Search by part of a name, phone or email. Owners and managers only |
 | `feed_prices` | Feed suggestions from the weekly check: for each kind of animal, feeds that suit it with the price per pack and per kg, seller, place, rating and what buyers say, the agent's pick and the farmer's choice, plus each animal's daily feed, a monthly cost, and the feeds that run out within 3 days with what to buy and where. Optional `species` filter |
 | `disease_alerts` | Outbreaks reported near the farm (with sources) and signs of spread on it, with advice and the animals not vaccinated; when the area was last checked |
+| `add_reminder` | Adds one reminder. The only tool that changes anything |
 | `species_info` | The catalog's gestation, incubation, heat cycle and water ranges for a species |
 
 Money amounts are in the farm's own currency, as normal amounts (₹1,250.50, not 125050 paise).
