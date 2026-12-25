@@ -560,7 +560,7 @@ body:has(.auth:not(.sign-in)) :is(.walker, .peck, .pond) { visibility: hidden; }
 @media (max-width: 860px) {
   .shell { grid-template-columns: 1fr; }
   .side { display: none; }
-  .main { padding-bottom: calc(180px + env(safe-area-inset-bottom)); }
+  .main { padding-bottom: calc(160px + env(safe-area-inset-bottom)); } /* the + button ends 148px up */
   .bottom-nav {
     display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; justify-content: space-around;
     background: var(--bg-card-solid); border-top: 1px solid var(--border);
@@ -569,7 +569,7 @@ body:has(.auth:not(.sign-in)) :is(.walker, .peck, .pond) { visibility: hidden; }
   .bottom-nav a { display: flex; flex-direction: column; align-items: center; font-size: .68rem; font-weight: 700; text-decoration: none; color: var(--text-soft); padding: 4px 8px; border-radius: 12px; }
   .bottom-nav a .ico { font-size: 1.35rem; }
   .bottom-nav a.active { color: var(--primary); background: var(--primary-soft); }
-  .fab { bottom: 92px; right: 16px; width: 56px; height: 56px; }
+  .fab { bottom: calc(92px + env(safe-area-inset-bottom)); right: 16px; width: 56px; height: 56px; }
   .fab-menu { right: 10px; left: 10px; bottom: 10px; max-width: 460px; margin-left: auto; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); max-height: calc(100vh - 20px); }
   .fab-menu .btn { white-space: normal; text-align: left; }
   .form .two, .form .three { grid-template-columns: 1fr; }
