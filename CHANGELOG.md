@@ -1,5 +1,13 @@
 # Changes
 
+## Unreleased
+
+- **Easier to read:** titles and labels have strong contrast in the day, dusk and night themes, and birds, clouds and the moon no longer hide them.
+- **Quick add, search and dialogs** are solid, with the page dimmed behind them.
+- **Phone and tablet:** the bottom bar no longer shows the page behind it, pages scroll clear of the + button, and reminders and tables fit.
+- **Faster start:** each page's code loads when it's first opened, 7 files at sign-in instead of 36. It all still works offline.
+- **Signing out** now removes the farm data the browser had saved for offline use. Before, it stayed there.
+
 ## 1.0.0
 
 The first public release.

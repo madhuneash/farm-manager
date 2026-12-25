@@ -124,6 +124,9 @@ func TestSignupFarmAndRoles(t *testing.T) {
 	}
 	// Signed out.
 	owner.do("POST", "/api/auth/logout", nil, true)
+	if code, body := owner.do("GET", "/api/session", nil, false); code != 200 || body["user"] != nil {
+		t.Fatalf("signed out, /api/session should answer 200 with no user: %d %v", code, body)
+	}
 	if code, _ := owner.do("GET", "/api/me", nil, false); code != 401 {
 		t.Errorf("after logout: %d", code)
 	}

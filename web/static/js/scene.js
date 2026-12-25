@@ -28,7 +28,8 @@ export function getThemeChoice() { return localStorage.getItem(THEME_KEY) || "au
 
 export function applyTheme(choice = getThemeChoice()) {
   localStorage.setItem(THEME_KEY, choice);
-  const t = choice === "auto" ? timeOfDay() : choice;
+  // The professional look has no scene, so it always takes the day colours.
+  const t = getLook() === "pro" ? "day" : choice === "auto" ? timeOfDay() : choice;
   document.documentElement.dataset.time = t;
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = { day: "#3f8f4a", dusk: "#5b6fb8", night: "#071530" }[t];
@@ -43,9 +44,9 @@ export function applyLook(look = getLook()) {
   localStorage.setItem(LOOK_KEY, look);
   if (look === "pro") document.documentElement.dataset.look = "pro";
   else delete document.documentElement.dataset.look;
+  applyTheme();
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta && look === "pro") meta.content = "#1f5f8b";
-  else if (meta) applyTheme();
   return look;
 }
 
@@ -90,7 +91,7 @@ export function initScene() {
 
   applyTheme();
   // Follow the clock while in auto mode.
-  setInterval(() => { if (getThemeChoice() === "auto") applyTheme("auto"); }, 60 * 1000);
+  setInterval(() => { if (getThemeChoice() === "auto" && getLook() !== "pro") applyTheme("auto"); }, 60 * 1000);
 
   // Parallax: layers drift a little with the pointer (desktop) or the phone's tilt.
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;

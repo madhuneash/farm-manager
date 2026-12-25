@@ -46,7 +46,7 @@ function noteRow(n, after, showSubject) {
   const overdue = n.days_left < 0;
   return h("div", { class: "rem " + (overdue ? "alert" : n.days_left === 0 ? "warn" : "info"), style: { alignItems: "flex-start" } },
     h("span", { class: "ico" }, overdue ? "🔴" : "🔔"),
-    h("div", { style: { flex: 1 } },
+    h("div", { class: "words" },
       h("div", { style: { fontWeight: 700 } }, n.title),
       showSubject && n.subject_type !== "farm" ? h("div", null, ROUTE[n.subject_type] ? h("a", { href: `#/${ROUTE[n.subject_type]}/${n.subject_id}` }, n.subject_label) : n.subject_label) : null,
       h("div", { class: "faint" }, noteWhen(n)),

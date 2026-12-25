@@ -27,7 +27,7 @@ export async function breedingPage(el, [tab = ""] = []) {
           h("div", { class: "faint" }, fmtDate(p.expected_due))] : h("span", { class: "faint" }, "no date")));
   })) : empty("🤰", "No animals are served or pregnant right now. Record a mating from an animal's page.");
 
-  el.append(h("div", { class: "grid cols-2" },
+  el.append(h("div", { class: "grid cols-2 roomy" },
     h("div", { class: "card" }, h("h2", null, "🍼 Expecting"), list),
     h("div", { class: "stack" }, await pairingChecker(), cycleTable())));
 }
@@ -61,9 +61,9 @@ function cycleTable() {
   const rows = enabledSpecies().filter((s) => s.gestation_days || s.incubation_days || s.gestation_range);
   return h("div", { class: "card" }, h("h2", null, "📅 Cycles"),
     rows.length ? h("div", { class: "table-wrap" }, h("table", null,
-      h("thead", null, h("tr", null, h("th", null, "Species"), h("th", { class: "num" }, "Heat cycle"), h("th", { class: "num" }, "Pregnancy / incubation"), h("th", { class: "num" }, "Weaning"))),
+      h("thead", null, h("tr", null, h("th", null, "Species"), h("th", { class: "num" }, "Heat cycle"), h("th", { class: "num" }, "Birth / hatching"), h("th", { class: "num" }, "Weaning"))),
       h("tbody", null, rows.map((s) => h("tr", null,
-        h("td", null, `${s.icon} ${s.name}`),
+        h("td", { class: "nowrap" }, `${s.icon} ${s.name}`),
         h("td", { class: "num" }, s.heat_cycle_days ? `${s.heat_cycle_days} days` : s.induced_ovulator ? "on mating" : "—"),
         h("td", { class: "num" }, s.gestation_days ? `${s.gestation_days} days` : s.incubation_days ? `${s.incubation_days} days` : s.gestation_range ? `${s.gestation_range.min}–${s.gestation_range.max} days` : "—"),
         h("td", { class: "num" }, s.weaning_days ? `${s.weaning_days} days` : "—")))))) : empty("📅", "Turn on species to see their cycles."),

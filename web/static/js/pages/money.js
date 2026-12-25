@@ -1,7 +1,7 @@
 // Money: setup costs, running costs and income; profit per species; investment and payback.
 
 import { api, postQueued } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate, empty, promptBox, countUp, nameAndCode } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate, empty, promptBox, countMoney, nameAndCode } from "../ui.js";
 import { state, farmPath, species, enabledSpecies, isManager, moneyFor, cur } from "../state.js";
 import { rerender } from "../app.js";
 
@@ -23,17 +23,19 @@ export async function moneyPage(el) {
   let period = sessionStorage.getItem("fm.period") || "year";
   const c = cur();
   const body = h("div", { class: "stack" });
+  const csv = h("a", { class: "btn", download: "" }, "⬇️ Export CSV");
   const periodSel = h("select", { style: { maxWidth: "200px" }, onchange: () => { period = periodSel.value; sessionStorage.setItem("fm.period", period); load(); } },
     [["month", "This month"], ["year", "This year"], ["12m", "Last 12 months"], ["last_year", "Last year"], ["all", "All time"]].map(([v, l]) => h("option", { value: v, selected: v === period }, l)));
 
   el.append(h("div", { class: "page-head" },
     h("div", null, h("h1", null, "💰 Money"), h("p", { class: "sub" }, `Setup costs, running costs and income in ${c}. Profit per species.`)),
     h("div", { class: "row" }, periodSel,
-      h("a", { class: "btn", href: "#", onclick: (e) => { e.preventDefault(); const [f, t] = periodRange(period); location.href = farmPath(`/reports/money.csv?from=${f}&to=${t}`); } }, "⬇️ Export CSV"),
+      csv,
       h("button", { class: "btn primary", onclick: () => addMoneyModal() }, "＋ Add entry"))), body);
 
   async function load() {
     const [from, to] = periodRange(period);
+    csv.href = farmPath(`/reports/money.csv?from=${from}&to=${to}`);
     const [rep, entries, buyers] = await Promise.all([
       api.get(farmPath(`/reports/profit?from=${from}&to=${to}`)),
       api.get(farmPath(`/money?from=${from}&to=${to}&voided=1`)),
@@ -50,7 +52,7 @@ export async function moneyPage(el) {
     ];
     const stats = h("div", { class: "stats stagger" }, tiles.map(([l, v, cls, ico]) => {
       const n = h("div", { class: "num" });
-      countUp(n, v, fmt);
+      countMoney(n, v, c);
       return h("div", { class: "stat money " + cls }, h("span", { class: "big-ico", style: { fontSize: "1.5rem" } }, ico), n, h("div", { class: "lbl" }, l));
     }));
 

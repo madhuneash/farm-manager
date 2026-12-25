@@ -1,7 +1,7 @@
 // Dashboard: head counts, today's tasks, money summary and recent activity.
 
 import { api } from "../api.js";
-import { h, money, countUp, fmtDate, relDays, empty, label } from "../ui.js";
+import { h, money, countUp, countMoney, fmtDate, relDays, empty, label } from "../ui.js";
 import { state, farmPath, species, enabledSpecies, cur } from "../state.js";
 import { eventIcon, eventSummary } from "./events.js";
 import { cropsSummary } from "./crops.js";
@@ -101,9 +101,9 @@ export async function dashboardPage(el) {
 function moneyCard(m, c) {
   const inc = h("div", { class: "num" }), cost = h("div", { class: "num" }), prof = h("div", { class: "num" });
   const fmt = (v) => money(v, c);
-  countUp(inc, m.totals.income, fmt);
-  countUp(cost, m.totals.running, fmt);
-  countUp(prof, m.totals.profit, fmt);
+  countMoney(inc, m.totals.income, c);
+  countMoney(cost, m.totals.running, c);
+  countMoney(prof, m.totals.profit, c);
   const max = Math.max(1, ...m.monthly.map((x) => Math.max(x.income, x.running)));
   const payback = m.recovered ? "✅ Investment recovered" :
     m.payback_months != null ? `⏳ About ${m.payback_months} months to recover your investment` :

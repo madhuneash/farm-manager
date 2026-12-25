@@ -36,13 +36,13 @@ export function authPage(el, onDone) {
   });
   draw();
 
-  el.append(h("div", { class: "auth" }, h("div", { class: "auth-card" },
+  el.append(h("div", { class: "auth sign-in" }, h("div", { class: "auth-card" },
     h("div", { class: "auth-hero" },
       h("img", { class: "logo-img big", src: "icon-192.png", alt: "Farm Manager" }),
       h("h1", null, "Farm Manager"),
       h("p", null, "Livestock, poultry and fish: births, health, feed and profit in one place.")),
     h("div", { class: "card" }, tabs, form),
-    h("p", { class: "center faint", style: { marginTop: "14px" } }, "Free and open source · works on phone and computer"))));
+    h("p", { class: "auth-foot" }, "Free and open source · works on phone and computer"))));
 }
 
 const GROUPS = [

@@ -80,6 +80,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/auth/login", s.login)
 	mux.HandleFunc("POST /api/auth/logout", s.logout)
 	mux.HandleFunc("GET /api/meta", s.meta)
+	mux.HandleFunc("GET /api/session", s.session)
 	mux.HandleFunc("GET /api/houseplant-catalog", s.houseplantCatalog)
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) })
 
@@ -295,6 +296,17 @@ const (
 )
 
 type farmHandler func(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm)
+
+// session is /api/me for the web app's start: signed out is an ordinary answer there, not an error.
+func (s *Server) session(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		if u, err := s.Accounts.SessionUser(r.Context(), c.Value); err == nil {
+			s.me(w, r, u)
+			return
+		}
+	}
+	writeJSON(w, 200, map[string]any{"user": nil, "farms": []any{}})
+}
 
 func (s *Server) auth(h func(http.ResponseWriter, *http.Request, account.User)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

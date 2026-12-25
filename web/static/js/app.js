@@ -4,27 +4,14 @@ import { api, ApiError, flushOutbox, outboxCount } from "./api.js";
 import { h, clear, toast, modal, formTouched, confirmLeave, closeModals } from "./ui.js";
 import { initScene, cycleTheme, getThemeChoice, getLook, applyLook } from "./scene.js";
 import { state, loadMeta, loadMe, openFarm, savedFarmId, farmPath, isManager, isOwner, enabledSpecies } from "./state.js";
-import { authPage, onboardingPage } from "./pages/auth.js";
-import { dashboardPage } from "./pages/dashboard.js";
-import { animalsPage, animalProfile, batchProfile, addAnimalModal, addBatchModal } from "./pages/animals.js";
-import { breedingPage } from "./pages/breeding.js";
-import { healthPage, vaccineModal, addProductModal } from "./pages/health.js";
-import { moneyPage, addMoneyModal } from "./pages/money.js";
-import { stockPage, itemModal } from "./pages/stock.js";
-import { fishPage, waterModal } from "./pages/fish.js";
-import { farmPage } from "./pages/farm.js";
-import { housingPage, placePage, plannerPage, placeModal } from "./pages/housing.js";
-import { scanPage, findTag } from "./pages/scan.js";
-import { quickEventModal } from "./pages/events.js";
-import { cropsPage, plotProfile, plotModal } from "./pages/crops.js";
-import { pastTreesPage } from "./pages/trees.js";
-import { helpPage } from "./pages/help.js";
-import { plantsPage, houseplantProfile, guidePage, plantModal, plantBook } from "./pages/plants.js";
-import { apiaryPage, hiveProfile, hiveModal } from "./pages/apiary.js";
-import { remindersPage, noteModal } from "./pages/notes.js";
-import { planningPage } from "./pages/planning.js";
-import { warningsPage, earnersPage, sellTimePage, deathsPage, animalWeatherPage, weeklyPage, rotationsPage, marketPage, ordersPage, workersPage, sayModal } from "./pages/improve.js";
-import { storesPage, storeProfile, storeModal } from "./pages/stores.js";
+
+// Pages load when they're first opened. [page] gives a function that loads its file and calls one of its functions.
+const files = new Map();
+const load = (file) => {
+  if (!files.has(file)) files.set(file, import(`./pages/${file}.js`).catch((err) => { files.delete(file); throw err; }));
+  return files.get(file);
+};
+const page = (file, name) => async (...args) => (await load(file))[name](...args);
 
 const app = document.getElementById("app");
 
@@ -64,48 +51,39 @@ const homeMode = () => !enabledSpecies().length;
 // SECTION maps a detail route to the menu entry it belongs to.
 const SECTION = { animal: "animals", batch: "animals", plot: "crops", "past-trees": "crops", houseplant: "plants", "plant-guide": "plants", hive: "apiary", store: "compost", stores: "compost", help: "health", place: "housing", earners: "warnings", "sell-time": "warnings", deaths: "warnings", "animal-weather": "warnings" };
 
-const routes = {
-  dashboard: dashboardPage,
-  animals: animalsPage,
-  animal: (el, [id]) => animalProfile(el, id),
-  batch: (el, [id]) => batchProfile(el, id),
-  breeding: breedingPage,
-  health: healthPage,
-  money: moneyPage,
-  stock: stockPage,
-  fish: fishPage,
-  crops: cropsPage,
-  "past-trees": pastTreesPage,
-  help: (el, args) => helpPage(el, args),
-  plot: (el, [id]) => plotProfile(el, id),
-  plants: plantsPage,
-  houseplant: (el, [id]) => houseplantProfile(el, id),
-  "plant-guide": (el, [id]) => guidePage(el, id),
-  apiary: apiaryPage,
-  hive: (el, [id]) => hiveProfile(el, id),
-  reminders: remindersPage,
-  stores: (el) => storesPage(el),
-  fodder: (el) => storesPage(el, "fodder"),
-  compost: (el) => storesPage(el, "compost"),
-  planning: planningPage,
-  weekly: weeklyPage,
-  warnings: warningsPage,
-  earners: earnersPage,
-  "sell-time": sellTimePage,
-  deaths: deathsPage,
-  "animal-weather": animalWeatherPage,
-  rotations: rotationsPage,
-  market: marketPage,
-  orders: ordersPage,
-  workers: workersPage,
-  store: (el, [id]) => storeProfile(el, id),
-  housing: housingPage,
-  place: (el, [id]) => placePage(el, id),
-  planner: plannerPage,
-  farm: farmPage,
-  scan: scanPage,
-  find: (el, [tag]) => findTag(el, decodeURIComponent(tag || "")),
+// Each route's file and page; a "$" before the name passes the first part of the route (an id) on its own.
+const ROUTES = {
+  dashboard: ["dashboard", "dashboardPage"],
+  animals: ["animals", "animalsPage"], animal: ["animals", "$animalProfile"], batch: ["animals", "$batchProfile"],
+  breeding: ["breeding", "breedingPage"],
+  health: ["health", "healthPage"],
+  money: ["money", "moneyPage"],
+  stock: ["stock", "stockPage"],
+  fish: ["fish", "fishPage"],
+  crops: ["crops", "cropsPage"], plot: ["crops", "$plotProfile"], "past-trees": ["trees", "pastTreesPage"],
+  help: ["help", "helpPage"],
+  plants: ["plants", "plantsPage"], houseplant: ["plants", "$houseplantProfile"], "plant-guide": ["plants", "$guidePage"],
+  apiary: ["apiary", "apiaryPage"], hive: ["apiary", "$hiveProfile"],
+  reminders: ["notes", "remindersPage"],
+  planning: ["planning", "planningPage"],
+  weekly: ["improve", "weeklyPage"], warnings: ["improve", "warningsPage"], earners: ["improve", "earnersPage"], "sell-time": ["improve", "sellTimePage"],
+  deaths: ["improve", "deathsPage"], "animal-weather": ["improve", "animalWeatherPage"], rotations: ["improve", "rotationsPage"],
+  market: ["improve", "marketPage"], orders: ["improve", "ordersPage"], workers: ["improve", "workersPage"],
+  stores: ["stores", "storesPage", ""], fodder: ["stores", "storesPage", "fodder"], compost: ["stores", "storesPage", "compost"], store: ["stores", "$storeProfile"],
+  housing: ["housing", "housingPage"], place: ["housing", "$placePage"], planner: ["housing", "plannerPage"],
+  farm: ["farm", "farmPage"],
+  scan: ["scan", "scanPage"], find: ["scan", "$findTag"],
 };
+
+// openPage loads a route's file and draws it in [el], unless the farmer has moved on meanwhile.
+async function openPage(route, el, args, current) {
+  const [file, name, fixed] = ROUTES[route] || ROUTES.dashboard;
+  const mod = await load(file);
+  if (!current()) return;
+  if (route === "find") return mod.findTag(el, decodeURIComponent(args[0] || ""));
+  if (fixed !== undefined) return mod[name](el, fixed || undefined);
+  return name[0] === "$" ? mod[name.slice(1)](el, args[0]) : mod[name](el, args);
+}
 
 export function go(path) { location.hash = "#/" + path; }
 // query returns the ?key=value part of the current hash route.
@@ -132,13 +110,15 @@ async function boot() {
   window.addEventListener("online", () => { document.querySelector(".offline-bar")?.remove(); syncOutbox(); });
   window.addEventListener("offline", showOffline);
   if (!navigator.onLine) showOffline();
+  // The first page's file comes along with the answers it needs, not after them.
+  if (savedFarmId()) load((ROUTES[routeNow().route] || ROUTES.dashboard)[0]).catch(() => {});
   try {
-    await loadMeta();
+    await Promise.all([loadMeta(), loadMe()]);
   } catch {
     clear(app).append(h("div", { class: "boot" }, h("div", { class: "boot-logo" }, "🌧️"), h("p", null, "Can't reach the server. Check your connection and reload.")));
     return;
   }
-  await render();
+  await render(true);
   syncOutbox();
 }
 
@@ -155,25 +135,29 @@ async function syncOutbox() {
   if (res.sent && state.farm) render();
 }
 
-let rendering = 0;
-async function render() {
-  const ticket = ++rendering;
+function routeNow() {
   const [pathPart] = (location.hash.replace(/^#\/?/, "") || "dashboard").split("?");
   const [route, ...args] = pathPart.split("/");
+  return { route, args };
+}
+
+let rendering = 0;
+// render draws the page the address asks for; [asked] says loadMe() has just answered.
+async function render(asked = false) {
+  const ticket = ++rendering;
+  const { route, args } = routeNow();
 
   // Signed in?
   if (!state.user) {
-    try {
-      await loadMe();
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        if (route === "find") sessionStorage.setItem("fm.after", location.hash);
-        return authPage(clear(app), async () => { await loadMe(); afterLogin(); });
-      }
-      throw err;
+    if (!asked) await loadMe();
+    if (!state.user) {
+      if (route === "find") sessionStorage.setItem("fm.after", location.hash);
+      const { authPage } = await load("auth");
+      return authPage(clear(app), async () => { await loadMe(); afterLogin(); });
     }
   }
   if (!state.farms.length) {
+    const { onboardingPage } = await load("auth");
     return onboardingPage(clear(app), async (farm) => {
       await loadMe();
       await openFarm(farm.id);
@@ -185,10 +169,9 @@ async function render() {
   if (ticket !== rendering) return;
 
   const main = shell(route, args);
-  const handler = routes[route] || dashboardPage;
   if (MONEY_PAGES.includes(route) && !isManager()) { go("dashboard"); return; }
   try {
-    await handler(main, args);
+    await openPage(route, main, args, () => ticket === rendering);
   } catch (err) {
     console.error(err);
     if (err instanceof ApiError && err.status === 401) { state.user = null; return render(); }
@@ -217,7 +200,7 @@ function showActive() {
 
 function shell(route, args = []) {
   clear(app);
-  document.querySelector(".fab-menu")?.remove(); // it belongs to the page it was opened on
+  document.querySelector(".fab-back")?.remove(); // it belongs to the page it was opened on
   const section = route === "breeding" && args[0] === "plan" ? "breeding/plan" : SECTION[route] || route;
   const navItems = () => {
     const list = NAV.filter((n) => (!n.manager || isManager()) && !(homeMode() && HOME_HIDE.includes(n.path)));
@@ -236,6 +219,7 @@ function shell(route, args = []) {
 
   const farmSelect = h("select", { class: "farm-select", "aria-label": "Farm", onchange: async (e) => {
     if (e.target.value === "__new") {
+      const { onboardingPage } = await load("auth");
       onboardingPage(clear(app), async (f) => { await loadMe(); await openFarm(f.id); go("dashboard"); render(); }, false);
       return;
     }
@@ -266,7 +250,7 @@ function shell(route, args = []) {
       h("div", { class: "side-foot" },
         h("div", null, `👤 ${state.user.name}`),
         h("div", null, `Role: ${state.farm.role}`),
-        h("a", { href: "#", onclick: async (e) => { e.preventDefault(); await api.post("/api/auth/logout"); if (window.caches) await caches.delete("fm-v4-data"); state.user = null; state.farm = null; location.hash = ""; render(); } }, "Sign out"),
+        h("a", { href: "#", onclick: async (e) => { e.preventDefault(); await api.post("/api/auth/logout"); if (window.caches) for (const k of await caches.keys()) if (k.endsWith("-data")) await caches.delete(k); state.user = null; state.farm = null; location.hash = ""; render(); } }, "Sign out"),
         h("div", { style: { marginTop: "8px" } }, h("a", { href: "https://github.com/madhuneash/farm-manager", target: "_blank", rel: "noopener" }, "Open source on GitHub")))),
     h("main", { class: "main" }, topbar, view));
   app.append(layout);
@@ -306,11 +290,30 @@ function searchBox() {
   return h("div", { class: "search" }, h("span", { class: "ico" }, "🔎"), input, results);
 }
 
+// What the quick-add button opens, each from its own page's file.
+const addAnimalModal = page("animals", "addAnimalModal");
+const addBatchModal = page("animals", "addBatchModal");
+const vaccineModal = page("health", "vaccineModal");
+const addProductModal = page("health", "addProductModal");
+const addMoneyModal = page("money", "addMoneyModal");
+const itemModal = page("stock", "itemModal");
+const waterModal = page("fish", "waterModal");
+const placeModal = page("housing", "placeModal");
+const quickEventModal = page("events", "quickEventModal");
+const plotModal = page("crops", "plotModal");
+const plantModal = page("plants", "plantModal");
+const plantBook = page("plants", "plantBook");
+const hiveModal = page("apiary", "hiveModal");
+const noteModal = page("notes", "noteModal");
+const sayModal = page("improve", "sayModal");
+const storeModal = page("stores", "storeModal");
+
 function fab() {
   let menu = null;
-  const close = () => { menu?.remove(); menu = null; };
+  const onKey = (e) => { if (e.key === "Escape") { close(); btn.focus(); } };
+  const close = () => { menu?.remove(); menu = null; btn.setAttribute("aria-expanded", "false"); document.removeEventListener("keydown", onKey); };
   const item = (label, fn) => h("button", { class: "btn", onclick: () => { close(); fn(); } }, label);
-  const btn = h("button", { class: "fab", title: "Quick add", "aria-label": "Quick add", onclick: () => {
+  const btn = h("button", { class: "fab", title: "Quick add", "aria-label": "Quick add", "aria-haspopup": "dialog", "aria-expanded": "false", onclick: () => {
     if (menu) return close();
     const farm = !homeMode(), boss = isManager();
     const stores = async () => (await api.get(farmPath("/stores"))).stores;
@@ -343,11 +346,17 @@ function fab() {
         boss && item("📐 Plan a new farm", () => go("planner")),
         item("🐣 Plan breeding", () => go("breeding/plan"))]],
     ];
-    menu = h("div", { class: "fab-menu" }, groups.flatMap(([head, list]) => {
-      const shown = list.filter(Boolean);
-      return shown.length ? [h("div", { class: "nav-head" }, head), ...shown] : [];
-    }));
+    menu = h("div", { class: "fab-back", onclick: (e) => { if (e.target === menu) close(); } },
+      h("div", { class: "fab-menu", role: "dialog", "aria-modal": "true", "aria-label": "Quick add" },
+        h("div", { class: "menu-head" }, h("h2", null, "＋ Quick add"), h("button", { class: "btn ghost icon", type: "button", "aria-label": "Close", onclick: close }, "✕")),
+        groups.flatMap(([head, list]) => {
+          const shown = list.filter(Boolean);
+          return shown.length ? [h("div", { class: "nav-head" }, head), ...shown] : [];
+        })));
     document.body.append(menu);
+    btn.setAttribute("aria-expanded", "true");
+    document.addEventListener("keydown", onKey);
+    menu.querySelector(".menu-head .btn").focus({ preventScroll: true });
   } }, "＋");
   return btn;
 }

@@ -180,14 +180,17 @@ export function label(s) {
   return String(s || "").replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 }
 
-// countUp animates a number from 0 for stat tiles.
-export function countUp(el, target, fmt = (n) => Math.round(n).toLocaleString()) {
+// countMoney counts up in whole rupees (or dollars…); only the last frame shows the paise, if there are any.
+export function countMoney(el, minor, cur) { countUp(el, minor, (v) => money(v, cur), 10 ** currencyDigits(cur)); }
+
+// countUp animates a number from 0 for stat tiles. Every step is a multiple of [unit].
+export function countUp(el, target, fmt = (n) => Math.round(n).toLocaleString(), unit = 1) {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) { el.textContent = fmt(target); return; }
   const start = performance.now(), dur = 900;
   const step = (t) => {
     const p = Math.min(1, (t - start) / dur);
     const eased = 1 - Math.pow(1 - p, 3);
-    el.textContent = fmt(p < 1 ? Math.round(target * eased) : target);
+    el.textContent = fmt(p < 1 ? Math.round(target * eased / unit) * unit : target);
     if (p < 1) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);

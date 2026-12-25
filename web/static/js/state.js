@@ -24,7 +24,7 @@ export async function loadMeta() {
 }
 
 export async function loadMe() {
-  const me = await api.get("/api/me");
+  const me = await api.get("/api/session"); // user is null when nobody is signed in
   state.user = me.user;
   state.farms = me.farms;
   return me;
