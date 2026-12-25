@@ -5,6 +5,7 @@ import { api } from "../api.js";
 import { h, money, toast, fmtDate, confirmBox, busy } from "../ui.js";
 import { farmPath, species, isManager } from "../state.js";
 import { rerender } from "../app.js";
+import { amount } from "./stock.js";
 
 const SELLER = { local_dealer: "🏪 Local dealer", cooperative: "🤝 Cooperative", government: "🏛️ Government outlet", online: "🛒 Online shop", brand: "🏷️ Brand" };
 
@@ -46,7 +47,7 @@ export async function feedSuggestions(el) {
     h("b", null, "🛒 Buy soon"),
     res.running_out.map((r) => h("div", { style: { marginTop: "6px" } },
       h("div", { style: { fontWeight: 700 } }, r.headline),
-      h("div", { class: "small" }, `${+r.on_hand.toFixed(1)} ${r.unit} left, using about ${r.avg_daily_use} ${r.unit} a day`),
+      h("div", { class: "small" }, `${amount(r, r.on_hand)} left, using about ${amount(r, r.avg_daily_use)} a day`),
       r.suggestion ? h("div", { class: "small" }, "👉 ", r.suggestion) : h("div", { class: "small faint" }, running ? "Looking for where to buy it…" : "No suggestion yet: press Check prices now.")))) : null;
   el.append(h("div", { class: "card", style: { marginTop: "16px" } }, head, low, about, status,
     sections.length ? sections : (last && last.status === "done" ? h("p", { class: "faint" }, "Nothing credible found in the last check.") : null)));

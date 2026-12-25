@@ -73,6 +73,7 @@ internal fun concerns(page: Page?, task: JSONObject): Boolean = when (page) {
     is Page.Plot -> page.id
     is Page.Hive -> page.id
     is Page.Store -> page.id
+    is Page.FeedItem -> page.id
     is Page.Place -> page.id
     is Page.Places -> page.species?.let { "" }
     is Page.Planner -> ""

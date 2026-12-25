@@ -186,7 +186,8 @@ var tools = map[string]tool{
 		},
 	},
 	"feed_stock": {
-		desc: "Feed, medicine and other stock: amount on hand, average daily use, days left and whether it is running low.",
+		desc: "Feed, medicine and other stock: amount on hand, average daily use, days left and whether it is running low. " +
+			"For feed counted in bags, left_kg and daily_use_kg give the same in kg, which is easier to talk about.",
 		args: map[string]arg{"farm": farmArg()},
 	},
 	"crops": {

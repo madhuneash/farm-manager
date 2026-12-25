@@ -23,6 +23,7 @@ type FeedRunOut struct {
 	OnHand      float64    `json:"on_hand"`   // probably left today
 	Estimated   bool       `json:"estimated"` // worked out partly from typical use, not only from what was logged
 	AvgDailyUse float64    `json:"avg_daily_use"`
+	KgPerUnit   float64    `json:"kg_per_unit,omitempty"`
 	DaysLeft    float64    `json:"days_left"`
 	RunsOutOn   string     `json:"runs_out_on"`
 	Suggestion  *FeedOffer `json:"suggestion,omitempty"`
@@ -109,7 +110,7 @@ func (s *Store) FeedRunningOut(ctx context.Context, farmID string) ([]FeedRunOut
 		if days < 0 {
 			days = 0
 		}
-		r := FeedRunOut{ItemID: it.ID, Name: it.Name, SpeciesID: it.SpeciesID, Unit: it.Unit, OnHand: left,
+		r := FeedRunOut{ItemID: it.ID, Name: it.Name, SpeciesID: it.SpeciesID, Unit: it.Unit, KgPerUnit: it.KgPerUnit, OnHand: left,
 			Estimated: it.UseBasis == "estimate" || it.EstimatedOnHand != nil, AvgDailyUse: it.AvgDailyUse, DaysLeft: round1(days), RunsOutOn: addDays(today, int(math.Floor(days)))}
 		if it.SpeciesID != "" {
 			if offers == nil {

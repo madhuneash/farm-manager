@@ -137,6 +137,9 @@ names plants; it has no growing times or companion-planting data.)
 
 **Feed.** The **Feed** tab shows what is left and for how many days. Use is taken from what you log; on days without a log it
 is worked out from the number of animals and what they usually eat. Choose which animals eat a feed, and the kg in a bag, with **✏️ Edit**.
+Tap **➖ Used** on a feed to log the day's use there and then, in **kg or bags**: one tap fills in the usual amount or last time's, **Who ate it**
+can be all of them or one flock or animal, and **Same for all … days** fills in the days that were missed. Feed kept in bags is shown in kg too, and
+the form says how much it leaves in store. The **＋** button's *Feed used* opens the same form, with the flock or animal you came from chosen.
 
 **Sales** take the buyer's name, phone and email (all optional; a phone or email needs a name). A sold animal's
 page shows them with **📞 Call** and **✉️ Email** buttons, which open the phone's dialler or mail app. Everyone you sold

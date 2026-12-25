@@ -995,21 +995,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         feedTracks = runCatching { a.getObject("/api/farms/${f.id}/feed/track").optJSONArray("feeds").list { getJSONObject(it) } }.getOrDefault(feedTracks)
     }
 
-    /** Feed used ("out") or bought ("in", with what was paid, saved as a running cost). */
-    fun feedMove(itemId: String, dir: String, qty: Double, costMinor: Long, label: String, date: String = today()) = work { a ->
-        val b = JSONObject().put("direction", dir).put("qty", qty).put("date", date)
-        if (dir == "in" && costMinor > 0) b.put("cost_minor", costMinor)
-        a.post("/api/farms/${farm!!.id}/stock/$itemId/moves", b)
-        message = saved("🌾 " + (if (dir == "in") t("Bought: %s") else t("Used: %s")).format(label))
+    /** Feed used or bought: [move] is what the engine saves (kg or qty, the day or days, who ate it, what was paid). */
+    fun feedMove(itemId: String, move: JSONObject, label: String) = work { a ->
+        a.post("/api/farms/${farm!!.id}/stock/$itemId/moves", move)
+        message = saved("🌾 " + (if (move.s("direction") == "in") t("Bought: %s") else t("Used: %s")).format(label))
         loadQuickNow(a)
         loadFeedTracks(a)
-        refreshNow(a)
-    }
-
-    /** Feed used; [linkType] and [linkId] say which flock or kind of animal ate it. */
-    fun useStock(itemId: String, qty: Double, label: String, date: String = today(), linkType: String = "", linkId: String = "") = work { a ->
-        a.post("/api/farms/${farm!!.id}/stock/$itemId/moves", JSONObject().put("direction", "out").put("qty", qty).put("date", date).put("link_type", linkType).put("link_id", linkId))
-        message = saved("🌾 " + t("Used: %s").format(label))
         refreshNow(a)
     }
 

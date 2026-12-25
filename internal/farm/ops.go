@@ -135,6 +135,9 @@ type StockItem struct {
 	NotLoggedSince  string   `json:"not_logged_since,omitempty"`
 	TypicalDailyUse float64  `json:"typical_daily_use,omitempty"` // for the animals it is for, from typical amounts per head
 	Head            int      `json:"head,omitempty"`              // animals of its kind on the farm
+	// The same amounts in kg, when it is counted in bags whose weight is known.
+	LeftKg     float64 `json:"left_kg,omitempty"`
+	DailyUseKg float64 `json:"daily_use_kg,omitempty"`
 }
 
 // Left is what is (probably) in hand today: the estimate when there is one, else the logged amount.
@@ -157,7 +160,18 @@ type StockMove struct {
 	LinkID    string  `json:"link_id"`
 	Note      string  `json:"note"`
 	CreatedAt string  `json:"created_at"`
+
+	// Kg is the amount in kg for something counted in bags. Given instead of Qty, it is turned into bags; BagKg is
+	// what one bag weighs, kept with the item when its weight wasn't known.
+	Kg    float64 `json:"kg,omitempty"`
+	BagKg float64 `json:"bag_kg,omitempty"`
+	// From logs the same use for every day from it to Date, for days that were missed.
+	From string `json:"from,omitempty"`
+	Who  string `json:"who,omitempty"` // the animal or batch that ate it, by the name the farmer uses
 }
+
+// maxUseDays is how many missed days can be logged in one go.
+const maxUseDays = 31
 
 // AddStockItem creates a stock item.
 func (s *Store) AddStockItem(ctx context.Context, farmID, userID string, it StockItem) (StockItem, error) {
@@ -201,23 +215,52 @@ func (s *Store) MoveStock(ctx context.Context, farmID, userID, currency string, 
 	if mv.Direction != "in" && mv.Direction != "out" {
 		return mv, Invalid("direction must be in or out")
 	}
-	if mv.Qty <= 0 {
-		return mv, Invalid("quantity must be more than zero")
-	}
 	if mv.Date == "" {
 		mv.Date = s.today()
 	}
 	if _, err := ParseDate(mv.Date); err != nil {
 		return mv, err
 	}
+	dates := []string{mv.Date}
+	if mv.From != "" && mv.From != mv.Date {
+		if _, err := ParseDate(mv.From); err != nil {
+			return mv, err
+		}
+		n := daysBetween(mv.From, mv.Date)
+		if mv.Direction != "out" || n < 0 || n >= maxUseDays {
+			return mv, Invalid("the first day must be before the last, and at most %d days can be logged together", maxUseDays)
+		}
+		dates = dates[:0]
+		for i := 0; i <= n; i++ {
+			dates = append(dates, addDays(mv.From, i))
+		}
+	}
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
 		var name, kind, sp string
-		err := tx.QueryRowContext(ctx, `SELECT name, kind, species_id FROM stock_items WHERE id=? AND farm_id=?`, mv.ItemID, farmID).Scan(&name, &kind, &sp)
+		var it StockItem
+		err := tx.QueryRowContext(ctx, `SELECT name, kind, species_id, unit, kg_per_unit FROM stock_items WHERE id=? AND farm_id=?`, mv.ItemID, farmID).Scan(&name, &kind, &sp, &it.Unit, &it.KgPerUnit)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
 			return err
+		}
+		if kgPer(it) == 0 && mv.BagKg != 0 {
+			if !(mv.BagKg > 0) || mv.BagKg > 10000 {
+				return Invalid("the weight of one %s must be between 0 and 10,000 kg", it.Unit)
+			}
+			it.KgPerUnit = mv.BagKg
+			if _, err := tx.ExecContext(ctx, `UPDATE stock_items SET kg_per_unit=? WHERE id=?`, mv.BagKg, mv.ItemID); err != nil {
+				return err
+			}
+		}
+		if mv.Kg != 0 {
+			if mv.Qty, err = kgToUnits(it, mv.Kg); err != nil {
+				return err
+			}
+		}
+		if !(mv.Qty > 0) || mv.Qty > 1e9 {
+			return Invalid("quantity must be more than zero")
 		}
 		if mv.LinkType == "" {
 			if sp != "" {
@@ -234,8 +277,19 @@ func (s *Store) MoveStock(ctx context.Context, farmID, userID, currency string, 
 			if err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(CASE direction WHEN 'in' THEN qty ELSE -qty END),0) FROM stock_moves WHERE item_id=?`, mv.ItemID).Scan(&onHand); err != nil {
 				return err
 			}
-			if mv.Qty > onHand+1e-9 {
-				return Invalid("only %g left in stock", onHand)
+			// The amount shown is rounded, so using up all of what is shown must work.
+			total, slack := mv.Qty*float64(len(dates)), 0.01
+			if per := kgPer(it); per > 1 {
+				slack /= per
+			}
+			if total > onHand+slack {
+				return Invalid("only %s left in stock", stockText(it, onHand))
+			}
+			if total > onHand {
+				mv.Qty = onHand / float64(len(dates))
+			}
+			if !(mv.Qty > 0) {
+				return Invalid("only %s left in stock", stockText(it, 0))
 			}
 		}
 		var moneyID any
@@ -245,19 +299,22 @@ func (s *Store) MoveStock(ctx context.Context, farmID, userID, currency string, 
 				cat = "other"
 			}
 			m, err := s.insertMoney(ctx, tx, farmID, userID, MoneyEntry{Kind: "running", Category: cat, AmountMinor: mv.CostMinor,
-				Currency: currency, Date: mv.Date, Description: fmt.Sprintf("%g × %s", mv.Qty, name), LinkType: mv.LinkType, LinkID: mv.LinkID})
+				Currency: currency, Date: mv.Date, Description: fmt.Sprintf("%g × %s", roundStock(it, mv.Qty), name), LinkType: mv.LinkType, LinkID: mv.LinkID})
 			if err != nil {
 				return err
 			}
 			moneyID = m.ID
 		}
-		mv.ID = NewID()
-		mv.CreatedAt = s.stamp()
-		_, err = tx.ExecContext(ctx, `INSERT INTO stock_moves(id,farm_id,item_id,date,direction,qty,money_entry_id,link_type,link_id,note,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-			mv.ID, farmID, mv.ItemID, mv.Date, mv.Direction, mv.Qty, moneyID, mv.LinkType, mv.LinkID, mv.Note, userID, mv.CreatedAt)
-		if err != nil {
-			return err
+		for _, day := range dates {
+			mv.ID = NewID()
+			mv.CreatedAt = s.stamp()
+			_, err = tx.ExecContext(ctx, `INSERT INTO stock_moves(id,farm_id,item_id,date,direction,qty,money_entry_id,link_type,link_id,note,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+				mv.ID, farmID, mv.ItemID, day, mv.Direction, mv.Qty, moneyID, mv.LinkType, mv.LinkID, mv.Note, userID, mv.CreatedAt)
+			if err != nil {
+				return err
+			}
 		}
+		mv.Kg = moveKg(it, mv.Qty)
 		return s.Audit(ctx, tx, farmID, userID, "stock.move_"+mv.Direction, "stock_item", mv.ItemID, fmt.Sprintf("%g", mv.Qty))
 	})
 	return mv, err
@@ -279,36 +336,35 @@ func (s *Store) ListStock(ctx context.Context, farmID string) ([]StockItem, erro
 	defer rows.Close()
 	out := []StockItem{}
 	today := s.today()
-	lastOut, lastMove := []string{}, []string{}
+	lastOut, lastMove, logged := []string{}, []string{}, []logSpan{}
 	for rows.Next() {
 		var it StockItem
 		var used float64
 		var firstUse, lo, lm string
+		var span logSpan
 		if err := rows.Scan(&it.ID, &it.Name, &it.Kind, &it.Unit, &it.SpeciesID, &it.KgPerUnit, &it.LowDaysThreshold, &it.ExpiryDate, &it.OnHand, &used, &firstUse, &lo, &lm); err != nil {
 			return nil, err
 		}
 		if used > 0 {
 			days := daysBetween(firstUse, today) + 1
+			span = logSpan{used, days}
 			if days < 7 {
 				days = 7 // avoid wild estimates from one day of data
 			}
-			it.AvgDailyUse = round1(used / float64(days))
-			if kgPer(it) > 1 {
-				it.AvgDailyUse = round2(used / float64(days)) // a tenth of a 50 kg bag is a lot of feed
-			}
+			it.AvgDailyUse = roundStock(it, used/float64(days))
 			if it.AvgDailyUse > 0 {
 				it.UseBasis = "logs"
 			}
 		}
-		it.OnHand = round1(it.OnHand)
+		it.OnHand = roundStock(it, it.OnHand)
 		out = append(out, it)
-		lastOut, lastMove = append(lastOut, lo), append(lastMove, lm)
+		lastOut, lastMove, logged = append(lastOut, lo), append(lastMove, lm), append(logged, span)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	rows.Close()
-	if err := s.estimateUse(ctx, farmID, today, out, lastOut, lastMove); err != nil {
+	if err := s.estimateUse(ctx, farmID, today, out, lastOut, lastMove, logged); err != nil {
 		return nil, err
 	}
 	for i := range out {
@@ -321,6 +377,9 @@ func (s *Store) ListStock(ctx context.Context, farmID string) ([]StockItem, erro
 		if it.Left() <= 0 {
 			it.Low = true
 		}
+		if per := kgPer(*it); per > 0 && per != 1 {
+			it.LeftKg, it.DailyUseKg = round2(it.Left()*per), round2(it.AvgDailyUse*per)
+		}
 	}
 	return out, nil
 }
@@ -329,7 +388,7 @@ func (s *Store) ListStock(ctx context.Context, farmID string) ([]StockItem, erro
 // with no use logged in 30 days, the daily use is the animals' typical amount (shared between the feeds for
 // that kind); and either way, the days since use was last logged are taken off what is in hand, so a farmer
 // who forgets to log still sees roughly what is left. Today isn't counted until it is over.
-func (s *Store) estimateUse(ctx context.Context, farmID, today string, items []StockItem, lastOut, lastMove []string) error {
+func (s *Store) estimateUse(ctx context.Context, farmID, today string, items []StockItem, lastOut, lastMove []string, logged []logSpan) error {
 	need := false
 	for _, it := range items {
 		if it.Kind == "feed" {
@@ -376,7 +435,11 @@ func (s *Store) estimateUse(ctx context.Context, farmID, today string, items []S
 			continue
 		}
 		if kg > 0 {
-			it.TypicalDailyUse = round2(kg / float64(share[it.SpeciesID]) / kgPer(*it))
+			it.TypicalDailyUse = roundStock(*it, kg/float64(max(share[it.SpeciesID], 1))/kgPer(*it))
+		}
+		// In the first week of logging, the days before it count at the animals' usual amount.
+		if l := logged[i]; it.UseBasis == "logs" && l.days < 7 && it.TypicalDailyUse > 0 {
+			it.AvgDailyUse = roundStock(*it, (l.used+it.TypicalDailyUse*float64(7-l.days))/7)
 		}
 		since, gap := "", 0
 		switch {
@@ -390,7 +453,7 @@ func (s *Store) estimateUse(ctx context.Context, farmID, today string, items []S
 			}
 		}
 		if gap >= 1 && it.AvgDailyUse > 0 && it.OnHand > 0 {
-			left := round1(math.Max(0, it.OnHand-it.AvgDailyUse*float64(gap)))
+			left := roundStock(*it, math.Max(0, it.OnHand-it.AvgDailyUse*float64(gap)))
 			it.EstimatedOnHand, it.NotLoggedSince = &left, since
 		}
 	}
@@ -408,6 +471,45 @@ func kgPer(it StockItem) float64 {
 		return 1
 	}
 	return it.KgPerUnit
+}
+
+// logSpan is what was logged as used in the last 30 days, and over how many days.
+type logSpan struct {
+	used float64
+	days int
+}
+
+// roundStock rounds an amount in the item's unit: a tenth of a 50 kg bag is 5 kg, so bags keep four decimals.
+func roundStock(it StockItem, v float64) float64 {
+	if kgPer(it) > 1 {
+		return math.Round(v*10000) / 10000
+	}
+	return round2(v)
+}
+
+// kgToUnits turns kg into the item's own unit.
+func kgToUnits(it StockItem, kg float64) (float64, error) {
+	per := kgPer(it)
+	if per <= 0 {
+		return 0, Invalid("enter how many kg are in one %s", it.Unit)
+	}
+	return kg / per, nil
+}
+
+// moveKg is an amount in kg, for something counted in bags whose weight is known; otherwise 0.
+func moveKg(it StockItem, qty float64) float64 {
+	if per := kgPer(it); per > 0 && per != 1 {
+		return round2(qty * per)
+	}
+	return 0
+}
+
+// stockText is an amount in words: "48 kg" when the weight is known, else "3 litre".
+func stockText(it StockItem, qty float64) string {
+	if per := kgPer(it); per > 0 {
+		return strconvFloat(round2(qty*per)) + " kg"
+	}
+	return strconvFloat(round2(qty)) + " " + it.Unit
 }
 
 func round2(v float64) float64 { return math.Round(v*100) / 100 }

@@ -77,7 +77,7 @@ fun FeedScreen(m: AppModel) {
             if (low.isNotEmpty()) Panel("🛒 " + t("Buy soon")) {
                 low.forEach { r ->
                     Text(r.s("headline"), fontWeight = FontWeight.Bold, color = Bad)
-                    Text(t("%s left, using about %s a day").format(fmtQty(r.optDouble("on_hand")) + " " + r.s("unit"), fmtQty(r.optDouble("avg_daily_use")) + " " + r.s("unit")),
+                    Text(t("%s left, using about %s a day").format(feedAmount(r, r.optDouble("on_hand")), feedAmount(r, r.optDouble("avg_daily_use"))),
                         fontSize = 12.sp, color = Muted)
                     Text(if (r.s("suggestion").isNotEmpty()) "👉 " + r.s("suggestion")
                         else if (running) t("Looking for where to buy it…") else t("No suggestion yet: press Check prices now."), fontSize = 13.sp)

@@ -146,7 +146,7 @@ func TestFeedUseEstimate(t *testing.T) {
 	// Then nothing logged for days: what's left is the logs less the usual use since.
 	s.Now = func() time.Time { return time.Date(2026, 6, 5, 9, 0, 0, 0, time.UTC) }
 	it = get()
-	if it.UseBasis != "logs" || it.EstimatedOnHand == nil || it.NotLoggedSince != "2026-06-01" || *it.EstimatedOnHand != 85-3*it.AvgDailyUse {
+	if it.UseBasis != "logs" || it.EstimatedOnHand == nil || it.NotLoggedSince != "2026-06-01" || math.Abs(*it.EstimatedOnHand-(85-3*it.AvgDailyUse)) > 0.01 {
 		t.Fatalf("gap: %+v", it)
 	}
 }

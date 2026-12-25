@@ -45,7 +45,7 @@ func (s *Server) feedOffers(w http.ResponseWriter, r *http.Request, u account.Us
 	runningOut := []map[string]any{}
 	for _, r := range low {
 		runningOut = append(runningOut, map[string]any{"item_id": r.ItemID, "name": r.Name, "species_id": r.SpeciesID, "on_hand": r.OnHand,
-			"unit": r.Unit, "avg_daily_use": r.AvgDailyUse, "days_left": r.DaysLeft, "runs_out_on": r.RunsOutOn, "headline": r.Headline(), "suggestion": r.SuggestionLine(),
+			"unit": r.Unit, "kg_per_unit": r.KgPerUnit, "avg_daily_use": r.AvgDailyUse, "days_left": r.DaysLeft, "runs_out_on": r.RunsOutOn, "headline": r.Headline(), "suggestion": r.SuggestionLine(),
 			"suggestion_key": suggestionKey(r)})
 	}
 	canCheck := s.Agent != nil || s.linkPaired(r.Context())

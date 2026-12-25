@@ -329,6 +329,12 @@ class FitsEveryScreenTest {
                 on { m.back() }
                 on { m.openTab(Tab.Feed) }; on { m.open(Page.FeedItem(m.feedTracks.first().s("id"))) }; tap("Edit"); at("edit feed"); down("edit feed", 1); shut(); down("feed page", 2)
                 top(); row(t("Notes") + " ("); tap("Notes"); row("Bought from the neighbour."); at("feed notes")
+                on { m.back() }; on { m.open(Page.FeedItem(m.feedTracks.first { it.s("unit") == "bag" }.s("id"))) }; at("bag feed")
+                assertTrue("no other record's urgent task above a feed", compose.onAllNodesWithText("Replace the queen", substring = true).fetchSemanticsNodes().isEmpty())
+                down("bag feed", 3); top(); tap("Used"); at("feed used")
+                compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("5"); compose.waitForIdle()
+                assertTrue("says what is left", compose.onAllNodesWithText(t("Leaves %s in store.").format("170 kg"), substring = true).fetchSemanticsNodes().isNotEmpty())
+                at("feed used typed"); down("feed used", 3); shut()
                 on { m.back() }; on { m.openSpecies("chicken") }
                 on { Ui.quickAdd = true }; tap("A death"); tap("Choose a day"); at("calendar")
                 return

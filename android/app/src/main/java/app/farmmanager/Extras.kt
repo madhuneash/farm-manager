@@ -274,17 +274,29 @@ fun QuickAdd(m: AppModel, c: QuickContext, start: Quick? = null, close: () -> Un
         Quick.NewFish -> NewFishForm(m, q, sp, close)
         Quick.Feed -> {
             val feed = q.stock.filter { it.s("kind") == "feed" && fits(it, sp) }.sortedBy { if (sp != null && it.s("species_id") == sp) 0 else 1 }
-            PickAndQty(m, "🌾 " + t("Feed used"), feed.map { it.getString("id") to "${it.s("name")} (${fmtQty(it.optDouble("on_hand"))} ${it.s("unit")})" },
-                t(if (sp == null) "No feed in stock yet." else "No feed for this animal in stock yet."), t("How much"), close, null, if (canSetUp(m)) t("Add a feed") to { addFeed = true } else null) { id, qty, day ->
-                val item = feed.first { it.getString("id") == id }
-                m.useStock(id, qty, "${fmtQty(qty)} ${item.s("unit")} ${item.s("name")}", day, if (pre != null) "batch" else if (sp != null) "species" else "", pre ?: sp ?: "")
-            }
+            var chosen by remember { mutableStateOf(feed.singleOrNull()) }
+            val f = chosen
+            // The Feed tab's own form, with this flock or animal already chosen.
+            if (f != null) FeedMoveDialog(m, m.feedTracks.firstOrNull { it.s("id") == f.s("id") } ?: f, "out", pre?.let { "${c.subjectType}|$it" } ?: sp?.takeIf { f.s("species_id").isEmpty() }?.let { "species|$it" }, close)
+            else FormSheet(
+                onDismissRequest = close,
+                title = { Text("🌾 " + t("Feed used")) },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (feed.isEmpty()) Text(t(if (sp == null) "No feed in stock yet." else "No feed for this animal in stock yet."), color = Muted)
+                        feed.forEach { s -> GhostButton({ chosen = s }, modifier = Modifier.fillMaxWidth()) { ButtonText("${s.s("name")} (${feedAmount(s, s.optDouble("on_hand"))})", s.s("name")) } }
+                        if (canSetUp(m)) TextButton({ addFeed = true }) { ButtonText("＋ " + t("Add a feed")) }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
+            )
         }
         Quick.FeedBought -> {
             val feed = q.stock.filter { it.s("kind") == "feed" }
             var chosen by remember { mutableStateOf(feed.singleOrNull()) }
             val f = chosen
-            if (f != null) FeedMoveDialog(m, f, "in", close)
+            if (f != null) FeedMoveDialog(m, f, "in", close = close)
             else FormSheet(
                 onDismissRequest = close,
                 title = { Text("🛒 " + t("Feed bought")) },

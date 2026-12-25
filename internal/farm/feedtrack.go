@@ -2,6 +2,7 @@ package farm
 
 import (
 	"context"
+	"database/sql"
 	"math"
 )
 
@@ -57,18 +58,21 @@ func (s *Store) FeedTracks(ctx context.Context, farmID string, withMoney bool) (
 			return nil, err
 		}
 		in, outs := map[string]float64{}, map[string]float64{}
-		rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.date, m.direction, m.qty, m.link_type, m.link_id, m.note, m.created_at, COALESCE(e.amount_minor,0)
+		rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.date, m.direction, m.qty, m.link_type, m.link_id, m.note, m.created_at, COALESCE(e.amount_minor,0),
+				CASE m.link_type WHEN 'batch' THEN (SELECT COALESCE(NULLIF(b.name,''),b.tag) FROM batches b WHERE b.id=m.link_id)
+					WHEN 'animal' THEN (SELECT COALESCE(NULLIF(a.nickname,''),a.tag) FROM animals a WHERE a.id=m.link_id) END
 			FROM stock_moves m LEFT JOIN money_entries e ON e.id=m.money_entry_id AND e.voided_at IS NULL WHERE m.item_id=? AND m.farm_id=? ORDER BY m.date DESC, m.created_at DESC`, it.ID, farmID)
 		if err != nil {
 			return nil, err
 		}
 		for rows.Next() {
 			var m StockMove
-			if err := rows.Scan(&m.ID, &m.Date, &m.Direction, &m.Qty, &m.LinkType, &m.LinkID, &m.Note, &m.CreatedAt, &m.CostMinor); err != nil {
+			var who sql.NullString
+			if err := rows.Scan(&m.ID, &m.Date, &m.Direction, &m.Qty, &m.LinkType, &m.LinkID, &m.Note, &m.CreatedAt, &m.CostMinor, &who); err != nil {
 				rows.Close()
 				return nil, err
 			}
-			m.ItemID = it.ID
+			m.ItemID, m.Who, m.Kg = it.ID, who.String, moveKg(it, m.Qty)
 			if m.Date >= from && m.Date <= today {
 				if m.Direction == "in" {
 					in[m.Date] += m.Qty
@@ -93,19 +97,19 @@ func (s *Store) FeedTracks(ctx context.Context, farmID string, withMoney bool) (
 		for i := 0; i < trackDays; i++ {
 			d := addDays(from, i)
 			level += in[d] - outs[d]
-			day := FeedDay{Date: d, In: round1(in[d]), Out: round1(outs[d]), Level: round1(level), Kind: "logged"}
+			day := FeedDay{Date: d, In: roundStock(it, in[d]), Out: roundStock(it, outs[d]), Level: roundStock(it, level), Kind: "logged"}
 			if gap > 0 && d > it.NotLoggedSince {
 				k := daysBetween(it.NotLoggedSince, d)
 				if k > gap {
 					k = gap
 				}
-				day.Level, day.Kind = round1(math.Max(0, level-it.AvgDailyUse*float64(k))), "estimated"
+				day.Level, day.Kind = roundStock(it, math.Max(0, level-it.AvgDailyUse*float64(k))), "estimated"
 			}
 			t.BoughtLast30 += in[d]
 			t.UsedLast30 += outs[d]
 			t.Days = append(t.Days, day)
 		}
-		t.BoughtLast30, t.UsedLast30 = round1(t.BoughtLast30), round1(t.UsedLast30)
+		t.BoughtLast30, t.UsedLast30 = roundStock(it, t.BoughtLast30), roundStock(it, t.UsedLast30)
 		// Forecast at the current rate until it runs out, at most 30 days ahead.
 		if it.AvgDailyUse > 0 {
 			left := it.Left()
@@ -114,7 +118,7 @@ func (s *Store) FeedTracks(ctx context.Context, farmID string, withMoney bool) (
 				t.RunsOutOn = addDays(today, int(math.Floor(days)))
 				for i := 1; i <= trackDays; i++ {
 					l := left - it.AvgDailyUse*float64(i)
-					t.Days = append(t.Days, FeedDay{Date: addDays(today, i), Level: round1(math.Max(0, l)), Kind: "forecast"})
+					t.Days = append(t.Days, FeedDay{Date: addDays(today, i), Level: roundStock(it, math.Max(0, l)), Kind: "forecast"})
 					if l <= 0 {
 						break
 					}
@@ -122,7 +126,7 @@ func (s *Store) FeedTracks(ctx context.Context, farmID string, withMoney bool) (
 			} else {
 				t.RunsOutOn = today
 			}
-			t.MonthlyUse = round1(it.AvgDailyUse * 30)
+			t.MonthlyUse = roundStock(it, it.AvgDailyUse * 30)
 			if perUnit := max(kgPer(it), 0); it.Head > 0 && perUnit > 0 {
 				t.PerHead = math.Round(it.AvgDailyUse*perUnit/float64(it.Head)*1000) / 1000
 				if it.TypicalDailyUse > 0 { // by each animal's age when known

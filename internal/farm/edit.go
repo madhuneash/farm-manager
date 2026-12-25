@@ -542,6 +542,7 @@ func (s *Store) UpdateStockItem(ctx context.Context, farmID, userID, id string, 
 type MoveEdit struct {
 	Date      *string  `json:"date"`
 	Qty       *float64 `json:"qty"`
+	Kg        *float64 `json:"kg"` // instead of qty, for something counted in bags
 	CostMinor *int64   `json:"cost_minor"`
 	Note      *string  `json:"note"`
 }
@@ -552,9 +553,10 @@ func (s *Store) EditStockMove(ctx context.Context, farmID, userID, currency, id 
 		var mv StockMove
 		var moneyID sql.NullString
 		var name, kind string
-		err := tx.QueryRowContext(ctx, `SELECT m.item_id, m.date, m.direction, m.qty, m.money_entry_id, m.link_type, m.link_id, m.note, i.name, i.kind
+		var it StockItem
+		err := tx.QueryRowContext(ctx, `SELECT m.item_id, m.date, m.direction, m.qty, m.money_entry_id, m.link_type, m.link_id, m.note, i.name, i.kind, i.unit, i.kg_per_unit
 			FROM stock_moves m JOIN stock_items i ON i.id=m.item_id WHERE m.id=? AND m.farm_id=?`, id, farmID).
-			Scan(&mv.ItemID, &mv.Date, &mv.Direction, &mv.Qty, &moneyID, &mv.LinkType, &mv.LinkID, &mv.Note, &name, &kind)
+			Scan(&mv.ItemID, &mv.Date, &mv.Direction, &mv.Qty, &moneyID, &mv.LinkType, &mv.LinkID, &mv.Note, &name, &kind, &it.Unit, &it.KgPerUnit)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -566,6 +568,11 @@ func (s *Store) EditStockMove(ctx context.Context, farmID, userID, currency, id 
 		}
 		if ed.Qty != nil {
 			mv.Qty = *ed.Qty
+		}
+		if ed.Kg != nil {
+			if mv.Qty, err = kgToUnits(it, *ed.Kg); err != nil {
+				return err
+			}
 		}
 		if !(mv.Qty > 0) || mv.Qty > 1e9 {
 			return Invalid("quantity must be more than zero")
@@ -596,7 +603,7 @@ func (s *Store) EditStockMove(ctx context.Context, farmID, userID, currency, id 
 			}
 		case moneyID.Valid:
 			_, err = tx.ExecContext(ctx, `UPDATE money_entries SET date=?, amount_minor=COALESCE(?,amount_minor), description=? WHERE id=?`,
-				mv.Date, ed.CostMinor, fmt.Sprintf("%g × %s", mv.Qty, name), moneyID.String)
+				mv.Date, ed.CostMinor, fmt.Sprintf("%g × %s", roundStock(it, mv.Qty), name), moneyID.String)
 		case !remove && mv.Direction == "in" && ed.CostMinor != nil && *ed.CostMinor > 0:
 			cat := map[string]string{"feed": "feed", "medicine": "medicine", "bedding": "bedding"}[kind]
 			if cat == "" {
@@ -604,7 +611,7 @@ func (s *Store) EditStockMove(ctx context.Context, farmID, userID, currency, id 
 			}
 			var m MoneyEntry
 			m, err = s.insertMoney(ctx, tx, farmID, userID, MoneyEntry{Kind: "running", Category: cat, AmountMinor: *ed.CostMinor, Currency: currency,
-				Date: mv.Date, Description: fmt.Sprintf("%g × %s", mv.Qty, name), LinkType: mv.LinkType, LinkID: mv.LinkID})
+				Date: mv.Date, Description: fmt.Sprintf("%g × %s", roundStock(it, mv.Qty), name), LinkType: mv.LinkType, LinkID: mv.LinkID})
 			if err == nil {
 				_, err = tx.ExecContext(ctx, `UPDATE stock_moves SET money_entry_id=? WHERE id=?`, m.ID, id)
 			}

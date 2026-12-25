@@ -106,11 +106,12 @@ private fun FeedCard(m: AppModel, f: JSONObject, onMove: (String) -> Unit, onOpe
             Spacer(Modifier.height(6.dp))
             FeedChart(f, height = 110)
             Text(basisLine(f), fontSize = 12.sp, color = Muted)
+            Text(todayLine(f), fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
         }
         Spacer(Modifier.height(6.dp))
         ButtonRow {
-            GhostButton({ onMove("out") }) { ButtonText("➖ " + t("Used")) }
-            PopButton({ onMove("in") }) { ButtonText("➕ " + t("Bought")) }
+            PopButton({ onMove("out") }) { ButtonText("➖ " + t("Used")) }
+            GhostButton({ onMove("in") }) { ButtonText("➕ " + t("Bought")) }
         }
     }
 }
@@ -135,7 +136,8 @@ private fun FeedSummary(f: JSONObject) {
     Spacer(Modifier.height(4.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.Bottom) {
         Column {
-            Text((if (est) t("about") + " " else "") + "${fmtQty(left)} $unit", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Look.ink)
+            Text((if (est) t("about") + " " else "") + feedAmount(f, left), fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Look.ink)
+            if (!isKg(unit) && kgPerUnit(f) > 0) Text("${feedQty(left)} ${t(unit)}", fontSize = 13.sp, color = Muted)
             Text(if (est) t("probably left today") else t("in store"), fontSize = 11.sp, color = Muted)
         }
         if (days != null) Column {
@@ -158,12 +160,12 @@ private fun Badge(text: String, color: Color) {
 /** How the daily use was worked out, in one line. */
 private fun basisLine(f: JSONObject): String {
     val unit = f.s("unit")
-    val rate = fmtQty(f.optDouble("avg_daily_use"))
+    val rate = feedAmount(f, f.optDouble("avg_daily_use"))
     val sp = f.s("species_id")
     val lines = mutableListOf<String>()
     when (f.s("use_basis")) {
-        "logs" -> lines += t("Using about %s a day, from what was logged as used.").format("$rate $unit")
-        "estimate" -> lines += t("No use logged: about %s a day is the usual amount for %d %s.").format("$rate $unit", f.optInt("head"), if (sp.isEmpty()) t("animals") else t(speciesName(sp)).lowercase())
+        "logs" -> lines += t("Using about %s a day, from what was logged as used.").format(rate)
+        "estimate" -> lines += t("No use logged: about %s a day is the usual amount for %d %s.").format(rate, f.optInt("head"), if (sp.isEmpty()) t("animals") else t(speciesName(sp)).lowercase())
         else -> lines += when {
             unit != "kg" && f.optDouble("kg_per_unit", 0.0) <= 0 -> t("Set how many kg are in one %s, and the app can work out how long it lasts.").format(t(unit))
             f.optDouble("on_hand") <= 0 -> t("None in store. Log what you buy to start the count.")
@@ -172,7 +174,7 @@ private fun basisLine(f: JSONObject): String {
     }
     if (f.has("estimated_on_hand") && !f.isNull("estimated_on_hand"))
         lines += t("Use not logged since %s: about %s taken off as probably used.").format(shortDay(f.s("not_logged_since")),
-            "${fmtQty(f.optDouble("on_hand") - f.optDouble("estimated_on_hand"))} $unit")
+            feedAmount(f, f.optDouble("on_hand") - f.optDouble("estimated_on_hand")))
     return lines.joinToString(" ")
 }
 
@@ -188,12 +190,12 @@ private fun FeedChart(f: JSONObject, height: Int) {
     val kinds = days.map { it.s("kind") }
     val bought = days.map { it.optDouble("in") > 0 }
     val todayIdx = kinds.indexOf("forecast").let { if (it == -1) days.size - 1 else it - 1 }
-    val max = (levels.maxOrNull() ?: 1.0).coerceAtLeast(1.0) * 1.1
+    val max = (levels.maxOrNull() ?: 1.0).coerceAtLeast(0.05) * 1.1
     val color = if (f.optBoolean("low")) AlertRed else Look.primary
     val grid = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
     val todayLine = MaterialTheme.colorScheme.outline
     val ring = MaterialTheme.colorScheme.surface
-    val desc = t("Stock of %s: %s now").format(f.s("name"), "${fmtQty(levels[todayIdx])} ${f.s("unit")}")
+    val desc = t("Stock of %s: %s now").format(f.s("name"), feedAmount(f, levels[todayIdx]))
     Column {
         Canvas(Modifier.fillMaxWidth().height(height.dp).semantics { contentDescription = desc }) {
             val w = size.width
@@ -255,9 +257,10 @@ fun FeedItemDetail(m: AppModel, id: String) {
                 FeedChart(f, height = 180)
                 Spacer(Modifier.height(6.dp))
                 Text(basisLine(f), fontSize = 13.sp)
+                Text(todayLine(f), fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
                 ButtonRow(Modifier.padding(top = 8.dp)) {
-                    GhostButton({ move = "out" }) { ButtonText("➖ " + t("Used")) }
-                    PopButton({ move = "in" }) { ButtonText("➕ " + t("Bought")) }
+                    PopButton({ move = "out" }) { ButtonText("➖ " + t("Used")) }
+                    GhostButton({ move = "in" }) { ButtonText("➕ " + t("Bought")) }
                     if (canSetUp(m)) GhostButton({ edit = true }) { ButtonText("✏️ " + t("Edit")) }
                 }
             }
@@ -275,12 +278,13 @@ fun FeedItemDetail(m: AppModel, id: String) {
             Panel("📊 " + t("The numbers")) {
                 val unit = f.s("unit")
                 val rows = mutableListOf<Pair<String, String>>()
-                rows += t("Bought in the last 30 days") to "${fmtQty(f.optDouble("bought_last_30_days"))} $unit"
-                rows += t("Logged as used in the last 30 days") to "${fmtQty(f.optDouble("used_last_30_days"))} $unit"
-                if (f.optDouble("monthly_use") > 0) rows += t("Use a month at this rate") to "${fmtQty(f.optDouble("monthly_use"))} $unit"
+                rows += t("Bought in the last 30 days") to feedAmount(f, f.optDouble("bought_last_30_days"))
+                rows += t("Logged as used in the last 30 days") to feedAmount(f, f.optDouble("used_last_30_days"))
+                if (f.optDouble("monthly_use") > 0) rows += t("Use a month at this rate") to feedAmount(f, f.optDouble("monthly_use"))
                 if (f.optDouble("per_head_per_day") > 0) rows += t("Each animal a day") to "${f.optDouble("per_head_per_day")} kg"
                 if (f.optDouble("typical_per_head_per_day") > 0) rows += t("Usual amount a day") to "${f.optDouble("typical_per_head_per_day")} kg"
-                if (f.optLong("price_per_unit_minor") > 0) rows += t("Last price paid") to money(f.optLong("price_per_unit_minor"), f.s("currency")) + "/$unit"
+                if (f.optLong("price_per_unit_minor") > 0) rows += t("Last price paid") to money(f.optLong("price_per_unit_minor"), f.s("currency")) + "/${t(unit)}" +
+                    (if (!isKg(unit) && kgPerUnit(f) > 0) " (" + money(Math.round(f.optLong("price_per_unit_minor") / kgPerUnit(f)), f.s("currency")) + "/kg)" else "")
                 rows.forEach { (k, v) ->
                     Row(Modifier.padding(vertical = 2.dp)) { Text(k, fontSize = 13.sp, color = Muted, modifier = Modifier.weight(1f)); Text(v, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                 }
@@ -312,17 +316,24 @@ fun FeedItemDetail(m: AppModel, id: String) {
     if (f != null && edit) StockDialog(m, item = f) { edit = false }
 }
 
+/** Bought in bags, used in kg: "1 bag (50 kg)", "5 kg". */
+private fun moveAmount(f: JSONObject, mv: JSONObject): String {
+    val whole = "${feedQty(mv.optDouble("qty"))} ${t(f.s("unit"))}"
+    val kg = mv.optDouble("kg", 0.0)
+    return if (kg <= 0) whole else if (mv.s("direction") == "in") "$whole (${feedQty(kg)} kg)" else "${feedQty(kg)} kg"
+}
+
 /** One delivery or use; a long press opens it to be changed or deleted. */
 @Composable
 private fun MoveRow(m: AppModel, f: JSONObject, mv: JSONObject) {
     val inn = mv.s("direction") == "in"
     val cur = m.farm?.currency ?: "INR"
-    val what = (if (inn) "➕ " + t("Bought") else "➖ " + t("Used")) + " ${fmtQty(mv.optDouble("qty"))} ${t(f.s("unit"))}"
+    val what = (if (inn) "➕ " + t("Bought") else "➖ " + t("Used")) + " " + moveAmount(f, mv)
     Row(Modifier.fillMaxWidth().correctable(m) { Ui.sheet = { close -> MoveSheet(m, f, mv, what, close) } }.padding(vertical = 8.dp)) {
         Text(shortDay(mv.s("date")), fontSize = 13.sp, color = Muted, modifier = Modifier.width(textColumn(64.dp)))
         Column(Modifier.weight(1f)) {
             Text(what, fontSize = 14.sp)
-            if (mv.s("note").isNotEmpty()) Text(mv.s("note"), fontSize = 12.sp, color = Muted)
+            listOf(mv.s("who"), mv.s("note")).filter { it.isNotEmpty() }.takeIf { it.isNotEmpty() }?.let { Text(it.joinToString(" · "), fontSize = 12.sp, color = Muted) }
         }
         if (mv.optLong("cost_minor") > 0) Text(money(mv.optLong("cost_minor"), cur), fontSize = 14.sp)
     }
@@ -334,7 +345,9 @@ private fun MoveSheet(m: AppModel, f: JSONObject, mv: JSONObject, what: String, 
     val cur = m.farm?.currency ?: "INR"
     var asking by remember { mutableStateOf(false) }
     if (asking) return AskDelete(what + " · " + dayText(mv.s("date")), close) { m.editMove(mv.s("id"), null); close() }
-    var qty by remember { mutableStateOf(plainNumber(mv.optDouble("qty"))) }
+    val inKg = !inn && mv.optDouble("kg", 0.0) > 0
+    val was = plainNumber(if (inKg) mv.optDouble("kg") else Math.round(mv.optDouble("qty") * 10000) / 10000.0)
+    var qty by remember { mutableStateOf(was) }
     var price by remember { mutableStateOf(mv.optLong("cost_minor").takeIf { it > 0 }?.let { minorText(it, cur) } ?: "") }
     var date by remember { mutableStateOf(mv.s("date")) }
     var note by remember { mutableStateOf(mv.s("note")) }
@@ -346,7 +359,7 @@ private fun MoveSheet(m: AppModel, f: JSONObject, mv: JSONObject, what: String, 
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DateField(t("Day"), date, { date = it })
-                InputField(qty, { qty = it.take(10) }, label = { Text(t("How much") + " (${t(f.s("unit"))})") }, singleLine = true,
+                InputField(qty, { qty = it.take(10) }, label = { Text(t("How much") + " (${if (inKg) "kg" else t(f.s("unit"))})") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 if (inn) InputField(price, { price = it.take(12) }, label = { Text(t("Price paid, optional") + " ($cur)") }, singleLine = true, isError = minor == null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
@@ -356,7 +369,8 @@ private fun MoveSheet(m: AppModel, f: JSONObject, mv: JSONObject, what: String, 
         },
         confirmButton = {
             PopButton({
-                val b = JSONObject().put("date", date).put("qty", q).put("note", note.trim())
+                val b = JSONObject().put("date", date).put("note", note.trim())
+                if (qty != was) b.put(if (inKg) "kg" else "qty", q)
                 if (inn) b.put("cost_minor", minor)
                 m.editMove(mv.s("id"), b); close()
             }, enabled = q != null && q > 0 && minor != null) { ButtonText(t("Save")) }
@@ -365,33 +379,127 @@ private fun MoveSheet(m: AppModel, f: JSONObject, mv: JSONObject, what: String, 
     )
 }
 
-/** Log feed used, or a delivery with what was paid (owners and managers; saved as a running cost). */
+/**
+ * Log feed used, or a delivery with what was paid (owners and managers; saved as a running cost). Feed kept in
+ * bags is entered in kg or bags. Use can be for one flock or animal ([ate] is already chosen when the form was
+ * opened from its page), and for the days that were missed.
+ */
 @Composable
-fun FeedMoveDialog(m: AppModel, f: JSONObject, dir: String, close: () -> Unit) {
-    var qty by remember { mutableStateOf("") }
-    var price by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
+fun FeedMoveDialog(m: AppModel, f: JSONObject, dir: String, ate: String? = null, close: () -> Unit) {
+    val out = dir == "out"
+    val unit = f.s("unit")
+    val bags = !isKg(unit)
+    val known = kgPerUnit(f)
+    var inKg by rememberSaveable { mutableStateOf(!bags || (out && (known > 0 || unit.lowercase() in sacks))) }
+    var qty by rememberSaveable { mutableStateOf("") }
+    var weight by rememberSaveable { mutableStateOf("") }
+    var price by rememberSaveable { mutableStateOf("") }
+    var date by rememberSaveable { mutableStateOf(java.time.LocalDate.now().toString()) }
+    var who by rememberSaveable { mutableStateOf(ate.orEmpty()) }
+    var missed by rememberSaveable { mutableStateOf(false) }
+    if (out && m.quick == null) androidx.compose.runtime.LaunchedEffect(Unit) { m.loadQuick() }
     val cur = m.farm?.currency ?: "INR"
     val q = qty.replace(',', '.').toDoubleOrNull()
     val minor = if (price.isBlank()) 0L else toMinor(price, cur)
-    val unit = f.s("unit")
+    val per = if (known > 0) known else weight.replace(',', '.').toDoubleOrNull() ?: 0.0
+    val eaters = if (out) feedEaters(m, f) else emptyList()
+    // The days since use was last logged, up to the chosen day.
+    val first = f.s("not_logged_since").takeIf { out && it.isNotEmpty() }?.let { runCatching { java.time.LocalDate.parse(it).plusDays(1) }.getOrNull() }
+    val gap = first?.let { java.time.temporal.ChronoUnit.DAYS.between(it, java.time.LocalDate.parse(date)).toInt() + 1 } ?: 0
+    val days = if (missed && gap in 2..31) gap else 1
+    // Everything is compared in the unit being typed.
+    val factor = if (inKg && bags) per else 1.0
+    val have = f.optDouble("on_hand", 0.0) * factor
+    val left = q?.let { have - it * days }
+    val short = out && left != null && factor > 0 && left < -0.01
+    val typed = if (inKg) "kg" else t(unit)
     FormSheet(
         onDismissRequest = close,
-        title = { Text((if (dir == "in") "➕ " + t("Bought") else "➖ " + t("Used")) + ": " + f.s("name")) },
+        title = { Text((if (out) "➖ " + t("Used") else "➕ " + t("Bought")) + ": " + f.s("name")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                InputField(qty, { qty = it.take(10) }, label = { Text(t("How much") + " ($unit)") }, singleLine = true,
+                if (bags) Segments(listOf(true, false), inKg, listOf { if (it) "kg" else t(unit) }, { if (it != inKg) { inKg = it; qty = "" } })
+                InputField(qty, { qty = it.take(10) }, label = { Text(t(if (days > 1) "How much each day" else "How much") + " ($typed)") }, singleLine = true, isError = short,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
-                if (dir == "in" && canSetUp(m)) InputField(price, { price = it.take(12) }, label = { Text(t("Price paid, optional") + " ($cur)") },
+                if (out) {
+                    val quick = amountsToTap(f, who, eaters, inKg)
+                    if (quick.isNotEmpty()) ChipRow { quick.forEach { (l, v) -> PickChip(q == v, { qty = plainNumber(v) }, label = { ChipText("${t(l)}: ${feedQty(v)} $typed") }) } }
+                }
+                if (inKg && bags && known <= 0) InputField(weight, { weight = it.take(8) }, label = { Text(t("Kg in one %s").format(t(unit))) }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), supportingText = { Text(t("Asked only once.")) })
+                if (out && q != null && q > 0 && factor > 0 && left != null) Text(
+                    if (short) "⚠️ " + t("Only %s in store. Log what you bought first.").format("${feedQty(have)} $typed")
+                    else t("Leaves %s in store.").format("${feedQty(maxOf(0.0, left))} $typed"),
+                    fontSize = 13.sp, color = if (short) Bad else Muted)
+                if (!out && canSetUp(m)) InputField(price, { price = it.take(12) }, label = { Text(t("Price paid, optional") + " ($cur)") },
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
                     supportingText = { Text(t("Saved as a running cost.")) }, isError = minor == null)
+                if (eaters.size > 1) PickField(t("Who ate it"), who, eaters.map { it.choice }) { who = it }
                 DateField(t("Day"), date, { date = it })
+                if (gap in 2..31) PickChip(missed, { missed = !missed }, label = { ChipText((if (missed) "✓ " else "") + t("Same for all %d days since %s").format(gap, shortDay(first.toString())), t("All %d missed days").format(gap)) })
             }
         },
         confirmButton = {
-            PopButton({ m.feedMove(f.s("id"), dir, q!!, minor ?: 0, "${fmtQty(q)} $unit ${f.s("name")}", date); close() },
-                enabled = q != null && q > 0 && minor != null) { ButtonText(t("Save")) }
+            PopButton({
+                val b = JSONObject().put("direction", dir).put("date", date)
+                if (inKg && bags) { b.put("kg", q); if (known <= 0) b.put("bag_kg", per) } else b.put("qty", q)
+                if (days > 1) b.put("from", first.toString())
+                if (who.contains('|')) b.put("link_type", who.substringBefore('|')).put("link_id", who.substringAfter('|'))
+                if (!out && (minor ?: 0) > 0) b.put("cost_minor", minor)
+                m.feedMove(f.s("id"), b, "${feedQty(q!! * days)} $typed ${f.s("name")}"); close()
+            }, enabled = q != null && q > 0 && minor != null && factor > 0 && !short) { ButtonText(t("Save")) }
         },
         dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
     )
+}
+
+/** Units that hold feed by weight, so its use is entered in kg from the start. */
+private val sacks = setOf("bag", "bags", "sack", "sacks", "bale", "bales", "packet", "packets", "quintal", "ton", "tonne")
+
+private fun isKg(unit: String) = unit.lowercase() in setOf("kg", "kgs")
+
+/** What one bag weighs: 1 for feed kept in kg, 0 when it isn't known. */
+internal fun kgPerUnit(f: JSONObject): Double = if (isKg(f.s("unit"))) 1.0 else f.optDouble("kg_per_unit", 0.0).coerceAtLeast(0.0)
+
+/** Small amounts keep two decimals: 0.25 kg is a day's feed for a few quails. */
+internal fun feedQty(v: Double): String = if (kotlin.math.abs(v) < 10) plainNumber(Math.round(v * 100) / 100.0) else fmtQty(Math.round(v * 10) / 10.0)
+
+/** An amount of a feed, in kg whenever its weight is known. */
+internal fun feedAmount(f: JSONObject, qty: Double): String =
+    kgPerUnit(f).let { if (it > 0) "${feedQty(qty * it)} kg" else "${feedQty(qty)} ${t(f.s("unit"))}" }
+
+/** Who a feed can be logged for: everything it is for, or one flock or animal; with how many there are. */
+internal class Eater(val choice: Choice, val head: Int)
+
+private fun feedEaters(m: AppModel, f: JSONObject): List<Eater> {
+    val sp = f.s("species_id")
+    val q = m.quick ?: return emptyList()
+    val batches = q.batches.filter { (sp.isEmpty() || it.s("species_id") == sp) && it.s("status") != "incubating" }
+    val animals = q.animals.filter { it.s("status") !in gone && (sp.isEmpty() || it.s("species_id") == sp) }
+    // A feed for no one kind can still be logged for one kind.
+    val kinds = if (sp.isEmpty()) (batches + animals).map { it.s("species_id") }.distinct() else emptyList()
+    return listOf(Eater(Choice("", if (sp.isEmpty()) t("All the animals") else t("All: %s").format(t(speciesName(sp)))), 0)) +
+        kinds.map { Eater(Choice("species|$it", t("All: %s").format(t(speciesName(it)))), 0) } +
+        batches.map { Eater(Choice("batch|" + it.s("id"), batchLabel(it), t("Groups")), it.optInt("live_count")) } +
+        animals.map { Eater(Choice("animal|" + it.s("id"), animalLabel(it), t("Animals")), 1) }
+}
+
+/** The usual amount for whoever is eating, and what was logged last time, to fill in with one tap. */
+private fun amountsToTap(f: JSONObject, who: String, eaters: List<Eater>, inKg: Boolean): List<Pair<String, Double>> {
+    val per = kgPerUnit(f)
+    if (per <= 0) return emptyList()
+    val shown = { kg: Double -> if (inKg) Math.round(kg * 100) / 100.0 else Math.round(kg / per * 100) / 100.0 }
+    val head = eaters.firstOrNull { it.choice.id == who }?.head ?: 0
+    val usual = if (who.isEmpty()) f.optDouble("typical_daily_use", 0.0) * per else f.optDouble("typical_per_head_per_day", 0.0) * head
+    val last = f.optJSONArray("recent_moves").list { getJSONObject(it) }.firstOrNull {
+        it.s("direction") == "out" && (if (who.isEmpty()) it.s("link_type") !in setOf("batch", "animal") else it.s("link_type") + "|" + it.s("link_id") == who)
+    }?.let { it.optDouble("qty") * per } ?: 0.0
+    return listOf("Usual" to shown(usual), "Last time" to shown(last)).filter { it.second > 0 }.distinctBy { it.second }
+}
+
+/** What was logged as used today, or that nothing was. */
+private fun todayLine(f: JSONObject): String {
+    val now = java.time.LocalDate.now().toString()
+    val used = f.optJSONArray("recent_moves").list { getJSONObject(it) }.filter { it.s("direction") == "out" && it.s("date") == now }.sumOf { it.optDouble("qty") }
+    return if (used > 0) "✅ " + t("Logged today: %s").format(feedAmount(f, used)) else "📝 " + t("Nothing logged today yet.")
 }

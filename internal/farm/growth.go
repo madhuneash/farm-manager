@@ -335,6 +335,6 @@ func excessReminder(it StockItem) (Reminder, bool) {
 	over := int((it.AvgDailyUse/it.TypicalDailyUse - 1) * 100)
 	return Reminder{Kind: "feed_excess", Level: "info", SubjectType: "stock", SubjectID: it.ID, SubjectTag: it.Name,
 		Title: fmt.Sprintf("%s: about %d%% more is being used than %d animals need at their age", it.Name, over, it.Head),
-		Detail: fmt.Sprintf("About %s %s a day is used; they need about %s %s. Check for spilled, wet or mouldy feed and rats, "+
-			"use feeders that don't let birds scratch feed out, and weigh out the day's amount.", strconvFloat(round1(it.AvgDailyUse)), it.Unit, strconvFloat(round1(it.TypicalDailyUse)), it.Unit)}, true
+		Detail: fmt.Sprintf("About %s a day is used; they need about %s. Check for spilled, wet or mouldy feed and rats, "+
+			"use feeders that don't let birds scratch feed out, and weigh out the day's amount.", stockText(it, it.AvgDailyUse), stockText(it, it.TypicalDailyUse))}, true
 }
