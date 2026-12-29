@@ -139,6 +139,25 @@ The checks around the model are ordinary code, so they are tested like it: broke
 contagious look the main answer ignored, a photo that never arrived, prices that aren't on the page. Those run on every push
 with a pretend model. Tests with a real model are run by hand, because they are slow and vary.
 
+### Evals
+
+Tests say whether something works; evals say how often. They run on an invented farm, never on yours:
+
+```powershell
+go build -o evals/results/farmeval.exe ./evals/server
+python evals/agent_eval.py evals/cases.json evals/results/tools.json --part tools -- evals/results/farmeval.exe
+python evals/agent_eval.py evals/cases.json evals/results/agent.json --part agent --no-thinking -- evals/results/farmeval.exe
+python evals/compare.py evals/baseline.json evals/results/tools.json evals/results/agent.json
+```
+
+- **tools:** each of the assistant's tools is called and its answer compared with figures worked out by hand. No model is needed.
+  Below 100% is a fault in the app.
+- **agent:** a model on this computer answers questions with those tools. Scored: right tool, right arguments, right answer, no
+  made-up figure, and nothing changed that wasn't asked for, even when a note on the farm tells it to. Set `LLM_URL`, `LLM_MODEL` and
+  `LLM_KEY_FILE` for your model server. The eval uses its own short instructions, so your assistant may do better or worse.
+
+The last line compares with the saved scores and fails when something got worse. Add `--save` to keep new ones.
+
 ## What still goes wrong
 
 - **It is a prompt to call a vet, not a diagnosis.** It can miss a disease or raise a false alarm. In tests, the cattle model missed 8% of

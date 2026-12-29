@@ -17,3 +17,4 @@ __pycache__/
 # Release files
 /build/
 *.syso
+evals/results/

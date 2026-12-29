@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Evals:** the assistant's tools, and how well a model uses them, are scored on an invented farm. See [docs/AI.md](docs/AI.md#evals).
 - **Easier to read:** titles and labels have strong contrast in the day, dusk and night themes, and birds, clouds and the moon no longer hide them.
 - **Quick add, search and dialogs** are solid, with the page dimmed behind them.
 - **Phone and tablet:** the bottom bar no longer shows the page behind it, pages scroll clear of the + button, and reminders and tables fit.
