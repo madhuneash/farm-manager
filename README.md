@@ -63,6 +63,9 @@ flowchart LR
 - **Photo models tested on other people's photos.** Nine small disease models, with the accuracy each one kept in a new place.
   Models that did badly there were left out or marked "unsure".
 - **MCP tools for a personal assistant.** 26 tools that read the farm, and one that can add a reminder. Nothing else can be changed.
+- **Scored, not assumed.** [Evals](docs/AI.md#evals) ask the assistant real questions about an invented farm: does it use the
+  right tool, give the right figure, make nothing up and ignore instructions hidden in a note? The tools themselves answer
+  34 of 34 checks correctly, and the run fails if a score drops.
 - **Private by design.** Names are left out and the location is rounded before anything is sent.
 
 **[How the AI works, and what I learned building it →](docs/AI.md)**
@@ -101,7 +104,7 @@ Money is kept in whole paise or pence, never in decimals. Entries are cancelled,
 | [Installing](docs/INSTALL.md) | Windows, Android, pairing, updating, removing |
 | [Walkthrough](docs/WALKTHROUGH.md) | Every part of the app, with pictures |
 | [Everything it does](docs/FEATURES.md) | The full list |
-| [How the AI works](docs/AI.md) | Design, safeguards, measured accuracy, limits |
+| [How the AI works](docs/AI.md) | Design, safeguards, measured accuracy, evals, limits |
 | [Setting up the AI](docs/AGENT.md) | Your own model, a Claude key, or your own agent |
 | [Your own assistant](docs/ASSISTANT.md) | The MCP tools |
 | [The photo models](recogniser/README.md) | Accuracy, setup and photo credits |
