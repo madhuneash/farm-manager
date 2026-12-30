@@ -10,7 +10,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** A refusal or failure to show the user, in plain words. */
-class ApiError(message: String, val status: Int = 0) : IOException(message)
+class ApiError(message: String, val status: Int = 0, val code: String = "", val most: Long = 0) : IOException(message)
 
 /**
  * Talks to the Farm Manager engine running on this phone, through the same REST API the web app uses.
@@ -86,6 +86,9 @@ class Api(private val base: String, private val localToken: String, var session:
             .put("subject_type", subjectType).put("subject_id", subjectId).put("type", "production").put("date", today)
             .put("data", JSONObject().put("product", product).put("qty", qty)))
 
+    /** The website shop, which the laptop answers: slower than the phone's own engine. [path] is what follows /shop. */
+    suspend fun shop(method: String, farm: String, path: String, body: JSONObject? = null): String = call(method, "/api/farms/$farm/shop$path", body, timeout = 150_000)
+
     suspend fun getArray(path: String): JSONArray = JSONArray(get(path))
     suspend fun getObject(path: String): JSONObject = JSONObject(get(path))
     suspend fun delete(path: String): String = call("DELETE", path, null)
@@ -95,7 +98,7 @@ class Api(private val base: String, private val localToken: String, var session:
     suspend fun bytes(path: String): ByteArray = withContext(Dispatchers.IO) {
         val c = URL(base.trimEnd('/') + path).openConnection() as HttpURLConnection
         c.connectTimeout = 5_000
-        c.readTimeout = 20_000
+        c.readTimeout = 60_000 // the shop's pictures and invoices come from the laptop
         c.setRequestProperty("X-Requested-With", "farm-manager")
         session?.let { c.setRequestProperty("Cookie", "fm_session=$it") }
         val status = c.responseCode
@@ -128,7 +131,8 @@ class Api(private val base: String, private val localToken: String, var session:
 
     private fun failure(c: HttpURLConnection, status: Int): ApiError {
         val text = runCatching { c.errorStream?.bufferedReader()?.use { it.readText() } }.getOrNull()
-        return ApiError(errorMessage(text, status), status)
+        val o = runCatching { JSONObject(text ?: "") }.getOrNull()
+        return ApiError(errorMessage(text, status), status, o?.optString("code").orEmpty(), o?.optLong("most") ?: 0)
     }
 
     companion object {

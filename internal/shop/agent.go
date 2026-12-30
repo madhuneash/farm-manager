@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -181,6 +182,15 @@ func (s *Service) look(ctx context.Context, sh Shop) error {
 			a.Title, a.Detail = title+" is in customers' carts, but the farm no longer has it", "It can't be paid for unless the stock comes back."
 		case p.Why == "More were sold on the website than the farm's records still have" || p.Why == "More was sold on the website than the farm has logged":
 			a.Title, a.Detail = title+": the stock doesn't add up", p.Why+". Check the count on the farm's own page."
+		case p.Expired:
+			a.Key, a.Level = "expired-"+pool, "warn"
+			a.Title, a.Detail = title+" expired and is off the website", "It comes back by itself when you log fresh."
+		case p.Limit != nil && *p.Limit > p.OnFarm && p.OnFarm > 0:
+			a.Key, a.Level = "fewer-"+pool, "warn"
+			a.Title, a.Detail = title+": fewer on the farm than you put on sale", "Your records have "+strings.TrimSuffix(amount(p.OnFarm, p.Unit), " ×")+", so only that is sold."
+		case p.Soon > 0 && p.OnHand > 0:
+			a.Key, a.Level = "soon-"+pool, "warn"
+			a.Title, a.Detail = title+" expires soon", strings.TrimSuffix(amount(p.Soon, p.Unit), " ×")+" must go by "+niceDate(addDays(today, soonDays(p.ShelfDays)))+"."
 		default:
 			return nil
 		}

@@ -24,6 +24,10 @@ type Pool struct {
 	Held      int64  `json:"held"`    // in carts now
 	OnFarm    int64  `json:"on_farm"` // what the farm's records say, before the limit
 	Why       string `json:"why,omitempty"`
+	UseBy     string `json:"use_by,omitempty"`  // the oldest stock's last good day
+	Soon      int64  `json:"soon,omitempty"`    // how much of it is near its end
+	Expired   bool   `json:"expired,omitempty"` // the newest stock went past its time, and nothing fresh is left
+	gone      []lot  // what expired unsold
 }
 
 // Free is what can still be put in a cart.
@@ -87,6 +91,16 @@ func (s *Service) pools(ctx context.Context, q queryer, farmID string, ids ...st
 
 // count works out what one pool has.
 func (s *Service) count(ctx context.Context, q queryer, farmID string, p *Pool) error {
+	if err := s.countAll(ctx, q, farmID, p); err != nil {
+		return err
+	}
+	if p.Limit != nil { // the farmer chose to sell only some
+		p.OnHand = min(p.OnHand, *p.Limit)
+	}
+	return nil
+}
+
+func (s *Service) countAll(ctx context.Context, q queryer, farmID string, p *Pool) error {
 	if !p.counted() {
 		return s.countLots(ctx, q, farmID, p)
 	}
@@ -102,9 +116,6 @@ func (s *Service) count(ctx context.Context, q queryer, farmID string, p *Pool) 
 	p.OnHand = max(0, n-waiting)
 	if waiting > n && why == "" {
 		p.Why = "More were sold on the website than the farm's records still have"
-	}
-	if p.Limit != nil {
-		p.OnHand = min(p.OnHand, *p.Limit)
 	}
 	return nil
 }
@@ -185,8 +196,28 @@ func (s *Service) countLots(ctx context.Context, q queryer, farmID string, p *Po
 	if err != nil {
 		return err
 	}
-	var over int64
-	p.OnHand, over = left(in, out, p.ShelfDays, s.Farms.Today())
+	today := s.Farms.Today()
+	sum, over, rest := left(in, out, p.ShelfDays, today)
+	p.OnHand = sum
+	for i, l := range rest {
+		end := addDays(l.date, p.ShelfDays)
+		switch {
+		case p.ShelfDays == 0 || l.qty == 0:
+		case end < today:
+			p.gone = append(p.gone, l)
+			p.Expired = i == len(rest)-1 && sum == 0
+		default:
+			if p.UseBy == "" {
+				p.UseBy = end
+			}
+			if end <= addDays(today, soonDays(p.ShelfDays)) {
+				p.Soon += l.qty
+			}
+		}
+	}
+	if p.Expired {
+		p.Why = "Past its " + itoa(int64(p.ShelfDays)) + " days, so it is off the website until you log fresh"
+	}
 	if over > 0 {
 		p.Why = "More was sold on the website than the farm has logged"
 	}
@@ -194,8 +225,8 @@ func (s *Service) countLots(ctx context.Context, q queryer, farmID string, p *Po
 	return nil
 }
 
-// left is what remains fresh, and how much of what went out was never logged as coming in.
-func left(in, out []lot, shelf int, today string) (sum, over int64) {
+// left is what remains fresh, how much of what went out was never logged as coming in, and what is left of each lot, oldest first.
+func left(in, out []lot, shelf int, today string) (sum, over int64, rest []lot) {
 	sort.SliceStable(in, func(i, j int) bool { return in[i].date < in[j].date })
 	sort.SliceStable(out, func(i, j int) bool { return out[i].date < out[j].date })
 	fresh := func(l lot, on string) bool { return shelf == 0 || on <= addDays(l.date, shelf) }
@@ -228,7 +259,7 @@ func left(in, out []lot, shelf int, today string) (sum, over int64) {
 			sum += l.qty
 		}
 	}
-	return sum, over
+	return sum, over, in
 }
 
 // logged is what the farm recorded for a pool: eggs, milk, harvests, honey. Milk and eggs from animals under
@@ -275,33 +306,27 @@ func (s *Service) logged(ctx context.Context, q queryer, farmID string, p *Pool)
 }
 
 // SetStock makes a listing's stock the given number of its units, or with units nil lets the farm's own count decide.
-func (s *Service) SetStock(ctx context.Context, farmID, userID, listingID string, units *int64, note string) error {
+// What is counted by hand (made is then the day it was made, today if empty) can be raised; the rest never goes above the
+// farm's records.
+func (s *Service) SetStock(ctx context.Context, farmID, userID, listingID string, units *int64, note string, made ...string) error {
 	if units != nil && (*units < 0 || *units > 1e7) {
 		return farm.Invalid("enter how many are for sale")
 	}
 	note = clip(note, 200)
 	return s.changed(ctx, farmID, func(tx *sql.Tx) error {
-		l, err := s.listing(ctx, tx, farmID, listingID)
+		l, p, err := s.onePool(ctx, tx, farmID, listingID)
 		if err != nil {
 			return err
-		}
-		if len(l.Parts) != 1 {
-			return farm.Invalid("a bundle's stock follows what is in it: change those instead")
 		}
 		part := l.Parts[0]
-		ps, err := s.pools(ctx, tx, farmID, part.PoolID)
-		if err != nil {
-			return err
-		}
-		p := ps[part.PoolID]
 		before := p.OnHand / part.Qty
 		detail := l.Title + ": back to the farm's own count"
-		if p.counted() {
+		if p.Kind != "manual" {
 			var limit any
 			if units != nil {
 				limit = *units * part.Qty
 				if *units*part.Qty > p.OnFarm {
-					return farm.Invalid("the farm's records have only %d: add more there first", p.OnFarm/part.Qty)
+					return over(p, part.Qty)
 				}
 			}
 			if _, err := tx.ExecContext(ctx, `UPDATE shop_pools SET limit_base=? WHERE id=?`, limit, p.ID); err != nil {
@@ -311,9 +336,24 @@ func (s *Service) SetStock(ctx context.Context, farmID, userID, listingID string
 			if units == nil {
 				return farm.Invalid("enter how many are for sale")
 			}
+			day := s.Farms.Today()
+			if len(made) > 0 && made[0] != "" {
+				if _, err := farm.ParseDate(made[0]); err != nil {
+					return err
+				}
+				if day = made[0]; day > s.Farms.Today() {
+					return farm.Invalid("the day it was made can't be in the future")
+				}
+				if p.ShelfDays > 0 && addDays(day, p.ShelfDays) < s.Farms.Today() {
+					return farm.Invalid("made then, it is already past its %d days", p.ShelfDays)
+				}
+			}
 			if d := *units*part.Qty - p.OnHand; d != 0 {
+				if d < 0 {
+					day = s.Farms.Today()
+				}
 				if _, err := tx.ExecContext(ctx, `INSERT INTO shop_stock_moves(id,farm_id,pool_id,qty_base,date,note,user_id,at_ms) VALUES (?,?,?,?,?,?,?,?)`,
-					farm.NewID(), farmID, p.ID, d, s.Farms.Today(), note, userID, s.ms()); err != nil {
+					farm.NewID(), farmID, p.ID, d, day, note, userID, s.ms()); err != nil {
 					return err
 				}
 			}

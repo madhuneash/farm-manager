@@ -26,6 +26,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             waitForNightCheck(api)
             try { IrrigationNotice.check(applicationContext, api) } catch (e: Exception) { /* try again next turn */ }
             try { HealthNotice.check(applicationContext, api) } catch (e: Exception) { /* try again next turn */ }
+            try { ShopNotice.check(applicationContext, api) } catch (e: Exception) { /* try again next turn */ }
             try { planReminders(api) } catch (e: Exception) { /* try again next turn */ }
             Result.success()
         } catch (e: Exception) {

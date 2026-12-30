@@ -141,6 +141,9 @@ type Candidate struct {
 	SubjectTyp string `json:"subject_type,omitempty"`
 	SubjectID  string `json:"subject_id,omitempty"`
 	Price      *int64 `json:"market_minor,omitempty"` // the farm's selling price for one kg, litre or egg
+	OnFarm     int64  `json:"on_farm"`                // how much the farm's records have, in pieces, grams or millilitres
+	Usual      *Shelf `json:"usual,omitempty"`        // how long it usually keeps
+	Why        string `json:"why,omitempty"`          // why there is none
 }
 
 func liveCategory(sp catalog.Species) string {
@@ -372,7 +375,66 @@ func (s *Service) Candidates(ctx context.Context, sh Shop) ([]Candidate, error) 
 	if hives > 0 {
 		out = append(out, Candidate{Group: "Coming up (pre-order)", Label: "The next honey harvest", Title: "Farm honey (next harvest)", Category: "honey", UnitLabel: "500 g", Source: Source{Kind: "manual", Unit: "g", Qty: 500}, PreorderOn: addDays(s.Farms.Today(), 30)})
 	}
+	for i := range out {
+		c := &out[i]
+		if u := UsualShelf(c.Source.Kind, s.cropID(ctx, s.DB, &Pool{SourceID: c.Source.ID, Product: c.Source.Product}), c.Title, c.Category); u.Days > 0 {
+			c.Usual = &u
+		}
+		if c.Source.Kind == "manual" {
+			continue
+		}
+		// As the pool would be, were it put on sale now.
+		p := Pool{Kind: c.Source.Kind, SourceID: c.Source.ID, Product: c.Source.Product, Unit: kindUnit[c.Source.Kind]}
+		if c.Usual != nil {
+			p.ShelfDays = c.Usual.Days
+		}
+		p.Since = addDays(s.Farms.Today(), -p.ShelfDays)
+		err := s.DB.QueryRowContext(ctx, `SELECT id,shelf_days,since FROM shop_pools WHERE farm_id=? AND kind=? AND source_id=? AND product=?`, sh.FarmID, p.Kind, p.SourceID, p.Product).Scan(&p.ID, &p.ShelfDays, &p.Since)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+		if err := s.countAll(ctx, s.DB, sh.FarmID, &p); err != nil {
+			return nil, err
+		}
+		c.OnFarm, c.Why = p.OnFarm, p.Why
+		if p.counted() {
+			c.OnFarm = p.OnHand // less what the website sold and hasn't handed over
+		}
+	}
 	return out, nil
+}
+
+// Sales sums up what the website sold in the last days, best sellers first. Refunded orders don't count.
+func (s *Service) Sales(ctx context.Context, farmID string, days int) (Sales, error) {
+	t := Sales{Days: days, Top: []Sold{}}
+	since := s.ms() - int64(days)*24*3600*1000
+	const real = `o.farm_id=? AND o.created_ms>=? AND o.status NOT IN ('awaiting_payment','cancelled','refunded')`
+	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*),COALESCE(SUM(o.paid_minor-(SELECT COALESCE(SUM(r.amount_minor),0) FROM shop_refunds r WHERE r.order_id=o.id)),0),COALESCE(SUM(o.test),0) FROM shop_orders o WHERE `+real, farmID, since).Scan(&t.Orders, &t.Paid, &t.Tests); err != nil {
+		return t, err
+	}
+	return t, each(ctx, s.DB, func(scan func(...any) error) error {
+		var x Sold
+		err := scan(&x.Title, &x.Unit, &x.Qty, &x.Minor)
+		t.Top = append(t.Top, x)
+		return err
+	}, `SELECT i.title,i.unit_label,SUM(i.qty) n,SUM(i.qty*i.price_minor) m FROM shop_order_items i JOIN shop_orders o ON o.id=i.order_id WHERE `+real+` GROUP BY i.listing_id,i.title,i.unit_label ORDER BY m DESC LIMIT 5`, farmID, since)
+}
+
+// Sales is how the website did.
+type Sales struct {
+	Days   int    `json:"days"`
+	Orders int64  `json:"orders"`
+	Paid   int64  `json:"paid_minor"`
+	Tests  int64  `json:"tests"` // of the orders, how many were test payments
+	Top    []Sold `json:"top"`
+}
+
+// Sold is one product's sales.
+type Sold struct {
+	Title string `json:"title"`
+	Unit  string `json:"unit_label"`
+	Qty   int64  `json:"qty"`
+	Minor int64  `json:"amount_minor"`
 }
 
 func keys(m map[string]bool) []string {

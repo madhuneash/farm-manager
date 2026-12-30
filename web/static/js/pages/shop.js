@@ -16,9 +16,29 @@ const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", 
 
 function formModal(title, icon, fields, text, save, done, wide) {
   const err = h("p", { class: "error-text", role: "alert" }), btn = h("button", { class: "btn primary" }, text);
-  const form = h("form", { class: "form", onsubmit: (e) => { e.preventDefault(); err.textContent = ""; busy(btn, async () => { try { await save(formData(form), form); m.close(); if (done) toast(done); rerender(); } catch (ex) { err.textContent = ex.message; } }); } }, fields, err, h("div", { class: "modal-foot" }, btn));
+  const form = h("form", { class: "form", onsubmit: (e) => { e.preventDefault(); err.textContent = ""; busy(btn, async () => { try { await save(formData(form), form); m.close(); if (done) toast(done); rerender(); } catch (ex) { if (ex.data?.code === "over_logged") overLogged(ex.data.most, form); else err.textContent = ex.message; } }); } }, fields, err, h("div", { class: "modal-foot" }, btn));
   const m = modal({ title, icon, body: form, wide });
   return m;
+}
+// overLogged warns when more is asked for than the farm has logged, and offers the most there is.
+async function overLogged(most, form) {
+  const box = form.elements.units, asked = box?.value;
+  if (!most) return void await confirmBox("More than you have logged", "Your records have none to sell now. Log it on the farm first, then put it on sale.", "OK", "Close");
+  if (await confirmBox("More than you have logged", `You asked to sell ${asked}, but your records have enough for only ${most}. Sell ${most}, or log more on the farm first.`, `Sell ${most}`, "Change the number")) { box.value = String(most); form.requestSubmit(); } else box?.focus();
+}
+const tooMany = (most) => Object.assign(new Error("More than you have logged."), { data: { code: "over_logged", most } });
+const poolText = (n, unit) => unit === "g" ? (n >= 1000 ? `${+(n / 1000).toFixed(2)} kg` : `${n} g`) : unit === "ml" ? (n >= 1000 ? `${+(n / 1000).toFixed(2)} litres` : `${n} ml`) : String(n);
+const unitOf = (kind) => kind === "milk" ? "ml" : ["crop", "honey", "store"].includes(kind) ? "g" : "piece";
+const LOTS = ["eggs", "milk", "crop", "honey", "manual"]; // used up and going off; the rest is counted on the farm
+const usual = (u) => u?.days ? h("p", { class: "muted small" }, `⏳ Usually keeps ${u.days} days ${u.where}. `, u.source ? h("a", { href: u.source, target: "_blank", rel: "noopener" }, "From a published guide") : "This is a typical figure.") : null;
+const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+// howMany: all of it, or a number chosen by the farmer, never more than is logged.
+function howMany(most, all, value, lots, unit = "") {
+  const box = field("units", `How many to sell${unit ? ` (${unit})` : ""}`, { type: "number", min: 0, step: 1, inputmode: "numeric", value: String(value), hint: most() == null ? "" : `At most ${most()}` });
+  const show = () => { box.style.display = pick.querySelector("[name=sell]").value === "all" ? "none" : ""; };
+  const pick = h("div", null, field("sell", "Sell", { value: all ? "all" : "some", options: [["all", lots ? "All I log" : "All of them"], ["some", "Only some"]] }));
+  pick.querySelector("[name=sell]").onchange = show; show();
+  return [h("div", { class: "two" }, pick, box), box];
 }
 function act(text, fn, done, cls = "") { const b = h("button", { class: "btn small " + cls }, text); b.onclick = () => busy(b, async () => { try { await fn(); toast(done); rerender(); } catch (ex) { toast(ex.message, "bad"); } }); return b; }
 
@@ -35,10 +55,11 @@ export async function shopPage(el) {
   if (tab === "orders") await orders(el, d, q.get("order"));
   else if (tab === "log") await log(el, d);
   else if (tab === "setup" && isManager()) setup(el, d);
-  else products(el, d);
+  else { if (d.sales?.orders) el.append(sales(d.sales)); products(el, d); }
   if (isManager() && (q.get("add") || q.get("about"))) { history.replaceState(null, "", "#/shop"); publish(d, q.get("about") || ""); }
 }
 const note = (text) => h("div", { class: "card small", style: { marginBottom: "14px" } }, "ℹ️ " + text);
+const sales = (s) => h("div", { class: "card", style: { marginBottom: "14px" } }, h("h2", null, `Sold in ${s.days} days`), line("Paid", money(s.paid_minor, cur())), line("Orders", String(s.orders)), s.top.map((x) => line(`${x.qty} × ${x.title}`, money(x.amount_minor, cur()))), s.tests ? h("p", { class: "muted small" }, `${s.tests} of these were test orders.`) : null);
 const alerts = (list, d) => h("div", { class: "card", style: { marginBottom: "14px" } }, h("h2", null, "👀 Needs a look"), h("div", { class: "list" }, list.map((a) => h("a", { class: "item", href: a.order_id ? "#/shop?tab=orders&order=" + a.order_id : "#/shop" }, h("span", { class: "ico" }, a.level === "alert" ? "🚨" : "⚠️"), h("div", { class: "main-text" }, h("div", { class: "title" }, a.title), h("div", { class: "meta wrap" }, a.detail))))));
 
 // ---------- Products and stock ----------
@@ -48,25 +69,49 @@ const ICONS = { produce: "🥕", dairy: "🥛", eggs: "🥚", poultry: "🐔", m
 const body = (l, change) => { const o = {}; for (const k of ["title", "description", "care", "category", "unit_label", "price_minor", "deposit_minor", "tax_bp", "hsn", "max_per_cart", "status", "preorder_on", "subject_type", "subject_id", "reserved_note"]) o[k] = l[k]; return { ...o, ...change }; };
 
 function products(el, d) {
-  if (!d.listings.length) return void el.append(h("div", { class: "card" }, empty("🛒", "Nothing is on the website yet. Choose an animal, a crop, eggs or anything else, and its stock follows your farm records.", isManager() ? h("button", { class: "btn primary", onclick: () => publish(d) }, "＋ Sell something") : null)));
+  if (!d.listings.length) return void el.append(h("div", { class: "card" }, empty("🛒", "Nothing is on the website yet. Choose an animal, a crop, eggs or anything else, and say how many to sell.", isManager() ? h("button", { class: "btn primary", onclick: () => publish(d) }, "＋ Sell something") : null)));
   el.append(h("div", { class: "grid cols-3" }, d.listings.map((l) => {
     const on = l.status === "live", put = (change) => () => api.put(at("/listings/" + l.id), body(l, change));
     return h("div", { class: "card" }, h("div", { class: "row" }, thumb(l, ICONS[l.category]), h("div", { style: { flex: 1, minWidth: 0 } }, h("h3", { style: { margin: 0 } }, l.title), h("div", { class: "faint small" }, `${l.price ? money(l.price, cur()) : "No price yet"} / ${l.unit_label}`)),
-      h("span", { class: "pill plain" + (on ? l.available ? " active" : " served" : " sold") }, on ? l.available ? "For sale" : "Sold out" : "Paused")),
-      line("Free to buy", String(l.available), l.available ? "ok-text" : "warn-text"), l.held ? line("In carts now", String(l.held)) : null, l.waiting ? line("Waiting to be told", String(l.waiting)) : null, l.preorder_on ? line("Pre-order, ready around", fmtDate(l.preorder_on)) : null,
+      h("span", { class: "pill plain" + (!on ? " sold" : l.available ? " active" : " served") }, !on ? "Paused" : l.expired ? "Expired" : l.reserved_note ? "Reserved" : l.available ? "For sale" : "Sold out")),
+      line("Free to buy", String(l.available), l.available ? "ok-text" : "warn-text"), l.held ? line("In carts now", String(l.held)) : null, l.waiting ? line("Waiting to be told", String(l.waiting)) : null, l.parts.length === 1 && l.parts[0].kind !== "manual" && l.on_farm > l.stock ? line("Your records have enough for", String(l.on_farm)) : null,
+      l.preorder_on ? line("Pre-order, ready around", fmtDate(l.preorder_on)) : l.use_by ? line("Best before", fmtDate(l.use_by), l.soon ? "warn-text" : "") : null, l.soon ? h("p", { class: "small warn-text" }, `⏳ ${l.soon} expire soon`) : null,
       l.why ? h("p", { class: "small warn-text" }, l.why) : null, !l.price ? h("p", { class: "small warn-text" }, "Customers can't see it until it has a price.") : null,
-      isManager() ? h("div", { class: "row", style: { marginTop: "10px", flexWrap: "wrap" } }, l.parts.length === 1 ? h("button", { class: "btn small primary", onclick: () => stockModal(l) }, "🔢 Stock") : null, h("button", { class: "btn small", onclick: () => editModal(d, l) }, "✏️ Edit"),
+      isManager() ? h("div", { class: "row", style: { marginTop: "10px", flexWrap: "wrap" } }, l.parts.length === 1 ? h("button", { class: "btn small primary", onclick: () => stockModal(l) }, "🔢 How many") : null, h("button", { class: "btn small", onclick: () => editModal(d, l) }, "✏️ Edit"),
         act(on ? "⏸ Pause" : "▶ Put on sale", put({ status: on ? "paused" : "live" }), on ? "Taken off the website" : "On the website"),
         l.reserved_note ? act("Free again", put({ reserved_note: "" }), "For sale again") : h("button", { class: "btn small", onclick: () => formModal("Reserve " + l.title, "🔖", [field("note", "Who is it kept for?", { required: true })], "Reserve", (f) => put({ reserved_note: f.note })(), "Reserved: nobody else can buy it") }, "🔖 Reserve")) : null);
   })));
 }
 
 function stockModal(l) {
-  const p = l.parts[0], farmCount = !["eggs", "milk", "crop", "honey", "manual"].includes(p.kind);
-  const how = { manual: "You keep this count yourself.", eggs: "New eggs you log are added by themselves.", milk: "New milk you log is added by itself.", crop: "New harvests you log are added by themselves.", honey: "New honey harvests are added by themselves." }[p.kind] || "Follows your farm records. Set a lower number to sell only some of them.";
-  const m = formModal("Stock of " + l.title, "🔢", [h("p", { class: "muted" }, how), field("units", `For sale now (${l.unit_label})`, { type: "number", min: 0, step: 1, required: true, inputmode: "numeric", value: String(l.stock), hint: l.held ? `${l.held} of these are in customers' carts.` : "" }), field("note", "Why (optional)", { placeholder: "Used at home, restocked…" }),
-    p.limit != null && farmCount ? h("button", { class: "btn", type: "button", onclick: (e) => busy(e.target, async () => { try { await api.put(at(`/listings/${l.id}/stock`), { units: null, note: "" }); m.close(); toast("Follows your farm records"); rerender(); } catch (ex) { toast(ex.message, "bad"); } }) }, "Sell all the farm has") : null],
-    "Save", (f) => api.put(at(`/listings/${l.id}/stock`), { units: whole(f.units, "the number"), note: f.note }), "Stock updated on the website");
+  const p = l.parts[0], manual = p.kind === "manual", lots = LOTS.includes(p.kind);
+  const [both] = howMany(() => manual ? null : l.on_farm, !manual && p.limit == null, l.stock, lots, l.unit_label);
+  const next = (fn) => (e) => { m.close(); fn(l, p); };
+  const m = formModal("How many of " + l.title, "🔢", [h("p", { class: "muted" }, manual ? "You keep this count yourself." : `Your records have enough for ${l.on_farm}.`), manual ? field("units", `For sale now (${l.unit_label})`, { type: "number", min: 0, step: 1, required: true, inputmode: "numeric", value: String(l.stock) }) : both,
+    manual ? field("made_on", "New ones were made on", { type: "date", max: today(), value: today() }) : null,
+    l.held ? h("p", { class: "muted small" }, `${l.held} of these are in customers' carts.`) : null,
+    lots && p.shelf_days ? h("p", { class: "muted small" }, `⏳ Comes off the website after ${p.shelf_days} days.` + (l.use_by ? ` The oldest is best before ${fmtDate(l.use_by)}.` : "")) : null,
+    lots ? h("div", { class: "row", style: { flexWrap: "wrap" } }, h("button", { class: "btn", type: "button", onclick: next(outModal) }, l.expired ? "🧹 Clear away what expired" : "➖ Used or broken"), h("button", { class: "btn", type: "button", onclick: next(shelfModal) }, "⏳ Expiry")) : null],
+    "Save", (f) => {
+      const all = !manual && f.sell === "all", n = all ? null : whole(f.units || "-", "how many are for sale");
+      if (!all && !manual && n > l.on_farm) throw tooMany(l.on_farm);
+      return api.put(at(`/listings/${l.id}/stock`), { units: n, note: "", made_on: manual && n > l.stock ? f.made_on : "" });
+    }, "Stock updated on the website");
+}
+
+function outModal(l, p) {
+  const base = p.unit === "piece" ? 1 : 1000, unit = { g: "Kg", ml: "Litres" }[p.unit] || "How many";
+  formModal(l.expired ? "Clear away what expired" : "Used or broken", "➖", l.expired ? h("p", null, "Everything left is past its date. This takes it out of the count, so your stock is right again.") : [h("p", { class: "muted" }, "Take out what didn't go to a customer, so the website doesn't sell it. The oldest goes first."),
+    h("div", { class: "two" }, field("qty", unit, { type: "number", min: 0, step: base === 1 ? 1 : "any", required: true, inputmode: "decimal" }), field("why", "Why", { options: ["Used at home", "Broken or spoiled", "Sold elsewhere", "Given away"].map((x) => [x, x]) }))],
+    "Save", async (f) => {
+      try { await api.post(at(`/listings/${l.id}/out`), { qty: l.expired ? 0 : Math.round(Number(f.qty) * base), why: f.why || "", expired: !!l.expired }); }
+      catch (ex) { throw new Error(ex.message); } // the message itself says how much there is
+    }, "Stock updated on the website");
+}
+
+function shelfModal(l, p) {
+  formModal("Expiry", "⏳", [h("p", null, "How many days does it stay good, the way you keep it? When the time is over it comes off the website by itself, and it comes back when you log fresh."), usual(l.usual),
+    field("days", "Days", { type: "number", min: 0, max: 3650, step: 1, required: true, value: String(p.shelf_days), hint: p.kind === "manual" ? "0 = it doesn't expire" : "" })], "Save", (f) => api.put(at(`/listings/${l.id}/shelf`), { days: whole(f.days, "the days") }), "Saved");
 }
 
 // publish picks what to sell: something from the farm's records, something counted by hand, or a box of other products.
@@ -85,7 +130,7 @@ async function publish(d, about = "") {
     const out = []; let group = "";
     for (const c of list.filter((x) => (x.label + x.title).toLowerCase().includes(word.toLowerCase()))) {
       if (c.group !== group) out.push(h("h4", null, group = c.group));
-      out.push(h("button", { class: "item", type: "button", onclick: () => { m.close(); const l = d.listings.find((x) => x.id === c.listing_id); editModal(d, l || null, c); } }, h("span", { class: "ico" }, c.icon || ICONS[c.category]), h("div", { class: "main-text" }, h("div", { class: "title" }, c.label), c.listing_id ? h("div", { class: "meta" }, "Already on the website") : null)));
+      out.push(h("button", { class: "item", type: "button", onclick: () => { m.close(); const l = d.listings.find((x) => x.id === c.listing_id); editModal(d, l || null, c); } }, h("span", { class: "ico" }, c.icon || ICONS[c.category]), h("div", { class: "main-text" }, h("div", { class: "title" }, c.label), h("div", { class: "meta wrap" }, c.listing_id ? "Already on the website" : c.source.kind === "manual" ? "" : c.on_farm ? "Logged: " + poolText(c.on_farm, unitOf(c.source.kind)) : c.why || "None logged yet"))));
     }
     clear(rows).append(...(out.length ? out : [h("p", { class: "muted" }, "Nothing matches.")]));
   };
@@ -104,13 +149,20 @@ function editModal(d, l, c = null) {
   const photos = h("div", { class: "row", style: { flexWrap: "wrap" } });
   const drawPhotos = (ids) => clear(photos).append(...ids.map((id) => h("div", null, h("img", { src: at("/photos/" + id), alt: "", style: { width: "92px", height: "92px", objectFit: "cover", borderRadius: "10px", display: "block" } }), h("button", { class: "btn ghost small", type: "button", onclick: async () => { if (await confirmBox("Remove this photo from the website?", "", "Remove")) try { await api.del(at("/photos/" + id)); drawPhotos(ids = ids.filter((x) => x !== id)); } catch (ex) { toast(ex.message, "bad"); } } }, "Remove"))));
   drawPhotos(l?.photos || []);
+  const only = ["animal", "houseplant"].includes(src?.kind), counted = src && !byHand && !only;
+  let sizeBox = null;
+  const each = () => base ? Math.round(Number(sizeBox?.querySelector("input").value || 0) * base[1]) : 1, most = () => each() > 0 ? Math.floor(c.on_farm / each()) : 0;
+  if (base) { sizeBox = field("size", base[0], { type: "number", min: 0, step: "any", required: true, value: String(src.qty / base[1]) }); sizeBox.addEventListener("input", () => { const t = amounts?.[1].querySelector(".hint"); if (t) t.textContent = `At most ${most()}`; }); }
+  const amounts = counted ? howMany(most, true, "", !!base) : null;
   const file = h("input", { type: "file", name: "", accept: "image/*", multiple: true });
   formModal(l ? "Edit " + l.title : "Sell on the website", "🛒", [
     tick("live", "Publish to website", v.status === "live"),
     h("div", { class: "two" }, field("title", "Name customers see", { required: true, value: v.title }), field("category", "Kind", { value: v.category, options: d.categories.map((x) => [x.id, x.name]) })),
-    base ? h("div", { class: "two" }, field("size", base[0], { type: "number", min: 0, step: "any", required: true, value: String(src.qty / base[1]) }), field("unit_label", "Sold as", { required: true, value: v.unit_label, hint: "For example 6 eggs, or 1 kg" })) : field("unit_label", "Sold as", { required: true, value: v.unit_label, hint: "For example each, 500 g jar, or 5 kg bag" }),
+    base ? h("div", { class: "two" }, sizeBox, field("unit_label", "Sold as", { required: true, value: v.unit_label, hint: "For example 6 eggs, or 1 kg" })) : field("unit_label", "Sold as", { required: true, value: v.unit_label, hint: "For example each, 500 g jar, or 5 kg bag" }),
     h("div", { class: "two" }, field("price", `Price (${cur()})`, { inputmode: "decimal", value: plain(v.price_minor), hint: market ? `Empty = your selling price, now ${money(market, cur())}` : "Empty = your price from Selling prices, if it has one" }), field("max", "Most in one cart", { type: "number", min: 1, step: 1, value: String(v.max_per_cart) })),
-    byHand ? field("first", v.preorder_on ? "How many can be ordered ahead" : "How many you have", { type: "number", min: 0, step: 1, required: true, value: "" }) : src && ["eggs", "milk", "crop", "honey"].includes(src.kind) ? h("p", { class: "muted small" }, "Counts what you log from today. If you have more in store, set it with the Stock button afterwards.") : null,
+    byHand ? h("div", { class: "two" }, field("first", v.preorder_on ? "How many can be ordered ahead" : "How many you have", { type: "number", min: 0, step: 1, required: true, value: "" }), v.preorder_on ? null : field("made_on", "Made or packed on", { type: "date", max: today(), value: today() })) : null,
+    counted ? amounts[0] : null, counted && c.why && !c.on_farm ? h("p", { class: "small warn-text" }, c.why) : null,
+    src && c.usual ? h("div", null, usual(c.usual), field("shelf_days", "Yours keeps for how many days? (optional)", { type: "number", min: 0, max: 3650, step: 1, hint: "After that it comes off the website by itself." })) : null,
     field("description", "About it", { type: "textarea", value: v.description }), field("care", "Care or storage", { type: "textarea", value: v.care }),
     h("div", null, h("b", null, "Photos"), photos, file, c?.farm_photo ? tick("farm_photo", "Use the farm's own photo", true) : null),
     h("details", null, h("summary", null, "Deposit, pre-order and tax"), h("div", { class: "form", style: { marginTop: "10px" } }, h("div", { class: "two" }, field("deposit", `Deposit to reserve (${cur()})`, { inputmode: "decimal", value: plain(v.deposit_minor), hint: "The rest is paid on collection" }), field("preorder_on", "Pre-order: ready around", { type: "date", value: v.preorder_on })),
@@ -118,7 +170,10 @@ function editModal(d, l, c = null) {
     l ? h("button", { class: "btn ghost", type: "button", onclick: async (e) => { if (await confirmBox(`Remove ${l.title} from the shop?`, "Past orders keep it. Your farm record isn't touched.", "Remove")) { try { await api.del(at("/listings/" + l.id)); document.querySelector(".modal .x")?.click(); toast("Removed from the shop"); rerender(); } catch (ex) { toast(ex.message, "bad"); } } } }, "🗑 Remove from the shop") : null,
   ], "Save", async (f) => {
     const price = amount(f.price), next = body(v, { title: f.title, category: f.category, unit_label: f.unit_label, price_minor: price || null, deposit_minor: amount(f.deposit), max_per_cart: whole(f.max, "the most in one cart"), description: f.description, care: f.care, preorder_on: f.preorder_on, tax_bp: Math.round(Number(f.tax) * 100), hsn: f.hsn, status: f.live ? "live" : "paused" });
-    const saved = l ? await api.put(at("/listings/" + l.id), next) : await api.post(at("/listings"), { listing: next, from: [{ ...src, ...(base && { qty: Math.round(Number(f.size) * base[1]) }) }], stock: byHand ? whole(f.first, "how many") : 0, farm_photo: f.farm_photo ? c.farm_photo : "" });
+    const sell = counted && f.sell === "some" ? whole(f.units || "-", "how many to sell") : null, older = byHand && !f.preorder_on && f.made_on && f.made_on !== today();
+    if (sell != null && sell > most()) throw tooMany(most());
+    const saved = l ? await api.put(at("/listings/" + l.id), next) : await api.post(at("/listings"), { listing: next, from: [{ ...src, ...(base && { qty: each() }), ...(sell != null && { sell }), ...(f.shelf_days && { shelf_days: whole(f.shelf_days, "the days") }) }], stock: byHand && !older ? whole(f.first, "how many") : 0, farm_photo: f.farm_photo ? c.farm_photo : "" });
+    if (older && whole(f.first, "how many")) try { await api.put(at(`/listings/${saved.id}/stock`), { units: whole(f.first, "how many"), note: "", made_on: f.made_on }); } catch (ex) { toast("Saved, but the count wasn't: " + ex.message, "bad"); }
     for (const one of file.files) try { await api.post(at(`/listings/${saved.id}/photos`), { data: await shrink(one) }); } catch (ex) { toast(`Saved, but ${one.name} wasn't added: ${ex.message}`, "bad"); }
   }, l ? "Saved" : "On the website", true);
 }
@@ -179,7 +234,8 @@ async function orderModal(id) {
     h("div", null, h("h4", null, "Items"), o.items.map((i) => line(`${i.qty} × ${i.title} (${i.unit_label})`, money(i.price_minor * i.qty, c))), o.fee_minor ? line("Delivery", money(o.fee_minor, c)) : null, line("Total", money(o.total_minor, c)), line("Paid", money(o.paid_minor, c), "ok-text"), o.owed_minor ? line("Still to pay", money(o.owed_minor, c), "warn-text") : null, o.refunded_minor ? line("Refunded", money(o.refunded_minor, c)) : null),
     h("div", null, h("h4", null, "What happened"), events(o.events))) });
 }
-const events = (list, withOrder) => h("div", { class: "list" }, list.map((e) => h("div", { class: "item" }, h("div", { class: "main-text" }, h("div", { class: "title" }, withOrder && e.number ? h("a", { href: "#/shop?tab=orders&order=" + e.order_id }, e.number) : null, withOrder && e.number ? " · " : "", e.note || e.status), h("div", { class: "meta" }, `${when(e.at_ms)} · ${e.actor}`)))));
+const DONE = { awaiting_payment: "Waiting for payment", paid: "Payment confirmed", preparing: "Preparing", packed: "Packed", out_for_delivery: "Out for delivery", delivered: "Delivered", cancelled: "Cancelled", refunded: "Refunded" };
+const events = (list, withOrder) => h("div", { class: "list" }, list.map((e) => h("div", { class: "item" }, h("div", { class: "main-text" }, h("div", { class: "title" }, withOrder && e.number ? h("a", { href: "#/shop?tab=orders&order=" + e.order_id }, e.number) : null, withOrder && e.number ? " · " : "", e.note || DONE[e.status] || e.status), h("div", { class: "meta" }, `${when(e.at_ms)} · ${e.actor}`)))));
 
 // ---------- The order agent ----------
 

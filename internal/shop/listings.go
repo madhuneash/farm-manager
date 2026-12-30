@@ -81,6 +81,11 @@ type Listing struct {
 	Waiting   int      `json:"waiting"` // people who asked to be told
 	OnShow    bool     `json:"on_show"` // customers can see it
 	Icon      string   `json:"icon"`    // the sticker shown when there is no photo
+	OnFarm    int64    `json:"on_farm"` // the most the farm's records allow, in this listing's units
+	UseBy     string   `json:"use_by,omitempty"`
+	Soon      int64    `json:"soon,omitempty"`
+	Expired   bool     `json:"expired,omitempty"`
+	Usual     *Shelf   `json:"usual,omitempty"` // how long this kind of food usually keeps
 }
 
 // Part is what one unit of a listing takes from a pool.
@@ -153,6 +158,10 @@ func (s *Service) listings(ctx context.Context, q queryer, farmID, where string,
 		}
 		p := l.Parts[0]
 		query := map[string]string{"animal": `SELECT species_id FROM animals WHERE id=?`, "batch": `SELECT species_id FROM batches WHERE id=?`, "crop": `SELECT crop_id FROM plots WHERE id=?`}[p.Kind]
+		usual := UsualShelf(p.Kind, s.cropID(ctx, q, &Pool{SourceID: p.Source, Product: ps[p.PoolID].Product}), l.Title, l.Category)
+		if usual.Days > 0 {
+			l.Usual = &usual
+		}
 		if query == "" {
 			continue
 		}
@@ -208,7 +217,7 @@ func (s *Service) listings(ctx context.Context, q queryer, farmID, where string,
 
 // stock works out how many of a listing its pools make: a box runs out with the first thing in it.
 func (l *Listing) stock(ps map[string]*Pool) {
-	l.Stock, l.Available = 0, 0
+	l.Stock, l.Available, l.OnFarm, l.Expired, l.UseBy, l.Soon = 0, 0, 0, false, "", 0
 	for i, part := range l.Parts {
 		p := ps[part.PoolID]
 		if p == nil {
@@ -225,6 +234,14 @@ func (l *Listing) stock(ps map[string]*Pool) {
 		if p.Why != "" {
 			l.Why = p.Why
 		}
+		if n := p.OnFarm / part.Qty; i == 0 || n < l.OnFarm {
+			l.OnFarm = n
+		}
+		if p.UseBy != "" && (l.UseBy == "" || p.UseBy < l.UseBy) {
+			l.UseBy = p.UseBy
+		}
+		l.Expired = l.Expired || p.Expired
+		l.Soon += p.Soon / part.Qty
 	}
 	if l.ReservedNote != "" {
 		l.Available, l.Why = 0, "Reserved: "+l.ReservedNote
@@ -252,7 +269,7 @@ func (l *Listing) price(market map[string]farm.MarketPrice, crops map[string]str
 		}
 		l.Price = round(sum)
 	}
-	l.OnShow = l.Status == "live" && l.Price > 0 && len(l.Parts) > 0
+	l.OnShow = l.Status == "live" && l.Price > 0 && len(l.Parts) > 0 && !l.Expired
 }
 
 func marketItem(p Part, crops map[string]string) string {
@@ -326,10 +343,10 @@ type Source struct {
 	Unit      string `json:"unit"`       // for stock entered by hand
 	ShelfDays *int   `json:"shelf_days"` // nil = the usual for the kind
 	PoolID    string `json:"pool_id"`    // an existing pool, for a box or another size
+	Sell      *int64 `json:"sell"`       // how many of the listing to sell; nil = all the farm logs
 }
 
 var kindUnit = map[string]string{"animal": "piece", "batch": "piece", "propagation": "piece", "houseplant": "piece", "store": "g", "eggs": "piece", "milk": "ml", "crop": "g", "honey": "g"}
-var kindShelf = map[string]int{"eggs": 21, "milk": 2, "crop": 5}
 
 var slugDrop = regexp.MustCompile(`[^a-z0-9]+`)
 
@@ -414,16 +431,31 @@ func (s *Service) Create(ctx context.Context, sh Shop, userID string, l Listing,
 			if f.Qty <= 0 || f.Qty > 1e9 {
 				return farm.Invalid("say how much one unit is")
 			}
-			pool, err := s.pool(ctx, tx, sh.FarmID, f)
+			pool, err := s.pool(ctx, tx, sh.FarmID, f, l)
 			if err != nil {
 				return err
+			}
+			if f.Sell != nil && f.Kind != "manual" && f.PoolID == "" && len(from) == 1 {
+				ps, err := s.pools(ctx, tx, sh.FarmID, pool)
+				if err != nil {
+					return err
+				}
+				if *f.Sell < 0 || *f.Sell > 1e7 {
+					return farm.Invalid("enter how many are for sale")
+				}
+				if *f.Sell*f.Qty > ps[pool].OnFarm {
+					return over(ps[pool], f.Qty)
+				}
+				if _, err := tx.ExecContext(ctx, `UPDATE shop_pools SET limit_base=? WHERE id=?`, *f.Sell*f.Qty, pool); err != nil {
+					return err
+				}
 			}
 			if _, err := tx.ExecContext(ctx, `INSERT INTO shop_listing_parts(listing_id,pool_id,qty_base) VALUES (?,?,?) ON CONFLICT DO UPDATE SET qty_base=qty_base+excluded.qty_base`, l.ID, pool, f.Qty); err != nil {
 				return err
 			}
 			if first > 0 && f.Kind == "manual" && f.PoolID == "" {
 				if _, err := tx.ExecContext(ctx, `INSERT INTO shop_stock_moves(id,farm_id,pool_id,qty_base,date,note,user_id,at_ms) VALUES (?,?,?,?,?,'opening stock',?,?)`,
-					farm.NewID(), sh.FarmID, pool, first*f.Qty, s.Farms.Today(), userID, s.ms()); err != nil {
+					farm.NewID(), sh.FarmID, pool, first*f.Qty, max(s.Farms.Today(), l.PreorderOn), userID, s.ms()); err != nil {
 					return err
 				}
 			}
@@ -437,7 +469,7 @@ func (s *Service) Create(ctx context.Context, sh Shop, userID string, l Listing,
 }
 
 // pool finds or makes the pool for a source, checking that it is on this farm.
-func (s *Service) pool(ctx context.Context, tx *sql.Tx, farmID string, f Source) (string, error) {
+func (s *Service) pool(ctx context.Context, tx *sql.Tx, farmID string, f Source, l Listing) (string, error) {
 	var id string
 	if f.PoolID != "" {
 		err := tx.QueryRowContext(ctx, `SELECT id FROM shop_pools WHERE id=? AND farm_id=?`, f.PoolID, farmID).Scan(&id)
@@ -482,8 +514,8 @@ func (s *Service) pool(ctx context.Context, tx *sql.Tx, farmID string, f Source)
 	default:
 		return "", farm.Invalid("unknown stock %q", f.Kind)
 	}
-	shelf := kindShelf[f.Kind]
-	if f.ShelfDays != nil {
+	shelf := UsualShelf(f.Kind, s.cropID(ctx, tx, &Pool{SourceID: f.ID, Product: f.Product}), l.Title, l.Category).Days
+	if f.ShelfDays != nil && !(*f.ShelfDays == 0 && goesOff(f.Kind) && shelf > 0) {
 		shelf = *f.ShelfDays
 	}
 	if shelf < 0 || shelf > 3650 {
@@ -502,8 +534,12 @@ func (s *Service) pool(ctx context.Context, tx *sql.Tx, farmID string, f Source)
 		}
 	}
 	id = farm.NewID()
+	since := s.Farms.Today()
+	if goesOff(f.Kind) {
+		since = addDays(since, -shelf) // what was logged and is still fresh can be sold too
+	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO shop_pools(id,farm_id,kind,source_id,product,unit,shelf_days,since,created_at) VALUES (?,?,?,?,?,?,?,?,?)`,
-		id, farmID, f.Kind, f.ID, f.Product, unit, shelf, s.Farms.Today(), s.Now().UTC().Format("2006-01-02T15:04:05Z"))
+		id, farmID, f.Kind, f.ID, f.Product, unit, shelf, since, s.Now().UTC().Format("2006-01-02T15:04:05Z"))
 	return id, err
 }
 

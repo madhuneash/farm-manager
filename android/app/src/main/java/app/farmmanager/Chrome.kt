@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.EditCalendar
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.BottomSheetDefaults
@@ -76,6 +77,7 @@ private val Tab.vector: ImageVector get() = when (this) {
     Tab.Feed -> Icons.Rounded.Grass
     Tab.Crops -> Icons.Rounded.Forest
     Tab.Planning -> Icons.Rounded.EditCalendar
+    Tab.Shop -> Icons.Rounded.Storefront
 }
 
 /** [sharing] is true when the title has moved up beside these. The sync pill, the privacy eye, the bell and the settings gear, on the right of every page's top bar. */
@@ -145,13 +147,14 @@ internal fun NoticeSheet(m: AppModel, close: () -> Unit) {
     }
 }
 
-/** The five tabs along the bottom. Their words share one size, so none is cut whatever the language or text size. */
+/** The tabs along the bottom. Their words share one size, so none is cut whatever the language or text size. */
 @Composable
 internal fun BottomTabs(m: AppModel) {
     val haptic = rememberHaptic()
     BoxWithConstraints {
         val full = Tab.entries.map { t(it.label).uppercase() }
-        val forms = listOf(full, Tab.entries.map { t(if (it == Tab.Planning) "Plan" else it.label).uppercase() })
+        val forms = listOf(full, Tab.entries.map { t(if (it == Tab.Planning) "Plan" else it.label).uppercase() }) +
+            if (LocalDensity.current.fontScale > 1.4f) listOf(Tab.entries.map { t(when (it) { Tab.Planning -> "Plan"; Tab.Animals -> "Herd"; else -> it.label }).uppercase() }) else emptyList()
         val style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
         val fit = rememberEqualFit(forms, style, maxWidth - 32.dp, 6.dp)
         val words = forms[fit.form]
@@ -159,17 +162,27 @@ internal fun BottomTabs(m: AppModel) {
             Tab.entries.forEachIndexed { i, tab ->
                 val on = m.page == null && m.tab == tab
                 NavigationBarItem(selected = on, onClick = { if (!on) haptic(HapticFeedbackType.SegmentTick); m.openTab(tab) },
-                    icon = { Icon(tab.vector, t(tab.label)) },
+                    // six tabs are narrower than the usual 64 dp highlight, so it is drawn here to fit
+                    icon = { Box(Modifier.clip(CircleShape).background(if (on) Palette.CardHigh else Color.Transparent).padding(horizontal = 12.dp, vertical = 4.dp)) { TabIcon(m, tab, t(tab.label)) } },
                     label = {
                         val laid = remember { arrayOfNulls<TextLayoutResult>(1) }
                         // read out in full; the layout is kept so a test can measure the words
                         Text(words[i], style = style.scaled(fit.scale), maxLines = 1, softWrap = false, onTextLayout = { laid[0] = it },
                             modifier = Modifier.clearAndSetSemantics { contentDescription = t(tab.label); getTextLayoutResult { out -> laid[0]?.let(out::add) ?: false } })
                     },
-                    colors = NavigationBarItemDefaults.colors(indicatorColor = Palette.CardHigh, selectedIconColor = Palette.Platinum,
+                    colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent, selectedIconColor = Palette.Platinum,
                         unselectedIconColor = Muted, selectedTextColor = Palette.Text, unselectedTextColor = Muted))
             }
         }
+    }
+}
+
+/** A tab's picture; the Shop's carries the number of orders to do. */
+@Composable
+private fun TabIcon(m: AppModel, tab: Tab, words: String?, tint: Color = androidx.compose.material3.LocalContentColor.current, size: Modifier = Modifier) {
+    val n = if (tab == Tab.Shop) m.shop.openOrders else 0
+    BadgedBox(badge = { if (n > 0) Badge(containerColor = Palette.Red, contentColor = Color.White) { Text("${minOf(n, 99)}", fontSize = with(LocalDensity.current) { 11.dp.toSp() }, lineHeight = with(LocalDensity.current) { 13.dp.toSp() }) } }) {
+        Icon(tab.vector, words, size, tint = tint)
     }
 }
 
@@ -177,14 +190,14 @@ internal fun BottomTabs(m: AppModel) {
 @Composable
 internal fun SideTabs(m: AppModel) {
     val haptic = rememberHaptic()
-    Column(Modifier.fillMaxHeight().width(84.dp).background(Palette.Deep).navigationBarsPadding().verticalScroll(rememberScrollState()).padding(vertical = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(1.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxHeight().width(84.dp).background(Palette.Deep).navigationBarsPadding().verticalScroll(rememberScrollState()).padding(vertical = 1.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Tab.entries.forEach { tab ->
             val on = m.page == null && m.tab == tab
             Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Palette.CardHigh else Color.Transparent)
-                .selectable(on, role = Role.Tab) { if (!on) haptic(HapticFeedbackType.SegmentTick); m.openTab(tab) }.padding(vertical = 3.dp, horizontal = 4.dp),
+                .selectable(on, role = Role.Tab) { if (!on) haptic(HapticFeedbackType.SegmentTick); m.openTab(tab) }.padding(vertical = 1.dp, horizontal = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(tab.vector, null, tint = if (on) Palette.Platinum else Muted)
+                TabIcon(m, tab, null, if (on) Palette.Platinum else Muted, Modifier.size(20.dp)) // six fit beside a short, wide page
                 FitText(t(tab.label).uppercase(), style = MaterialTheme.typography.labelSmall, color = if (on) Palette.Text else Muted)
             }
         }

@@ -352,7 +352,7 @@ func TestLotsSellOldestFirst(t *testing.T) {
 		{"never spoils", []lot{{"2026-06-03", 12}}, 0, "2027-06-04", 8},
 		{"sold before it was logged", []lot{{"2026-05-30", 3}}, 0, "2026-06-04", 17},
 	} {
-		if got, _ := left(in(), c.out, c.shelf, c.today); got != c.want {
+		if got, _, _ := left(in(), c.out, c.shelf, c.today); got != c.want {
 			t.Errorf("%s: got %d, want %d", c.name, got, c.want)
 		}
 	}

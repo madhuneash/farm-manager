@@ -4,6 +4,9 @@
 
 - **Website shop:** sell from the farm's own records on a website for customers. Stock follows what you log, each item in a cart is
   held for 20 minutes, and paid orders fill in Orders, Buyers and Money. See [docs/SHOP.md](docs/SHOP.md).
+- **Shop on the phone:** a Shop tab with the products, orders, order agent and setup, working live through the laptop. It tells you
+  about new orders, and about food that is close to expiring.
+- **Shop stock:** choose how many to sell, never more than you have logged. Food comes off the website by itself when it expires.
 - **Evals:** the assistant's tools, and how well a model uses them, are scored on an invented farm. See [docs/AI.md](docs/AI.md#evals).
 - **Easier to read:** titles and labels have strong contrast in the day, dusk and night themes, and birds, clouds and the moon no longer hide them.
 - **Quick add, search and dialogs** are solid, with the page dimmed behind them.

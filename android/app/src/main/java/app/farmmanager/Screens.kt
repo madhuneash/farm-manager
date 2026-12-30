@@ -233,6 +233,7 @@ fun MainScreen(m: AppModel) {
                             Box(Modifier.fillMaxSize().enterMotion().testTag("page")) {
                                 when (page) {
                                     is Page.Settings -> SettingsScreen(m)
+                                    is Page.ShopOrder -> ShopOrderScreen(m)
                                     is Page.Identify -> IdentifyScreen(m)
                                     is Page.Reminders -> RemindersScreen(m)
                                     is Page.Feed -> FeedScreen(m)
@@ -266,7 +267,7 @@ fun MainScreen(m: AppModel) {
     if (Ui.quickAdd) quickContext(m)?.let { c -> QuickAdd(m, c) { Ui.quickAdd = false } } ?: run { Ui.quickAdd = false }
 }
 
-/** The five tabs side by side: swipe between them, or tap one below. The model's tab and the pager follow each other. */
+/** The tabs side by side: swipe between them, or tap one below. The model's tab and the pager follow each other. */
 @Composable
 private fun TabPages(m: AppModel) {
     val pager = rememberPagerState(m.tab.ordinal) { Tab.entries.size }
@@ -283,6 +284,7 @@ private fun TabPages(m: AppModel) {
             Tab.Feed -> FeedTabScreen(m)
             Tab.Crops -> CropsScreen(m)
             Tab.Planning -> PlanningScreen(m)
+            Tab.Shop -> ShopScreen(m)
         }
     }
 }
@@ -303,6 +305,7 @@ fun quickContext(m: AppModel): QuickContext? = when (val p = m.page) {
     null -> when (m.tab) {
         Tab.Crops -> when (m.cropsView) { "plots" -> QuickContext(crops = true); "plants" -> QuickContext(plants = true); else -> QuickContext(storeGroup = m.cropsView) }
         Tab.Planning -> QuickContext(planning = true)
+        Tab.Shop -> if (canSetUp(m) && m.shop.data != null && m.shop.view == "products") QuickContext(shop = true) else null
         Tab.Animals -> if (m.species == "bees") QuickContext(bees = true) else if (m.past) null else QuickContext(species = m.species)
         Tab.Today -> QuickContext()
         Tab.Feed -> if (m.feedView == "fodder") QuickContext(storeGroup = "fodder") else QuickContext(feed = true)
@@ -399,6 +402,7 @@ private fun PageTitle(m: AppModel) {
         is Page.Places -> p.species?.let { t("Housing") + " · " + t(speciesName(it)) } ?: t("Sheds and ponds")
         is Page.Planner -> t("Plan a farm")
         is Page.Breeding -> t("Plan breeding")
+        is Page.ShopOrder -> "📦 " + (m.detail?.s("number")?.ifEmpty { null } ?: t("Website order"))
         is Page.Improve -> t(p.what.label) + (if (p.label.isEmpty()) "" else " · " + p.label)
         is Page.Identify -> t("Identify a plant")
         else -> null

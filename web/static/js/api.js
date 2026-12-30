@@ -3,9 +3,10 @@
 const OUTBOX_KEY = "fm.outbox";
 
 export class ApiError extends Error {
-  constructor(status, message) {
+  constructor(status, message, data) {
     super(message);
     this.status = status;
+    this.data = data || {};
   }
 }
 
@@ -22,7 +23,7 @@ async function request(method, path, body) {
   if (text) {
     try { data = JSON.parse(text); } catch { data = { error: text }; }
   }
-  if (!res.ok) throw new ApiError(res.status, (data && data.error) || res.statusText);
+  if (!res.ok) throw new ApiError(res.status, (data && data.error) || res.statusText, data);
   return data;
 }
 

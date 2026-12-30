@@ -359,7 +359,7 @@ func TestPhoneLeavesWebsiteOrdersAlone(t *testing.T) {
 	id := farm.ShopOrderPrefix + farm.NewID()
 	r.exec(`INSERT INTO orders(id,farm_id,customer,phone,item,category,qty,unit,amount_minor,due_on,notes,created_by,created_at) VALUES (?,'f1','Meena','','Honey','other',1,'',35000,'2026-06-02','Website order W1','u1','now')`, id)
 	_, err := r.s.Farms.PayOrder(r.ctx, "f1", "u1", "INR", farm.OrderPayment{ID: farm.NewID(), OrderID: id, AmountMinor: 100, Date: "2026-06-01"})
-	if err == nil || !strings.Contains(err.Error(), "laptop") {
+	if err == nil || !strings.Contains(err.Error(), "Website shop") {
 		t.Fatal("a website order was paid from the phone:", err)
 	}
 }

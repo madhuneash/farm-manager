@@ -642,13 +642,14 @@ type Product struct {
 	Reserved    bool     `json:"reserved"`
 	Awaiting    int64    `json:"awaiting_payment"` // only when none is left
 	Photos      []string `json:"photos"`
-	Icon        string   `json:"icon"` // the sticker shown when there is no photo
+	Icon        string   `json:"icon"`             // the sticker shown when there is no photo
+	UseBy       string   `json:"use_by,omitempty"` // best before, of the oldest in stock
 	Facts       []Fact   `json:"facts,omitempty"`
 }
 
 func asProduct(l *Listing) Product {
 	p := Product{ID: l.ID, Slug: l.Slug, Title: l.Title, Description: l.Description, Care: l.Care, Category: l.Category, UnitLabel: l.UnitLabel, Price: l.Price, Deposit: l.DepositMinor,
-		MaxPerCart: l.MaxPerCart, PreorderOn: l.PreorderOn, Available: l.Available, Reserved: l.ReservedNote != "", Photos: l.Photos, Icon: l.Icon}
+		MaxPerCart: l.MaxPerCart, PreorderOn: l.PreorderOn, Available: l.Available, Reserved: l.ReservedNote != "", Photos: l.Photos, Icon: l.Icon, UseBy: l.UseBy}
 	return p
 }
 

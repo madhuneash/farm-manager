@@ -18,12 +18,28 @@ pages. Until you open it, visitors only see that the shop is closed.
 |---|---|
 | An animal | Its record. It leaves the website when it is sold, sick, in quarantine, dead or reserved |
 | A flock or fish batch | The number alive. You can sell only some of them |
-| Eggs, milk, honey, crops | What you log from the day you publish. Old stock drops out: milk after 2 days, crops after 5, eggs after 21. Milk and eggs inside a medicine's withdrawal days never count |
+| Eggs, milk, honey, crops | What you have logged and is still fresh. Milk and eggs inside a medicine's withdrawal days never count |
 | Young plants, compost | Their own records |
 | Ghee, dressed birds and other things you make | A number you keep |
 | A box | Whatever is in it. It sells out when any part does |
 
-What the family eats isn't logged anywhere, so correct the number with **Stock**. Every change is in the farm's activity log.
+Choose how many to sell with **How many**. It can't be more than your records have: ask for more and a warning offers the most there is.
+What the family eats, breaks or is sold elsewhere isn't logged, so take it out with **Used or broken**. Every change is in the farm's
+activity log.
+
+## Expiry
+
+Food comes off the website by itself when its days are over, and comes back when you log fresh. Customers see the best-before date of the
+oldest in stock. Each product starts with a usual number of days, which you can change under **Expiry**:
+
+| What | Days | From |
+|---|---|---|
+| Eggs | 12, at room temperature | [Vikaspedia](https://en.vikaspedia.in/viewcontent/health/health-campaigns/beware-of-adulteration/egg-quality-and-safety) |
+| Dressed meat and fish | 2, in a fridge | [FoodSafety.gov](https://www.foodsafety.gov/food-safety-charts/cold-food-storage-charts) |
+| Tomato 4; brinjal, okra, beans 7; cucumber 10; carrot, lettuce 14; cabbage, cauliflower 21; pumpkin 60 | kept cool or in a fridge | [Engineering ToolBox](https://www.engineeringtoolbox.com/fruits-vegetables-storage-conditions-d_710.html), at the short end |
+| Milk 2, curd 5, paneer 7, honey 730, and other crops | | typical figures, with no published source found |
+
+These are starting points, not a promise that food is safe. Heat shortens them.
 
 ## The 20-minute hold
 
@@ -36,12 +52,19 @@ A payment that arrives after the hold ended is kept if the stock is still there.
 ## The order agent
 
 Every 15 seconds it releases holds, checks payments, applies finished sales to your records, sends emails, and warns you in **Reminders**
-about late orders and stock that doesn't agree. It follows fixed rules and uses no AI. **Order agent** shows each step and email.
+about late orders, stock that doesn't agree, and food that expires soon. It follows fixed rules and uses no AI. **Order agent** shows each step and email.
 
 ## Who can do what
 
 Owners and managers change products, stock, settings and refunds. Workers see orders and move them along. Animals can't be packed until
 someone confirms their health check, and puppies can't leave before 8 weeks.
+
+## On the phone
+
+The **Shop** tab does everything the laptop page does: choose what to sell and how many, photos from the camera, orders, refunds, the order
+agent and setup. The shop stays on the laptop, so that two buyers can never get the last one: the phone must be paired and able to reach
+the laptop. Customers' details are shown but not kept on the phone. It tells you about new orders and expiring food when it syncs in the
+background, about every 15 minutes at best.
 
 ## Going live
 
@@ -61,6 +84,4 @@ means FSSAI for food and your State Animal Welfare Board for puppies.
 ## Not built yet
 
 - **Subscriptions** for milk or vegetables: the tables are there, but nothing uses them.
-- **Managing the shop from the phone app.** Website orders and their due dates reach the phone, but
-  you change them, the listings and the order agent's warnings on the laptop.
 - **Stripe.** Payments go through one small interface, so another service can be added.

@@ -65,6 +65,7 @@ type Server struct {
 	Shop        *shop.Service
 	ShopRunning bool
 	ShopLocal   bool
+	shopMux     *http.ServeMux // the shop's routes, for a paired phone
 
 	limiter     *rateLimiter
 	adviceSlots chan struct{}
@@ -102,7 +103,19 @@ func (s *Server) Handler() http.Handler {
 	// Inside a farm. The minimum role is checked per route.
 	f := func(pattern string, role string, h farmHandler) { mux.Handle(pattern, s.auth(s.inFarm(role, h))) }
 	f("GET /api/farms/{farm}", "worker", s.getFarm)
-	s.shopRoutes(func(pattern, role string, h farmHandler) { f(pattern, role, h) })
+	s.shopMux = http.NewServeMux()
+	s.shopRoutes(func(pattern, role string, h farmHandler) {
+		f(pattern, role, h)
+		s.shopMux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			id, _ := r.Context().Value(linkUserKey{}).(string)
+			u, err := s.Accounts.GetUser(r.Context(), id)
+			if err != nil {
+				writeErr(w, http.StatusUnauthorized, "this phone's account isn't on the laptop")
+				return
+			}
+			s.inFarm(role, h)(w, r, u)
+		})
+	})
 	f("PUT /api/farms/{farm}", "owner", s.updateFarm)
 	f("GET /api/farms/{farm}/members", "worker", s.listMembers)
 	f("POST /api/farms/{farm}/members", "owner", s.addMember)

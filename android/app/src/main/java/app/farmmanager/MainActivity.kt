@@ -24,6 +24,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1) // for the morning irrigation notice
         }
+        openTabFrom(intent)
         setContent {
             FarmTheme {
                 // Edge to edge: content draws behind see-through system bars, with icons dark on light and light on dark.
@@ -39,6 +40,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        openTabFrom(intent)
+    }
+
+    /** A notification can name the tab it is about. */
+    private fun openTabFrom(i: android.content.Intent?) {
+        val tab = Tab.entries.firstOrNull { it.name == i?.getStringExtra("tab") } ?: return
+        i?.removeExtra("tab")
+        if (model.phase == Phase.Main) model.openTab(tab) else model.tab = tab
     }
 
     override fun onStart() {

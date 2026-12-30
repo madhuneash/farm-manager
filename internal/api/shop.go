@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/madhuneash/farm-manager/internal/account"
@@ -18,7 +19,7 @@ func (s *Server) shopRoutes(f func(pattern, role string, h farmHandler)) {
 	on := func(pattern, role string, fn shopHandler) {
 		f(pattern, role, func(w http.ResponseWriter, r *http.Request, u account.User, fm account.Farm) {
 			if s.Shop == nil {
-				writeErr(w, http.StatusNotFound, "the website shop runs on the laptop, not here")
+				s.shopOnLaptop(w, r, fm)
 				return
 			}
 			sh, err := s.Shop.Load(r.Context(), fm.ID)
@@ -26,7 +27,10 @@ func (s *Server) shopRoutes(f func(pattern, role string, h farmHandler)) {
 			if err == nil {
 				v, err = fn(w, r, u, sh)
 			}
-			if err != nil {
+			var much shop.OverLogged
+			if errors.As(err, &much) {
+				writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "code": "over_logged", "most": much.Most})
+			} else if err != nil {
 				s.fail(w, r, err)
 			} else if v != nil {
 				writeJSON(w, http.StatusOK, v)
@@ -58,8 +62,25 @@ func (s *Server) shopRoutes(f func(pattern, role string, h farmHandler)) {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"name": sh.Name, "open": sh.Open, "settings": sh.Settings, "url": s.Shop.BaseURL, "listings": list, "alerts": alerts, "open_orders": len(orders), "zones": zones, "slots": slots,
-			"categories": shop.Categories, "payments": s.Shop.Pay.Name(), "email_ready": s.Shop.Mail != nil, "google": s.Shop.Google != nil, "instagram": s.Shop.Instagram != nil, "running": s.ShopRunning}, nil
+		fresh := []map[string]any{} // paid and not started: what a phone tells the farmer about
+		for _, o := range orders {
+			if o.Status == "paid" {
+				fresh = append(fresh, map[string]any{"id": o.ID, "number": o.Number, "name": o.Name, "total_minor": o.Total, "currency": o.Currency, "items": len(o.Items)})
+			}
+		}
+		out := map[string]any{"new_orders": fresh}
+		if f, err := s.Accounts.GetFarm(ctx, u.ID, sh.FarmID); err == nil && f.Role != "worker" {
+			sales, err := s.Shop.Sales(ctx, sh.FarmID, 30)
+			if err != nil {
+				return nil, err
+			}
+			out["sales"] = sales
+		}
+		for k, v := range map[string]any{"name": sh.Name, "open": sh.Open, "settings": sh.Settings, "url": s.Shop.BaseURL, "listings": list, "alerts": alerts, "open_orders": len(orders), "zones": zones, "slots": slots,
+			"categories": shop.Categories, "payments": s.Shop.Pay.Name(), "email_ready": s.Shop.Mail != nil, "google": s.Shop.Google != nil, "instagram": s.Shop.Instagram != nil, "running": s.ShopRunning, "local": s.ShopLocal} {
+			out[k] = v
+		}
+		return out, nil
 	})
 	on("PUT"+at+"/settings", "manager", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
 		var in struct {
@@ -120,13 +141,34 @@ func (s *Server) shopRoutes(f func(pattern, role string, h farmHandler)) {
 	})
 	on("PUT"+at+"/listings/{id}/stock", "manager", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
 		var in struct {
-			Units *int64 `json:"units"` // null = follow the farm's own count
-			Note  string `json:"note"`
+			Units  *int64 `json:"units"` // null = follow the farm's own count
+			Note   string `json:"note"`
+			MadeOn string `json:"made_on"` // for what is counted by hand
 		}
 		if !decode(w, r, &in) {
 			return nil, nil
 		}
-		return ok, s.Shop.SetStock(r.Context(), sh.FarmID, u.ID, r.PathValue("id"), in.Units, in.Note)
+		return ok, s.Shop.SetStock(r.Context(), sh.FarmID, u.ID, r.PathValue("id"), in.Units, in.Note, in.MadeOn)
+	})
+	on("PUT"+at+"/listings/{id}/shelf", "manager", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
+		var in struct {
+			Days int `json:"days"`
+		}
+		if !decode(w, r, &in) {
+			return nil, nil
+		}
+		return ok, s.Shop.SetShelf(r.Context(), sh.FarmID, u.ID, r.PathValue("id"), in.Days)
+	})
+	on("POST"+at+"/listings/{id}/out", "manager", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
+		var in struct {
+			Qty     int64  `json:"qty"` // pieces, grams or millilitres
+			Why     string `json:"why"`
+			Expired bool   `json:"expired"`
+		}
+		if !decode(w, r, &in) {
+			return nil, nil
+		}
+		return ok, s.Shop.TakeOut(r.Context(), sh.FarmID, u.ID, r.PathValue("id"), in.Qty, in.Why, in.Expired)
 	})
 	on("POST"+at+"/listings/{id}/photos", "manager", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
 		r.Body = http.MaxBytesReader(w, r.Body, 4<<20)

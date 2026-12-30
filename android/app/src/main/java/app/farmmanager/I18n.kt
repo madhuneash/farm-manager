@@ -47,7 +47,7 @@ fun said(en: String): String {
 }
 
 private val patterns: List<Pair<Regex, Pair<String, String>>> by lazy {
-    WordsImprove.sentences.map { (k, v) -> Regex(k.split("{}").joinToString("(.+?)") { Regex.escape(it) }) to v }
+    (WordsShop.sentences + WordsImprove.sentences).map { (k, v) -> Regex(k.split("{}").joinToString("(.+?)") { Regex.escape(it) }) to v }
 }
 
 /** English → (Tamil, Hindi). */

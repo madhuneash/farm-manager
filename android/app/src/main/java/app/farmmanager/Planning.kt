@@ -110,6 +110,8 @@ fun AllPagesPanel(m: AppModel) {
                 "🌳 " + t("Past trees") to { m.open(Page.PastTrees()) }, "📷 " + t("Identify a plant") to { m.open(Page.Identify) }) + pages(m, Improve.NextCrop),
             "Planning" to listOf("🗓️ " + t("Coming up") to { m.openTab(Tab.Planning) }, "📐 " + t("Plan a farm") to { m.newPlan(); m.open(Page.Planner()) }, "🐣 " + t("Plan breeding") to { m.open(Page.Breeding) },
                 "🔔 " + t("Reminders") to { m.open(Page.Reminders) }) + pages(m, Improve.Weekly, Improve.SellTime),
+            "Website shop" to listOfNotNull("🧺 " + t("Products") to { m.shop.view = "products"; m.openTab(Tab.Shop) }, "📦 " + t("Orders") to { m.shop.view = "orders"; m.openTab(Tab.Shop) },
+                "🤖 " + t("Order agent") to { m.shop.view = "log"; m.openTab(Tab.Shop) }, ("⚙️ " + t("Shop setup") to { m.shop.view = "setup"; m.openTab(Tab.Shop) }).takeIf { canSetUp(m) }),
             "Money and people" to pages(m, Improve.Earners, Improve.Prices, Improve.Orders, Improve.Workers),
             "Health and alerts" to AlertPart.entries.map { p -> p.icon + " " + t(p.short) to { m.open(Page.Alerts(p)) } } + ("🩺 " + t("Ask for help") to { m.open(Page.Help("", "", "")) }),
         )

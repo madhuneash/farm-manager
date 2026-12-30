@@ -359,3 +359,13 @@ func (s *Service) RemoveMember(ctx context.Context, actorID, farmID, userID stri
 		farmID, actorID, "member.remove", "user", userID, "", s.Now().UTC().Format(time.RFC3339))
 	return err
 }
+
+// GetUser returns a user by id.
+func (s *Service) GetUser(ctx context.Context, id string) (User, error) {
+	var u User
+	err := s.DB.QueryRowContext(ctx, `SELECT id,email,name FROM users WHERE id=?`, id).Scan(&u.ID, &u.Email, &u.Name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return u, ErrNoSession
+	}
+	return u, err
+}

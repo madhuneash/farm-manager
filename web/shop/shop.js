@@ -129,7 +129,7 @@ async function product(slug) {
     h("div", { class: "detail" + (p.available ? "" : " out") }, h("div", null, big, thumbs), h("div", { class: "stack" },
       h("div", null, h("span", { class: "badge" }, catName(p.category)), p.preorder_on ? h("span", { class: "badge sun", style: "margin-left:6px" }, "Pre-order · around " + day(p.preorder_on)) : null),
       h("h1", null, p.title), h("p", null, h("span", { class: "price num" }, money(p.price)), h("span", { class: "soft" }, " / " + p.unit_label)),
-      p.deposit ? h("p", { class: "small" }, `Pay ${money(p.deposit)} now to reserve, and the rest when you collect.`) : null, stockLine(p),
+      p.deposit ? h("p", { class: "small" }, `Pay ${money(p.deposit)} now to reserve, and the rest when you collect.`) : null, stockLine(p), p.use_by ? h("p", { class: "small soft" }, "Best before " + day(p.use_by) + ", or later") : null,
       p.available ? h("div", { class: "row" }, most > 1 ? h("div", { class: "qty", role: "group", "aria-label": "How many" }, less, out, more) : null, h("button", { class: "btn go", style: "flex:1", onclick: (e) => add(p, n, e.currentTarget) }, "Add to cart"))
         : p.reserved ? null : h("div", { class: "card" }, form([h("h3", null, "Email me when it's back"), input("email", "Your email", { type: "email", required: true, autocomplete: "email", value: S.me?.email || "", "data-say": "Enter a valid email address" })], "Email me", async (f, el) => {
           await api("POST", "/wait", { listing_id: p.id, email: f.email });

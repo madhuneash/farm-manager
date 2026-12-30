@@ -112,7 +112,7 @@ enum class Quick(val icon: String, val label: String, val group: String, val man
     KeepBreeder("⭐", "Keep one as a breeder", "Breeding"), PlanBreeding("🐣", "Plan breeding", "Planning"),
     AddMore("➕", "More added", "Changes"), Stage("📈", "New stage", "Changes"), Move("🚚", "Move to another place", "Changes"), Split("➗", "Split the batch", "Changes"),
     FeedBought("🛒", "Feed bought", "Money"), Expense("💸", "An expense", "Money"), Income("💵", "Money received", "Money", true),
-    Sale("💰", "A sale", "Leaving the farm"), Death("🕊️", "A death", "Leaving the farm"), Cull("✂️", "Culled", "Leaving the farm"),
+    Sale("💰", "A sale", "Leaving the farm"), Website("🛒", "Sell on the website", "Leaving the farm", true), Death("🕊️", "A death", "Leaving the farm"), Cull("✂️", "Culled", "Leaving the farm"),
     Slaughter("🔪", "Slaughtered", "Leaving the farm"), GivenAway("🎁", "Given away", "Leaving the farm"),
     NewAnimal("➕", "New animal", "New on the farm"), NewBatch("🐣", "New flock or batch", "New on the farm"), Breeder("🐓", "New breeding bird", "New on the farm"),
     NewFish("🐟", "New fish batch", "New on the farm"), NewHive("🐝", "New bee box", "New on the farm", true), NewPlot("🌱", "New crop plot", "New on the farm", true),
@@ -138,6 +138,7 @@ data class QuickContext(
     val species: String? = null, val subjectType: String? = null, val subjectId: String? = null,
     val label: String = "", val female: Boolean = false, val plants: Boolean = false, val crops: Boolean = false,
     val bees: Boolean = false, val storeGroup: String? = null, val feed: Boolean = false, val planning: Boolean = false,
+    val shop: Boolean = false,
     val trees: Boolean = false, // a plot with trees to count
     val status: String = "", // the animal's status, or the batch's stage
 )
@@ -153,8 +154,8 @@ private fun baseOptions(c: QuickContext): List<Quick> {
     val dam = c.female && sp in mammals
     val expecting = c.status == "served" || c.status == "pregnant"
     return when {
-        c.subjectType == "plot" -> listOfNotNull(Quick.Work, Quick.Note, Quick.Trees.takeIf { c.trees }, Quick.Expense, Quick.Income)
-        c.subjectType == "houseplant" -> listOf(Quick.Note, Quick.Expense, Quick.Income)
+        c.subjectType == "plot" -> listOfNotNull(Quick.Work, Quick.Note, Quick.Trees.takeIf { c.trees }, Quick.Expense, Quick.Income, Quick.Website)
+        c.subjectType == "houseplant" -> listOf(Quick.Note, Quick.Expense, Quick.Income, Quick.Website)
         c.subjectType == "location" -> listOf(Quick.Expense, Quick.Note)
         c.plants -> listOf(Quick.Identify, Quick.NewPlant, Quick.Expense)
         c.planning -> listOf(Quick.PlanFarm, Quick.PlanBreeding)
@@ -164,16 +165,16 @@ private fun baseOptions(c: QuickContext): List<Quick> {
             Quick.Milk.takeIf { c.female && sp in dairy }, Quick.Note, Quick.Treatment, Quick.Vaccines.takeIf { sp !in litters }, Quick.Weigh, Quick.Condition,
             Quick.Heat.takeIf { dam && sp !in litters && c.status != "pregnant" }, Quick.Mating.takeIf { dam && c.status != "pregnant" }, Quick.PregCheck.takeIf { dam && expecting },
             Quick.Birth.takeIf { dam }, Quick.LostPregnancy.takeIf { dam && expecting }, Quick.DryOff.takeIf { dam && c.status == "lactating" },
-            Quick.Move, Quick.Expense, Quick.Income, Quick.Sale, Quick.Death, Quick.Slaughter, Quick.GivenAway,
+            Quick.Move, Quick.Expense, Quick.Income, Quick.Sale, Quick.Website, Quick.Death, Quick.Slaughter, Quick.GivenAway,
         )
         c.subjectType == "batch" -> {
             val fish = sp !in poultry && sp !in mammals
             val eggs = c.status == "incubating"
             listOfNotNull(Quick.Eggs.takeIf { sp in poultry && !eggs }, Quick.Candling.takeIf { eggs }, Quick.Hatch.takeIf { eggs }, Quick.Feed.takeIf { !eggs }, Quick.Water.takeIf { fish }, Quick.Note,
-                Quick.Treatment, Quick.Vaccines.takeIf { !fish && !eggs && sp !in litters }, Quick.Weigh.takeIf { !eggs }, Quick.KeepBreeder.takeIf { !fish && !eggs }, Quick.AddMore, Quick.Stage, Quick.Move, Quick.Split, Quick.Expense, Quick.Income, Quick.Sale, Quick.Death, Quick.Cull)
+                Quick.Treatment, Quick.Vaccines.takeIf { !fish && !eggs && sp !in litters }, Quick.Weigh.takeIf { !eggs }, Quick.KeepBreeder.takeIf { !fish && !eggs }, Quick.AddMore, Quick.Stage, Quick.Move, Quick.Split, Quick.Expense, Quick.Income, Quick.Website.takeIf { !eggs }, Quick.Sale, Quick.Death, Quick.Cull)
         }
         sp == null -> listOf(Quick.Say, Quick.Eggs, Quick.Milk, Quick.Feed, Quick.Water, Quick.Treatment, Quick.Vaccines, Quick.Weigh, Quick.Condition,
-            Quick.Heat, Quick.Mating, Quick.PregCheck, Quick.Birth, Quick.Hatch, Quick.PlanBreeding, Quick.Move, Quick.FeedBought, Quick.Expense, Quick.Income, Quick.Order, Quick.Wages, Quick.Sale, Quick.Death,
+            Quick.Heat, Quick.Mating, Quick.PregCheck, Quick.Birth, Quick.Hatch, Quick.PlanBreeding, Quick.Move, Quick.FeedBought, Quick.Expense, Quick.Income, Quick.Order, Quick.Wages, Quick.Sale, Quick.Website, Quick.Death,
             Quick.NewAnimal, Quick.NewBatch, Quick.Breeder, Quick.NewFish, Quick.NewHive, Quick.NewPlot, Quick.NewPlant, Quick.NewStock, Quick.NewPlace, Quick.PlanFarm, Quick.NewCompost, Quick.NewFodder)
         sp in poultry -> listOf(Quick.Eggs, Quick.Feed, Quick.Treatment, Quick.Vaccines, Quick.Weigh, Quick.Hatch, Quick.PlanBreeding, Quick.Move, Quick.Sale, Quick.Death, Quick.Cull, Quick.NewBatch, Quick.Breeder, Quick.NewPlace)
         sp in mammals -> listOfNotNull(Quick.Milk.takeIf { sp in dairy }, Quick.Feed, Quick.Treatment, Quick.Vaccines.takeIf { sp !in litters }, Quick.Weigh, Quick.Condition,
@@ -188,6 +189,7 @@ fun quickGroups(options: List<Quick>): List<Pair<String, List<Quick>>> = options
 /** The + button's menu, then the form for the entry chosen. */
 @Composable
 fun QuickAdd(m: AppModel, c: QuickContext, start: Quick? = null, close: () -> Unit) {
+    if (c.shop) return SellSheet(m, null, close)
     if (c.bees) return BeeQuickAdd(m, c, close)
     if (c.storeGroup != null) return StoreQuickAdd(m, c, close)
     val options = quickOptions(c).filter { !it.manager || canSetUp(m) }
@@ -226,6 +228,7 @@ fun QuickAdd(m: AppModel, c: QuickContext, start: Quick? = null, close: () -> Un
     if (k == Quick.Help) { LaunchedEffect(Unit) { close(); m.open(c.helpPage()) }; return }
     if (k == Quick.Vaccines) { LaunchedEffect(Unit) { close(); m.open(Page.Vaccines(c.species, c.subjectId?.let { "${c.subjectType}|$it" }, c.label)) }; return }
     if (k == Quick.Say) return SayForm(m, false, close)
+    if (k == Quick.Website) return SellSheet(m, c.subjectId?.let { c.subjectType!! to it }, close)
     if (k == Quick.Order || k == Quick.Wages) { LaunchedEffect(Unit) { close(); m.open(Page.Improve(if (k == Quick.Order) Improve.Orders else Improve.Workers)) }; return }
     if (k == Quick.PlanBreeding) { LaunchedEffect(Unit) { close(); m.open(Page.Breeding) }; return }
     if (k == Quick.PlanFarm) { LaunchedEffect(Unit) { close(); m.newPlan(); m.open(Page.Planner()) }; return }
@@ -832,7 +835,11 @@ fun Avatar(m: AppModel, icon: String, type: String? = null, subjectId: String? =
 class PhotoPicker(val camera: () -> Unit, val gallery: () -> Unit, val problem: String?)
 
 @Composable
-fun rememberPhotoPicker(m: AppModel, type: String, id: String): PhotoPicker {
+fun rememberPhotoPicker(m: AppModel, type: String, id: String): PhotoPicker = rememberPhotoPicker(800) { m.addPhoto(type, id, it.base64) }
+
+/** The same, giving the photo to [take] instead of saving it. */
+@Composable
+fun rememberPhotoPicker(maxPx: Int = 1280, take: (HelpPhoto) -> Unit): PhotoPicker {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var problem by remember { mutableStateOf<String?>(null) }
@@ -842,8 +849,8 @@ fun rememberPhotoPicker(m: AppModel, type: String, id: String): PhotoPicker {
         problem = null
         scope.launch {
             try {
-                val (_, b64) = withContext(Dispatchers.IO) { preparePhoto(ctx, uri, maxPx = 800, quality = 80) }
-                m.addPhoto(type, id, b64)
+                val (bmp, b64) = withContext(Dispatchers.IO) { preparePhoto(ctx, uri, maxPx, quality = 80) }
+                take(HelpPhoto(bmp, b64))
             } catch (e: Exception) {
                 problem = e.message ?: t("That photo couldn't be read.")
             } finally {

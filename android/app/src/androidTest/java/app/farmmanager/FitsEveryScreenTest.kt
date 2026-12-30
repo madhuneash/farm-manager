@@ -27,6 +27,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
@@ -103,6 +104,18 @@ class FitsEveryScreenTest {
     @Test(timeout = 170_000) fun improveTamil() = fits(Shape("improve-tamil", 360, 800, mode = "light", lang = "ta"), forms = true, improve = true)
     @Test(timeout = 170_000) fun improveHindi() = fits(Shape("improve-hindi", 320, 568, lang = "hi"), forms = true, improve = true)
 
+    // The website shop: what is for sale and how many; then the orders, the agent and the setup.
+    @Test(timeout = 170_000) fun shopNarrow() = fits(Shape("shop", 360, 800), forms = true, shop = 1)
+    @Test(timeout = 170_000) fun shopHugeText() = fits(Shape("shop-huge-text", 320, 640, 2f, mode = "light"), forms = true, shop = 1)
+    @Test(timeout = 170_000) fun shopSideways() = fits(Shape("shop-sideways", 800, 360), forms = true, shop = 1)
+    @Test(timeout = 170_000) fun shopTamil() = fits(Shape("shop-tamil", 360, 800, mode = "light", lang = "ta"), forms = true, shop = 1)
+    @Test(timeout = 170_000) fun shopHindi() = fits(Shape("shop-hindi", 320, 568, lang = "hi"), forms = true, shop = 1)
+    @Test(timeout = 170_000) fun shopOrdersNarrow() = fits(Shape("shop-orders", 360, 800), forms = true, shop = 2)
+    @Test(timeout = 170_000) fun shopOrdersHugeText() = fits(Shape("shop-orders-huge-text", 320, 640, 2f, mode = "light"), forms = true, shop = 2)
+    @Test(timeout = 170_000) fun shopOrdersSideways() = fits(Shape("shop-orders-sideways", 800, 360), forms = true, shop = 2)
+    @Test(timeout = 170_000) fun shopOrdersTamil() = fits(Shape("shop-orders-tamil", 360, 800, mode = "light", lang = "ta"), forms = true, shop = 2)
+    @Test(timeout = 170_000) fun shopOrdersHindi() = fits(Shape("shop-orders-hindi", 320, 568, lang = "hi"), forms = true, shop = 2)
+
     private fun shell(command: String) =
         ParcelFileDescriptor.AutoCloseInputStream(tools.uiAutomation.executeShellCommand(command)).use { it.readBytes().decodeToString().trim() }
 
@@ -136,14 +149,14 @@ class FitsEveryScreenTest {
         }
     }
 
-    private fun fits(s: Shape, forms: Boolean = false, more: Boolean = false, sheds: Boolean = false, improve: Boolean = false) {
+    private fun fits(s: Shape, forms: Boolean = false, more: Boolean = false, sheds: Boolean = false, improve: Boolean = false, shop: Int = 0) {
         assumeTrue("emulator only", Build.HARDWARE in listOf("ranchu", "goldfish"))
         val farm = JSONObject(tools.context.assets.open("farm.json").use { it.readBytes().decodeToString() })
         val engine = FakeEngine(farm.getJSONObject("replies"))
         try {
             shell("wm size ${s.wide * 2}x${s.high * 2}"); shell("wm density 320"); shell("settings put system font_scale ${s.text}")
             Thread.sleep(1200)
-            walk(s, engine, farm.getJSONObject("ids"), forms, more, sheds, improve)
+            walk(s, engine, farm.getJSONObject("ids"), forms, more, sheds, improve, shop)
         } finally {
             shell("wm size reset"); shell("wm density reset"); shell("settings put system font_scale 1.0")
             engine.close()
@@ -152,7 +165,7 @@ class FitsEveryScreenTest {
         assertTrue(problems.distinct().joinToString("\n", prefix = "\n"), problems.isEmpty())
     }
 
-    private fun walk(s: Shape, engine: FakeEngine, ids: JSONObject, forms: Boolean, more: Boolean, sheds: Boolean, improve: Boolean) {
+    private fun walk(s: Shape, engine: FakeEngine, ids: JSONObject, forms: Boolean, more: Boolean, sheds: Boolean, improve: Boolean, shop: Int) {
         lateinit var m: AppModel
         tools.runOnMainSync { m = AppModel(context.applicationContext as Application) }
         compose.waitUntil(20_000) { m.phase != Phase.Starting } // its real engine is not built for the emulator
@@ -241,6 +254,52 @@ class FitsEveryScreenTest {
                 fun add(words: String, name: String, scroll: Int = 2) {
                     on { Ui.quickAdd = true }; compose.waitUntil(10_000) { m.quick != null }; compose.waitForIdle(); Thread.sleep(400)
                     tap(words); at(name); down(name, scroll); shut(); tools.runOnMainSync { Ui.quickAdd = false }; compose.waitForIdle()
+                }
+                if (shop > 0) {
+                    on { m.openTab(Tab.Shop) }; compose.waitUntil(10_000) { m.shop.data != null }; compose.waitForIdle()
+                    fun form(name: String, scroll: Int, f: @androidx.compose.runtime.Composable (() -> Unit) -> Unit) { on { Ui.sheet = f }; Thread.sleep(500); at(name); down(name, scroll) }
+                    fun listing(title: String) = m.shop.listings.first { it.s("title") == title }
+                    fun type(n: Int, words: String) { val b = compose.onAllNodes(hasSetTextAction())[n]; runCatching { b.performScrollTo() }; b.performTextReplacement(words); compose.waitForIdle(); closeKeyboard() }
+                    if (shop == 1) {
+                        at("products"); down("products", 9)
+                        form("how many", 2) { StockSheet(m, listing("Chicken eggs"), it) }
+                        tap("Sell only some"); type(0, "50"); at("how many typed"); tap("Save")
+                        assertTrue("warns above what is logged", compose.onAllNodesWithText(t("More than you have logged"), substring = true).fetchSemanticsNodes().isNotEmpty()); at("warning")
+                        compose.onAllNodesWithText(t("Sell %d").format(13)).onFirst().performClick(); compose.waitForIdle()
+                        assertTrue("the most there is", compose.onAllNodes(hasSetTextAction()).onFirst().fetchSemanticsNode().config[SemanticsProperties.EditableText].text == "13")
+                        tap("Used or broken"); at("used"); shut()
+                        form("expiry", 1) { StockSheet(m, listing("Chicken eggs"), it) }; tap("Expiry"); at("expiry days"); shut()
+                        form("own count", 1) { StockSheet(m, listing("Cow ghee"), it) }; type(0, "9"); at("own count more"); shut()
+                        form("edit product", 6) { ProductForm(m, listing("Chicken eggs"), null, it) }; tap("Deposit and tax"); down("edit product tax", 3); shut()
+                        form("reserve", 0) { ReserveForm(m, listing("Guppy"), it) }; shut()
+                        form("sell", 0) { SellSheet(m, null, it) }; compose.waitUntil(10_000) { compose.onAllNodesWithText("Hill flock", substring = true).fetchSemanticsNodes().isNotEmpty() }; at("sell list"); down("sell list", 4); shut()
+                        form("sell again", 0) { SellSheet(m, null, it) }; compose.waitUntil(10_000) { compose.onAllNodesWithText("Hill flock", substring = true).fetchSemanticsNodes().isNotEmpty() }
+                        tap("A box of products"); at("box"); down("box", 4); shut()
+                        form("new flock", 0) { SellSheet(m, null, it) }; compose.waitUntil(10_000) { compose.onAllNodesWithText("Hill flock", substring = true).fetchSemanticsNodes().isNotEmpty() }
+                        compose.onAllNodesWithText("Hill flock", substring = true).onFirst().performScrollTo().performClick(); compose.waitForIdle(); Thread.sleep(400)
+                        assertTrue("the form opened", compose.onAllNodesWithText(t("Publish to the website"), substring = true).fetchSemanticsNodes().isNotEmpty()); at("new product"); down("new product", 5); shut()
+                        on { Ui.quickAdd = true }; at("shop add"); tools.runOnMainSync { Ui.quickAdd = false }
+                    } else {
+                        on { m.shopView("orders") }; compose.waitUntil(10_000) { m.shop.orders != null }; at("orders"); down("orders", 2)
+                        on { m.open(Page.ShopOrder("order-live")) }; at("order"); down("order", 4)
+                        val o = m.detail!!
+                        form("health check", 1) { StepForm(m, o, "packed", true, it) }; shut()
+                        form("sent", 1) { StepForm(m, o, "out_for_delivery", false, it) }; shut()
+                        form("cancel", 0) { StepForm(m, o, "cancelled", false, it) }; compose.onAllNodesWithText(t("Cancel")).onFirst().performClick(); compose.waitForIdle(); tools.runOnMainSync { Ui.sheet = null }
+                        form("balance", 0) { BalanceForm(m, o, it) }; shut()
+                        form("refund", 1) { RefundForm(m, o, 341000, it) }; shut()
+                        on { m.back() }
+                        on { m.shopView("log") }; compose.waitUntil(10_000) { m.shop.log != null }; at("agent"); down("agent", 3)
+                        on { m.shopView("setup") }; at("setup"); down("setup", 5)
+                        val d = m.shop.data!!
+                        form("settings", 6) { ShopSettingsForm(m, d, it) }; shut()
+                        form("close shop", 0) { OpenShopForm(m, d, it) }; shut()
+                        form("area", 1) { ZoneForm(m, d, null, {}, it) }; shut()
+                        form("time", 1) { SlotForm(null, {}, it) }; shut()
+                        on { m.shop.data = null; m.shop.unpaired = true; m.shop.problem = t("The website shop runs on your laptop. Pair this phone with it first.") }; at("not paired")
+                        on { m.shop.unpaired = false; m.shop.problem = t("The shop runs on your laptop, which can't be reached now. Check that it is on, and that the phone is on the same Wi-Fi or Tailscale.") }; at("laptop away")
+                    }
+                    return
                 }
                 if (improve) {
                     row(t("Say what you did")); at("today say"); down("today", 6)

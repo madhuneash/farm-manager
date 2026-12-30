@@ -24,7 +24,7 @@ import java.io.File
 /** A farm the account can open. */
 data class Farm(val id: String, val name: String, val currency: String, val role: String)
 
-enum class Tab(val label: String, val icon: String) { Today("Today", "🏡"), Animals("Animals", "🐄"), Feed("Feed", "🌽"), Crops("Crops", "🌾"), Planning("Planning", "🗓️") }
+enum class Tab(val label: String, val icon: String) { Today("Today", "🏡"), Animals("Animals", "🐄"), Feed("Feed", "🌽"), Crops("Crops", "🌾"), Planning("Planning", "🗓️"), Shop("Shop", "🛒") }
 
 /** A page opened on top of the tabs: a record to look into, settings, or plant identification. */
 sealed class Page {
@@ -42,6 +42,8 @@ sealed class Page {
     /** Working back from what to sell each month to the parents, eggs, room and feed. */
     data object Breeding : Page()
     data object Settings : Page()
+    /** An order from the website. */
+    data class ShopOrder(val id: String) : Page()
     /** What the records say about doing better, or the farm's business. [arg] keeps it to a kind of animal, a plot, a week or a month. */
     data class Improve(val what: app.farmmanager.Improve, val arg: String = "", val label: String = "") : Page()
     data object Identify : Page()
@@ -75,6 +77,7 @@ data class Probe(val url: String, val fingerprint: String)
 class AppModel(app: Application) : AndroidViewModel(app) {
     private val session = Session(app)
     internal var api: Api? = null // tests put a stand-in here
+    internal val shop = ShopDesk()
 
     var phase by mutableStateOf(Phase.Starting)
     var startError by mutableStateOf<String?>(null)
@@ -312,6 +315,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 val sent = s.optInt("sent")
                 if (!quiet || got > 0) message = syncMessage(sent, got)
                 if (got > 0) refreshNow(a)
+                if (tab != Tab.Shop) loadShop() // the number of orders waiting, on its tab
             } catch (e: Exception) {
                 if (!quiet) error = e.message
             } finally {
@@ -409,7 +413,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun pickFarm(f: Farm) {
         farm = f
         session.farmId = f.id
-        dashboard = null; landInfo = null; planning = null; animals = null; batches = null; plants = null; plots = null; stack = emptyList(); detail = null; species = null; past = false
+        dashboard = null; landInfo = null; planning = null; animals = null; batches = null; plants = null; plots = null; stack = emptyList(); detail = null; species = null; past = false; shop.forget()
         refresh()
     }
 
@@ -485,6 +489,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             }
             is Page.Breeding -> { landUnit(a); if (breedGuide == null) { breedGuide = a.getObject("/api/farms/${f.id}/breeding/guide"); lastBreeding() } }
             is Page.Improve -> loadImprove(a, p)
+            is Page.ShopOrder -> detail = JSONObject(a.shop("GET", f.id, "/orders/${p.id}"))
             is Page.Reminders -> detailNotes = notesFor(a, "", "", "all")
             is Page.Alerts -> detail = JSONObject().put("alerts", a.healthAlerts(f.id).getJSONArray("alerts")).put("benefits", a.healthBenefits(f.id).getJSONArray("benefits"))
             is Page.Feed -> detail = a.getObject("/api/farms/${f.id}/feed")
@@ -700,6 +705,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 loadIdList(a)
             }
             Tab.Planning -> planning = a.getObject("/api/farms/${f.id}/planning")
+            Tab.Shop -> loadShop()
         }
         if (page != null) loadDetail(a)
     }

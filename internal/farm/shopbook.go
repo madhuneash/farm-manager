@@ -142,7 +142,7 @@ func (s *Store) fromShop(ctx context.Context, orderID string) error {
 	err := s.DB.QueryRowContext(ctx, `SELECT o.number FROM shop_orders o LEFT JOIN shop_order_items i ON i.order_id=o.id WHERE i.farm_order_id=?1 OR o.fee_order_id=?1 LIMIT 1`, orderID).Scan(&number)
 	if errors.Is(err, sql.ErrNoRows) {
 		if strings.HasPrefix(orderID, ShopOrderPrefix) { // on a phone, which has the farm's orders but not the shop
-			return Invalid("this order came from the website: change it on the laptop, in Website shop")
+			return Invalid("this order came from the website: change it in Website shop")
 		}
 		return nil
 	}

@@ -105,6 +105,25 @@ class WordsTest {
         L.lang = "hi"; assertEquals("3 पशु", countOf(3, "animal"))
     }
 
+    /** The shop's kinds, steps and warnings come from the engine; the Shop tab's own choices from lists. */
+    @Test fun shopWordsAreTranslated() {
+        fun engine(f: String) = File("../../internal/shop/$f.go").readText()
+        val said = weekdays +
+            Regex("""\{"[a-z]+", "([^"]+)", "[a-z_]+", (?:true|false)}""").findAll(engine("listings")).map { it.groupValues[1] } +
+            Regex("""return "([A-Z][^"]*)"""").findAll(engine("orders").substringAfter("func statusLabel").substringBefore("\n}\n")).map { it.groupValues[1] } +
+            Regex("""Group: "([A-Z][^"]*)"""").findAll(engine("manage")).map { it.groupValues[1] } +
+            Regex("""= "((?:kept|in a|at room)[^"]*)"""").findAll(engine("shelf")).map { it.groupValues[1] } +
+            Regex("""why = "([A-Z][^"]*)"|[Ww]hy = "([A-Z][^"]*[a-z])"\n|": "([A-Z][^"]*)"""").findAll(engine("stock")).map { m -> m.groupValues.drop(1).first { it.isNotEmpty() } } +
+            Regex(""" to "([A-Z][^"]*)"""").findAll(File("src/main/java/app/farmmanager/Shop.kt").readText()).map { it.groupValues[1] }.filter { it.any(Char::isLowerCase) } +
+            Regex("""listOf\((".*)\)""").find(File("src/main/java/app/farmmanager/ShopForms.kt").readText().substringAfter("private val reasons = "))!!.groupValues[1].split("\", \"").map { it.trim('"') } +
+            listOf("Cash", "UPI", "Bank transfer", "Paused", "Expired", "Reserved", "For sale", "Sold out", "Real payments (Razorpay)", "Email", "Sign in with Google", "Sign in with Instagram")
+        assertTrue("found the words", said.size > 60)
+        for (lang in listOf("ta", "hi")) { L.lang = lang; assertEquals("still in English in $lang", emptyList<String>(), said.filter { t(it) == it }.distinct().sorted()) }
+        for (s in listOf("Website order FS-26-0001 is paid but not packed", "Website order FS-26-0001 wasn't collected", "Hen eggs expired and is off the website", "Hen eggs expires soon", "42 must go by Fri 1 Jan.",
+            "Past its 12 days, so it is off the website until you log fresh", "Hen eggs: fewer on the farm than you put on sale", "Your records have 42, so only that is sold."))
+            assertTrue(s + " -> " + said(s), said(s) != s)
+    }
+
     /** Names, choices and advice of the pages that help to do better, and every sentence the engine makes for them. */
     @Test fun improveAdviceIsTranslated() {
         val shown = Improve.entries.flatMap { listOf(it.label, it.sub) } +
