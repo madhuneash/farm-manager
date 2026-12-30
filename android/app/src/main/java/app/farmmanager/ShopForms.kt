@@ -15,6 +15,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -112,6 +113,7 @@ internal fun SellSheet(m: AppModel, about: Pair<String, String>?, close: () -> U
     var problem by remember { mutableStateOf<String?>(null) }
     var chosen by remember { mutableStateOf<JSONObject?>(null) }
     var box by remember { mutableStateOf(false) }
+    var again by remember { mutableStateOf(false) } // the same animals, sold another way too
     var word by remember { mutableStateOf("") }
     DisposableEffect(Unit) {
         val asking = m.viewModelScope.launch {
@@ -129,7 +131,10 @@ internal fun SellSheet(m: AppModel, about: Pair<String, String>?, close: () -> U
         onDispose { asking.cancel() }
     }
     val c = chosen
-    if (c != null) return ProductForm(m, m.shop.listings.firstOrNull { it.s("id") == c.s("listing_id") && c.s("listing_id").isNotEmpty() }, c, close)
+    if (c != null) {
+        val had = m.shop.listings.firstOrNull { it.s("id") == c.s("listing_id") && c.s("listing_id").isNotEmpty() }
+        return key(again) { ProductForm(m, if (again) null else had, c, close, also = if (again) had?.s("title") else null, another = { again = true }) }
+    }
     if (box) return BoxForm(m, close)
     FormSheet(close, title = { Text("🛒 " + t("What do you want to sell?")) }, confirmButton = {}, dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
         text = {
@@ -173,9 +178,28 @@ internal fun mostUnits(logged: Long, size: Long): Long = if (size < 1) 0 else lo
 
 // ---------------------------------------------------------------- a product
 
-/** A new product from the candidate [c], or changes to [l]. */
+/** How something is usually sold, in the farmer's language: "25 at a time", "6 eggs", "500 g". */
+internal fun wayName(s: String): String {
+    val n = Regex("\\d+").find(s)?.value ?: return t(s)
+    val unit = Regex("\\d+ (g|kg|ml|litres?)").matchEntire(s)?.groupValues?.get(1)
+    return if (unit != null) "$n ${t(unit)}" else {
+        val last = Regex("\\d+").findAll(s).last()
+        t(s).takeIf { it != s } ?: t(s.replaceRange(last.range, "%s")).format(last.value)
+    }
+}
+
+/** What animals at a [stage] are sold for: full-grown ones for meat, breeding or to keep, young ones only to grow out. */
+internal fun purposesAt(ways: List<JSONObject>, stage: String): List<String> =
+    if (ways.any { it.s("stage").isNotEmpty() }) ways.filter { it.s("stage") == stage }.map { it.s("purpose") }.distinct()
+    else if (stage == "baby" || stage == "young") listOf("") else listOf("meat", "breeding", "")
+
+/** The ways to sell for one stage and purpose. What isn't an animal has neither, and shows them all. */
+internal fun waysFor(ways: List<JSONObject>, stage: String, purpose: String): List<JSONObject> =
+    if (ways.any { it.s("stage").isNotEmpty() }) ways.filter { it.s("stage") == stage && it.s("purpose") == purpose } else ways
+
+/** A new product from the candidate [c], or changes to [l]. [also] is the product that already sells the same animals. */
 @Composable
-internal fun ProductForm(m: AppModel, l: JSONObject?, c: JSONObject?, close: () -> Unit) {
+internal fun ProductForm(m: AppModel, l: JSONObject?, c: JSONObject?, close: () -> Unit, also: String? = null, another: () -> Unit = {}) {
     val d = m.shop.data ?: return close()
     val cur = m.farm?.currency ?: "INR"
     val v = l ?: c!!
@@ -202,6 +226,28 @@ internal fun ProductForm(m: AppModel, l: JSONObject?, c: JSONObject?, close: () 
     var ahead by remember { mutableStateOf(v.s("preorder_on")) }
     var tax by remember { mutableStateOf(if (v.optInt("tax_bp") == 0) "" else fmtQty(v.optInt("tax_bp") / 100.0)) }
     var hsn by remember { mutableStateOf(v.s("hsn")) }
+    // How live animals are sold: how grown, for what, and by the animal, the set or the kg.
+    val part = l?.optJSONArray("parts").list { getJSONObject(it) }.singleOrNull()
+    val animals = maxOf(1L, part?.optLong("qty") ?: 1)
+    val ways = remember { (if (src == null) null else c!!.optJSONArray("ways")).list { getJSONObject(it) } }
+    val fromFarm = src != null && (c!!.optJSONArray("stages")?.length() ?: 0) > 0
+    val names = ((if (fromFarm) c!!.optJSONArray("stages") else l?.optJSONArray("stages")) ?: d.optJSONArray("stages")).list { getJSONObject(it) }
+    var stage by remember { mutableStateOf(v.s("stage").ifEmpty { if (fromFarm) "adult" else "" }) }
+    var purpose by remember { mutableStateOf(if (fromFarm) purposesAt(ways, stage).firstOrNull().orEmpty() else v.s("purpose")) }
+    var way by remember { mutableStateOf(waysFor(ways, stage, purpose).firstOrNull()?.s("id").orEmpty()) }
+    var perKg by remember { mutableStateOf(v.optBoolean("per_kg")) }
+    var weighs by remember { mutableStateOf((if (l != null) l.optLong("unit_g") / animals else c!!.optLong("weight_g")).let { if (it > 0) fmtQty(it / 1000.0) else "" }) }
+    val animal = fromFarm || category == "fish" || d.optJSONArray("categories").list { getJSONObject(it) }.any { it.s("id") == category && it.optBoolean("live") }
+    val pieces = if (l != null) part?.s("unit") == "piece" else unitOf(kind) == "piece" && kind != "eggs"
+    fun sellAs(id: String) {
+        val w = ways.firstOrNull { it.s("id") == id } ?: return
+        way = id; perKg = w.optBoolean("per_kg"); unit = w.s("unit_label")
+        if (!only) size = fmtQty(w.optLong("qty") / base.toDouble())
+    }
+    fun sellFor(p: String) { purpose = p; waysFor(ways, stage, p).let { w -> sellAs((w.firstOrNull { it.s("id") == way } ?: w.firstOrNull())?.s("id").orEmpty()) } }
+    fun grown(s: String) { stage = s; val can = purposesAt(ways, s); sellFor(if (purpose in can) purpose else can.firstOrNull().orEmpty()) }
+    remember { if (fromFarm) sellFor(purpose); 0 } // before byKg is read, or the form would open with a price for each
+    val byKg = perKg && pieces && (animal || category == "meat")
     val farmPhoto = c?.s("farm_photo").orEmpty()
     var useFarmPhoto by remember { mutableStateOf(farmPhoto.isNotEmpty()) }
     val had = remember { mutableStateListOf<String>().apply { addAll(l?.optJSONArray("photos").list { getString(it) }) } }
@@ -230,7 +276,10 @@ internal fun ProductForm(m: AppModel, l: JSONObject?, c: JSONObject?, close: () 
                 if (sell > can) { over = can to sell; return@send refuse("") }
             }
             if (kind == "manual" && count.toLongOrNull() == null) return@send refuse(t("Enter how many you have."))
-            val body = listingBody(v, "title" to title.trim(), "category" to category, "unit_label" to unit.trim().ifEmpty { "each" }, "price_minor" to p.takeIf { it > 0 }, "deposit_minor" to dep,
+            val one = Math.round((unitCount(weighs) ?: 0.0) * 1000)
+            if (byKg && one < 1) return@send refuse(t("Enter about how much one weighs, so customers see about what it costs."))
+            val body = listingBody(v, "stage" to if (animal) stage else "", "purpose" to if (animal) purpose else ways.firstOrNull { it.s("id") == way }?.s("purpose") ?: if (src == null) v.s("purpose") else "",
+                "per_kg" to byKg, "unit_g" to if (animal || byKg) one * (if (l != null) animals else maxOf(1, each)) else 0, "title" to title.trim(), "category" to category, "unit_label" to unit.trim().ifEmpty { "each" }, "price_minor" to p.takeIf { it > 0 }, "deposit_minor" to dep,
                 "tax_bp" to Math.round((unitCount(tax) ?: 0.0) * 100).toInt(), "hsn" to hsn.trim(), "max_per_cart" to (most.toLongOrNull() ?: 0), "status" to if (live) "live" else "paused", "preorder_on" to ahead,
                 "description" to about.trim(), "care" to care.trim(), "subject_type" to v.s("subject_type"), "subject_id" to v.s("subject_id"), "reserved_note" to v.s("reserved_note"))
             val r = if (l != null) m.shopSend("PUT", "/listings/${l.s("id")}", body) else {
@@ -251,13 +300,34 @@ internal fun ProductForm(m: AppModel, l: JSONObject?, c: JSONObject?, close: () 
         YesChip(live, t("Publish to the website")) { live = it }
         WordsField(title, { title = it }, t("Name customers see"), max = 80)
         PickField(t("Kind"), category, d.optJSONArray("categories").list { getJSONObject(it) }.map { Choice(it.s("id"), t(it.s("name"))) }) { category = it }
+        if (also != null) Text(t("Shares its stock with %s: when one sells, there are fewer of both.").format(also), color = Muted, fontSize = 13.sp)
+        if (animal) {
+            MicroHeader(t("How grown are they?"))
+            ChipRow { (names.map { it.s("id") to it.s("name") } + if (fromFarm) emptyList() else listOf("" to "Not said")).forEach { (k, n) -> PickChip(stage == k, { grown(k) }, label = { ChipText(t(n)) }) } }
+            c?.s("weaned_on")?.takeIf { it.isNotEmpty() && stage == "baby" }?.let { Text(t("Still very young: most farms sell them after weaning, around %s.").format(dayText(it)), color = Warn, fontSize = 13.sp) }
+            MicroHeader(t("What are they sold for?"))
+            ChipRow { purposesAt(ways, stage).forEach { p -> PickChip(purpose == p, { sellFor(p) }, label = { ChipText(when {
+                p == "meat" -> t("For meat"); p == "breeding" -> t("For breeding"); stage == "baby" || stage == "young" -> t("To grow out"); else -> t("To keep, or not said")
+            }) }) } }
+        }
+        val mine = waysFor(ways, stage, purpose)
+        if (mine.isNotEmpty()) PickField(t(if (fromFarm) "How do you sell them?" else "How do you sell it?"), way, mine.map { Choice(it.s("id"), wayName(it.s("name"))) }) { sellAs(it) }
+        else if (pieces && (animal || category == "meat")) {
+            MicroHeader(t("The price is"))
+            ChipRow {
+                PickChip(!perKg, { perKg = false }, label = { ChipText(t("For one unit")) })
+                PickChip(perKg, { perKg = true }, label = { ChipText(t("For a kg")) })
+            }
+        }
+        if (kind == "batch") NumberField(size, { size = it }, t("Animals in one unit"))
         if (src != null && !only && kind != "batch" && kind != "propagation" && kind != "manual") NumberField(size, { size = it }, t(when (unitOf(kind)) { "ml" -> "Litres in one unit"; "g" -> "Kg in one unit"; else -> "Eggs in one pack" }), decimal = base > 1)
         WordsField(unit, { unit = it }, t("Sold as"), t("For example 6 eggs, 1 kg, or each"), max = 40)
+        if (animal || byKg) NumberField(weighs, { weighs = it }, t("Weight of one (kg)"), c?.s("weighed_on")?.takeIf { it.isNotEmpty() }?.let { t("Your last weighing, %s").format(dayText(it)) } ?: t("Weigh a few and enter the average"), decimal = true)
         // How many to sell: chosen by the farmer, never more than is logged.
         if (kind == "manual") {
             NumberField(count, { count = it }, t(if (ahead.isNotEmpty()) "How many can be ordered ahead" else "How many you have"))
             if (ahead.isEmpty()) DateField(t("Made or packed on"), made, { made = it })
-        } else if (src != null && !only) {
+        } else if (src != null && !only && also == null) {
             Text(t("Your records have enough for %d.").format(can), fontWeight = FontWeight.SemiBold)
             if (can == 0L && c!!.s("why").isNotEmpty()) Text(said(c.s("why")), color = Warn, fontSize = 13.sp)
             ChipRow {
@@ -270,7 +340,21 @@ internal fun ProductForm(m: AppModel, l: JSONObject?, c: JSONObject?, close: () 
             UsualLine(c.optJSONObject("usual"))
             NumberField(keeps, { keeps = it.take(4) }, t("Yours keeps for how many days? (optional)"), t("After that it comes off the website by itself."))
         }
-        NumberField(price, { price = it }, t("Price") + " ($cur)", if (l != null && l.isNull("price_minor") && l.optLong("price") > 0) t("Empty = your selling price, now %s").format(money(l.optLong("price"), cur)) else t("Empty = your price from Selling prices, if it has one"), decimal = true)
+        val market = when {
+            l != null -> if (l.isNull("price_minor")) l.optLong(if (l.optBoolean("per_kg")) "rate" else "price") else 0
+            byKg && purpose != "breeding" -> c!!.optLong("market_minor")
+            else -> 0
+        }
+        NumberField(price, { price = it }, t(if (byKg) "Price for a kg" else "Price") + " ($cur)", when {
+            market > 0 -> t("Empty = your selling price, now %s").format(money(market, cur))
+            animal && (!byKg || purpose == "breeding") -> t("Customers see it once it has a price")
+            else -> t("Empty = your price from Selling prices, if it has one")
+        }, decimal = true)
+        if (byKg) {
+            val g = Math.round((unitCount(weighs) ?: 0.0) * 1000) * (if (l != null) animals else maxOf(1, each))
+            val rate = (if (price.isBlank()) null else toMinor(price, cur)) ?: market
+            Text("⚖️ " + (if (g > 0 && rate > 0) t("Customers see about %s for about %s.").format(money(Math.round(rate * g / 1000.0), cur), poolAmount(g, "g")) + " " else "") + t("You weigh it before it leaves, and the price follows the scale."), color = Muted, fontSize = 13.sp)
+        }
         NumberField(most, { most = it.take(4) }, t("Most in one cart"))
         WordsField(about, { about = it }, t("About it"), max = 2000, lines = 2)
         WordsField(care, { care = it }, t("Care or storage"), max = 2000, lines = 2)
@@ -298,6 +382,7 @@ internal fun ProductForm(m: AppModel, l: JSONObject?, c: JSONObject?, close: () 
             NumberField(tax, { tax = it.take(5) }, t("Tax included in the price, %"), decimal = true)
             WordsField(hsn, { hsn = it }, t("HSN code"), max = 12)
         }
+        if (l != null && c != null && c.optJSONArray("ways").list { getJSONObject(it) }.any { it.s("stage").isNotEmpty() }) GhostButton(another) { ButtonText("＋ " + t("Sell these another way too"), "＋ " + t("Another way")) }
         if (l != null) GhostButton({ removing = true }) { ButtonText("🗑️ " + t("Remove from the shop"), color = Bad) }
     }
 }
@@ -456,12 +541,31 @@ internal fun BalanceForm(m: AppModel, o: JSONObject, close: () -> Unit) {
     }
 }
 
+/** The real weight of what is sold by weight. The price follows it, and the new total shows before saving. */
+@Composable
+internal fun WeighForm(m: AppModel, o: JSONObject, close: () -> Unit) {
+    val cur = o.s("currency")
+    val items = o.optJSONArray("items").list { getJSONObject(it) }.filter { it.optLong("rate_minor") > 0 }
+    val kg = remember { androidx.compose.runtime.mutableStateMapOf<String, String>().apply { items.forEach { i -> put(i.s("id"), if (i.optLong("weighed_g") > 0) fmtQty(i.optLong("weighed_g") / 1000.0) else "") } } }
+    fun grams(i: JSONObject) = Math.round((unitCount(kg[i.s("id")].orEmpty()) ?: 0.0) * 1000)
+    ShopForm(m, "⚖️ " + t("Weigh order %s").format(o.s("number")), close, t("Save"), t("Weighed. The customer is told"), ready = items.all { grams(it) > 0 },
+        send = { m.shopSend("POST", "/orders/${o.s("id")}/weigh", JSONObject().put("items", JSONArray().apply { items.forEach { put(JSONObject().put("item", it.s("id")).put("grams", grams(it))) } })) }) {
+        items.forEach { i ->
+            Text("${i.optLong("qty")} × ${i.s("title")}", fontWeight = FontWeight.SemiBold)
+            NumberField(kg[i.s("id")].orEmpty(), { kg[i.s("id")] = it }, t("All together, kg"), t("Expected about %s, at %s a kg").format(poolAmount(i.optLong("unit_g") * i.optLong("qty"), "g"), money(i.optLong("rate_minor"), cur)), decimal = true)
+        }
+        val total = o.optLong("total_minor") + items.sumOf { i -> grams(i).let { g -> if (g > 0) Math.round(i.optLong("rate_minor") * g / 1000.0) - i.optLong("line_minor") else 0 } }
+        Text(t("New total %s, was %s").format(money(total, cur), money(o.optLong("total_minor"), cur)), fontWeight = FontWeight.SemiBold)
+    }
+}
+
 @Composable
 internal fun RefundForm(m: AppModel, o: JSONObject, left: Long, close: () -> Unit) {
     val cur = o.s("currency")
-    var amount by remember { mutableStateOf(plain(left, cur)) }
-    var why by remember { mutableStateOf("") }
-    var back by remember { mutableStateOf(o.s("status") != "delivered") }
+    val over = o.optLong("over_minor")
+    var amount by remember { mutableStateOf(plain(if (over > 0) over else left, cur)) }
+    var why by remember { mutableStateOf(if (over > 0) t("It weighed less than expected") else "") }
+    var back by remember { mutableStateOf(o.s("status") != "delivered" && over == 0L) }
     ShopForm(m, "↩️ " + t("Refund order %s").format(o.s("number")), close, t("Refund"), t("Refund started"), danger = true, ready = why.isNotBlank(),
         send = send@{
             val n = toMinor(amount, cur)?.takeIf { it > 0 } ?: return@send refuse(t("Enter an amount of money."))

@@ -108,6 +108,14 @@ func (s *Service) Facts(ctx context.Context, sh Shop, l *Listing) ([]Fact, error
 			return nil, err
 		}
 	}
+	if l.UnitG > 0 {
+		add("Weight to expect", "About "+kgText(l.UnitG)+map[bool]string{true: "", false: " for " + l.UnitLabel}[l.UnitLabel == "each"])
+	}
+	add("Sold as", l.StageName)
+	if l.Purpose == "" && (l.Stage == "baby" || l.Stage == "young") {
+		add("Sold for", "Growing out")
+	}
+	add("Sold for", map[string]string{"meat": "Meat", "breeding": map[bool]string{true: "Hatching", false: "Breeding"}[l.Category == "eggs"]}[l.Purpose])
 	if l.PreorderOn != "" {
 		add("Expected", "Around "+niceDate(l.PreorderOn))
 	}

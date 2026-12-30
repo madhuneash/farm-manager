@@ -66,13 +66,19 @@ const alerts = (list, d) => h("div", { class: "card", style: { marginBottom: "14
 
 const thumb = (l, icon) => l.photos.length ? h("img", { class: "list-pic", src: at("/photos/" + l.photos[0]), alt: "" }) : h("span", { style: { fontSize: "2rem" } }, l.icon || icon);
 const ICONS = { produce: "🥕", dairy: "🥛", eggs: "🥚", poultry: "🐔", meat: "🍗", ornamental: "🐠", fish: "🐟", puppies: "🐕", livestock: "🐐", honey: "🍯", plants: "🪴", compost: "🪱", bundle: "🧺", other: "🌾" };
-const body = (l, change) => { const o = {}; for (const k of ["title", "description", "care", "category", "unit_label", "price_minor", "deposit_minor", "tax_bp", "hsn", "max_per_cart", "status", "preorder_on", "subject_type", "subject_id", "reserved_note"]) o[k] = l[k]; return { ...o, ...change }; };
+const PURPOSE = { meat: "For meat", breeding: "For breeding" };
+const forWhat = (l) => l.purpose ? (l.category === "eggs" ? "For hatching" : PURPOSE[l.purpose]) : ["baby", "young"].includes(l.stage) ? "To grow out" : "";
+const kg = (g) => g < 1000 ? g + " g" : +(g / 1000).toFixed(2) + " kg";
+const perUnit = (l) => !l.price ? "No price yet / " + (l.per_kg ? "kg" : l.unit_label) : l.per_kg ? `${money(l.rate, cur())} / kg` : `${money(l.price, cur())} / ${l.unit_label}`;
+const weight = (i) => i.weighed_g ? kg(i.weighed_g) + " weighed" : "about " + kg(i.unit_g * i.qty);
+const itemText = (i, c) => `${i.qty} × ${i.title} (${i.unit_label}${i.rate_minor ? `, ${weight(i)} at ${money(i.rate_minor, c)} a kg` : ""})`;
+const body = (l, change) => { const o = {}; for (const k of ["title", "description", "care", "category", "unit_label", "price_minor", "deposit_minor", "tax_bp", "hsn", "max_per_cart", "status", "preorder_on", "subject_type", "subject_id", "reserved_note", "purpose", "stage", "per_kg", "unit_g"]) o[k] = l[k]; return { ...o, ...change }; };
 
 function products(el, d) {
   if (!d.listings.length) return void el.append(h("div", { class: "card" }, empty("🛒", "Nothing is on the website yet. Choose an animal, a crop, eggs or anything else, and say how many to sell.", isManager() ? h("button", { class: "btn primary", onclick: () => publish(d) }, "＋ Sell something") : null)));
   el.append(h("div", { class: "grid cols-3" }, d.listings.map((l) => {
     const on = l.status === "live", put = (change) => () => api.put(at("/listings/" + l.id), body(l, change));
-    return h("div", { class: "card" }, h("div", { class: "row" }, thumb(l, ICONS[l.category]), h("div", { style: { flex: 1, minWidth: 0 } }, h("h3", { style: { margin: 0 } }, l.title), h("div", { class: "faint small" }, `${l.price ? money(l.price, cur()) : "No price yet"} / ${l.unit_label}`)),
+    return h("div", { class: "card" }, h("div", { class: "row" }, thumb(l, ICONS[l.category]), h("div", { style: { flex: 1, minWidth: 0 } }, h("h3", { style: { margin: 0 } }, l.title), h("div", { class: "faint small" }, perUnit(l)), l.per_kg && l.price ? h("div", { class: "faint small" }, `${l.unit_label === "each" ? "Each" : l.unit_label} about ${kg(l.unit_g)}, ${money(l.price, cur())}`) : null, l.stage_name || forWhat(l) ? h("div", { class: "small" }, [l.stage_name, forWhat(l)].filter(Boolean).join(" · ")) : null),
       h("span", { class: "pill plain" + (!on ? " sold" : l.available ? " active" : " served") }, !on ? "Paused" : l.expired ? "Expired" : l.reserved_note ? "Reserved" : l.available ? "For sale" : "Sold out")),
       line("Free to buy", String(l.available), l.available ? "ok-text" : "warn-text"), l.held ? line("In carts now", String(l.held)) : null, l.waiting ? line("Waiting to be told", String(l.waiting)) : null, l.parts.length === 1 && l.parts[0].kind !== "manual" && l.on_farm > l.stock ? line("Your records have enough for", String(l.on_farm)) : null,
       l.preorder_on ? line("Pre-order, ready around", fmtDate(l.preorder_on)) : l.use_by ? line("Best before", fmtDate(l.use_by), l.soon ? "warn-text" : "") : null, l.soon ? h("p", { class: "small warn-text" }, `⏳ ${l.soon} expire soon`) : null,
@@ -130,7 +136,7 @@ async function publish(d, about = "") {
     const out = []; let group = "";
     for (const c of list.filter((x) => (x.label + x.title).toLowerCase().includes(word.toLowerCase()))) {
       if (c.group !== group) out.push(h("h4", null, group = c.group));
-      out.push(h("button", { class: "item", type: "button", onclick: () => { m.close(); const l = d.listings.find((x) => x.id === c.listing_id); editModal(d, l || null, c); } }, h("span", { class: "ico" }, c.icon || ICONS[c.category]), h("div", { class: "main-text" }, h("div", { class: "title" }, c.label), h("div", { class: "meta wrap" }, c.listing_id ? "Already on the website" : c.source.kind === "manual" ? "" : c.on_farm ? "Logged: " + poolText(c.on_farm, unitOf(c.source.kind)) : c.why || "None logged yet"))));
+      out.push(h("button", { class: "item", type: "button", onclick: () => { m.close(); editModal(d, d.listings.find((x) => x.id === c.listing_id) || null, c); } }, h("span", { class: "ico" }, c.icon || ICONS[c.category]), h("div", { class: "main-text" }, h("div", { class: "title" }, c.label), h("div", { class: "meta wrap" }, c.listing_id ? "Already on the website" : c.source.kind === "manual" ? "" : c.on_farm ? "Logged: " + poolText(c.on_farm, unitOf(c.source.kind)) : c.why || "None logged yet"))));
     }
     clear(rows).append(...(out.length ? out : [h("p", { class: "muted" }, "Nothing matches.")]));
   };
@@ -141,25 +147,61 @@ async function publish(d, about = "") {
   draw("");
 }
 
-const BASE = { eggs: ["Eggs in one pack", 1], milk: ["Litres in one unit", 1000], crop: ["Kg in one unit", 1000], honey: ["Kg in one unit", 1000], store: ["Kg in one unit", 1000] };
+const BASE = { batch: ["How many animals in one unit", 1], eggs: ["Eggs in one pack", 1], milk: ["Litres in one unit", 1000], crop: ["Kg in one unit", 1000], honey: ["Kg in one unit", 1000], store: ["Kg in one unit", 1000] };
 
-function editModal(d, l, c = null) {
-  const v = l || { ...c, description: "", care: "", price_minor: null, deposit_minor: 0, tax_bp: 0, hsn: "", max_per_cart: c.source.kind === "animal" ? 1 : 10, status: "live", preorder_on: c.preorder_on || "", subject_type: c.subject_type || "", subject_id: c.subject_id || "", reserved_note: "", photos: [] };
-  const src = l ? null : c.source, base = src && BASE[src.kind], byHand = src?.kind === "manual", market = l ? l.price && l.price_minor == null ? l.price : 0 : 0;
+function editModal(d, l, c = null, also = null) {
+  const v = l || { ...c, description: "", care: "", price_minor: null, deposit_minor: 0, tax_bp: 0, hsn: "", max_per_cart: c.source.kind === "animal" ? 1 : 10, status: "live", preorder_on: c.preorder_on || "", subject_type: c.subject_type || "", subject_id: c.subject_id || "", reserved_note: "", photos: [], purpose: c.ways?.find((w) => !w.stage || w.stage === (c.stage || "adult"))?.purpose || "", stage: c.stage || "", per_kg: false, unit_g: 0 };
+  const src = l ? null : c.source, base = src && BASE[src.kind], byHand = src?.kind === "manual";
   const photos = h("div", { class: "row", style: { flexWrap: "wrap" } });
   const drawPhotos = (ids) => clear(photos).append(...ids.map((id) => h("div", null, h("img", { src: at("/photos/" + id), alt: "", style: { width: "92px", height: "92px", objectFit: "cover", borderRadius: "10px", display: "block" } }), h("button", { class: "btn ghost small", type: "button", onclick: async () => { if (await confirmBox("Remove this photo from the website?", "", "Remove")) try { await api.del(at("/photos/" + id)); drawPhotos(ids = ids.filter((x) => x !== id)); } catch (ex) { toast(ex.message, "bad"); } } }, "Remove"))));
   drawPhotos(l?.photos || []);
-  const only = ["animal", "houseplant"].includes(src?.kind), counted = src && !byHand && !only;
+  const only = ["animal", "houseplant"].includes(src?.kind), counted = src && !byHand && !only && !also;
   let sizeBox = null;
   const each = () => base ? Math.round(Number(sizeBox?.querySelector("input").value || 0) * base[1]) : 1, most = () => each() > 0 ? Math.floor(c.on_farm / each()) : 0;
   if (base) { sizeBox = field("size", base[0], { type: "number", min: 0, step: "any", required: true, value: String(src.qty / base[1]) }); sizeBox.addEventListener("input", () => { const t = amounts?.[1].querySelector(".hint"); if (t) t.textContent = `At most ${most()}`; }); }
-  const amounts = counted ? howMany(most, true, "", !!base) : null;
+  const amounts = counted ? howMany(most, true, "", LOTS.includes(src.kind)) : null;
+  // How live animals are sold: how grown, for meat, breeding or growing out, and by the animal, set or live weight.
+  const names = v.stages?.length ? v.stages : d.stages, ways = src ? c.ways || [] : [], pieces = l ? l.parts.length === 1 && l.parts[0].unit === "piece" : !base || src.kind === "batch";
+  const stage = field("stage", "How grown are they?", { options: names.map((x) => [x.id, x.name]).concat([["", "Not said"]]), value: v.stage || (src && !byHand && c.stages ? "adult" : "") });
+  const purpose = field("purpose", "What are they sold for?", { options: [["", ""]] }), way = field("way", c?.stages ? "How do you sell them?" : "How do you sell it?", { options: [["", ""]] });
+  const priced = field("per_kg", "The price is", { options: [["", "for " + (v.unit_label === "each" ? "each" : "one unit")], ["1", "for a kg, weighed before it leaves"]], value: v.per_kg ? "1" : "" });
+  const animals = Math.max(1, l?.parts[0]?.qty || 1), known = l ? v.unit_g / animals : c.weight_g || 0;
+  const weighs = field("weighs", "About how much one weighs (kg)", { inputmode: "decimal", value: known ? String(+(known / 1000).toFixed(3)) : "", hint: c?.weighed_on ? "Your last weighing, " + fmtDate(c.weighed_on) : "Weigh a few and enter the average" });
+  const about = h("p", { class: "small", role: "status" }), wean = c?.weaned_on ? h("p", { class: "small warn-text" }, `Still very young: most farms sell them after weaning, around ${fmtDate(c.weaned_on)}.`) : null;
+  const pick = (f) => f.querySelector("select,input"), live = () => !!src && !byHand && !!c.stages || (d.categories.find((x) => x.id === pick(kind).value)?.live ?? false) || pick(kind).value === "fish";
+  const fill = (f, options, want) => { const s = pick(f); clear(s).append(...options.map(([k, n]) => h("option", { value: k }, n))); s.value = options.some(([k]) => k === want) ? want : options[0]?.[0] ?? ""; };
+  const kind = field("category", "Kind", { value: v.category, options: d.categories.map((x) => [x.id, x.name]) }), unit = field("unit_label", "Sold as", { required: true, value: v.unit_label, hint: base ? "For example 6 eggs, or 1 kg" : "For example each, 500 g jar, or 5 kg bag" });
+  const price = field("price", `Price (${cur()})`, { inputmode: "decimal", value: plain(v.price_minor), hint: "" });
+  const now = () => ways.find((w) => w.id === pick(way).value), byKg = () => pieces && (pick(priced).value === "1") && (live() || pick(kind).value === "meat");
+  const show = () => {
+    const on = live(), kgs = byKg(), grown = pick(stage).value;
+    for (const [f, yes] of [[stage, on], [purpose, on], [way, ways.length], [priced, pieces && !ways.length && (on || pick(kind).value === "meat")], [weighs, on || kgs]]) f.style.display = yes ? "" : "none";
+    if (wean) wean.style.display = grown === "baby" ? "" : "none";
+    price.firstChild.textContent = kgs ? `Price for a kg (${cur()})` : `Price (${cur()})`;
+    const mine = c?.market_minor && kgs && pick(purpose).value !== "breeding" ? c.market_minor : l && l.price_minor == null ? (kgs ? l.rate : l.price) : 0;
+    const hint = price.querySelector(".hint"); if (hint) hint.textContent = mine ? `Empty = your selling price, now ${money(mine, cur())}` : on && !kgs || pick(purpose).value === "breeding" ? "Customers see it once it has a price" : "Empty = your price from Selling prices, if it has one";
+    let each1 = 0; try { each1 = amount(pick(price).value) || mine; } catch { /* still typing */ }
+    const g = Math.round(Number(pick(weighs).value.replace(",", ".")) * 1000) * (l ? animals : each());
+    about.textContent = kgs ? (each1 && g > 0 ? `Customers see about ${money(Math.round(each1 * g / 1000), cur())} for about ${kg(g)}. ` : "") + "You weigh it before it leaves, and the price follows the scale." : "";
+  };
+  const reWay = () => { const w = now(); if (!w) return; if (sizeBox) { pick(sizeBox).value = String(w.qty / base[1]); sizeBox.dispatchEvent(new Event("input")); } pick(unit).value = w.unit_label; pick(priced).value = w.per_kg ? "1" : ""; show(); };
+  const rePurpose = () => { if (ways.length) { const mine = ways.filter((w) => !c.stages || (w.stage === pick(stage).value && w.purpose === pick(purpose).value)); fill(way, mine.map((w) => [w.id, w.name]), pick(way).value); reWay(); } show(); };
+  const reStage = (want) => {
+    const grown = pick(stage).value, can = ways.length && c.stages ? ways.filter((w) => w.stage === grown).map((w) => w.purpose) : ["baby", "young"].includes(grown) ? [""] : ["meat", "breeding", ""];
+    fill(purpose, [...new Set(can)].map((p) => [p, PURPOSE[p] || (["baby", "young"].includes(grown) ? "To grow out" : "To keep, or not said")]), typeof want === "string" ? want : pick(purpose).value); rePurpose();
+  };
+  if (c?.stages && !l) pick(stage).lastChild.remove(); // from the farm's records it is always one of the three
+  pick(stage).onchange = () => reStage(); pick(purpose).onchange = rePurpose; pick(way).onchange = reWay; pick(priced).onchange = show; pick(kind).onchange = show;
+  for (const f of [weighs, price]) f.addEventListener("input", show);
+  if (sizeBox) sizeBox.addEventListener("input", () => src.kind === "batch" && show());
   const file = h("input", { type: "file", name: "", accept: "image/*", multiple: true });
   formModal(l ? "Edit " + l.title : "Sell on the website", "🛒", [
     tick("live", "Publish to website", v.status === "live"),
-    h("div", { class: "two" }, field("title", "Name customers see", { required: true, value: v.title }), field("category", "Kind", { value: v.category, options: d.categories.map((x) => [x.id, x.name]) })),
-    base ? h("div", { class: "two" }, sizeBox, field("unit_label", "Sold as", { required: true, value: v.unit_label, hint: "For example 6 eggs, or 1 kg" })) : field("unit_label", "Sold as", { required: true, value: v.unit_label, hint: "For example each, 500 g jar, or 5 kg bag" }),
-    h("div", { class: "two" }, field("price", `Price (${cur()})`, { inputmode: "decimal", value: plain(v.price_minor), hint: market ? `Empty = your selling price, now ${money(market, cur())}` : "Empty = your price from Selling prices, if it has one" }), field("max", "Most in one cart", { type: "number", min: 1, step: 1, value: String(v.max_per_cart) })),
+    h("div", { class: "two" }, field("title", "Name customers see", { required: true, value: v.title }), kind),
+    also ? h("p", { class: "muted small" }, `Shares its stock with ${also.title}: when one sells, there are fewer of both.`) : null,
+    h("div", { class: "two" }, stage, purpose), wean, way, priced,
+    base ? h("div", { class: "two" }, sizeBox, unit) : unit, weighs,
+    h("div", { class: "two" }, price, field("max", "Most in one cart", { type: "number", min: 1, step: 1, value: String(v.max_per_cart) })), about,
     byHand ? h("div", { class: "two" }, field("first", v.preorder_on ? "How many can be ordered ahead" : "How many you have", { type: "number", min: 0, step: 1, required: true, value: "" }), v.preorder_on ? null : field("made_on", "Made or packed on", { type: "date", max: today(), value: today() })) : null,
     counted ? amounts[0] : null, counted && c.why && !c.on_farm ? h("p", { class: "small warn-text" }, c.why) : null,
     src && c.usual ? h("div", null, usual(c.usual), field("shelf_days", "Yours keeps for how many days? (optional)", { type: "number", min: 0, max: 3650, step: 1, hint: "After that it comes off the website by itself." })) : null,
@@ -167,15 +209,21 @@ function editModal(d, l, c = null) {
     h("div", null, h("b", null, "Photos"), photos, file, c?.farm_photo ? tick("farm_photo", "Use the farm's own photo", true) : null),
     h("details", null, h("summary", null, "Deposit, pre-order and tax"), h("div", { class: "form", style: { marginTop: "10px" } }, h("div", { class: "two" }, field("deposit", `Deposit to reserve (${cur()})`, { inputmode: "decimal", value: plain(v.deposit_minor), hint: "The rest is paid on collection" }), field("preorder_on", "Pre-order: ready around", { type: "date", value: v.preorder_on })),
       h("div", { class: "two" }, field("tax", "Tax included in the price, %", { type: "number", min: 0, max: 50, step: "0.01", value: String(v.tax_bp / 100) }), field("hsn", "HSN code", { value: v.hsn })))),
+    l && c?.ways?.some((w) => w.stage) ? h("button", { class: "btn", type: "button", onclick: () => { document.querySelector(".modal .x")?.click(); editModal(d, null, c, l); } }, "＋ Sell these another way too") : null,
     l ? h("button", { class: "btn ghost", type: "button", onclick: async (e) => { if (await confirmBox(`Remove ${l.title} from the shop?`, "Past orders keep it. Your farm record isn't touched.", "Remove")) { try { await api.del(at("/listings/" + l.id)); document.querySelector(".modal .x")?.click(); toast("Removed from the shop"); rerender(); } catch (ex) { toast(ex.message, "bad"); } } } }, "🗑 Remove from the shop") : null,
   ], "Save", async (f) => {
-    const price = amount(f.price), next = body(v, { title: f.title, category: f.category, unit_label: f.unit_label, price_minor: price || null, deposit_minor: amount(f.deposit), max_per_cart: whole(f.max, "the most in one cart"), description: f.description, care: f.care, preorder_on: f.preorder_on, tax_bp: Math.round(Number(f.tax) * 100), hsn: f.hsn, status: f.live ? "live" : "paused" });
+    const on = live(), kgs = byKg(), one = Math.round(Number((f.weighs || "0").replace(",", ".")) * 1000);
+    if ((on || kgs) && !(one >= 0)) throw new Error("Enter the weight in kg, for example 1.5.");
+    if (kgs && !one) throw new Error("Enter about how much one weighs, so customers see about what it costs.");
+    const how = { stage: on ? f.stage : "", purpose: on ? f.purpose : now()?.purpose || (src ? "" : v.purpose), per_kg: kgs, unit_g: on || kgs ? one * (l ? animals : each()) : 0 };
+    const price = amount(f.price), next = body(v, { title: f.title, category: f.category, unit_label: f.unit_label, price_minor: price || null, deposit_minor: amount(f.deposit), max_per_cart: whole(f.max, "the most in one cart"), description: f.description, care: f.care, preorder_on: f.preorder_on, tax_bp: Math.round(Number(f.tax) * 100), hsn: f.hsn, status: f.live ? "live" : "paused", ...how });
     const sell = counted && f.sell === "some" ? whole(f.units || "-", "how many to sell") : null, older = byHand && !f.preorder_on && f.made_on && f.made_on !== today();
     if (sell != null && sell > most()) throw tooMany(most());
     const saved = l ? await api.put(at("/listings/" + l.id), next) : await api.post(at("/listings"), { listing: next, from: [{ ...src, ...(base && { qty: each() }), ...(sell != null && { sell }), ...(f.shelf_days && { shelf_days: whole(f.shelf_days, "the days") }) }], stock: byHand && !older ? whole(f.first, "how many") : 0, farm_photo: f.farm_photo ? c.farm_photo : "" });
     if (older && whole(f.first, "how many")) try { await api.put(at(`/listings/${saved.id}/stock`), { units: whole(f.first, "how many"), note: "", made_on: f.made_on }); } catch (ex) { toast("Saved, but the count wasn't: " + ex.message, "bad"); }
     for (const one of file.files) try { await api.post(at(`/listings/${saved.id}/photos`), { data: await shrink(one) }); } catch (ex) { toast(`Saved, but ${one.name} wasn't added: ${ex.message}`, "bad"); }
   }, l ? "Saved" : "On the website", true);
+  reStage(v.purpose);
 }
 
 function boxModal(d) {
@@ -211,6 +259,20 @@ async function orders(el, d, openID) {
   if (openID) orderModal(openID);
 }
 
+// weighModal takes the real weight of what is sold by weight; the price follows.
+function weighModal(o, m) {
+  const list = o.items.filter((i) => i.rate_minor), said = h("p", { role: "status" }), grams = (v) => Math.round(Number(String(v).replace(",", ".")) * 1000);
+  const boxes = list.map((i) => field("w_" + i.id, `${i.qty} × ${i.title}: all together, kg`, { required: true, inputmode: "decimal", value: i.weighed_g ? String(i.weighed_g / 1000) : "", hint: `Expected about ${kg(i.unit_g * i.qty)}, at ${money(i.rate_minor, o.currency)} a kg` }));
+  const total = () => { const sums = list.map((i, n) => { const g = grams(boxes[n].querySelector("input").value); return g > 0 ? Math.round(i.rate_minor * g / 1000) : i.line_minor; }); said.textContent = `New total ${money(o.total_minor + sums.reduce((a, b, n) => a + b - list[n].line_minor, 0), o.currency)}, was ${money(o.total_minor, o.currency)}`; };
+  for (const b of boxes) b.addEventListener("input", total);
+  total();
+  formModal("Weigh order " + o.number, "⚖️", [...boxes, said], "Save", async (f) => {
+    const items = list.map((i) => ({ item: i.id, grams: grams(f["w_" + i.id]) }));
+    if (items.some((x) => !(x.grams > 0))) throw new Error("Enter the weight in kg, for example 1.5.");
+    await api.post(at(`/orders/${o.id}/weigh`), { items }); m.close();
+  }, "Weighed. The customer is told");
+}
+
 async function orderModal(id) {
   let o;
   try { o = await api.get(at("/orders/" + id)); } catch (ex) { return toast(ex.message, "bad"); }
@@ -224,14 +286,16 @@ async function orderModal(id) {
     return b;
   };
   const left = o.paid_minor - o.refunded_minor;
-  const m = modal({ title: "Website order " + o.number, icon: "📦", wide: true, body: h("div", { class: "form" },
+  const m = modal({ title: "Website order " + o.number, icon: "📦", wide: true, body: h("div", { class: "form", style: { gridTemplateColumns: "minmax(0, 1fr)" } },
     h("div", null, h("span", { class: "pill plain" + tone(o.status) }, o.status_label), o.test ? h("span", { class: "pill plain", style: { marginLeft: "6px" } }, "Test, no money taken") : null),
-    h("div", { class: "row", style: { flexWrap: "wrap" } }, o.next.map(step), isManager() && o.owed_minor > 0 && left > 0 ? h("button", { class: "btn", type: "button", onclick: () => formModal("Take the balance", "💵", [h("p", null, `${o.name} still pays ${money(o.owed_minor, c)}.`), field("method", "Paid by", { options: [["cash", "Cash"], ["upi", "UPI"], ["bank", "Bank transfer"]] })], "Paid in full", async (f) => { await api.post(at(`/orders/${id}/balance`), { method: f.method }); m.close(); }, "Saved as income") }, `💵 Take ${money(o.owed_minor, c)}`) : null,
-      isManager() && left > 0 ? h("button", { class: "btn", type: "button", onclick: () => formModal("Refund order " + o.number, "↩️", [h("p", null, o.test ? "This was a test payment, so no real money moves." : "The money goes back the way it was paid."), field("amount", `Amount (${c})`, { required: true, inputmode: "decimal", value: plain(left) }), field("reason", "Why", { required: true }), tick("restock", "Put everything back in stock (full refund only)", o.status !== "delivered")], "Refund", async (f) => { await api.post(at(`/orders/${id}/refund`), { amount_minor: amount(f.amount), restock: !!f.restock && amount(f.amount) === left, reason: f.reason }); m.close(); }, "Refund started") }, "↩️ Refund") : null,
+    o.to_weigh ? h("p", { class: "small warn-text" }, "⚖️ Weigh it before it leaves. The total is only about right until then.") : null,
+    o.over_minor ? h("p", { class: "small warn-text" }, `It weighed less than was paid for. Refund ${money(o.over_minor, c)}.`) : null,
+    h("div", { class: "row", style: { flexWrap: "wrap" } }, o.items.some((i) => i.rate_minor) && ["paid", "preparing", "packed"].includes(o.status) ? h("button", { class: "btn" + (o.to_weigh ? " primary" : ""), type: "button", onclick: () => weighModal(o, m) }, o.to_weigh ? "⚖️ Weigh" : "⚖️ Weigh again") : null, o.next.map(step), isManager() && o.owed_minor > 0 && left > 0 ? h("button", { class: "btn", type: "button", onclick: () => formModal("Take the balance", "💵", [h("p", null, `${o.name} still pays ${money(o.owed_minor, c)}.`), field("method", "Paid by", { options: [["cash", "Cash"], ["upi", "UPI"], ["bank", "Bank transfer"]] })], "Paid in full", async (f) => { await api.post(at(`/orders/${id}/balance`), { method: f.method }); m.close(); }, "Saved as income") }, `💵 Take ${money(o.owed_minor, c)}`) : null,
+      isManager() && left > 0 ? h("button", { class: "btn", type: "button", onclick: () => formModal("Refund order " + o.number, "↩️", [h("p", null, o.test ? "This was a test payment, so no real money moves." : "The money goes back the way it was paid."), field("amount", `Amount (${c})`, { required: true, inputmode: "decimal", value: plain(o.over_minor || left) }), field("reason", "Why", { required: true, value: o.over_minor ? "It weighed less than expected" : "" }), tick("restock", "Put everything back in stock (full refund only)", o.status !== "delivered" && !o.over_minor)], "Refund", async (f) => { await api.post(at(`/orders/${id}/refund`), { amount_minor: amount(f.amount), restock: !!f.restock && amount(f.amount) === left, reason: f.reason }); m.close(); }, "Refund started") }, "↩️ Refund") : null,
       o.invoice ? h("a", { class: "btn", href: at(`/orders/${id}/invoice`), target: "_blank" }, "🧾 Invoice") : null),
     h("div", { class: "two", style: { overflowWrap: "anywhere" } }, h("div", { style: { minWidth: 0 } }, h("h4", null, "Customer"), h("div", null, o.name), h("div", null, h("a", { href: "tel:" + o.phone }, o.phone)), h("div", null, h("a", { href: "mailto:" + o.email }, o.email)), h("div", { class: "small" }, [a.line1, a.line2, a.city, a.region, a.postcode].filter(Boolean).join(", "))),
       h("div", null, h("h4", null, o.mode === "pickup" ? "Collects from the farm" : "Delivery"), h("div", null, o.slot_on ? `${fmtDate(o.slot_on)}, ${o.slot}` : "Arrange a time with them"), o.courier || o.tracking ? h("div", { class: "small" }, [o.courier, o.tracking].filter(Boolean).join(" · ")) : null, o.checked_by ? h("div", { class: "small ok-text" }, "Health check: " + o.checked_by) : null, o.note ? h("div", { class: "small" }, "Note: " + o.note) : null)),
-    h("div", null, h("h4", null, "Items"), o.items.map((i) => line(`${i.qty} × ${i.title} (${i.unit_label})`, money(i.price_minor * i.qty, c))), o.fee_minor ? line("Delivery", money(o.fee_minor, c)) : null, line("Total", money(o.total_minor, c)), line("Paid", money(o.paid_minor, c), "ok-text"), o.owed_minor ? line("Still to pay", money(o.owed_minor, c), "warn-text") : null, o.refunded_minor ? line("Refunded", money(o.refunded_minor, c)) : null),
+    h("div", null, h("h4", null, "Items"), o.items.map((i) => line(itemText(i, c), money(i.line_minor, c))), o.fee_minor ? line("Delivery", money(o.fee_minor, c)) : null, line("Total", money(o.total_minor, c)), line("Paid", money(o.paid_minor, c), "ok-text"), o.owed_minor ? line("Still to pay", money(o.owed_minor, c), "warn-text") : null, o.refunded_minor ? line("Refunded", money(o.refunded_minor, c)) : null),
     h("div", null, h("h4", null, "What happened"), events(o.events))) });
 }
 const DONE = { awaiting_payment: "Waiting for payment", paid: "Payment confirmed", preparing: "Preparing", packed: "Packed", out_for_delivery: "Out for delivery", delivered: "Delivered", cancelled: "Cancelled", refunded: "Refunded" };

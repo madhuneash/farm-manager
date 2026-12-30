@@ -76,6 +76,22 @@ func (s *Store) weighings(ctx context.Context, farmID string) (map[string][]weig
 	return out, rows.Err()
 }
 
+// Weight is the last weight on record of one animal, or the average of one in a flock.
+type Weight struct {
+	Kg   float64
+	Date string
+}
+
+// LastWeights are the last weights on record, by "animal|id" and "batch|id".
+func (s *Store) LastWeights(ctx context.Context, farmID string) (map[string]Weight, error) {
+	all, err := s.weighings(ctx, farmID)
+	out := map[string]Weight{}
+	for k, w := range all {
+		out[k] = Weight{w[len(w)-1].kg, w[len(w)-1].day}
+	}
+	return out, err
+}
+
 // gainNow is the daily gain between the last two weighings, and how much it changes each day from the ones before.
 func gainNow(w []weighing) (gain, slope float64, ok bool) {
 	type step struct{ at, gain float64 }

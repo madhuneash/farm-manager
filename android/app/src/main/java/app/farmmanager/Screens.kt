@@ -211,7 +211,8 @@ fun MainScreen(m: AppModel) {
             },
             topBar = { TopBar(m, bar, short) { bell = true } },
             floatingActionButton = {
-                val show = quickContext(m) != null && !Ui.selecting && Ui.openRow == null // out of the way of a swiped row's button
+                val show = quickContext(m) != null && !Ui.selecting && Ui.openRow == null && // out of the way of a swiped row's button,
+                    !(m.tab == Tab.Shop && m.page == null && m.shop.data != null && m.shop.view == "products" && m.shop.listings.isEmpty()) // and of an empty shop's own one
                 AnimatedVisibility(show, enter = scaleIn(spring(Spring.DampingRatioMediumBouncy)) + fadeIn(), exit = scaleOut() + fadeOut()) {
                     PopButton({ haptic(HapticFeedbackType.ContextClick); Ui.quickAdd = true }, shape = MaterialTheme.shapes.large) {
                         Icon(Icons.Rounded.Add, t("Add"))

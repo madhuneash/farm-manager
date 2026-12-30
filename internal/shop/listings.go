@@ -69,10 +69,15 @@ type Listing struct {
 	SubjectType  string `json:"subject_type"`
 	SubjectID    string `json:"subject_id"`
 	ReservedNote string `json:"reserved_note"`
+	Purpose      string `json:"purpose"` // "" | meat | breeding
+	Stage        string `json:"stage"`   // "" | baby | young | adult: how grown it is
+	PerKg        bool   `json:"per_kg"`  // price_minor is for a kg of live weight; each order is weighed before it leaves
+	UnitG        int64  `json:"unit_g"`  // about what one unit weighs, in grams; 0 = not said
 	Parts        []Part `json:"parts"`
 
 	// Worked out.
-	Price     int64    `json:"price"` // 0 = no price yet, so not for sale
+	Price     int64    `json:"price"` // 0 = no price yet, so not for sale; by weight, what one unit comes to at about its usual weight
+	Rate      int64    `json:"rate"`  // by weight: the price of a kg
 	Stock     int64    `json:"stock"` // before holds, in this listing's units
 	Available int64    `json:"available"`
 	Held      int64    `json:"held"` // units in carts now
@@ -85,7 +90,10 @@ type Listing struct {
 	UseBy     string   `json:"use_by,omitempty"`
 	Soon      int64    `json:"soon,omitempty"`
 	Expired   bool     `json:"expired,omitempty"`
-	Usual     *Shelf   `json:"usual,omitempty"` // how long this kind of food usually keeps
+	Usual     *Shelf   `json:"usual,omitempty"`      // how long this kind of food usually keeps
+	StageName string   `json:"stage_name,omitempty"` // in the animal's own word: chicks, kids ...
+	Stages    []Stage  `json:"stages,omitempty"`     // the words to choose from, for live animals
+	species   string
 }
 
 // Part is what one unit of a listing takes from a pool.
@@ -99,11 +107,11 @@ type Part struct {
 	Limit  *int64 `json:"limit"` // in pool units
 }
 
-const listingCols = `l.id,l.slug,l.title,l.description,l.care,l.category,l.unit_label,l.price_minor,l.deposit_minor,l.tax_bp,l.hsn,l.max_per_cart,l.status,l.preorder_on,l.subject_type,l.subject_id,l.reserved_note`
+const listingCols = `l.id,l.slug,l.title,l.description,l.care,l.category,l.unit_label,l.price_minor,l.deposit_minor,l.tax_bp,l.hsn,l.max_per_cart,l.status,l.preorder_on,l.subject_type,l.subject_id,l.reserved_note,l.purpose,l.stage,l.per_kg,l.unit_g`
 
 func scanListing(scan func(...any) error) (*Listing, error) {
 	l := &Listing{Parts: []Part{}, Photos: []string{}}
-	err := scan(&l.ID, &l.Slug, &l.Title, &l.Description, &l.Care, &l.Category, &l.UnitLabel, &l.PriceMinor, &l.DepositMinor, &l.TaxBP, &l.HSN, &l.MaxPerCart, &l.Status, &l.PreorderOn, &l.SubjectType, &l.SubjectID, &l.ReservedNote)
+	err := scan(&l.ID, &l.Slug, &l.Title, &l.Description, &l.Care, &l.Category, &l.UnitLabel, &l.PriceMinor, &l.DepositMinor, &l.TaxBP, &l.HSN, &l.MaxPerCart, &l.Status, &l.PreorderOn, &l.SubjectType, &l.SubjectID, &l.ReservedNote, &l.Purpose, &l.Stage, &l.PerKg, &l.UnitG)
 	return l, err
 }
 
@@ -153,6 +161,10 @@ func (s *Service) listings(ctx context.Context, q queryer, farmID, where string,
 	}
 	for _, l := range list {
 		l.stock(ps)
+		l.StageName = stageName("", l.Stage)
+		if c, _ := category(l.Category); c.Live || l.Category == "fish" {
+			l.Stages = stages(catalog.Species{})
+		}
 		if len(l.Parts) != 1 {
 			continue
 		}
@@ -170,7 +182,8 @@ func (s *Service) listings(ctx context.Context, q queryer, farmID, where string,
 			return nil, err
 		}
 		if sp, ok := catalog.Get(id); ok {
-			l.Icon = sp.Icon
+			l.Icon, l.species, l.StageName = sp.Icon, id, stageName(id, l.Stage)
+			l.Stages = stages(sp)
 		} else if c, ok := catalog.GetCrop(id); ok {
 			l.Icon = c.Icon
 		}
@@ -250,8 +263,15 @@ func (l *Listing) stock(ps map[string]*Pool) {
 
 // price fills in what one unit costs: its own price, or the farm's selling price for what is in it.
 func (l *Listing) price(market map[string]farm.MarketPrice, crops map[string]string) {
-	l.Price = 0
-	if l.PriceMinor != nil {
+	l.Price, l.Rate = 0, 0
+	if l.PerKg {
+		if l.PriceMinor != nil {
+			l.Rate = *l.PriceMinor
+		} else if l.species != "" && l.Purpose != "breeding" { // breeding stock is worth more than its weight
+			l.Rate = market["live:"+l.species].PriceMinor
+		}
+		l.Price = byWeight(l.Rate, l.UnitG)
+	} else if l.PriceMinor != nil {
 		l.Price = *l.PriceMinor
 	} else {
 		var sum float64
@@ -272,6 +292,9 @@ func (l *Listing) price(market map[string]farm.MarketPrice, crops map[string]str
 	l.OnShow = l.Status == "live" && l.Price > 0 && len(l.Parts) > 0 && !l.Expired
 }
 
+// byWeight is what so many grams cost at a price for a kg.
+func byWeight(rate, grams int64) int64 { return round(float64(rate) * float64(grams) / 1000) }
+
 func marketItem(p Part, crops map[string]string) string {
 	switch p.Kind {
 	case "eggs", "milk":
@@ -279,7 +302,7 @@ func marketItem(p Part, crops map[string]string) string {
 	case "crop":
 		return crops[p.PoolID]
 	}
-	return "" // a live animal's price is per kg on the market, so it needs its own
+	return "" // a live animal's price is per kg on the market: see PerKg
 }
 
 // prices are the farm's selling prices, and which of them each harvest pool uses. Read outside a transaction.
@@ -365,8 +388,35 @@ func (l *Listing) check(sh Shop) error {
 	if l.PriceMinor != nil && (*l.PriceMinor <= 0 || *l.PriceMinor > 1e12) {
 		return farm.Invalid("enter a price above zero, or leave it empty to use the farm's selling price")
 	}
-	if l.DepositMinor < 0 || l.PriceMinor != nil && l.DepositMinor >= *l.PriceMinor {
-		return farm.Invalid("the deposit must be less than the price")
+	if l.Purpose != "" && l.Purpose != "meat" && l.Purpose != "breeding" {
+		return farm.Invalid("choose meat or breeding")
+	}
+	if l.Stage != "" && l.Stage != "baby" && l.Stage != "young" && l.Stage != "adult" {
+		return farm.Invalid("choose how grown they are")
+	}
+	if l.Purpose == "meat" && (l.Stage == "baby" || l.Stage == "young") {
+		return farm.Invalid("only full-grown animals are sold for meat: young ones are sold to grow out")
+	}
+	if l.Purpose == "meat" && l.Category == "puppies" {
+		return farm.Invalid("puppies aren't sold for meat")
+	}
+	if l.UnitG < 0 || l.UnitG > 5e6 {
+		return farm.Invalid("enter about how much one weighs, up to 5,000 kg")
+	}
+	if l.PerKg && l.UnitG == 0 {
+		return farm.Invalid("enter about how much one weighs, so customers see about what it costs")
+	}
+	if l.PriceMinor != nil {
+		one := *l.PriceMinor
+		if l.PerKg {
+			one = byWeight(one, l.UnitG)
+		}
+		if l.DepositMinor >= one && l.DepositMinor > 0 {
+			return farm.Invalid("the deposit must be less than the price")
+		}
+	}
+	if l.DepositMinor < 0 {
+		return farm.Invalid("the deposit can't be below zero")
 	}
 	if l.DepositMinor > 0 && l.PriceMinor == nil {
 		return farm.Invalid("a deposit needs a price of its own")
@@ -397,6 +447,21 @@ func (l *Listing) check(sh Shop) error {
 	return nil
 }
 
+// fits checks a saved listing against what it is stocked from.
+func (s *Service) fits(ctx context.Context, tx *sql.Tx, farmID, id string) error {
+	l, err := s.listing(ctx, tx, farmID, id)
+	if err != nil {
+		return err
+	}
+	if l.PerKg && (len(l.Parts) != 1 || l.Parts[0].Unit != "piece") {
+		return farm.Invalid("only what is counted by the piece can be sold by live weight")
+	}
+	if l.species == "dog" && l.Purpose == "meat" {
+		return farm.Invalid("dogs aren't sold for meat")
+	}
+	return nil
+}
+
 // Create puts something on the website. first is the opening stock of a pool entered by hand.
 func (s *Service) Create(ctx context.Context, sh Shop, userID string, l Listing, from []Source, first int64) (*Listing, error) {
 	if err := l.check(sh); err != nil {
@@ -423,8 +488,8 @@ func (s *Service) Create(ctx context.Context, sh Shop, userID string, l Listing,
 			l.Slug = base + "-" + strconv.Itoa(n)
 		}
 		now := s.Now().UTC().Format("2006-01-02T15:04:05Z")
-		if _, err := tx.ExecContext(ctx, `INSERT INTO shop_listings(id,farm_id,slug,title,description,care,category,unit_label,price_minor,deposit_minor,tax_bp,hsn,max_per_cart,status,preorder_on,subject_type,subject_id,reserved_note,created_at,updated_at)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, l.ID, sh.FarmID, l.Slug, l.Title, l.Description, l.Care, l.Category, l.UnitLabel, l.PriceMinor, l.DepositMinor, l.TaxBP, l.HSN, l.MaxPerCart, l.Status, l.PreorderOn, l.SubjectType, l.SubjectID, l.ReservedNote, now, now); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO shop_listings(id,farm_id,slug,title,description,care,category,unit_label,price_minor,deposit_minor,tax_bp,hsn,max_per_cart,status,preorder_on,subject_type,subject_id,reserved_note,purpose,stage,per_kg,unit_g,created_at,updated_at)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, l.ID, sh.FarmID, l.Slug, l.Title, l.Description, l.Care, l.Category, l.UnitLabel, l.PriceMinor, l.DepositMinor, l.TaxBP, l.HSN, l.MaxPerCart, l.Status, l.PreorderOn, l.SubjectType, l.SubjectID, l.ReservedNote, l.Purpose, l.Stage, l.PerKg, l.UnitG, now, now); err != nil {
 			return err
 		}
 		for _, f := range from {
@@ -459,6 +524,9 @@ func (s *Service) Create(ctx context.Context, sh Shop, userID string, l Listing,
 					return err
 				}
 			}
+		}
+		if err := s.fits(ctx, tx, sh.FarmID, l.ID); err != nil {
+			return err
 		}
 		return s.Farms.Audit(ctx, tx, sh.FarmID, userID, "shop.publish", "listing", l.ID, l.Title)
 	})
@@ -553,8 +621,11 @@ func (s *Service) Update(ctx context.Context, sh Shop, userID string, l Listing)
 		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE shop_listings SET title=?,description=?,care=?,category=?,unit_label=?,price_minor=?,deposit_minor=?,tax_bp=?,hsn=?,max_per_cart=?,status=?,preorder_on=?,reserved_note=?,updated_at=? WHERE id=?`,
-			l.Title, l.Description, l.Care, l.Category, l.UnitLabel, l.PriceMinor, l.DepositMinor, l.TaxBP, l.HSN, l.MaxPerCart, l.Status, l.PreorderOn, l.ReservedNote, s.Now().UTC().Format("2006-01-02T15:04:05Z"), cur.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE shop_listings SET title=?,description=?,care=?,category=?,unit_label=?,price_minor=?,deposit_minor=?,tax_bp=?,hsn=?,max_per_cart=?,status=?,preorder_on=?,reserved_note=?,purpose=?,stage=?,per_kg=?,unit_g=?,updated_at=? WHERE id=?`,
+			l.Title, l.Description, l.Care, l.Category, l.UnitLabel, l.PriceMinor, l.DepositMinor, l.TaxBP, l.HSN, l.MaxPerCart, l.Status, l.PreorderOn, l.ReservedNote, l.Purpose, l.Stage, l.PerKg, l.UnitG, s.Now().UTC().Format("2006-01-02T15:04:05Z"), cur.ID); err != nil {
+			return err
+		}
+		if err := s.fits(ctx, tx, sh.FarmID, cur.ID); err != nil {
 			return err
 		}
 		what, action := cur.Title, "shop.edit"

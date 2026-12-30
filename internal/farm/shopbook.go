@@ -65,6 +65,12 @@ func (s *Store) payShopLine(ctx context.Context, tx *sql.Tx, farmID, ownerID, cu
 	return err
 }
 
+// SetShopLineAmount changes what a website order line costs, once it was weighed.
+func (s *Store) SetShopLineAmount(ctx context.Context, tx *sql.Tx, farmID, orderID string, amount int64, notes string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE orders SET amount_minor=?, notes=? WHERE id=? AND farm_id=?`, amount, notes, orderID, farmID)
+	return err
+}
+
 // ShopOwed is what is still to pay on a website order line.
 func ShopOwed(ctx context.Context, tx *sql.Tx, orderID string) (owed int64, err error) {
 	err = tx.QueryRowContext(ctx, `SELECT o.amount_minor - COALESCE((SELECT SUM(p.amount_minor) FROM order_payments p WHERE p.order_id=o.id AND p.voided_at IS NULL),0)

@@ -77,7 +77,7 @@ func (s *Server) shopRoutes(f func(pattern, role string, h farmHandler)) {
 			out["sales"] = sales
 		}
 		for k, v := range map[string]any{"name": sh.Name, "open": sh.Open, "settings": sh.Settings, "url": s.Shop.BaseURL, "listings": list, "alerts": alerts, "open_orders": len(orders), "zones": zones, "slots": slots,
-			"categories": shop.Categories, "payments": s.Shop.Pay.Name(), "email_ready": s.Shop.Mail != nil, "google": s.Shop.Google != nil, "instagram": s.Shop.Instagram != nil, "running": s.ShopRunning, "local": s.ShopLocal} {
+			"categories": shop.Categories, "stages": shop.AnyStages(), "payments": s.Shop.Pay.Name(), "email_ready": s.Shop.Mail != nil, "google": s.Shop.Google != nil, "instagram": s.Shop.Instagram != nil, "running": s.ShopRunning, "local": s.ShopLocal} {
 			out[k] = v
 		}
 		return out, nil
@@ -129,7 +129,11 @@ func (s *Server) shopRoutes(f func(pattern, role string, h farmHandler)) {
 		return l, err
 	})
 	on("PUT"+at+"/listings/{id}", "manager", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
-		var in shop.Listing
+		cur, err := s.Shop.Listing(r.Context(), sh, r.PathValue("id"))
+		if err != nil {
+			return nil, err
+		}
+		in := shop.Listing{Purpose: cur.Purpose, Stage: cur.Stage, PerKg: cur.PerKg, UnitG: cur.UnitG} // kept when an older phone app doesn't send them
 		if !decode(w, r, &in) {
 			return nil, nil
 		}
@@ -212,6 +216,15 @@ func (s *Server) shopRoutes(f func(pattern, role string, h farmHandler)) {
 			return nil, nil
 		}
 		return s.Shop.Advance(r.Context(), sh, u.ID, u.Name, r.PathValue("id"), in)
+	})
+	on("POST"+at+"/orders/{id}/weigh", "worker", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
+		var in struct {
+			Items []shop.Scale `json:"items"`
+		}
+		if !decode(w, r, &in) {
+			return nil, nil
+		}
+		return s.Shop.Weigh(r.Context(), sh, u.ID, u.Name, r.PathValue("id"), in.Items)
 	})
 	on("POST"+at+"/orders/{id}/balance", "manager", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
 		var in struct {

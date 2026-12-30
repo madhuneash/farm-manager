@@ -16,6 +16,21 @@ class ShopTest {
         assertEquals(3L, mostUnits(1500, 500))
     }
 
+    @Test fun onlyFullGrownForMeat() {
+        fun w(stage: String, purpose: String, id: String) = JSONObject().put("stage", stage).put("purpose", purpose).put("id", id)
+        val all = listOf(w("baby", "", "a"), w("young", "", "b"), w("adult", "meat", "c"), w("adult", "breeding", "d"), w("adult", "breeding", "e"))
+        assertEquals(listOf(""), purposesAt(all, "baby")); assertEquals(listOf("meat", "breeding"), purposesAt(all, "adult"))
+        assertEquals(listOf("d", "e"), waysFor(all, "adult", "breeding").map { it.getString("id") })
+        assertEquals(listOf(""), purposesAt(emptyList(), "young")); assertTrue("meat" in purposesAt(emptyList(), "adult"))
+        assertEquals(2, waysFor(listOf(w("", "", "x"), w("", "breeding", "y")), "", "").size) // eggs: every way
+    }
+
+    @Test fun weightOnAnOrder() {
+        val i = JSONObject().put("qty", 2).put("title", "Hens").put("unit_label", "each").put("rate_minor", 45000).put("unit_g", 1500)
+        assertTrue(itemLine(i, "INR").contains("about 3 kg at")); assertTrue(itemLine(i.put("weighed_g", 3200), "INR").contains("3.2 kg weighed at"))
+        assertEquals("2 × Hens (each)", itemLine(i.put("rate_minor", 0), "INR"))
+    }
+
     @Test fun amountsRead() {
         assertEquals("42", poolAmount(42, "piece"))
         assertEquals("1.5 kg", poolAmount(1500, "g"))

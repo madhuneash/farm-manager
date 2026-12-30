@@ -635,6 +635,11 @@ type Product struct {
 	Category    string   `json:"category"`
 	UnitLabel   string   `json:"unit_label"`
 	Price       int64    `json:"price"`
+	Rate        int64    `json:"rate,omitempty"`   // sold by weight: the price of a kg, and price is about what one comes to
+	UnitG       int64    `json:"unit_g,omitempty"` // about what one weighs
+	Purpose     string   `json:"purpose,omitempty"`
+	Stage       string   `json:"stage,omitempty"` // chicks, kids, adults ...
+	GrowOut     bool     `json:"grow_out,omitempty"`
 	Deposit     int64    `json:"deposit"`
 	MaxPerCart  int64    `json:"max_per_cart"`
 	PreorderOn  string   `json:"preorder_on"`
@@ -648,7 +653,7 @@ type Product struct {
 }
 
 func asProduct(l *Listing) Product {
-	p := Product{ID: l.ID, Slug: l.Slug, Title: l.Title, Description: l.Description, Care: l.Care, Category: l.Category, UnitLabel: l.UnitLabel, Price: l.Price, Deposit: l.DepositMinor,
+	p := Product{ID: l.ID, Slug: l.Slug, Title: l.Title, Description: l.Description, Care: l.Care, Category: l.Category, UnitLabel: l.UnitLabel, Price: l.Price, Rate: l.Rate, UnitG: l.UnitG, Purpose: l.Purpose, Stage: l.StageName, GrowOut: l.Purpose == "" && (l.Stage == "baby" || l.Stage == "young"), Deposit: l.DepositMinor,
 		MaxPerCart: l.MaxPerCart, PreorderOn: l.PreorderOn, Available: l.Available, Reserved: l.ReservedNote != "", Photos: l.Photos, Icon: l.Icon, UseBy: l.UseBy}
 	return p
 }

@@ -141,7 +141,7 @@ fun Modifier.moneyCard(shape: Shape = MaterialTheme.shapes.large): Modifier {
 /** A tiny label pill, such as the sync state in the top bar. */
 @Composable
 fun StatusPill(text: String, dot: Color, modifier: Modifier = Modifier) {
-    Row(modifier.background(Palette.CardHigh).border(1.dp, Palette.Edge, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 6.dp),
+    Row(modifier.clip(RoundedCornerShape(50)).background(Palette.CardHigh).border(1.dp, Palette.Edge, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(dot))
         Spacer(Modifier.width(6.dp))

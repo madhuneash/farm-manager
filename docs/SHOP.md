@@ -27,6 +27,23 @@ Choose how many to sell with **How many**. It can't be more than your records ha
 What the family eats, breaks or is sold elsewhere isn't logged, so take it out with **Used or broken**. Every change is in the farm's
 activity log.
 
+## How animals are sold
+
+Say how grown they are first. The app starts from their age, and you can change it.
+
+| Stage | Sold for | Usual ways |
+|---|---|---|
+| Chicks, kids, fry and other little ones | Growing out | Each, 10 to 100 chicks, 100 or 1,000 fry, or by live weight for kids and lambs |
+| Young ones | Growing out | Each, or by live weight |
+| Adults | Meat, breeding, or to keep | Meat by live weight. Breeding stock each, as a pair or as a set of one male and his females |
+
+Dogs, horses, cattle and buffaloes are never offered for meat, and nor are ornamental fish. The same flock can be sold in more than
+one way: the products share one stock.
+
+**By live weight** you set a price for a kg and about how much one weighs. Customers pay for that weight. Before the order leaves you
+tap **Weigh** and enter the real weight. If it's heavier, the order shows what is still to pay. If it's lighter, it shows what to
+refund. An order can't leave until it's weighed, or be handed over until what was overpaid is refunded. The invoice shows the weight.
+
 ## Expiry
 
 Food comes off the website by itself when its days are over, and comes back when you log fresh. Customers see the best-before date of the

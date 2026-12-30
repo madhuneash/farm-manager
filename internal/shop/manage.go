@@ -128,22 +128,35 @@ func (s *Service) RemovePhoto(ctx context.Context, farmID, id string) error {
 
 // Candidate is something on the farm that could be sold, with a listing half filled in.
 type Candidate struct {
-	Group      string `json:"group"`
-	Icon       string `json:"icon,omitempty"`
-	Label      string `json:"label"`
-	Title      string `json:"title"`
-	Category   string `json:"category"`
-	UnitLabel  string `json:"unit_label"`
-	Source     Source `json:"source"`
-	ListingID  string `json:"listing_id"` // already on the website
-	PreorderOn string `json:"preorder_on,omitempty"`
-	FarmPhoto  string `json:"farm_photo,omitempty"`
-	SubjectTyp string `json:"subject_type,omitempty"`
-	SubjectID  string `json:"subject_id,omitempty"`
-	Price      *int64 `json:"market_minor,omitempty"` // the farm's selling price for one kg, litre or egg
-	OnFarm     int64  `json:"on_farm"`                // how much the farm's records have, in pieces, grams or millilitres
-	Usual      *Shelf `json:"usual,omitempty"`        // how long it usually keeps
-	Why        string `json:"why,omitempty"`          // why there is none
+	Group      string  `json:"group"`
+	Icon       string  `json:"icon,omitempty"`
+	Label      string  `json:"label"`
+	Title      string  `json:"title"`
+	Category   string  `json:"category"`
+	UnitLabel  string  `json:"unit_label"`
+	Source     Source  `json:"source"`
+	ListingID  string  `json:"listing_id"` // already on the website
+	PreorderOn string  `json:"preorder_on,omitempty"`
+	FarmPhoto  string  `json:"farm_photo,omitempty"`
+	SubjectTyp string  `json:"subject_type,omitempty"`
+	SubjectID  string  `json:"subject_id,omitempty"`
+	Price      *int64  `json:"market_minor,omitempty"` // the farm's selling price for one kg, litre or egg
+	OnFarm     int64   `json:"on_farm"`                // how much the farm's records have, in pieces, grams or millilitres
+	Usual      *Shelf  `json:"usual,omitempty"`        // how long it usually keeps
+	Why        string  `json:"why,omitempty"`          // why there is none
+	Ways       []Way   `json:"ways,omitempty"`         // how such things are usually sold, the commonest first
+	WeightG    int64   `json:"weight_g,omitempty"`     // what one animal weighed last, in grams
+	Stages     []Stage `json:"stages,omitempty"`       // chicks, growers, adults ...
+	Stage      string  `json:"stage,omitempty"`        // which it is now, by its age
+	WeanedOn   string  `json:"weaned_on,omitempty"`    // still with its mother until about then, which is when most are first sold
+	WeighedOn  string  `json:"weighed_on,omitempty"`
+}
+
+func deref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
 }
 
 func liveCategory(sp catalog.Species) string {
@@ -199,6 +212,35 @@ func (s *Service) Candidates(ctx context.Context, sh Shop) ([]Candidate, error) 
 	if err != nil {
 		return nil, err
 	}
+	weights, err := s.Farms.LastWeights(ctx, sh.FarmID)
+	if err != nil {
+		return nil, err
+	}
+	market, err := s.Farms.SellingPrices(ctx, sh.FarmID, sh.Currency)
+	if err != nil {
+		return nil, err
+	}
+	price := func(key string) *int64 {
+		if m, ok := market[key]; ok {
+			return &m.PriceMinor
+		}
+		return nil
+	}
+	// live fills in how an animal or flock is usually sold, by its weight on record and the farm's price for a kg.
+	live := func(c Candidate, sp catalog.Species, purpose, born string) Candidate {
+		w := weights[c.Source.Kind+"|"+c.Source.ID]
+		c.WeightG, c.WeighedOn = int64(w.Kg*1000+0.5), w.Date
+		c.Ways, c.Price = ways(c.Source.Kind, sp, c.WeightG), price("live:"+sp.ID)
+		c.Stages = stages(sp)
+		if t, err := farm.ParseDate(born); err == nil {
+			today, _ := farm.ParseDate(s.Farms.Today())
+			c.Stage = stageAt(sp, purpose, int(today.Sub(t).Hours()/24))
+			if on := addDays(born, sp.WeaningDays); sp.WeaningDays > 0 && on > s.Farms.Today() {
+				c.WeanedOn = on
+			}
+		}
+		return c
+	}
 	laying, milking := map[string]bool{}, map[string]bool{}
 	for _, a := range animals {
 		sp, _ := catalog.Get(a.SpeciesID)
@@ -217,7 +259,7 @@ func (s *Service) Candidates(ctx context.Context, sh Shop) ([]Candidate, error) 
 		if cat == "puppies" && a.DOB != nil && *a.DOB < addDays(s.Farms.Today(), -365) {
 			cat = "livestock"
 		}
-		add(Candidate{Group: "Animals", Icon: sp.Icon, Label: name + " · " + sp.Name, Title: title, Category: cat, Source: Source{Kind: "animal", ID: a.ID}, SubjectTyp: "animal", SubjectID: a.ID})
+		add(live(Candidate{Group: "Animals", Icon: sp.Icon, Label: name + " · " + sp.Name, Title: title, Category: cat, Source: Source{Kind: "animal", ID: a.ID}, SubjectTyp: "animal", SubjectID: a.ID}, sp, "", deref(a.DOB)))
 	}
 	batches, err := s.Farms.ListBatches(ctx, sh.FarmID, "", "", "")
 	if err != nil {
@@ -236,7 +278,11 @@ func (s *Service) Candidates(ctx context.Context, sh Shop) ([]Candidate, error) 
 		if b.Stage == "incubating" && sp.IncubationDays > 0 {
 			c.PreorderOn = addDays(b.StartDate, sp.IncubationDays+7)
 		}
-		add(c)
+		born := b.StartDate
+		if b.BornOn != nil {
+			born = *b.BornOn
+		}
+		add(live(c, sp, b.Purpose, born))
 	}
 	if err := each(ctx, s.DB, func(scan func(...any) error) error {
 		var product, sp string
@@ -250,16 +296,6 @@ func (s *Service) Candidates(ctx context.Context, sh Shop) ([]Candidate, error) 
 	}, `SELECT DISTINCT json_extract(e.data,'$.product'), COALESCE(a.species_id,b.species_id,'') FROM events e LEFT JOIN animals a ON e.subject_type='animal' AND a.id=e.subject_id LEFT JOIN batches b ON e.subject_type='batch' AND b.id=e.subject_id
 		WHERE e.farm_id=? AND e.type='production' AND e.voided_at IS NULL AND e.date>=?`, sh.FarmID, addDays(s.Farms.Today(), -60)); err != nil {
 		return nil, err
-	}
-	market, err := s.Farms.SellingPrices(ctx, sh.FarmID, sh.Currency)
-	if err != nil {
-		return nil, err
-	}
-	price := func(key string) *int64 {
-		if m, ok := market[key]; ok {
-			return &m.PriceMinor
-		}
-		return nil
 	}
 	for _, id := range keys(laying) {
 		if sp, ok := catalog.Get(id); ok {
@@ -370,13 +406,16 @@ func (s *Service) Candidates(ctx context.Context, sh Shop) ([]Candidate, error) 
 		default:
 			continue
 		}
-		out = append(out, Candidate{Group: "Coming up (pre-order)", Label: r.Title + " · " + niceDate(r.Date), Title: title, Category: cat, UnitLabel: unit, Source: Source{Kind: "manual", Unit: base, Qty: per}, PreorderOn: r.Date, SubjectTyp: r.SubjectType, SubjectID: r.SubjectID})
+		out = append(out, Candidate{Group: "Coming up (pre-order)", Label: r.Title + " · " + niceDate(r.Date), Title: title, Category: cat, UnitLabel: unit, Source: Source{Kind: "manual", Unit: base, Qty: per}, PreorderOn: r.Date, SubjectTyp: r.SubjectType, SubjectID: r.SubjectID, Stage: map[bool]string{true: "baby"}[r.Kind != "harvest_due"]})
 	}
 	if hives > 0 {
 		out = append(out, Candidate{Group: "Coming up (pre-order)", Label: "The next honey harvest", Title: "Farm honey (next harvest)", Category: "honey", UnitLabel: "500 g", Source: Source{Kind: "manual", Unit: "g", Qty: 500}, PreorderOn: addDays(s.Farms.Today(), 30)})
 	}
 	for i := range out {
 		c := &out[i]
+		if c.Ways == nil {
+			c.Ways = ways(c.Source.Kind, catalog.Species{}, 0)
+		}
 		if u := UsualShelf(c.Source.Kind, s.cropID(ctx, s.DB, &Pool{SourceID: c.Source.ID, Product: c.Source.Product}), c.Title, c.Category); u.Days > 0 {
 			c.Usual = &u
 		}
@@ -417,7 +456,7 @@ func (s *Service) Sales(ctx context.Context, farmID string, days int) (Sales, er
 		err := scan(&x.Title, &x.Unit, &x.Qty, &x.Minor)
 		t.Top = append(t.Top, x)
 		return err
-	}, `SELECT i.title,i.unit_label,SUM(i.qty) n,SUM(i.qty*i.price_minor) m FROM shop_order_items i JOIN shop_orders o ON o.id=i.order_id WHERE `+real+` GROUP BY i.listing_id,i.title,i.unit_label ORDER BY m DESC LIMIT 5`, farmID, since)
+	}, `SELECT i.title,i.unit_label,SUM(i.qty) n,SUM(CASE WHEN i.weighed_g>0 AND i.rate_minor>0 THEN CAST(ROUND(i.rate_minor*i.weighed_g/1000.0) AS INTEGER) ELSE i.qty*i.price_minor END) m FROM shop_order_items i JOIN shop_orders o ON o.id=i.order_id WHERE `+real+` GROUP BY i.listing_id,i.title,i.unit_label ORDER BY m DESC LIMIT 5`, farmID, since)
 }
 
 // Sales is how the website did.

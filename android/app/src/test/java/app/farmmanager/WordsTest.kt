@@ -116,12 +116,15 @@ class WordsTest {
             Regex("""why = "([A-Z][^"]*)"|[Ww]hy = "([A-Z][^"]*[a-z])"\n|": "([A-Z][^"]*)"""").findAll(engine("stock")).map { m -> m.groupValues.drop(1).first { it.isNotEmpty() } } +
             Regex(""" to "([A-Z][^"]*)"""").findAll(File("src/main/java/app/farmmanager/Shop.kt").readText()).map { it.groupValues[1] }.filter { it.any(Char::isLowerCase) } +
             Regex("""listOf\((".*)\)""").find(File("src/main/java/app/farmmanager/ShopForms.kt").readText().substringAfter("private val reasons = "))!!.groupValues[1].split("\", \"").map { it.trim('"') } +
+            Regex(""""([A-Z][a-z]+[^"]*|[A-Z] [a-z][^"]*[a-z])"""").findAll(engine("ways").substringAfter("type grown").replace(Regex("(strings|catalog)\\.[^)]*"), "")).map { it.groupValues[1] }.filter { it.last() != ' ' } +
             listOf("Cash", "UPI", "Bank transfer", "Paused", "Expired", "Reserved", "For sale", "Sold out", "Real payments (Razorpay)", "Email", "Sign in with Google", "Sign in with Instagram")
         assertTrue("found the words", said.size > 60)
-        for (lang in listOf("ta", "hi")) { L.lang = lang; assertEquals("still in English in $lang", emptyList<String>(), said.filter { t(it) == it }.distinct().sorted()) }
+        for (lang in listOf("ta", "hi")) { L.lang = lang; assertEquals("still in English in $lang", emptyList<String>(), said.filter { wayName(it) == it }.distinct().sorted()) }
         for (s in listOf("Website order FS-26-0001 is paid but not packed", "Website order FS-26-0001 wasn't collected", "Hen eggs expired and is off the website", "Hen eggs expires soon", "42 must go by Fri 1 Jan.",
             "Past its 12 days, so it is off the website until you log fresh", "Hen eggs: fewer on the farm than you put on sale", "Your records have 42, so only that is sold."))
             assertTrue(s + " -> " + said(s), said(s) != s)
+        for (s in listOf("25 at a time", "A breeding set: 1 male and 5 females", "About 1 kg at a time, 2 fish", "6 eggs", "Tray of 30", "500 ml", "1 kg", "For hatching, 12 fertile eggs"))
+            assertTrue(s + " -> " + wayName(s), wayName(s) != s && '%' !in wayName(s) && s.filter { it.isDigit() }.all { it in wayName(s) })
     }
 
     /** Names, choices and advice of the pages that help to do better, and every sentence the engine makes for them. */

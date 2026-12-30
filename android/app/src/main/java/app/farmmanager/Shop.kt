@@ -132,6 +132,24 @@ internal val shopIcons = mapOf("produce" to "🥕", "dairy" to "🥛", "eggs" to
 private val WHEN = DateTimeFormatter.ofPattern("d MMM, h:mm a")
 private fun at(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(WHEN)
 
+/** What a product is sold for: meat, breeding, or to grow out. */
+internal fun saleFor(l: JSONObject): String = when {
+    l.s("purpose") == "breeding" && l.s("category") == "eggs" -> t("For hatching")
+    l.s("purpose") == "breeding" -> t("For breeding")
+    l.s("purpose") == "meat" -> t("For meat")
+    l.s("stage") in setOf("baby", "young") -> t("To grow out")
+    else -> ""
+}
+
+/** A line of an order: what and how many, with its weight when it is sold by weight. */
+internal fun itemLine(i: JSONObject, cur: String): String {
+    val unit = i.s("unit_label")
+    if (i.optLong("rate_minor") == 0L) return "${i.optLong("qty")} × ${i.s("title")} ($unit)"
+    val g = i.optLong("weighed_g")
+    val w = if (g > 0) t("%s weighed").format(poolAmount(g, "g")) else t("about %s").format(poolAmount(i.optLong("unit_g") * i.optLong("qty"), "g"))
+    return "${i.optLong("qty")} × ${i.s("title")} ($unit, ${t("%s at %s a kg").format(w, money(i.optLong("rate_minor"), cur))})"
+}
+
 /** An amount of a pool in words: 42, 1.5 kg, 3 litres. */
 internal fun poolAmount(n: Long, unit: String): String = when (unit) {
     "g" -> if (n >= 1000) fmtQty(n / 1000.0) + " " + t("kg") else "$n " + t("g")
@@ -141,7 +159,7 @@ internal fun poolAmount(n: Long, unit: String): String = when (unit) {
 
 /** The fields the laptop expects back when a product is saved, with [change] made to them. */
 internal fun listingBody(l: JSONObject, vararg change: Pair<String, Any?>): JSONObject = JSONObject().apply {
-    for (k in listOf("title", "description", "care", "category", "unit_label", "price_minor", "deposit_minor", "tax_bp", "hsn", "max_per_cart", "status", "preorder_on", "subject_type", "subject_id", "reserved_note")) if (l.has(k)) put(k, l.get(k))
+    for (k in listOf("title", "description", "care", "category", "unit_label", "price_minor", "deposit_minor", "tax_bp", "hsn", "max_per_cart", "status", "preorder_on", "subject_type", "subject_id", "reserved_note", "purpose", "stage", "per_kg", "unit_g")) if (l.has(k)) put(k, l.get(k))
     change.forEach { (k, v) -> put(k, v ?: JSONObject.NULL) }
 }
 
@@ -256,7 +274,10 @@ private fun ProductCard(m: AppModel, d: JSONObject, l: JSONObject, manager: Bool
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(l.s("title"), style = MaterialTheme.typography.titleMedium)
-                Text((if (l.optLong("price") > 0) money(l.optLong("price"), cur) else t("No price yet")) + " / " + l.s("unit_label"), color = Muted, fontSize = 13.sp)
+                val kg = l.optBoolean("per_kg")
+                Text((if (l.optLong("price") > 0) money(l.optLong(if (kg) "rate" else "price"), cur) else t("No price yet")) + " / " + if (kg) t("kg") else l.s("unit_label"), color = Muted, fontSize = 13.sp)
+                if (kg && l.optLong("price") > 0) Text(t("About %s, %s").format(poolAmount(l.optLong("unit_g"), "g"), money(l.optLong("price"), cur)) + if (l.s("unit_label") == "each") "" else " / " + l.s("unit_label"), color = Muted, fontSize = 13.sp)
+                listOf(t(l.s("stage_name")), saleFor(l)).filter { it.isNotEmpty() }.joinToString(" · ").takeIf { it.isNotEmpty() }?.let { Text(it, fontSize = 13.sp) }
             }
         }
         val (word, dot) = when {
@@ -336,7 +357,14 @@ fun ShopOrderScreen(m: AppModel) {
                     if (o.optBoolean("test")) StatusPill(t("Test order").uppercase(), Palette.Amber, Modifier.clip(RoundedCornerShape(50)))
                 }
                 Spacer(Modifier.size(8.dp))
+                val over = o.optLong("over_minor")
+                if (o.optBoolean("to_weigh")) Text("⚖️ " + t("Weigh it before it leaves. The total is only about right until then."), color = Warn, fontSize = 13.sp)
+                if (over > 0) Text(t("It weighed less than was paid for. Refund %s.").format(money(over, cur)), color = Warn, fontSize = 13.sp)
                 ButtonRow {
+                    if (o.optJSONArray("items").list { getJSONObject(it) }.any { it.optLong("rate_minor") > 0 } && o.s("status") in setOf("paid", "preparing", "packed")) {
+                        val go = { Ui.sheet = { WeighForm(m, o, it) } }
+                        if (o.optBoolean("to_weigh")) PopButton(go) { ButtonText("⚖️ " + t("Weigh")) } else GhostButton(go) { ButtonText("⚖️ " + t("Weigh again")) }
+                    }
                     o.optJSONArray("next").list { getString(it) }.forEach { s ->
                         val (icon, word) = steps[s] ?: ("" to s)
                         val check = o.optBoolean("live") && o.s("checked_by").isEmpty() && s in setOf("packed", "out_for_delivery", "delivered")
@@ -377,7 +405,7 @@ fun ShopOrderScreen(m: AppModel) {
         }
         item {
             Panel(t("Items")) {
-                o.optJSONArray("items").list { getJSONObject(it) }.forEach { i -> LedgerLine("${i.optLong("qty")} × ${i.s("title")} (${i.s("unit_label")})", money(i.optLong("price_minor") * i.optLong("qty"), cur), strong = false) }
+                o.optJSONArray("items").list { getJSONObject(it) }.forEach { i -> LedgerLine(itemLine(i, cur), money(i.optLong("line_minor"), cur), strong = false) }
                 if (o.optLong("fee_minor") > 0) LedgerLine(t("Delivery"), money(o.optLong("fee_minor"), cur), strong = false)
                 LedgerLine(t("Total"), money(o.optLong("total_minor"), cur))
                 LedgerLine(t("Paid"), money(o.optLong("paid_minor"), cur), Good)

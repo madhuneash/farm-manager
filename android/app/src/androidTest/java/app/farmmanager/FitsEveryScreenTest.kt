@@ -277,8 +277,12 @@ class FitsEveryScreenTest {
                         tap("A box of products"); at("box"); down("box", 4); shut()
                         form("new flock", 0) { SellSheet(m, null, it) }; compose.waitUntil(10_000) { compose.onAllNodesWithText("Hill flock", substring = true).fetchSemanticsNodes().isNotEmpty() }
                         compose.onAllNodesWithText("Hill flock", substring = true).onFirst().performScrollTo().performClick(); compose.waitForIdle(); Thread.sleep(400)
-                        assertTrue("the form opened", compose.onAllNodesWithText(t("Publish to the website"), substring = true).fetchSemanticsNodes().isNotEmpty()); at("new product"); down("new product", 5); shut()
-                        on { Ui.quickAdd = true }; at("shop add"); tools.runOnMainSync { Ui.quickAdd = false }
+                        assertTrue("the form opened", compose.onAllNodesWithText(t("Publish to the website"), substring = true).fetchSemanticsNodes().isNotEmpty()); at("new product"); down("new product", 5)
+                        assertTrue("grown birds open with a price for a kg", compose.onAllNodesWithText(t("Price for a kg"), substring = true).fetchSemanticsNodes().isNotEmpty())
+                        tap("Chicks"); assertTrue("chicks are only to grow out", compose.onAllNodesWithText(t("For meat")).fetchSemanticsNodes().isEmpty()); at("sell chicks")
+                        tap("Adults"); tap("For breeding"); at("sell breeders"); shut()
+                        form("edit goat", 5) { ProductForm(m, m.shop.listings.first { x -> x.optBoolean("per_kg") }, null, it) }; shut()
+                        on { Ui.quickAdd = true }; at("shop add"); on { Ui.quickAdd = false; m.shop.data = JSONObject(m.shop.data.toString()).put("listings", org.json.JSONArray()).put("alerts", org.json.JSONArray()).put("open", false) }; at("empty shop"); down("empty shop", 2)
                     } else {
                         on { m.shopView("orders") }; compose.waitUntil(10_000) { m.shop.orders != null }; at("orders"); down("orders", 2)
                         on { m.open(Page.ShopOrder("order-live")) }; at("order"); down("order", 4)
@@ -287,6 +291,7 @@ class FitsEveryScreenTest {
                         form("sent", 1) { StepForm(m, o, "out_for_delivery", false, it) }; shut()
                         form("cancel", 0) { StepForm(m, o, "cancelled", false, it) }; compose.onAllNodesWithText(t("Cancel")).onFirst().performClick(); compose.waitForIdle(); tools.runOnMainSync { Ui.sheet = null }
                         form("balance", 0) { BalanceForm(m, o, it) }; shut()
+                        form("weigh", 0) { WeighForm(m, o, it) }; type(0, "3.4"); at("weigh typed"); shut()
                         form("refund", 1) { RefundForm(m, o, 341000, it) }; shut()
                         on { m.back() }
                         on { m.shopView("log") }; compose.waitUntil(10_000) { m.shop.log != null }; at("agent"); down("agent", 3)

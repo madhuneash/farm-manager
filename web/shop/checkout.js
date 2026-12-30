@@ -1,7 +1,7 @@
 // Checkout: first any items that ran out of time, then signing in, then where it goes, then paying.
 
 import { h, api, Problem, money, day, toast, dialog, busy, form, input } from "./lib.js";
-import { S, setCart, setMe, go, draw, isLive } from "./shop.js";
+import { S, setCart, setMe, go, draw, liveItem, weighed } from "./shop.js";
 
 export const askPassword = (kind) => input("password", kind === "new-password" ? "Password (8 or more characters)" : "Password", { type: "password", required: true, minlength: kind === "new-password" ? 8 : 1, maxlength: 72, autocomplete: kind, "data-say": kind === "new-password" ? "Use 8 or more characters" : "Enter your password" });
 
@@ -58,7 +58,7 @@ export function signIn(next, title = "Sign in") {
 
 async function details() {
   const { slots } = await api("GET", "/delivery"), me = S.me, a = me.address || {}, items = S.cart.items, inIndia = S.shop.country === "IN";
-  const fish = items.some((i) => i.product.category === "ornamental"), live = items.some((i) => isLive(i.product.category) && i.product.category !== "ornamental");
+  const fish = items.some((i) => i.product.category === "ornamental"), live = items.some((i) => liveItem(i.product) && i.product.category !== "ornamental");
   const later = items.map((i) => i.product.preorder_on).filter(Boolean).sort().pop() || "";
   const when = h("div"), where = h("p", { class: "small soft", role: "status" });
   let mode = "delivery", delivers = null;
@@ -113,7 +113,7 @@ async function finish(order, body) {
 
 function pay(order, page) {
   const line = (a, b, cls) => h("div", { class: cls }, h("span", null, a), h("span", { class: "num" }, money(b)));
-  const sum = h("div", { class: "card sum" }, order.items.map((i) => line(`${i.qty} × ${i.title}`, i.price_minor * i.qty)), order.mode === "delivery" ? line("Delivery", order.fee_minor) : null, line("Total", order.total_minor), order.due_now_minor !== order.total_minor ? line("When you collect", order.total_minor - order.due_now_minor) : null, line("To pay now", order.due_now_minor, "total"));
+  const sum = h("div", { class: "card sum" }, order.items.map((i) => line(`${i.qty} × ${i.title}${i.rate_minor ? ", " + weighed(i) : ""}`, i.line_minor)), order.mode === "delivery" ? line("Delivery", order.fee_minor) : null, line("Total", order.total_minor), order.due_now_minor !== order.total_minor ? line("When you collect", order.total_minor - order.due_now_minor) : null, line("To pay now", order.due_now_minor, "total"));
   const err = h("p", { class: "err", role: "alert" }), ends = Math.min(...S.cart.items.map((i) => i.expires_ms));
   const send = (body, btn) => busy(btn, async () => { err.textContent = ""; try { if (await finish(order, body)) d.close(); else err.textContent = "The payment didn't go through. Your items are still held, so you can try again."; } catch (ex) { if (!(ex instanceof Problem)) throw ex; say(ex.message); } });
   const say = (msg) => { err.textContent = msg; if (!err.isConnected) toast(msg, true); };
