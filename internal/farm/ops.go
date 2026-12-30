@@ -876,6 +876,11 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 		return nil, err
 	}
 
+	// What the website shop's order agent found stuck.
+	if err := s.shopReminders(ctx, farmID, add); err != nil {
+		return nil, err
+	}
+
 	// Feed and medicine running low or expiring.
 	stock, err := s.ListStock(ctx, farmID)
 	if err != nil {

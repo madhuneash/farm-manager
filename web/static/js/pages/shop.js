@@ -1,0 +1,220 @@
+// The website shop, from the farm's side: what is for sale and how many, the orders, the order agent's log, and setup.
+
+import { api } from "../api.js";
+import { h, clear, modal, field, formData, busy, toast, empty, money, toMinor, fmtDate, confirmBox, currencyDigits } from "../ui.js";
+import { farmPath, isManager, cur } from "../state.js";
+import { query, rerender } from "../app.js";
+
+const at = (p = "") => farmPath("/shop" + p);
+const plain = (minor) => minor ? String(minor / 10 ** currencyDigits(cur())) : "";
+const line = (name, value, tone = "") => h("div", { class: "ledger-line" }, h("span", null, name), h("b", { class: tone }, value));
+const when = (ms) => new Date(ms).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+const amount = (text) => { const v = String(text || "").trim() ? toMinor(text, cur()) : 0; if (v == null || Number.isNaN(v) || v < 0) throw new Error("Enter an amount of money."); return v; };
+const whole = (text, what) => { const n = Number(text); if (!Number.isInteger(n) || n < 0) throw new Error(`Enter ${what} as a whole number.`); return n; };
+const tick = (name, text, on) => h("label", { style: { display: "flex", gap: "10px", alignItems: "center" } }, h("input", { type: "checkbox", name, checked: !!on }), h("span", null, text));
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+function formModal(title, icon, fields, text, save, done, wide) {
+  const err = h("p", { class: "error-text", role: "alert" }), btn = h("button", { class: "btn primary" }, text);
+  const form = h("form", { class: "form", onsubmit: (e) => { e.preventDefault(); err.textContent = ""; busy(btn, async () => { try { await save(formData(form), form); m.close(); if (done) toast(done); rerender(); } catch (ex) { err.textContent = ex.message; } }); } }, fields, err, h("div", { class: "modal-foot" }, btn));
+  const m = modal({ title, icon, body: form, wide });
+  return m;
+}
+function act(text, fn, done, cls = "") { const b = h("button", { class: "btn small " + cls }, text); b.onclick = () => busy(b, async () => { try { await fn(); toast(done); rerender(); } catch (ex) { toast(ex.message, "bad"); } }); return b; }
+
+const TABS = [["", "🧺 Products"], ["orders", "📦 Orders"], ["log", "🤖 Order agent"], ["setup", "⚙️ Setup", true]];
+
+export async function shopPage(el) {
+  const q = query(), tab = q.get("tab") || "", d = await api.get(at());
+  el.append(h("div", { class: "page-head" }, h("div", null, h("h1", null, "🛒 Website shop"), h("p", { class: "sub" }, d.open ? "Open to customers" : "Closed: customers see nothing yet")),
+    h("div", { class: "row" }, d.open && d.running ? h("a", { class: "btn", href: d.url, target: "_blank", rel: "noopener" }, "↗ See the shop") : null, isManager() ? h("button", { class: "btn primary", onclick: () => publish(d) }, "＋ Sell something") : null)));
+  el.append(h("div", { class: "chips", style: { marginBottom: "14px" } }, TABS.filter((t) => !t[2] || isManager()).map(([k, name]) => h("a", { class: "chip" + (k === tab ? " on" : ""), href: "#/shop" + (k ? "?tab=" + k : "") }, name, k === "orders" && d.open_orders ? h("span", { class: "count" }, " " + d.open_orders) : null))));
+  if (!d.running) el.append(note(d.url.startsWith("http://127.") ? "The website isn't running. Its address may be in use by another program." : "The website is off until a payment service is set up, because test payments would give everything away."));
+  if (d.payments === "sandbox") el.append(note("Test payments are on, so no money is taken. A test order still changes your stock, orders and money: refund it with “put back in stock” to undo it."));
+  if (d.alerts.length && tab !== "log") el.append(alerts(d.alerts, d));
+  if (tab === "orders") await orders(el, d, q.get("order"));
+  else if (tab === "log") await log(el, d);
+  else if (tab === "setup" && isManager()) setup(el, d);
+  else products(el, d);
+  if (isManager() && (q.get("add") || q.get("about"))) { history.replaceState(null, "", "#/shop"); publish(d, q.get("about") || ""); }
+}
+const note = (text) => h("div", { class: "card small", style: { marginBottom: "14px" } }, "ℹ️ " + text);
+const alerts = (list, d) => h("div", { class: "card", style: { marginBottom: "14px" } }, h("h2", null, "👀 Needs a look"), h("div", { class: "list" }, list.map((a) => h("a", { class: "item", href: a.order_id ? "#/shop?tab=orders&order=" + a.order_id : "#/shop" }, h("span", { class: "ico" }, a.level === "alert" ? "🚨" : "⚠️"), h("div", { class: "main-text" }, h("div", { class: "title" }, a.title), h("div", { class: "meta wrap" }, a.detail))))));
+
+// ---------- Products and stock ----------
+
+const thumb = (l, icon) => l.photos.length ? h("img", { class: "list-pic", src: at("/photos/" + l.photos[0]), alt: "" }) : h("span", { style: { fontSize: "2rem" } }, l.icon || icon);
+const ICONS = { produce: "🥕", dairy: "🥛", eggs: "🥚", poultry: "🐔", meat: "🍗", ornamental: "🐠", fish: "🐟", puppies: "🐕", livestock: "🐐", honey: "🍯", plants: "🪴", compost: "🪱", bundle: "🧺", other: "🌾" };
+const body = (l, change) => { const o = {}; for (const k of ["title", "description", "care", "category", "unit_label", "price_minor", "deposit_minor", "tax_bp", "hsn", "max_per_cart", "status", "preorder_on", "subject_type", "subject_id", "reserved_note"]) o[k] = l[k]; return { ...o, ...change }; };
+
+function products(el, d) {
+  if (!d.listings.length) return void el.append(h("div", { class: "card" }, empty("🛒", "Nothing is on the website yet. Choose an animal, a crop, eggs or anything else, and its stock follows your farm records.", isManager() ? h("button", { class: "btn primary", onclick: () => publish(d) }, "＋ Sell something") : null)));
+  el.append(h("div", { class: "grid cols-3" }, d.listings.map((l) => {
+    const on = l.status === "live", put = (change) => () => api.put(at("/listings/" + l.id), body(l, change));
+    return h("div", { class: "card" }, h("div", { class: "row" }, thumb(l, ICONS[l.category]), h("div", { style: { flex: 1, minWidth: 0 } }, h("h3", { style: { margin: 0 } }, l.title), h("div", { class: "faint small" }, `${l.price ? money(l.price, cur()) : "No price yet"} / ${l.unit_label}`)),
+      h("span", { class: "pill plain" + (on ? l.available ? " active" : " served" : " sold") }, on ? l.available ? "For sale" : "Sold out" : "Paused")),
+      line("Free to buy", String(l.available), l.available ? "ok-text" : "warn-text"), l.held ? line("In carts now", String(l.held)) : null, l.waiting ? line("Waiting to be told", String(l.waiting)) : null, l.preorder_on ? line("Pre-order, ready around", fmtDate(l.preorder_on)) : null,
+      l.why ? h("p", { class: "small warn-text" }, l.why) : null, !l.price ? h("p", { class: "small warn-text" }, "Customers can't see it until it has a price.") : null,
+      isManager() ? h("div", { class: "row", style: { marginTop: "10px", flexWrap: "wrap" } }, l.parts.length === 1 ? h("button", { class: "btn small primary", onclick: () => stockModal(l) }, "🔢 Stock") : null, h("button", { class: "btn small", onclick: () => editModal(d, l) }, "✏️ Edit"),
+        act(on ? "⏸ Pause" : "▶ Put on sale", put({ status: on ? "paused" : "live" }), on ? "Taken off the website" : "On the website"),
+        l.reserved_note ? act("Free again", put({ reserved_note: "" }), "For sale again") : h("button", { class: "btn small", onclick: () => formModal("Reserve " + l.title, "🔖", [field("note", "Who is it kept for?", { required: true })], "Reserve", (f) => put({ reserved_note: f.note })(), "Reserved: nobody else can buy it") }, "🔖 Reserve")) : null);
+  })));
+}
+
+function stockModal(l) {
+  const p = l.parts[0], farmCount = !["eggs", "milk", "crop", "honey", "manual"].includes(p.kind);
+  const how = { manual: "You keep this count yourself.", eggs: "New eggs you log are added by themselves.", milk: "New milk you log is added by itself.", crop: "New harvests you log are added by themselves.", honey: "New honey harvests are added by themselves." }[p.kind] || "Follows your farm records. Set a lower number to sell only some of them.";
+  const m = formModal("Stock of " + l.title, "🔢", [h("p", { class: "muted" }, how), field("units", `For sale now (${l.unit_label})`, { type: "number", min: 0, step: 1, required: true, inputmode: "numeric", value: String(l.stock), hint: l.held ? `${l.held} of these are in customers' carts.` : "" }), field("note", "Why (optional)", { placeholder: "Used at home, restocked…" }),
+    p.limit != null && farmCount ? h("button", { class: "btn", type: "button", onclick: (e) => busy(e.target, async () => { try { await api.put(at(`/listings/${l.id}/stock`), { units: null, note: "" }); m.close(); toast("Follows your farm records"); rerender(); } catch (ex) { toast(ex.message, "bad"); } }) }, "Sell all the farm has") : null],
+    "Save", (f) => api.put(at(`/listings/${l.id}/stock`), { units: whole(f.units, "the number"), note: f.note }), "Stock updated on the website");
+}
+
+// publish picks what to sell: something from the farm's records, something counted by hand, or a box of other products.
+async function publish(d, about = "") {
+  let list;
+  try { list = await api.get(at("/candidates")); } catch (ex) { return toast(ex.message, "bad"); }
+  if (about) {
+    const [type, id] = about.split(":"), old = d.listings.find((l) => (l.subject_type === type && l.subject_id === id) || l.parts.some((p) => p.source_id === id));
+    if (old) return editModal(d, old);
+    const own = list.filter((c) => c.subject_id === id || c.source.id === id);
+    if (own.length === 1) return editModal(d, null, own[0]);
+    if (own.length) list = own; else return toast("This can't be sold right now: it may be sick, sold or not old enough.", "bad");
+  }
+  const rows = h("div", { class: "list" });
+  const draw = (word) => {
+    const out = []; let group = "";
+    for (const c of list.filter((x) => (x.label + x.title).toLowerCase().includes(word.toLowerCase()))) {
+      if (c.group !== group) out.push(h("h4", null, group = c.group));
+      out.push(h("button", { class: "item", type: "button", onclick: () => { m.close(); const l = d.listings.find((x) => x.id === c.listing_id); editModal(d, l || null, c); } }, h("span", { class: "ico" }, c.icon || ICONS[c.category]), h("div", { class: "main-text" }, h("div", { class: "title" }, c.label), c.listing_id ? h("div", { class: "meta" }, "Already on the website") : null)));
+    }
+    clear(rows).append(...(out.length ? out : [h("p", { class: "muted" }, "Nothing matches.")]));
+  };
+  const m = modal({ title: "What do you want to sell?", icon: "🛒", body: h("div", { class: "form" },
+    about ? null : h("div", { class: "row", style: { flexWrap: "wrap" } }, h("button", { class: "btn", type: "button", onclick: () => { m.close(); editModal(d, null, { title: "", category: "other", unit_label: "each", source: { kind: "manual", unit: "piece", qty: 1 } }); } }, "✍️ Something I count myself"),
+      d.listings.filter((l) => l.category !== "bundle").length > 1 ? h("button", { class: "btn", type: "button", onclick: () => { m.close(); boxModal(d); } }, "🧺 A box of products") : null),
+    list.length > 8 ? h("input", { type: "search", placeholder: "Search your farm", "aria-label": "Search your farm", oninput: (e) => { e.stopPropagation(); draw(e.target.value); } }) : null, rows) });
+  draw("");
+}
+
+const BASE = { eggs: ["Eggs in one pack", 1], milk: ["Litres in one unit", 1000], crop: ["Kg in one unit", 1000], honey: ["Kg in one unit", 1000], store: ["Kg in one unit", 1000] };
+
+function editModal(d, l, c = null) {
+  const v = l || { ...c, description: "", care: "", price_minor: null, deposit_minor: 0, tax_bp: 0, hsn: "", max_per_cart: c.source.kind === "animal" ? 1 : 10, status: "live", preorder_on: c.preorder_on || "", subject_type: c.subject_type || "", subject_id: c.subject_id || "", reserved_note: "", photos: [] };
+  const src = l ? null : c.source, base = src && BASE[src.kind], byHand = src?.kind === "manual", market = l ? l.price && l.price_minor == null ? l.price : 0 : 0;
+  const photos = h("div", { class: "row", style: { flexWrap: "wrap" } });
+  const drawPhotos = (ids) => clear(photos).append(...ids.map((id) => h("div", null, h("img", { src: at("/photos/" + id), alt: "", style: { width: "92px", height: "92px", objectFit: "cover", borderRadius: "10px", display: "block" } }), h("button", { class: "btn ghost small", type: "button", onclick: async () => { if (await confirmBox("Remove this photo from the website?", "", "Remove")) try { await api.del(at("/photos/" + id)); drawPhotos(ids = ids.filter((x) => x !== id)); } catch (ex) { toast(ex.message, "bad"); } } }, "Remove"))));
+  drawPhotos(l?.photos || []);
+  const file = h("input", { type: "file", name: "", accept: "image/*", multiple: true });
+  formModal(l ? "Edit " + l.title : "Sell on the website", "🛒", [
+    tick("live", "Publish to website", v.status === "live"),
+    h("div", { class: "two" }, field("title", "Name customers see", { required: true, value: v.title }), field("category", "Kind", { value: v.category, options: d.categories.map((x) => [x.id, x.name]) })),
+    base ? h("div", { class: "two" }, field("size", base[0], { type: "number", min: 0, step: "any", required: true, value: String(src.qty / base[1]) }), field("unit_label", "Sold as", { required: true, value: v.unit_label, hint: "For example 6 eggs, or 1 kg" })) : field("unit_label", "Sold as", { required: true, value: v.unit_label, hint: "For example each, 500 g jar, or 5 kg bag" }),
+    h("div", { class: "two" }, field("price", `Price (${cur()})`, { inputmode: "decimal", value: plain(v.price_minor), hint: market ? `Empty = your selling price, now ${money(market, cur())}` : "Empty = your price from Selling prices, if it has one" }), field("max", "Most in one cart", { type: "number", min: 1, step: 1, value: String(v.max_per_cart) })),
+    byHand ? field("first", v.preorder_on ? "How many can be ordered ahead" : "How many you have", { type: "number", min: 0, step: 1, required: true, value: "" }) : src && ["eggs", "milk", "crop", "honey"].includes(src.kind) ? h("p", { class: "muted small" }, "Counts what you log from today. If you have more in store, set it with the Stock button afterwards.") : null,
+    field("description", "About it", { type: "textarea", value: v.description }), field("care", "Care or storage", { type: "textarea", value: v.care }),
+    h("div", null, h("b", null, "Photos"), photos, file, c?.farm_photo ? tick("farm_photo", "Use the farm's own photo", true) : null),
+    h("details", null, h("summary", null, "Deposit, pre-order and tax"), h("div", { class: "form", style: { marginTop: "10px" } }, h("div", { class: "two" }, field("deposit", `Deposit to reserve (${cur()})`, { inputmode: "decimal", value: plain(v.deposit_minor), hint: "The rest is paid on collection" }), field("preorder_on", "Pre-order: ready around", { type: "date", value: v.preorder_on })),
+      h("div", { class: "two" }, field("tax", "Tax included in the price, %", { type: "number", min: 0, max: 50, step: "0.01", value: String(v.tax_bp / 100) }), field("hsn", "HSN code", { value: v.hsn })))),
+    l ? h("button", { class: "btn ghost", type: "button", onclick: async (e) => { if (await confirmBox(`Remove ${l.title} from the shop?`, "Past orders keep it. Your farm record isn't touched.", "Remove")) { try { await api.del(at("/listings/" + l.id)); document.querySelector(".modal .x")?.click(); toast("Removed from the shop"); rerender(); } catch (ex) { toast(ex.message, "bad"); } } } }, "🗑 Remove from the shop") : null,
+  ], "Save", async (f) => {
+    const price = amount(f.price), next = body(v, { title: f.title, category: f.category, unit_label: f.unit_label, price_minor: price || null, deposit_minor: amount(f.deposit), max_per_cart: whole(f.max, "the most in one cart"), description: f.description, care: f.care, preorder_on: f.preorder_on, tax_bp: Math.round(Number(f.tax) * 100), hsn: f.hsn, status: f.live ? "live" : "paused" });
+    const saved = l ? await api.put(at("/listings/" + l.id), next) : await api.post(at("/listings"), { listing: next, from: [{ ...src, ...(base && { qty: Math.round(Number(f.size) * base[1]) }) }], stock: byHand ? whole(f.first, "how many") : 0, farm_photo: f.farm_photo ? c.farm_photo : "" });
+    for (const one of file.files) try { await api.post(at(`/listings/${saved.id}/photos`), { data: await shrink(one) }); } catch (ex) { toast(`Saved, but ${one.name} wasn't added: ${ex.message}`, "bad"); }
+  }, l ? "Saved" : "On the website", true);
+}
+
+function boxModal(d) {
+  const can = d.listings.filter((l) => l.parts.length === 1 && !l.preorder_on);
+  formModal("A box of products", "🧺", [h("div", { class: "two" }, field("title", "Name of the box", { required: true }), field("price", `Price (${cur()})`, { required: true, inputmode: "decimal" })), field("description", "About it", { type: "textarea" }), h("p", { class: "muted small" }, "How many of each go in? The box sells out when any of them does."),
+    can.map((l) => field("n_" + l.id, `${l.title} (${l.unit_label})`, { type: "number", min: 0, step: 1, value: "0" }))], "Put the box on sale", (f) => {
+    const from = can.filter((l) => whole(f["n_" + l.id], l.title)).map((l) => ({ kind: "", id: "", product: "", unit: "", shelf_days: null, pool_id: l.parts[0].pool_id, qty: l.parts[0].qty * Number(f["n_" + l.id]) }));
+    if (!from.length) throw new Error("Put at least one product in the box.");
+    return api.post(at("/listings"), { listing: { title: f.title, description: f.description, category: "bundle", unit_label: "box", price_minor: amount(f.price) || null, max_per_cart: 5, status: "live" }, from, stock: 0 });
+  }, "The box is on the website");
+}
+
+async function shrink(file) {
+  const bmp = await createImageBitmap(file).catch(() => null);
+  if (!bmp) throw new Error("it isn't a photo the browser can read");
+  const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height)), c = h("canvas");
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close?.();
+  return c.toDataURL("image/jpeg", 0.85); // drawing it again also drops where it was taken
+}
+
+// ---------- Orders ----------
+
+const NEXT = { preparing: "🧑‍🌾 Start preparing", packed: "📦 Packed", out_for_delivery: "🚚 Out for delivery", delivered: "✅ Handed over", cancelled: "Cancel" };
+const tone = (s) => ({ delivered: " active", cancelled: " sold", refunded: " sold", awaiting_payment: " served" }[s] || " dry");
+
+async function orders(el, d, openID) {
+  const show = query().get("status") || "open", list = await api.get(at("/orders?status=" + (show === "all" ? "" : show)));
+  el.append(h("div", { class: "chips", style: { marginBottom: "14px" } }, [["open", "To do"], ["delivered", "Delivered"], ["all", "All"]].map(([k, n]) => h("a", { class: "chip" + (k === show ? " on" : ""), href: "#/shop?tab=orders&status=" + k }, n))));
+  el.append(list.length ? h("div", { class: "list" }, list.map((o) => h("button", { class: "item", onclick: () => orderModal(o.id) }, h("div", { class: "main-text" }, h("div", { class: "title" }, `${o.number} · ${o.name}`), h("div", { class: "meta wrap" }, `${o.items.map((i) => `${i.qty} × ${i.title}`).join(", ")} · ${when(o.created_ms)}`), h("div", { class: "row", style: { marginTop: "4px" } }, h("span", { class: "pill plain" + tone(o.status) }, o.status_label), h("b", null, money(o.total_minor, o.currency)))))))
+    : h("div", { class: "card" }, empty("📦", show === "open" ? "No orders are waiting." : "No orders here yet.")));
+  if (openID) orderModal(openID);
+}
+
+async function orderModal(id) {
+  let o;
+  try { o = await api.get(at("/orders/" + id)); } catch (ex) { return toast(ex.message, "bad"); }
+  const c = o.currency, a = o.address, again = () => { m.close(); rerender(); };
+  const run = (btn, fn, done) => busy(btn, async () => { try { await fn(); toast(done); again(); } catch (ex) { toast(ex.message, "bad"); } });
+  const step = (s) => {
+    const needsMore = s === "out_for_delivery" || (o.live && !o.checked_by && ["packed", "out_for_delivery", "delivered"].includes(s));
+    const b = h("button", { class: "btn" + (s === "cancelled" ? "" : " primary"), type: "button" }, NEXT[s] || s);
+    b.onclick = () => needsMore ? formModal(NEXT[s], "", [s === "out_for_delivery" ? h("div", { class: "two" }, field("courier", "Courier or driver", { value: o.courier }), field("tracking", "Tracking number", { value: o.tracking })) : null, o.live && !o.checked_by ? tick("healthy", "I checked the animals today: healthy and fit to travel", false) : null, field("note", "Note for the customer (optional)")], "Save", async (f) => { await api.post(at(`/orders/${id}/step`), { status: s, courier: f.courier || "", tracking: f.tracking || "", note: f.note, healthy: !!f.healthy }); m.close(); }, "The customer is told")
+      : run(b, () => api.post(at(`/orders/${id}/step`), { status: s, courier: "", tracking: "", note: "", healthy: false }), "The customer is told");
+    return b;
+  };
+  const left = o.paid_minor - o.refunded_minor;
+  const m = modal({ title: "Website order " + o.number, icon: "📦", wide: true, body: h("div", { class: "form" },
+    h("div", null, h("span", { class: "pill plain" + tone(o.status) }, o.status_label), o.test ? h("span", { class: "pill plain", style: { marginLeft: "6px" } }, "Test, no money taken") : null),
+    h("div", { class: "row", style: { flexWrap: "wrap" } }, o.next.map(step), isManager() && o.owed_minor > 0 && left > 0 ? h("button", { class: "btn", type: "button", onclick: () => formModal("Take the balance", "💵", [h("p", null, `${o.name} still pays ${money(o.owed_minor, c)}.`), field("method", "Paid by", { options: [["cash", "Cash"], ["upi", "UPI"], ["bank", "Bank transfer"]] })], "Paid in full", async (f) => { await api.post(at(`/orders/${id}/balance`), { method: f.method }); m.close(); }, "Saved as income") }, `💵 Take ${money(o.owed_minor, c)}`) : null,
+      isManager() && left > 0 ? h("button", { class: "btn", type: "button", onclick: () => formModal("Refund order " + o.number, "↩️", [h("p", null, o.test ? "This was a test payment, so no real money moves." : "The money goes back the way it was paid."), field("amount", `Amount (${c})`, { required: true, inputmode: "decimal", value: plain(left) }), field("reason", "Why", { required: true }), tick("restock", "Put everything back in stock (full refund only)", o.status !== "delivered")], "Refund", async (f) => { await api.post(at(`/orders/${id}/refund`), { amount_minor: amount(f.amount), restock: !!f.restock && amount(f.amount) === left, reason: f.reason }); m.close(); }, "Refund started") }, "↩️ Refund") : null,
+      o.invoice ? h("a", { class: "btn", href: at(`/orders/${id}/invoice`), target: "_blank" }, "🧾 Invoice") : null),
+    h("div", { class: "two", style: { overflowWrap: "anywhere" } }, h("div", { style: { minWidth: 0 } }, h("h4", null, "Customer"), h("div", null, o.name), h("div", null, h("a", { href: "tel:" + o.phone }, o.phone)), h("div", null, h("a", { href: "mailto:" + o.email }, o.email)), h("div", { class: "small" }, [a.line1, a.line2, a.city, a.region, a.postcode].filter(Boolean).join(", "))),
+      h("div", null, h("h4", null, o.mode === "pickup" ? "Collects from the farm" : "Delivery"), h("div", null, o.slot_on ? `${fmtDate(o.slot_on)}, ${o.slot}` : "Arrange a time with them"), o.courier || o.tracking ? h("div", { class: "small" }, [o.courier, o.tracking].filter(Boolean).join(" · ")) : null, o.checked_by ? h("div", { class: "small ok-text" }, "Health check: " + o.checked_by) : null, o.note ? h("div", { class: "small" }, "Note: " + o.note) : null)),
+    h("div", null, h("h4", null, "Items"), o.items.map((i) => line(`${i.qty} × ${i.title} (${i.unit_label})`, money(i.price_minor * i.qty, c))), o.fee_minor ? line("Delivery", money(o.fee_minor, c)) : null, line("Total", money(o.total_minor, c)), line("Paid", money(o.paid_minor, c), "ok-text"), o.owed_minor ? line("Still to pay", money(o.owed_minor, c), "warn-text") : null, o.refunded_minor ? line("Refunded", money(o.refunded_minor, c)) : null),
+    h("div", null, h("h4", null, "What happened"), events(o.events))) });
+}
+const events = (list, withOrder) => h("div", { class: "list" }, list.map((e) => h("div", { class: "item" }, h("div", { class: "main-text" }, h("div", { class: "title" }, withOrder && e.number ? h("a", { href: "#/shop?tab=orders&order=" + e.order_id }, e.number) : null, withOrder && e.number ? " · " : "", e.note || e.status), h("div", { class: "meta" }, `${when(e.at_ms)} · ${e.actor}`)))));
+
+// ---------- The order agent ----------
+
+async function log(el, d) {
+  const r = await api.get(at("/log")), mail = { sent: "✅ Sent", queued: "⏳ Waiting", failed: "⚠️ Not sent" };
+  el.append(h("p", { class: "muted" }, "Every 15 seconds the agent releases carts that ran out of time, checks payments, looks for late orders and wrong stock, and emails customers."));
+  el.append(r.alerts.length ? alerts(r.alerts, d) : h("div", { class: "card", style: { marginBottom: "14px" } }, empty("✅", "Nothing is late and the stock agrees.")));
+  if (!r.email_ready) el.append(note("Email isn't set up, so messages wait here unsent. Add the FARM_SMTP settings to turn it on."));
+  el.append(h("div", { class: "grid cols-2 loose" }, h("div", { class: "card" }, h("h2", null, "Latest steps"), r.events.length ? events(r.events, true) : empty("🤖", "Orders will show here step by step.")),
+    h("div", { class: "card" }, h("h2", null, "Emails to customers"), r.emails.length ? h("div", { class: "list" }, r.emails.map((m) => h("details", { class: "item", style: { display: "block" } }, h("summary", null, h("b", null, m.subject), h("div", { class: "meta wrap" }, `${m.to} · ${when(m.created_ms)} · ${mail[m.status] || m.status}${m.error ? ": " + m.error : ""}`)), h("p", { class: "small", style: { whiteSpace: "pre-line", overflowWrap: "anywhere" } }, m.body)))) : empty("✉️", "No emails yet."))));
+}
+
+// ---------- Setup ----------
+
+function setup(el, d) {
+  const s = d.settings, yes = (on, text) => line(text, on ? "✅ Ready" : "Not set", on ? "ok-text" : "muted");
+  const save = (btn, fn, done) => busy(btn, async () => { try { await fn(); toast(done); rerender(); } catch (ex) { toast(ex.message, "bad"); } });
+  const btn = h("button", { class: "btn primary" }, "Save");
+  const form = h("form", { class: "form card", onsubmit: (e) => { e.preventDefault(); const f = formData(form); save(btn, () => api.put(at("/settings"), { name: f.name, open: f.open, settings: { ...s, ...Object.fromEntries(["tagline", "about", "phone", "email", "address", "tax_number", "food_licence", "dog_breeder_reg", "live_fish_policy", "live_animal_policy", "refund_policy"].map((k) => [k, f[k]])), pack_hours: whole(f.pack_hours, "the hours"), dispatch_hours: whole(f.dispatch_hours, "the hours") } }), "Saved"); } },
+    h("h2", null, "The shop"), tick("open", "Open: customers can see and buy", d.open), field("name", "Shop name", { required: true, value: d.name }), field("tagline", "Welcome line", { value: s.tagline }), field("about", "About the farm", { type: "textarea", value: s.about }),
+    h("div", { class: "two" }, field("phone", "Phone customers can call", { type: "tel", value: s.phone }), field("email", "Email", { type: "email", value: s.email })), field("address", "Address on invoices", { type: "textarea", value: s.address, hint: "Everyone who opens the shop can see this" }),
+    h("div", { class: "two" }, field("tax_number", "GSTIN", { value: s.tax_number }), field("food_licence", "FSSAI number", { value: s.food_licence })), field("dog_breeder_reg", "Dog breeder registration", { value: s.dog_breeder_reg, hint: "From the State Animal Welfare Board. Needed before puppies can be sold." }),
+    field("refund_policy", "If something is wrong", { type: "textarea", value: s.refund_policy }), field("live_fish_policy", "Live fish terms", { type: "textarea", value: s.live_fish_policy }), field("live_animal_policy", "Animals and birds terms", { type: "textarea", value: s.live_animal_policy }),
+    h("div", { class: "two" }, field("pack_hours", "Warn me if not packed within (hours)", { type: "number", min: 1, step: 1, value: String(s.pack_hours) }), field("dispatch_hours", "Warn me if not sent within (hours)", { type: "number", min: 1, step: 1, value: String(s.dispatch_hours) })), h("div", null, btn));
+
+  const kinds = [["", "Everything except live animals"], ...d.categories.map((x) => [x.id, x.name])], zones = h("div", { class: "stack" }), slots = h("div", { class: "stack" });
+  const cut = () => h("button", { class: "btn ghost small", type: "button", onclick: (e) => e.target.closest("fieldset").remove() }, "✕ Remove");
+  const group = (...kids) => h("fieldset", { class: "form", style: { border: "1px solid var(--border)", borderRadius: "12px", padding: "12px" } }, kids);
+  const zone = (z = {}) => zones.append(group(h("div", { class: "two" }, field("category", "What", { value: z.category || "", options: kinds }), field("prefixes", "PIN codes, or how they begin", { value: z.prefixes || "", placeholder: "600, 601204" })), h("div", { class: "two" }, field("fee", `Delivery fee (${cur()})`, { inputmode: "decimal", value: plain(z.fee_minor) }), field("free", `Free above (${cur()})`, { inputmode: "decimal", value: plain(z.free_minor) })), cut()));
+  const slot = (x = {}) => slots.append(group(h("div", { class: "two" }, field("mode", "For", { value: x.mode || "delivery", options: [["delivery", "Delivery"], ["pickup", "Pickup or farm visit"]] }), field("weekday", "Day", { value: String(x.weekday ?? 6), options: DAYS.map((n, i) => [String(i), n]) })), h("div", { class: "two" }, field("from", "From", { type: "time", value: x.from || "07:00" }), field("to", "To", { type: "time", value: x.to || "09:00" })), field("capacity", "Most orders", { type: "number", min: 1, step: 1, value: String(x.capacity || 20) }), cut()));
+  d.zones.forEach(zone); d.slots.forEach(slot);
+  const read = (box) => [...box.querySelectorAll("fieldset")].map((f) => formData({ elements: f.elements }));
+  const go2 = h("button", { class: "btn primary", type: "button" }, "Save delivery");
+  go2.onclick = () => save(go2, () => api.put(at("/delivery"), { zones: read(zones).map((z) => ({ id: "", category: z.category, prefixes: z.prefixes, fee_minor: amount(z.fee), free_minor: amount(z.free) })), slots: read(slots).map((x) => ({ id: "", mode: x.mode, weekday: Number(x.weekday), from: x.from, to: x.to, capacity: whole(x.capacity, "the most orders") })) }), "Delivery saved");
+  el.append(h("div", { class: "grid cols-2 loose" }, form, h("div", { class: "stack" },
+    h("div", { class: "card" }, h("h2", null, "Connections"), yes(d.payments !== "sandbox", "Real payments (Razorpay)"), yes(d.email_ready, "Email"), yes(d.google, "Sign in with Google"), yes(d.instagram, "Sign in with Instagram"), h("p", { class: "muted small" }, "Keys go in the settings file on this computer, never here. The guide docs/SHOP.md lists them."), line("Address", d.url)),
+    h("div", { class: "card" }, h("h2", null, "Where you deliver"), h("p", { class: "muted small" }, "Anything not covered here can still be collected from the farm."), zones, h("button", { class: "btn small", type: "button", style: { margin: "10px 0" }, onclick: () => zone() }, "＋ Add an area"), h("h2", null, "Delivery and pickup times"), slots, h("button", { class: "btn small", type: "button", style: { margin: "10px 0" }, onclick: () => slot() }, "＋ Add a time"), h("div", null, go2)))));
+}

@@ -105,6 +105,7 @@ Money is kept in whole paise or pence, never in decimals. Entries are cancelled,
 | [Walkthrough](docs/WALKTHROUGH.md) | Every part of the app, with pictures |
 | [Everything it does](docs/FEATURES.md) | The full list |
 | [How the AI works](docs/AI.md) | Design, safeguards, measured accuracy, evals, limits |
+| [Website shop](docs/SHOP.md) | Selling online from the farm's records, and going live |
 | [Setting up the AI](docs/AGENT.md) | Your own model, a Claude key, or your own agent |
 | [Your own assistant](docs/ASSISTANT.md) | The MCP tools |
 | [The photo models](recogniser/README.md) | Accuracy, setup and photo credits |

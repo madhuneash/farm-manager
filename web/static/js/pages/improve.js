@@ -14,7 +14,7 @@ const line = (name, value, tone = "") => h("div", { class: "ledger-line" }, h("s
 const steps = (list) => h("ul", { class: "small" }, (list || []).map((s) => h("li", null, s)));
 const icon = (id) => id ? species(id).icon : "🌾";
 const recordLink = (x) => x.subject_type === "stock" ? "#/stock" : x.subject_id ? `#/${x.subject_type === "location" ? "place" : x.subject_type}/${x.subject_id}` : "#/dashboard";
-const reminderLink = (r) => ["order_due", "dues"].includes(r.kind) ? "#/orders" : r.kind === "weather" ? "#/animal-weather" : recordLink(r);
+const reminderLink = (r) => ["order_due", "dues"].includes(r.kind) ? "#/orders" : r.kind === "shop" ? "#/shop?tab=orders&order=" + (r.subject_id || "") : r.kind === "weather" ? "#/animal-weather" : recordLink(r);
 const insights = (list) => h("div", { class: "list" }, list.map((i) => h("div", { class: "item" }, h("span", { class: "ico" }, i.icon), h("div", { class: "main-text" }, h("div", { class: "title" }, i.title), i.detail ? h("div", { class: "meta wrap" }, i.detail) : null))));
 const cardHead = (x, more) => h("div", { class: "row" }, h("span", { style: { fontSize: "1.8rem" } }, icon(x.species_id)), h("div", { style: { flex: 1, minWidth: 0 } }, h("h3", { style: { margin: 0 } }, h("a", { href: recordLink(x) }, x.label)), more || null));
 async function send(btn, fn, done) { await busy(btn, async () => { try { await fn(); toast(done); rerender(); } catch (ex) { toast(ex.message, "bad"); } }); }

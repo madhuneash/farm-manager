@@ -1,0 +1,77 @@
+package api
+
+import (
+	"net/http/httptest"
+	"testing"
+
+	"github.com/madhuneash/farm-manager/internal/account"
+	"github.com/madhuneash/farm-manager/internal/db"
+	"github.com/madhuneash/farm-manager/internal/farm"
+	"github.com/madhuneash/farm-manager/internal/shop"
+)
+
+// Managers run the shop, workers only see it and move orders along, and other farms can't reach it.
+func TestShopRoles(t *testing.T) {
+	conn, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	farms := farm.New(conn)
+	s := &Server{Accounts: account.New(conn), Farms: farms, Shop: shop.New(farms), ShopLocal: true}
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	sign := func(email string) *client {
+		c := newClient(t, ts)
+		if code, out := c.do("POST", "/api/auth/register", map[string]string{"email": email, "name": "Test", "password": "longpassword"}, true); code != 201 {
+			t.Fatal(code, out)
+		}
+		return c
+	}
+	owner, worker, other := sign("o@example.com"), sign("w@example.com"), sign("x@example.com")
+	_, f := owner.do("POST", "/api/farms", map[string]any{"name": "Green Acres", "country": "IN", "species": []string{"goat"}}, true)
+	owner.do("POST", "/api/farms/"+f["id"].(string)+"/members", map[string]string{"email": "w@example.com", "role": "worker"}, true)
+	at := "/api/farms/" + f["id"].(string) + "/shop"
+	want := func(c *client, method, path string, body any, code int) map[string]any {
+		t.Helper()
+		got, out := c.do(method, at+path, body, true)
+		if got != code {
+			t.Fatalf("%s %s: got %d, want %d: %v", method, path, got, code, out)
+		}
+		return out
+	}
+	listing := map[string]any{"listing": map[string]any{"title": "Honey", "category": "honey", "unit_label": "jar", "price_minor": 35000}, "from": []any{map[string]any{"kind": "manual", "unit": "piece", "qty": 1}}, "stock": 5}
+	want(worker, "POST", "/listings", listing, 403)
+	id := want(owner, "POST", "/listings", listing, 200)["id"].(string)
+	want(worker, "PUT", "/listings/"+id+"/stock", map[string]any{"units": 9}, 403)
+	want(owner, "PUT", "/listings/"+id+"/stock", map[string]any{"units": 9, "note": "restocked"}, 200)
+	want(worker, "GET", "/candidates", nil, 403)
+	want(worker, "GET", "/orders", nil, 200)
+	want(worker, "POST", "/orders/none/refund", map[string]any{"amount_minor": 1, "reason": "x"}, 403)
+	want(worker, "POST", "/orders/none/step", map[string]any{"status": "packed"}, 404)
+	if out := want(worker, "GET", "", nil, 200); out["listings"].([]any)[0].(map[string]any)["available"] != 9.0 {
+		t.Fatal(out)
+	}
+	want(other, "GET", "", nil, 404)
+	want(other, "PUT", "/listings/"+id+"/stock", map[string]any{"units": 0}, 404)
+
+	// A farm of their own doesn't let someone change this one's listings.
+	_, g := other.do("POST", "/api/farms", map[string]any{"name": "Next Door", "country": "IN", "species": []string{"goat"}}, true)
+	if code, _ := other.do("PUT", "/api/farms/"+g["id"].(string)+"/shop/listings/"+id+"/stock", map[string]any{"units": 0}, true); code != 404 {
+		t.Fatal("another farm's listing: got", code)
+	}
+
+	// Stock changes are in the farm's activity log, and test payments never open to the internet.
+	_, log := owner.do("GET", "/api/farms/"+f["id"].(string)+"/audit", nil, false)
+	found := false
+	for _, x := range log["list"].([]any) {
+		found = found || x.(map[string]any)["Action"] == "shop.stock" && x.(map[string]any)["Detail"] == "Honey: 5 → 9 (restocked)"
+	}
+	if !found {
+		t.Fatal("the stock change isn't in the activity log:", log)
+	}
+	open := map[string]any{"name": "Shop", "open": true, "settings": map[string]any{}}
+	want(owner, "PUT", "/settings", open, 200)
+	s.ShopLocal = false
+	want(owner, "PUT", "/settings", open, 400)
+}

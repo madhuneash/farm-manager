@@ -7,7 +7,7 @@ import { h, clear, modal, field, formData, busy, toast, today, fmtDate, relDays,
 import { state, farmPath, isManager, cur, enabledSpecies } from "../state.js";
 import { notesCard } from "./notes.js";
 import { writtenCard } from "./written.js";
-import { helpCard } from "./help.js";
+import { helpCard, sellCard } from "./help.js";
 import { rerender, go, query } from "../app.js";
 import { correctable, holdHint } from "./correct.js";
 
@@ -171,6 +171,7 @@ export async function houseplantProfile(el, id) {
       isManager() ? h("button", { class: "btn", onclick: () => plantModal(p, book) }, "✏️ Edit") : null)));
   el.append(writtenCard({ type: "houseplant", id: p.id, label: p.nickname || p.name }));
   if (p.status === "active") el.append(helpCard("houseplant", p.id, p.nickname || p.name));
+  if (p.status === "active" && isManager()) el.append(sellCard("houseplant", p.id));
   if (p.status === "active") el.append(notesCard({ type: "houseplant", id: p.id, label: p.nickname || p.name }));
 
   if (s) {

@@ -7,7 +7,7 @@ import { state, farmPath, isManager, conv, species } from "../state.js";
 import { notesCard } from "./notes.js";
 import { plotRotation } from "./improve.js";
 import { writtenCard } from "./written.js";
-import { helpCard, helpLink } from "./help.js";
+import { helpCard, sellCard, helpLink } from "./help.js";
 import { correctable, holdHint } from "./correct.js";
 import { cropsCard, cropPicker, cropNames, extraCrops } from "./plotcrops.js";
 import { treesCard, treesField, treesIn, treeLine, treeSwap } from "./trees.js";
@@ -261,6 +261,7 @@ export async function plotProfile(el, id, method = "") {
 
   el.append(writtenCard({ type: "plot", id: p.id, label: plotLabel(p) }));
   el.append(helpCard("plot", p.id, plotLabel(p)));
+  if (isManager()) el.append(sellCard("plot", p.id));
   el.append(notesCard({ type: "plot", id: p.id, label: plotLabel(p) }));
   el.append(cropsCard(p, data, () => plotModal(p, land)));
   const trees = treesCard(p, data.trees);

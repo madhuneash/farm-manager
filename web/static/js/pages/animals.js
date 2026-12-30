@@ -6,7 +6,7 @@ import { state, farmPath, species, enabledSpecies, isManager, locationOptions, l
 import { go, query, rerender } from "../app.js";
 import { notesCard } from "./notes.js";
 import { writtenCard } from "./written.js";
-import { helpCard, helpLink } from "./help.js";
+import { helpCard, sellCard, helpLink } from "./help.js";
 import { eventModal, animalEvents, batchEvents, eventIcon, eventName, eventSummary } from "./events.js";
 import { growthCard } from "./growth.js";
 import { correctable, holdHint } from "./correct.js";
@@ -425,6 +425,7 @@ async function animalProfileBody(el, id) {
       photosCard("animal", a.id),
       writtenCard({ type: "animal", id: a.id, label: nameAndCode(a) }),
       onFarm ? helpCard("animal", a.id, nameAndCode(a)) : null,
+      onFarm && isManager() ? sellCard("animal", a.id) : null,
       onFarm ? notesCard({ type: "animal", id: a.id, label: nameAndCode(a) }) : null,
       !types.length ? null : h("div", { class: "card" }, h("h2", null, "⚡ Record"), h("div", { class: "actions" },
         types.map((t) => h("button", { class: "btn small" + (["birth", "service"].includes(t) ? " primary" : ""), onclick: () => eventModal("animal", a, t, reload) }, `${eventIcon(t)} ${eventName(t)}`)))),
@@ -528,6 +529,7 @@ async function batchProfileBody(el, id) {
       photosCard("batch", b.id),
       writtenCard({ type: "batch", id: b.id, label: nameAndCode(b) }),
       b.status === "active" ? helpCard("batch", b.id, nameAndCode(b)) : null,
+      b.status === "active" && isManager() ? sellCard("batch", b.id) : null,
       b.status === "active" ? notesCard({ type: "batch", id: b.id, label: nameAndCode(b) }) : null,
       !types.length ? null : h("div", { class: "card" }, h("h2", null, "⚡ Record"), h("div", { class: "actions" },
         types.map((t) => h("button", { class: "btn small", onclick: () => eventModal("batch", b, t, reload) }, `${eventIcon(t)} ${eventName(t)}`)))),

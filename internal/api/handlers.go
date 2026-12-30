@@ -781,7 +781,7 @@ func (s *Server) qr(w http.ResponseWriter, r *http.Request, u account.User, f ac
 }
 
 func (s *Server) audit(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
-	rows, err := s.Farms.DB.QueryContext(r.Context(), `SELECT a.at, COALESCE(u.name,''), a.action, a.entity, a.entity_id, a.detail
+	rows, err := s.Farms.DB.QueryContext(r.Context(), `SELECT a.at, COALESCE(u.name, CASE a.user_id WHEN 'shop' THEN 'Website' WHEN 'shop-agent' THEN 'Order agent' ELSE '' END), a.action, a.entity, a.entity_id, a.detail
 		FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.farm_id=? ORDER BY a.id DESC LIMIT 300`, f.ID)
 	if err != nil {
 		s.fail(w, r, err)

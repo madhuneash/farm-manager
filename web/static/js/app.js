@@ -38,6 +38,7 @@ const NAV = [
   { path: "compost", label: "Compost", ico: "🪱", group: "Crops" },
   { path: "money", label: "Money", ico: "💰", group: "Money and setup", manager: true },
   { path: "market", label: "Selling prices", ico: "🏷️", group: "Money and setup", manager: true },
+  { path: "shop", label: "Website shop", ico: "🛒", group: "Money and setup" },
   { path: "orders", label: "Orders & dues", ico: "📦", group: "Money and setup", manager: true },
   { path: "workers", label: "Workers & wages", ico: "👷", group: "Money and setup", manager: true },
   { path: "farm", label: "Farm setup", ico: "⚙️", group: "Money and setup", short: "Farm" },
@@ -71,6 +72,7 @@ const ROUTES = {
   market: ["improve", "marketPage"], orders: ["improve", "ordersPage"], workers: ["improve", "workersPage"],
   stores: ["stores", "storesPage", ""], fodder: ["stores", "storesPage", "fodder"], compost: ["stores", "storesPage", "compost"], store: ["stores", "$storeProfile"],
   housing: ["housing", "housingPage"], place: ["housing", "$placePage"], planner: ["housing", "plannerPage"],
+  shop: ["shop", "shopPage"],
   farm: ["farm", "farmPage"],
   scan: ["scan", "scanPage"], find: ["scan", "$findTag"],
 };
@@ -324,6 +326,7 @@ function fab() {
         farm && item("💧 Water test", () => waterModal()),
         item("💸 Add expense" + (boss ? " / income" : ""), () => addMoneyModal()),
         farm && boss && item("📦 Orders & dues", () => go("orders")),
+        boss && item("🛒 Sell on the website", () => go("shop?add=1")),
         farm && boss && item("👷 Workers & wages", () => go("workers"))]],
       ["Animals", farm ? [
         item("🐄 Add animal", () => addAnimalModal()),

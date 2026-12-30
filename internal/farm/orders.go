@@ -96,6 +96,9 @@ func (s *Store) SaveOrder(ctx context.Context, farmID, userID string, o Order) (
 		if err != nil {
 			return o, err
 		}
+		if err := s.fromShop(ctx, o.ID); err != nil {
+			return o, err
+		}
 		if o.AmountMinor < cur.Paid {
 			return o, Invalid("they already paid more than that; remove the payment first")
 		}
@@ -217,6 +220,9 @@ func (s *Store) SetOrderStatus(ctx context.Context, farmID, userID, id, status, 
 	if err != nil {
 		return o, err
 	}
+	if err := s.fromShop(ctx, id); err != nil {
+		return o, err
+	}
 	switch status {
 	case "delivered":
 		if day == "" {
@@ -251,6 +257,9 @@ func (s *Store) SetOrderStatus(ctx context.Context, farmID, userID, id, status, 
 func (s *Store) PayOrder(ctx context.Context, farmID, userID, currency string, p OrderPayment) (Order, error) {
 	o, err := s.order(ctx, farmID, p.OrderID)
 	if err != nil {
+		return o, err
+	}
+	if err := s.fromShop(ctx, p.OrderID); err != nil {
 		return o, err
 	}
 	if p.ID == "" {
@@ -292,6 +301,12 @@ func (s *Store) PayOrder(ctx context.Context, farmID, userID, currency string, p
 
 // VoidOrderPayment takes back a payment entered by mistake.
 func (s *Store) VoidOrderPayment(ctx context.Context, farmID, userID, id string) error {
+	var order string
+	if err := s.DB.QueryRowContext(ctx, `SELECT order_id FROM order_payments WHERE id=? AND farm_id=?`, id, farmID).Scan(&order); err == nil {
+		if err := s.fromShop(ctx, order); err != nil {
+			return err
+		}
+	}
 	return s.voidPayment(ctx, "order_payments", "order.unpay", farmID, userID, id)
 }
 

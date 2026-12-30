@@ -230,6 +230,12 @@ func main() {
 			os.Exit(1)
 		}
 	}
+	if shopAddr := envOr("FARM_SHOP_ADDR", "127.0.0.1:8090"); shopAddr != "off" && !*phoneMode {
+		if err := startShop(ctx, srv, shopAddr, log); err != nil {
+			log.Error("website shop", "err", err)
+			os.Exit(1)
+		}
+	}
 	stop := make(chan os.Signal, 1)
 	handler := srv.Handler()
 	if desktop {

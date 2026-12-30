@@ -23,6 +23,7 @@ import (
 	"github.com/madhuneash/farm-manager/internal/places"
 	"github.com/madhuneash/farm-manager/internal/plantnet"
 	"github.com/madhuneash/farm-manager/internal/recognise"
+	"github.com/madhuneash/farm-manager/internal/shop"
 )
 
 const sessionCookie = "fm_session"
@@ -58,6 +59,12 @@ type Server struct {
 	idSyncAt time.Time
 	// SingleUser refuses a second sign-up (a phone holds one person's farm).
 	SingleUser bool
+
+	// Shop is the farm's website shop (nil on a phone). ShopRunning says its website is being served, ShopLocal that
+	// only this computer can open it, where test payments are allowed.
+	Shop        *shop.Service
+	ShopRunning bool
+	ShopLocal   bool
 
 	limiter     *rateLimiter
 	adviceSlots chan struct{}
@@ -95,6 +102,7 @@ func (s *Server) Handler() http.Handler {
 	// Inside a farm. The minimum role is checked per route.
 	f := func(pattern string, role string, h farmHandler) { mux.Handle(pattern, s.auth(s.inFarm(role, h))) }
 	f("GET /api/farms/{farm}", "worker", s.getFarm)
+	s.shopRoutes(func(pattern, role string, h farmHandler) { f(pattern, role, h) })
 	f("PUT /api/farms/{farm}", "owner", s.updateFarm)
 	f("GET /api/farms/{farm}/members", "worker", s.listMembers)
 	f("POST /api/farms/{farm}/members", "owner", s.addMember)

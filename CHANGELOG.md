@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Website shop:** sell from the farm's own records on a website for customers. Stock follows what you log, each item in a cart is
+  held for 20 minutes, and paid orders fill in Orders, Buyers and Money. See [docs/SHOP.md](docs/SHOP.md).
 - **Evals:** the assistant's tools, and how well a model uses them, are scored on an invented farm. See [docs/AI.md](docs/AI.md#evals).
 - **Easier to read:** titles and labels have strong contrast in the day, dusk and night themes, and birds, clouds and the moon no longer hide them.
 - **Quick add, search and dialogs** are solid, with the page dimmed behind them.

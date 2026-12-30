@@ -6,6 +6,12 @@ import { h, clear, toast, confirmBox, fmtDate } from "../ui.js";
 import { farmPath, isManager, enabledSpecies } from "../state.js";
 import { query } from "../app.js";
 
+// sellCard is the way onto the website shop from a record's own page.
+export function sellCard(type, id) {
+  return h("div", { class: "card" }, h("h2", null, "🛒 Sell on the website"), h("p", { class: "muted small" }, "Put it in your online shop. Its stock and details follow this record."),
+    h("div", { class: "actions" }, h("a", { class: "btn", href: `#/shop?about=${type}:${id}` }, "Publish to website")));
+}
+
 const MAX_PHOTOS = 3;
 
 // helpLink opens the questions about one record, a kind of animal, or the crops.

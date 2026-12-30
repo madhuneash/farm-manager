@@ -10,7 +10,7 @@ import { noteModal } from "./notes.js";
 const KINDS = { note: ["🔔", "Reminders"], birth_due: ["🍼", "Births"], hatch_due: ["🐣", "Eggs hatching"], vaccine_due: ["💉", "Vaccines"], harvest_due: ["🧺", "Harvests"] };
 const HEADS = [["In the next 7 days", 7], ["In the next 30 days", 30], ["Later", Infinity]];
 
-const link = (r) => r.subject_id ? `#/${r.subject_type === "location" ? "place" : r.subject_type}/${r.subject_id}` : r.kind === "vaccine_due" ? "#/health?tab=vaccination" : "#/reminders";
+const link = (r) => r.kind === "shop" ? "#/shop?tab=orders&order=" + (r.subject_id || "") : r.subject_id ? `#/${r.subject_type === "location" ? "place" : r.subject_type}/${r.subject_id}` : r.kind === "vaccine_due" ? "#/health?tab=vaccination" : "#/reminders";
 const row = (href, ico, title, meta) => h("a", { class: "item", href }, h("span", { class: "ico" }, ico),
   h("div", { class: "main-text" }, h("div", { class: "title" }, title), h("div", { class: "meta" }, meta)));
 
