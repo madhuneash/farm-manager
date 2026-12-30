@@ -82,6 +82,10 @@ export function entryChanges(fields, data, typed) {
 const PATHS = { event: "events", plot: "plot-logs", hive: "hive-logs", store: "store-logs", houseplant: "houseplant-logs" };
 
 // correctModal changes or deletes one saved entry. kind is event, plot, hive, store or houseplant.
+// What each written figure or word is, so its box can offer the usual answers.
+const PICKS = { cause: "death_cause", buyer: "buyer", dose: "dose", sire_note: "sire_note", site: "site", mark: "queen_mark", pests: "bee_pests", disease: "bee_disease", for: "fed_to",
+  kg: "kg_day", qty_kg: "kg_day", honey_kg: "kg_day", litres: "litres", weight_kg: "kg_one", avg_weight_g: "weight_g", withdrawal_days: "days0", qty: "kg_day" };
+
 export function correctModal(kind, e, title, after = rerender) {
   const data = e.data || {};
   const fields = entryFields(kind, e.type, data);
@@ -91,10 +95,10 @@ export function correctModal(kind, e, title, after = rerender) {
   const path = farmPath(`/${PATHS[kind]}/${e.id}`);
   const form = h("form", { class: "form" },
     field("date", "Day", { type: "date", value: e.date, max: today(), required: true }),
-    hasKg ? field("qty_kg", "How many kg", { type: "number", min: 0, step: "any", value: e.qty_kg, required: true }) : null,
+    hasKg ? field("qty_kg", "How many kg", { picks: "kg_day", type: "number", min: 0, step: "any", value: e.qty_kg, required: true }) : null,
     fields.map((f) => f.sort === "yesno" ? h("label", { class: "check" }, h("input", { type: "checkbox", name: "d_" + f.key, checked: data[f.key] }), " ", f.label)
-      : field("d_" + f.key, f.label + (f.sort === "money" ? ` (${cur()})` : ""), f.sort === "money" ? { inputmode: "decimal", value: minorText(data[f.key]) }
-        : f.sort === "number" ? { type: "number", min: 0, step: "any", value: data[f.key] ?? "" } : { value: data[f.key] ?? "" })),
+      : field("d_" + f.key, f.label + (f.sort === "money" ? ` (${cur()})` : ""), f.sort === "money" ? { picks: "price", inputmode: "decimal", value: minorText(data[f.key]) }
+        : f.sort === "number" ? { picks: PICKS[f.key] || "count0", type: "number", min: 0, step: "any", value: data[f.key] ?? "" } : { picks: PICKS[f.key], value: data[f.key] ?? "" })),
     field("notes", "Notes", { type: "textarea", value: oldNotes }),
     err,
     h("div", { class: "modal-foot" },

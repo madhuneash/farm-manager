@@ -230,9 +230,9 @@ internal fun HiveLogDialog(m: AppModel, hive: JSONObject?, start: String, close:
     @Composable
     fun num(k: String, label: String) = InputField(get(k), { put(k, it.take(10)) }, label = { Text(t(label)) }, singleLine = true,
         isError = get(k).isNotBlank() && get(k).replace(',', '.').toDoubleOrNull()?.takeIf { it >= 0 } == null,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = hiveKeys[k].orEmpty())
     @Composable
-    fun text(k: String, label: String) = InputField(get(k), { put(k, it.take(80)) }, label = { Text(t(label)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    fun text(k: String, label: String) = InputField(get(k), { put(k, it.take(80)) }, label = { Text(t(label)) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = hiveKeys[k].orEmpty())
     @Composable
     fun chips(k: String, label: String, opts: List<Pair<String, String>>) {
         Text(t(label), fontSize = 13.sp, color = Muted)
@@ -279,7 +279,7 @@ internal fun HiveLogDialog(m: AppModel, hive: JSONObject?, start: String, close:
                     "harvest" -> {
                         num("honey_kg", "Honey (kg)"); num("wax_kg", "Wax (kg)"); num("pollen_kg", "Pollen (kg)"); num("propolis_g", "Propolis (g)")
                         if (manager) InputField(get("price"), { put("price", it.take(12)) }, label = { Text(t("Sold for (optional)") + " ($currency)") }, singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "price")
                     }
                     "feed" -> {
                         chips("feed_type", "Feed", listOf("sugar syrup" to "Sugar syrup", "pollen patty" to "Pollen patty", "candy" to "Sugar candy"))
@@ -287,7 +287,7 @@ internal fun HiveLogDialog(m: AppModel, hive: JSONObject?, start: String, close:
                     }
                     "treatment" -> { text("product", "Treatment (e.g. formic acid)"); num("withdrawal_days", "Days before honey can be taken") }
                     "queen" -> {
-                        InputField(get("born_on"), { put("born_on", it.take(10)) }, label = { Text(t("Born or introduced (YYYY-MM-DD), empty for today")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        DateField(t("Born or introduced on"), get("born_on").ifEmpty { LocalDate.now().toString() }, { put("born_on", it) })
                         chips("source", "Queen", listOf("reared" to "Reared here", "bought" to "Bought", "natural" to "The bees raised her"))
                         text("mark", "Mark (paint colour)")
                     }
@@ -295,7 +295,7 @@ internal fun HiveLogDialog(m: AppModel, hive: JSONObject?, start: String, close:
                     "loss" -> chips("status", "What happened", listOf("dead" to "⚫ Died", "absconded" to "💨 Absconded", "merged" to "🔗 Joined to another hive", "sold" to "🏷️ Sold"))
                 }
                 if (manager && type in setOf("feed", "treatment", "queen")) InputField(get("cost"), { put("cost", it.take(12)) }, label = { Text(t("Cost (optional)") + " ($currency)") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "money")
                 DateField(t("Day"), date, { date = it })
                 InputField(get("notes"), { put("notes", it.take(300)) }, label = { Text(t("Notes")) }, modifier = Modifier.fillMaxWidth())
             }
@@ -354,8 +354,8 @@ internal fun NewHiveForm(m: AppModel, h: JSONObject? = null, close: () -> Unit) 
                         boxes.keys().asSequence().toList().forEach { k -> PickChip(selected = box == k, onClick = { box = if (box == k) "" else k }, label = { ChipText(t(boxes.s(k))) }) }
                     }
                 }
-                InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                InputField(site, { site = it.take(80) }, label = { Text(t("Where it stands")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "hive_name")
+                InputField(site, { site = it.take(80) }, label = { Text(t("Where it stands")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "site")
                 Text(t("Colony came from"), fontSize = 13.sp, color = Muted)
                 ChipRow {
                     listOf("swarm" to "Caught swarm", "nucleus" to "Nucleus colony", "bought" to "Bought colony", "wild" to "From the wild").forEach { (v, l) ->
@@ -365,11 +365,11 @@ internal fun NewHiveForm(m: AppModel, h: JSONObject? = null, close: () -> Unit) 
                 DateField(t("Colony hived on"), colony, { colony = it }, optional = true)
                 DateField(t("Queen born or introduced"), queen, { queen = it }, optional = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    InputField(frames, { frames = it.filter(Char::isDigit).take(2) }, label = { Text(t("Frames")) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                    InputField(supers, { supers = it.filter(Char::isDigit).take(2) }, label = { Text(t("Supers")) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                    InputField(frames, { frames = it.filter(Char::isDigit).take(2) }, label = { Text(t("Frames")) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), picks = "frames")
+                    InputField(supers, { supers = it.filter(Char::isDigit).take(2) }, label = { Text(t("Supers")) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), picks = "supers")
                 }
                 if (h != null) {
-                    InputField(mark, { mark = it.take(40) }, label = { Text(t("Queen's mark (paint colour)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    InputField(mark, { mark = it.take(40) }, label = { Text(t("Queen's mark (paint colour)")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "queen_mark")
                     ChipRow { hiveStatus.forEach { (k, l) -> PickChip(status == k, { status = k }, label = { ChipText(t(l)) }) } }
                     InputField(notes, { notes = it.take(500) }, label = { Text(t("Notes (optional)")) }, modifier = Modifier.fillMaxWidth())
                 } else Text(t("These dates give the colony's and the queen's age. It gets the next number, such as HIV-03."), fontSize = 12.sp, color = Muted)

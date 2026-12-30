@@ -158,7 +158,7 @@ function vaccinateModal(g) {
     field("date", "Date given", { type: "date", value: today(), required: true, max: today() }),
     vaccines.length ? field("product_id", "Product used (for withdrawal days)", { options: [["", "—"], ...vaccines.map((p) => [p.id, p.name])] }) : null,
     g.subjects.length > 1 ? h("div", null, h("p", { class: "muted small" }, "Vaccinated:"), h("div", { class: "check-list" }, checks)) : null,
-    field("notes", "Notes", { placeholder: "e.g. batch number, given by the government vet" }),
+    field("notes", "Notes", { picks: "vaccine_note", placeholder: "e.g. batch number, given by the government vet" }),
     err,
     h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"), h("button", { class: "btn primary" }, "Save")));
   const m = modal({ title: "Record vaccination", icon: "💉", body: form });
@@ -230,14 +230,14 @@ export function vaccineModal(v = null, kind = "", of = "") {
     try { await api.del(url); m.close(); toast(own ? "Removed" : "Back to " + official); rerender(); } catch (ex) { err.textContent = ex.message; }
   };
   const form = h("form", { class: "form" },
-    h("div", { class: "two" }, field("name", "Vaccine", { required: true, value: v?.name, placeholder: "e.g. Theileria vaccine" }), field("disease", "Disease it prevents", { required: true, value: v?.disease })),
+    h("div", { class: "two" }, field("name", "Vaccine", { picks: "vaccine", required: true, value: v?.name, placeholder: "e.g. Theileria vaccine" }), field("disease", "Disease it prevents", { picks: "vaccine_disease", required: true, value: v?.disease })),
     field("controls", "What the disease does", { value: v?.controls, placeholder: "e.g. high fever, anaemia, death in crossbred calves" }),
     of ? h("p", { class: "muted small" }, onlyHere(of)) : [h("p", { class: "muted small" }, "Given to:"), h("div", { class: "check-list" }, boxes)],
     v && !of ? h("p", { class: "hint" }, "The change counts for every animal chosen here. Animals and batches where you changed it keep their own.") : null,
     of.startsWith("animal") ? null : field("sex", "Only for", { options: [["", "Both sexes"], ["female", "Females"], ["male", "Males"]], value: v?.sex }),
-    h("div", { class: "three" }, field("first_age_days", "First dose at age (days)", { type: "number", min: 1, required: true, value: v?.first_age_days }),
-      field("booster_after_days", "Booster after (days, 0 = none)", { type: "number", min: 0, value: v?.booster_after_days ?? 0 }),
-      field("repeat_days", "Then every (days, 0 = never)", { type: "number", min: 0, value: v ? v.repeat_days : 365 })),
+    h("div", { class: "three" }, field("first_age_days", "First dose at age (days)", { picks: "days", type: "number", min: 1, required: true, value: v?.first_age_days }),
+      field("booster_after_days", "Booster after (days, 0 = none)", { picks: "days0", type: "number", min: 0, value: v?.booster_after_days ?? 0 }),
+      field("repeat_days", "Then every (days, 0 = never)", { picks: "days0", type: "number", min: 0, value: v ? v.repeat_days : 365 })),
     field("note", "Notes", { value: v?.note, placeholder: "e.g. from the district veterinary hospital" }),
     v ? null : field("source", "Source link (optional)", { type: "url", placeholder: "https://" }),
     h("p", { class: "hint" }, "Ask your vet for the right ages where you live."),
@@ -393,12 +393,12 @@ async function medsTab(el) {
 export function addProductModal() {
   const err = h("p", { class: "error-text" });
   const form = h("form", { class: "form" },
-    h("div", { class: "two" }, field("name", "Name", { required: true, placeholder: "e.g. FMD vaccine, Ivermectin" }),
+    h("div", { class: "two" }, field("name", "Name", { picks: "medicine", required: true, placeholder: "e.g. FMD vaccine, Ivermectin" }),
       field("kind", "Type", { options: [["vaccine", "Vaccine"], ["medicine", "Medicine"], ["dewormer", "Dewormer"], ["supplement", "Supplement"]] })),
     field("species_id", "For which animal", { options: [["", "Any animal"], ...enabledSpecies().map((s) => [s.id, `${s.icon} ${s.name}`])] }),
     h("p", { class: "muted small" }, "Withdrawal period in days (0 if none):"),
-    h("div", { class: "three" }, field("withdrawal_milk_days", "Milk", { type: "number", min: 0, value: 0 }),
-      field("withdrawal_meat_days", "Meat", { type: "number", min: 0, value: 0 }), field("withdrawal_eggs_days", "Eggs", { type: "number", min: 0, value: 0 })),
+    h("div", { class: "three" }, field("withdrawal_milk_days", "Milk", { picks: "days0", type: "number", min: 0, value: 0 }),
+      field("withdrawal_meat_days", "Meat", { picks: "days0", type: "number", min: 0, value: 0 }), field("withdrawal_eggs_days", "Eggs", { picks: "days0", type: "number", min: 0, value: 0 })),
     field("notes", "Notes", { placeholder: "e.g. dose 1 ml per 50 kg, repeat every 6 months" }),
     err,
     h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"), h("button", { class: "btn primary" }, "Save")));

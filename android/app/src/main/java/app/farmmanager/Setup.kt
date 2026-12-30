@@ -218,7 +218,7 @@ fun LandDialog(m: AppModel, close: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 InputField(area, { area = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(12) }, label = { Text(t("Total land you plan to farm")) },
-                    singleLine = true, isError = area.isNotEmpty() && (value == null || tooSmall), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    singleLine = true, isError = area.isNotEmpty() && (value == null || tooSmall), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "area")
                 if (tooSmall) Text(t("Your plots already cover %s. Make the land at least that big, or shrink the plots first.").format(areaText(used, unit)), fontSize = 12.sp, color = Bad)
                 ChipRow {
                     areaUnits.forEach { (k, _) -> PickChip(unit == k, {
@@ -232,7 +232,7 @@ fun LandDialog(m: AppModel, close: () -> Unit) {
                 ChipRow {
                     soilNames.forEach { (k, l) -> PickChip(soil == k, { soil = k }, label = { ChipText(t(l)) }) }
                 }
-                InputField(water, { water = it.take(60) }, label = { Text(t("Water source (optional)")) }, placeholder = { Text(t("Borewell, canal, pond, rain…")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                InputField(water, { water = it.take(60) }, label = { Text(t("Water source (optional)")) }, placeholder = { Text(t("Borewell, canal, pond, rain…")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "water_source")
                 InputField(district, { district = it.take(80) }, label = { Text(t("District (or county)")) }, placeholder = { Text("Coimbatore") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Text(t("The district is used to look for animal disease outbreaks and free camps near you."), fontSize = 12.sp, color = Muted)
                 Text("📍 " + t("Where is the farm?"), fontWeight = FontWeight.Bold)
@@ -334,10 +334,10 @@ fun PlotDialog(m: AppModel, close: () -> Unit) {
                 if (!bare && isTree(m, pick)) TreesField(trees) { trees = it }
                 Text(t("More crops can share the field: add them on the plot's page afterwards."), fontSize = 12.sp, color = Muted)
                 InputField(area, { area = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(12) }, label = { Text(t("Area (%s)").format(t(unitNames[unit] ?: unit))) },
-                    singleLine = true, isError = area.isNotEmpty() && (value == null || value <= 0 || tooBig), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    singleLine = true, isError = area.isNotEmpty() && (value == null || value <= 0 || tooBig), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "area")
                 if (total > 0) Text((if (tooBig) "⚠️ " else "") + t("%s of your land is free").format(areaText(free, unit)), fontSize = 12.sp, color = if (tooBig) Bad else Muted)
                 if (total > 0) PickChip(false, { area = plainNumber(kotlin.math.floor(free / unitM2(unit) * 10_000) / 10_000) }, label = { ChipText(t("Use all of it")) })
-                InputField(name, { name = it.take(60) }, label = { Text(t("Plot name (optional)")) }, placeholder = { Text(t("e.g. North field, Kitchen garden")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                InputField(name, { name = it.take(60) }, label = { Text(t("Plot name (optional)")) }, placeholder = { Text(t("e.g. North field, Kitchen garden")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "plot_name")
                 if (!bare) {
                     ChipRow { plotStatuses.filter { it.first != "fallow" }.forEach { (k, l) -> PickChip(status == k, { status = k }, label = { ChipText(t(l)) }) } }
                     if (status == "growing") DateField(t("Sown or planted on"), sown, { sown = it })
@@ -385,7 +385,7 @@ fun StockDialog(m: AppModel, kind: String = "feed", item: JSONObject? = null, fo
         title = { Text("🌾 " + t(if (item == null) "Add to stock" else "Change this item")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                InputField(name, { name = it.take(60) }, label = { Text(t("Name")) }, placeholder = { Text(t("e.g. Layer mash, Cattle feed, Fish pellets 2mm")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                InputField(name, { name = it.take(60) }, label = { Text(t("Name")) }, placeholder = { Text(t("e.g. Layer mash, Cattle feed, Fish pellets 2mm")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "feed_name")
                 ChipRow {
                     listOf("feed" to "🌾 Feed", "medicine" to "💊 Medicine", "bedding" to "🛏️ Bedding", "other" to "📦 Other").forEach { (k, l) -> PickChip(type == k, { type = k }, label = { ChipText(t(l)) }) }
                 }
@@ -402,11 +402,11 @@ fun StockDialog(m: AppModel, kind: String = "feed", item: JSONObject? = null, fo
                     listOf("kg", "bag", "litre", "dose", "bale").forEach { u -> PickChip(unit == u, { unit = u }, label = { ChipText(t(u)) }) }
                 }
                 if (type == "feed" && unit != "kg") InputField(each, { each = it.take(8) }, label = { Text(t("Kg in one %s").format(t(unit))) }, singleLine = true, isError = each.isNotEmpty() && weight == null,
-                    supportingText = { Text(t("Needed to work out how long it lasts.")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    supportingText = { Text(t("Needed to work out how long it lasts.")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "bag_kg")
                 if (item == null) InputField(qty, { qty = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(10) }, label = { Text(t("How much you have now (%s, optional)").format(t(unit))) },
-                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "stock")
                 InputField(warn, { warn = it.filter(Char::isDigit).take(3) }, label = { Text(t("Warn when fewer than this many days are left")) },
-                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), picks = "warn_days")
             }
         },
         confirmButton = {

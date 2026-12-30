@@ -153,7 +153,7 @@ private fun lengthWords(m: Double, feet: Boolean) = lengthText(m, feet) + " " + 
 @Composable
 private fun LengthField(label: String, value: String, feet: Boolean, modifier: Modifier = Modifier, hint: String? = null, set: (String) -> Unit) =
     InputField(value, { set(decimal(it)) }, label = { Text("$label (${unitWord(feet)})") }, singleLine = true, supportingText = hint?.let { { Text(it) } },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = modifier.fillMaxWidth())
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = modifier.fillMaxWidth(), picks = "length")
 
 /** The land, piece by piece, each drawn as it is typed. */
 @Composable
@@ -216,7 +216,7 @@ private fun PieceFields(p: PieceForm, feet: Boolean, unit: String) {
             if (p.steps.size < 40) GhostButton({ p.steps.add(StepForm(mapOf("e" to "s", "s" to "w", "w" to "n", "n" to "e")[p.steps.last().dir] ?: "e")) }, Modifier.fillMaxWidth()) { ButtonText("＋ " + t("Next side")) }
         }
         else -> {
-            InputField(p.area, { p.area = decimal(it) }, label = { Text(t("Area") + " (${t(unitName(unit))})") }, placeholder = { Text("50") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+            InputField(p.area, { p.area = decimal(it) }, label = { Text(t("Area") + " (${t(unitName(unit))})") }, placeholder = { Text("50") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "area")
             Text(t("The plan then guesses a rectangle. With the real sides it can place the sheds properly."), fontSize = 13.sp, color = Muted)
             return
         }

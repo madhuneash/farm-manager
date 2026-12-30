@@ -25,7 +25,7 @@ export async function parentsFields(sp, { sire = "", dams = [], flock = "", note
   const from = single || !flocks.length ? null : field("parent_batch_id", "Or bred from this whole flock", { options: [["", "No"], ...flocks.map((b) => [b.id, nameOf(b)])], value: flock });
   const el = h("div", { class: "form" },
     males.length || females.length ? null : h("p", { class: "hint" }, "No breeding birds or animals with their own ID yet. Add one, or pick one from a flock's Family card."),
-    father, field("sire_note", "Or: a male from elsewhere (optional)", { value: note }), mother,
+    father, field("sire_note", "Or: a male from elsewhere (optional)", { picks: "sire_note", value: note }), mother,
     boxes.length ? h("div", null, h("p", { class: "muted small" }, "Mothers (choose all that laid or gave birth):"), h("div", { class: "check-list" }, boxes)) : null,
     from, warn);
   const read = () => {

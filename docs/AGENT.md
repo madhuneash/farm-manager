@@ -218,6 +218,31 @@ Answer `200` with:
 known: the server trims texts, clamps numbers and drops values it doesn't know, and marks the result as unchecked. The same
 details feed the check of whether crops in one field suit each other. `{"found": false}` means it isn't a plant people grow.
 
+## What a plant is sold as: `POST /v1/produce`
+
+Asked once for each plant, when a manager first sells from it on the [website shop](SHOP.md#how-crops-are-sold). The answer is kept.
+
+**What is sent:** the plant's name, its scientific name when known, the country and today's date.
+
+```json
+{ "name": "Coconut", "scientific": "Cocos nucifera", "country": "IN", "today": "2026-12-30" }
+```
+
+Answer `200` with:
+
+```json
+{ "found": true,
+  "items": [
+    { "name": "Coconut", "category": "produce", "main": true, "made": false, "needs": "",
+      "units": [ { "label": "each", "grams": 600 }, { "label": "1 kg", "grams": 1000 } ] },
+    { "name": "Coir pith", "category": "compost", "main": false, "made": true, "needs": "a coir fibre machine",
+      "units": [ { "label": "5 kg block", "grams": 5000 } ] } ],
+  "sources": [ { "title": "…", "url": "https://…" } ] }
+```
+
+`main` is what the harvest is weighed as, `made` is what is made from it afterwards, and `needs` is the machine it takes. `grams` is what
+one unit weighs, or 0 when it isn't sold by weight. Items that don't fit this shape are dropped.
+
 ## What is wrong with this animal or crop: `POST /v1/help`
 
 **Ask for help** on an animal, a flock or fish batch, every animal of a kind, a plot, all crops, a hive or a house plant takes

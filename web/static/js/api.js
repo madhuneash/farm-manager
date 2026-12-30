@@ -24,6 +24,7 @@ async function request(method, path, body) {
     try { data = JSON.parse(text); } catch { data = { error: text }; }
   }
   if (!res.ok) throw new ApiError(res.status, (data && data.error) || res.statusText, data);
+  if (method !== "GET" && path.startsWith("/api/farms/")) window.dispatchEvent(new Event("fm:saved"));
   return data;
 }
 

@@ -60,13 +60,13 @@ function noteRow(n, after, showSubject) {
 // noteModal adds a reminder (existing null) or changes one.
 export function noteModal(subject, existing, onSaved) {
   const n = existing || {};
-  const titleIn = field("title", "Remind me to…", { value: n.title || "", required: true, placeholder: "Replace the queen" });
+  const titleIn = field("title", "Remind me to…", { picks: "title", value: n.title || "", required: true, placeholder: "Replace the queen" });
   const chips = existing ? null : h("div", { class: "chips" }, (SUGGEST[subject.type] || SUGGEST.farm).map((s) =>
     h("button", { type: "button", class: "chip", onclick: () => { titleIn.querySelector("input").value = s; } }, s)));
   const dayIn = field("due_on", "Day", { type: "date", value: n.due_on || plusDays(1), required: true });
   const dayChips = h("div", { class: "chips" }, [["Today", 0], ["Tomorrow", 1], ["In 3 days", 3], ["Next week", 7], ["In a month", 30]].map(([l, d]) =>
     h("button", { type: "button", class: "chip", onclick: () => { dayIn.querySelector("input").value = plusDays(d); } }, l)));
-  const every = field("repeat_days", "Every how many days", { type: "number", min: 1, max: 366, value: n.repeat_days || "" });
+  const every = field("repeat_days", "Every how many days", { picks: "days", type: "number", min: 1, max: 366, value: n.repeat_days || "" });
   const repeat = field("repeats", "Repeat", { options: REPEATS, value: n.repeats || "none" });
   const showEvery = () => { every.style.display = repeat.querySelector("select").value === "days" ? "" : "none"; };
   repeat.querySelector("select").addEventListener("change", showEvery);

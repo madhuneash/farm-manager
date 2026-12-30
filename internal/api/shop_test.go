@@ -1,14 +1,75 @@
 package api
 
 import (
+	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/madhuneash/farm-manager/internal/account"
+	"github.com/madhuneash/farm-manager/internal/agent"
 	"github.com/madhuneash/farm-manager/internal/db"
 	"github.com/madhuneash/farm-manager/internal/farm"
 	"github.com/madhuneash/farm-manager/internal/shop"
 )
+
+// What a plant is sold as is looked up once, with nothing but its name and the country, and only for managers.
+func TestPlantSalesAskTheAgent(t *testing.T) {
+	asked := make(chan map[string]any, 5)
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		in["path"] = r.URL.Path
+		asked <- in
+		_, _ = w.Write([]byte(`{"found":true,"items":[{"name":"Coir mats","category":"other","made":true,"units":[{"label":"each"}]}],"sources":[{"title":"A","url":"https://example.org/coir"}]}`))
+	}))
+	defer fake.Close()
+	conn, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	farms := farm.New(conn)
+	ag, _ := agent.New(fake.URL, "")
+	s := &Server{Accounts: account.New(conn), Farms: farms, Shop: shop.New(farms), ShopLocal: true, Agent: ag}
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	c := newClient(t, ts)
+	c.do("POST", "/api/auth/register", map[string]string{"email": "o@example.com", "name": "Test", "password": "longpassword"}, true)
+	_, f := c.do("POST", "/api/farms", map[string]any{"name": "Green Acres", "country": "IN", "species": []string{"goat"}}, true)
+	at := "/api/farms/" + f["id"].(string)
+	code, p := c.do("POST", at+"/plots", map[string]any{"name": "East", "area_m2": 100, "crop_id": "custom", "crop_name": "Coconut"}, true)
+	if code != 201 {
+		t.Fatal(code, p)
+	}
+	path := at + "/shop/plants/" + p["id"].(string)
+	if _, v := c.do("GET", path, nil, true); v["can_ask"] != true || v["status"] != "" || v["choices"].([]any)[0].(map[string]any)["name"] != "Coconut" {
+		t.Fatal(v)
+	}
+	if code, v := c.do("POST", path, map[string]any{"again": false}, true); code != 200 || v["status"] == "" {
+		t.Fatal(code, v)
+	}
+	var v map[string]any
+	for range 100 {
+		if _, v = c.do("GET", path, nil, true); v["status"] == "done" {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if v["status"] != "done" || v["choices"].([]any)[0].(map[string]any)["name"] != "Coir mats" {
+		t.Fatal(v)
+	}
+	c.do("POST", path, map[string]any{"again": false}, true)
+	time.Sleep(50 * time.Millisecond)
+	if len(asked) != 1 {
+		t.Errorf("asked %d times", len(asked))
+	}
+	got := <-asked
+	if got["path"] != "/v1/produce" || got["name"] != "Coconut" || got["country"] != "IN" || len(got) != 4 {
+		t.Errorf("sent %v", got)
+	}
+}
 
 // Managers run the shop, workers only see it and move orders along, and other farms can't reach it.
 func TestShopRoles(t *testing.T) {

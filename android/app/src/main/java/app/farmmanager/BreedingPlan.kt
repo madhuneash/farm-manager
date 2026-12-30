@@ -107,20 +107,20 @@ private fun BreedQuestions(m: AppModel) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(t("Say what you want to sell and how often. The app works back to the parents, young, room and feed you need."), fontSize = 14.sp, color = Muted)
                     PickField(t("Animal"), kind.s("id"), groups.flatMap { (g, words) -> kinds.filter { it.s("group") == g }.map { Choice(it.s("id"), "${it.s("icon")} ${t(it.s("name"))}", t(words)) } }) { f.choose(it) }
-                    InputField(f.sell, { f.sell = it.filter(Char::isDigit).take(6) }, label = { Text(t("How many to sell")) }, singleLine = true, keyboardOptions = digits, modifier = Modifier.fillMaxWidth())
+                    InputField(f.sell, { f.sell = it.filter(Char::isDigit).take(6) }, label = { Text(t("How many to sell")) }, singleLine = true, keyboardOptions = digits, modifier = Modifier.fillMaxWidth(), picks = "count")
                     PickField(t("How often"), f.per, periods.map { Choice(it.first, t(it.second)) }) { f.per = it }
                     InputField(f.weeks, { f.weeks = it.filter(Char::isDigit).take(3) }, label = { Text(t("Age when you sell them, in weeks")) }, singleLine = true,
-                        supportingText = { Text(t("Usually %s").format(kind.optInt("sale_days") / 7)) }, keyboardOptions = digits, modifier = Modifier.fillMaxWidth())
+                        supportingText = { Text(t("Usually %s").format(kind.optInt("sale_days") / 7)) }, keyboardOptions = digits, modifier = Modifier.fillMaxWidth(), picks = "weeks", first = listOf(plainNumber(kind.optInt("sale_days") / 7.0)))
                     if (mode != "bees" && kind.optInt("males_each") == 0) InputField(f.females, { f.females = it.filter(Char::isDigit).take(2) }, label = { Text(t("Females with each male")) }, singleLine = true,
-                        supportingText = { Text(t("Usually %s").format(kind.optInt("females_per_male"))) }, keyboardOptions = digits, modifier = Modifier.fillMaxWidth())
-                    InputField(f.feed, { f.feed = decimal(it) }, label = { Text(t("A kg of feed") + " ($currency)") }, singleLine = true, keyboardOptions = decimals, modifier = Modifier.fillMaxWidth())
+                        supportingText = { Text(t("Usually %s").format(kind.optInt("females_per_male"))) }, keyboardOptions = digits, modifier = Modifier.fillMaxWidth(), picks = "females", first = listOf(kind.optInt("females_per_male").toString()))
+                    InputField(f.feed, { f.feed = decimal(it) }, label = { Text(t("A kg of feed") + " ($currency)") }, singleLine = true, keyboardOptions = decimals, modifier = Modifier.fillMaxWidth(), picks = "feed_rate")
                     ChipRow { PickChip(mine, { mine = !mine; if (!mine) f.own.clear() }, label = { ChipText("📒 " + t("I know my own results")) }) }
                     if (mine) {
                         Text(t("Leave empty for the usual figures. Your own counts make the plan far better."), fontSize = 13.sp, color = Muted)
                         ownResults(mode).forEach { (k, words) ->
                             val usual = if (k == "loss_pct") usualLoss else kind.optDouble(k, 0.0)
                             if (usual > 0) InputField(f.own[k].orEmpty(), { v -> decimal(v).let { if (it.isEmpty()) f.own.remove(k) else f.own[k] = it } }, label = { Text(t(words)) }, singleLine = true,
-                                supportingText = { Text(t("Usually %s").format(plainNumber(usual))) }, keyboardOptions = decimals, modifier = Modifier.fillMaxWidth())
+                                supportingText = { Text(t("Usually %s").format(plainNumber(usual))) }, keyboardOptions = decimals, modifier = Modifier.fillMaxWidth(), picks = ownKeys[k] ?: k, first = listOf(plainNumber(usual)))
                         }
                     }
                     PopButton({ f.kind = kind.s("id"); m.workOutBreeding() }, Modifier.fillMaxWidth(), enabled = (f.sell.toIntOrNull() ?: 0) > 0 && !m.busy) { ButtonText("🧮 " + t("Show my breeding plan"), "🧮 " + t("Show my plan")) }

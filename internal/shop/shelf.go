@@ -41,6 +41,16 @@ var cropShelf = map[string]Shelf{
 	"cotton": {}, "napier": {5, cool, ""}, "lucerne": {3, cool, ""}, "fodder_maize": {5, cool, ""},
 }
 
+// namedShelf is for crops outside the built-in list, found by a word in their name.
+var namedShelf = []struct {
+	words string
+	Shelf
+}{
+	{"tender coconut", Shelf{7, cool, ""}}, {"coconut", Shelf{60, dry, ""}}, {"arecanut|areca|cashew|cocoa", Shelf{180, dry, ""}}, {"pepper|cardamom|clove|coffee", Shelf{365, dry, ""}},
+	{"spinach|palak|amaranth|keerai|methi|curry lea", Shelf{3, cool, ""}}, {"orchid|jasmine|marigold| rose| flower", Shelf{3, cool, ""}}, {"jackfruit|mango|guava|sapota", Shelf{5, room, ""}}, {"tapioca|cassava", Shelf{3, cool, ""}},
+	{"lemon|lime", Shelf{14, cool, ""}}, {"garlic", Shelf{90, dry, ""}}, {"yam", Shelf{30, dry, ""}},
+}
+
 // madeShelf is for what is counted by hand, found by a word in its name.
 var madeShelf = []struct {
 	words string
@@ -69,6 +79,17 @@ func UsualShelf(kind, crop, title, category string) Shelf {
 		}
 		if c, ok := catalog.GetCrop(crop); ok && (c.Category == "cereal" || c.Category == "oilseed") {
 			return Shelf{180, dry, ""}
+		}
+		if category == "other" { // timber, fodder, fibre
+			return Shelf{}
+		}
+		title = strings.ToLower(title)
+		for _, m := range namedShelf {
+			for _, w := range strings.Split(m.words, "|") {
+				if strings.Contains(title, w) {
+					return m.Shelf
+				}
+			}
 		}
 		return categoryShelf["produce"]
 	case "manual":

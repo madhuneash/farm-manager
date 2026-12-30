@@ -677,6 +677,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         session.farmId = f.id
         dashboard = a.dashboard(f.id) // the top bar's ticker shows its urgent tasks on every tab
         if (catalogIcons.isEmpty()) catalogIcons = runCatching { a.getArray("/api/farms/${f.id}/species").list { getJSONObject(it) }.associate { it.s("id") to it.s("icon") } }.getOrDefault(emptyMap())
+        runCatching { a.getObject("/api/farms/${f.id}/picks") }.onSuccess { Picks.load(it) }
         loadSlides(a)
         planNotes(a)
         when (tab) {

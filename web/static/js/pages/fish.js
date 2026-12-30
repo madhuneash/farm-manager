@@ -75,9 +75,9 @@ export function waterModal(locationId = "") {
   const form = h("form", { class: "form" },
     h("div", { class: "two" }, field("location_id", "Pond / tank", { options: waters.map((w) => [w.id, `${nameAndCode(w)}`]), value: locationId }),
       field("date", "Date", { type: "date", value: today(), max: today() })),
-    h("div", { class: "three" }, field("temp", `Temperature (${conv.cUnit()})`, { type: "number", step: "0.1" }), field("ph", "pH", { type: "number", step: "0.1", min: 0, max: 14 }),
-      field("do_mg_l", "Dissolved oxygen (mg/L)", { type: "number", step: "0.1", min: 0 })),
-    h("div", { class: "two" }, field("ammonia", "Ammonia (mg/L)", { type: "number", step: "0.01", min: 0 }), field("nitrite", "Nitrite (mg/L)", { type: "number", step: "0.01", min: 0 })),
+    h("div", { class: "three" }, field("temp", `Temperature (${conv.cUnit()})`, { picks: "temp", type: "number", step: "0.1" }), field("ph", "pH", { picks: "ph", type: "number", step: "0.1", min: 0, max: 14 }),
+      field("do_mg_l", "Dissolved oxygen (mg/L)", { picks: "oxygen", type: "number", step: "0.1", min: 0 })),
+    h("div", { class: "two" }, field("ammonia", "Ammonia (mg/L)", { picks: "ammonia", type: "number", step: "0.01", min: 0 }), field("nitrite", "Nitrite (mg/L)", { picks: "nitrite", type: "number", step: "0.01", min: 0 })),
     field("notes", "Notes"), result, err,
     h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Close"), h("button", { class: "btn primary" }, "Save test")));
   const m = modal({ title: "Water test", icon: "💧", body: form });

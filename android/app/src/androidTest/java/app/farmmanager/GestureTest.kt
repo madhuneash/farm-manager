@@ -141,6 +141,23 @@ class GestureTest {
         rule.onNodeWithContentDescription("Clear").assertDoesNotExist()
     }
 
+    /** The usual answers drop down; "Other" opens a box, and typing something that is in the list doesn't close it. */
+    @Test
+    fun usualAnswersDropDownAndOtherIsTyped() {
+        Picks.load(org.json.JSONObject("""{"eggs":["5","10","50"]}"""))
+        var eggs by mutableStateOf("")
+        rule.setContent { FarmTheme { androidx.compose.foundation.layout.Column { InputField(eggs, { eggs = it }, label = { Text("Eggs") }, singleLine = true, picks = "eggs",
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)) } } }
+        fun choose(words: String) { rule.onNodeWithText("Eggs").performClick(); rule.waitForIdle(); rule.onNodeWithText(words).performClick(); rule.waitForIdle() }
+        choose("10"); assertEquals("10", eggs)
+        choose("✏️ Other…"); assertEquals("", eggs)
+        rule.onNodeWithText("Type it here").performTextInput("5"); rule.waitForIdle()
+        rule.onNodeWithText("Type it here").performTextInput("7"); rule.waitForIdle()
+        assertEquals(setOf('5', '7'), eggs.toSet())
+        choose("50"); assertEquals("50", eggs); rule.onNodeWithText("Type it here").assertDoesNotExist()
+        choose("Leave empty"); assertEquals("", eggs)
+    }
+
     @Test
     fun typeAheadSuggestsAndFills() {
         var breed by mutableStateOf("")

@@ -255,11 +255,11 @@ fun AnimalDetail(m: AppModel) {
             }
         }
     }
-    if (milk) QtyDialog(t("Milk today"), t("Litres"), { milk = false }) { qty -> m.logProduction("animal", a.getString("id"), "milk", qty, callName(a)) }
+    if (milk) QtyDialog(t("Milk today"), t("Litres"), "litres", { milk = false }) { qty -> m.logProduction("animal", a.getString("id"), "milk", qty, callName(a)) }
     if (edit) EditDialog(t("Edit") + " · " + callName(a), listOf(
         EditField("nickname", "Your own name for it", a.s("nickname")),
         EditField("own_tag", "Own ear tag", a.s("own_tag")),
-        EditField("breed", "Breed", a.s("breed")),
+        EditField("breed", "Breed", a.s("breed"), picks = "breed:" + a.s("species_id")),
         EditField("sex", "Sex", a.s("sex"), choices = listOf("female", "male", "unknown")),
         EditField("dob", "Born", a.s("dob"), date = true),
         EditField("notes", "Notes", a.s("notes"), lines = 3),
@@ -316,10 +316,10 @@ fun BatchDetail(m: AppModel) {
             }
         }
     }
-    if (eggs) QtyDialog(t("Eggs collected today"), t("Number of eggs"), { eggs = false }) { qty -> m.logProduction("batch", b.getString("id"), "eggs", qty, callName(b)) }
+    if (eggs) QtyDialog(t("Eggs collected today"), t("Number of eggs"), "eggs", { eggs = false }) { qty -> m.logProduction("batch", b.getString("id"), "eggs", qty, callName(b)) }
     if (edit) EditDialog(t("Edit") + " · " + callName(b), listOf(
         EditField("name", "Your own name for it", b.s("name")),
-        EditField("purpose", "Purpose", b.s("purpose")),
+        EditField("purpose", "Purpose", b.s("purpose"), picks = "purpose"),
         EditField("born_on", "Hatched or born", b.s("born_on"), date = true),
         EditField("notes", "Notes", b.s("notes"), lines = 3),
     ), { edit = false }) { changed -> m.saveBatch(b.getString("id"), changed) }
@@ -428,9 +428,9 @@ fun PlantDetail(m: AppModel) {
     }
     if (edit) EditDialog(t("Edit") + " · " + name, listOf(
         EditField("nickname", "Your own name for it", p.s("nickname")),
-        EditField("room", "Room", p.s("room")),
+        EditField("room", "Room", p.s("room"), picks = "room"),
         EditField("light", "Light where it is", p.s("light"), choices = lights),
-        EditField("pot_cm", "Pot size (cm)", if (p.optDouble("pot_cm") > 0) fmtQty(p.optDouble("pot_cm")) else "", number = true),
+        EditField("pot_cm", "Pot size (cm)", if (p.optDouble("pot_cm") > 0) fmtQty(p.optDouble("pot_cm")) else "", number = true, picks = "pot_cm"),
         EditField("purpose", "Kept for", p.s("purpose"), choices = listOf("home", "mother", "sale")),
         EditField("notes", "Notes", p.s("notes"), lines = 3),
     ), { edit = false }) { changed ->
@@ -581,10 +581,10 @@ fun PlotDetail(m: AppModel) {
     val room = landLeft(m.landInfo)?.let { it + p.optDouble("area_m2") } // what this plot could grow to
     fun m2Of(v: String) = v.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }?.times(unitM2(unit))
     if (edit) EditDialog(t("Edit") + " · " + p.s("name").ifEmpty { p.s("code") }, listOf(
-        EditField("name", "Your own name for it", plotOwn(p)),
-        EditField("area_m2", t("Area (%s)").format(t(unitName(unit))), areaInput(p.optDouble("area_m2"), unit), number = true),
-        EditField("variety", "Variety", p.s("variety")),
-        EditField("emitters", "Number of drippers", if (p.optInt("emitters") > 0) p.optInt("emitters").toString() else "", number = true),
+        EditField("name", "Your own name for it", plotOwn(p), picks = "plot_name"),
+        EditField("area_m2", t("Area (%s)").format(t(unitName(unit))), areaInput(p.optDouble("area_m2"), unit), number = true, picks = "area"),
+        EditField("variety", "Variety", p.s("variety"), picks = "variety"),
+        EditField("emitters", "Number of drippers", if (p.optInt("emitters") > 0) p.optInt("emitters").toString() else "", number = true, picks = "drippers"),
         EditField("notes", "Notes", p.s("notes"), lines = 3),
     ), { edit = false }, problem = { k, v ->
         val m2 = if (k == "area_m2") m2Of(v) else null
@@ -626,7 +626,7 @@ internal fun LogRow(m: AppModel, kind: String, l: JSONObject, title: String, con
 }
 
 /** One field of the edit dialog; choices show as buttons instead of a text box. */
-data class EditField(val key: String, val label: String, val value: String, val choices: List<String> = emptyList(), val lines: Int = 1, val number: Boolean = false, val date: Boolean = false)
+data class EditField(val key: String, val label: String, val value: String, val choices: List<String> = emptyList(), val lines: Int = 1, val number: Boolean = false, val date: Boolean = false, val picks: String = "")
 
 /** Edits some fields and saves only the ones that changed. */
 @Composable
@@ -649,7 +649,7 @@ fun EditDialog(title: String, fields: List<EditField>, dismiss: () -> Unit, prob
                     } else {
                         InputField(v.value, { v.value = it }, label = { Text(t(f.label)) }, singleLine = f.lines == 1, minLines = f.lines, isError = wrong[f.key] != null,
                             supportingText = wrong[f.key]?.let { w -> { Text(w) } },
-                            keyboardOptions = KeyboardOptions(keyboardType = if (f.number) KeyboardType.Decimal else KeyboardType.Text), modifier = Modifier.fillMaxWidth())
+                            keyboardOptions = KeyboardOptions(keyboardType = if (f.number) KeyboardType.Decimal else KeyboardType.Text), modifier = Modifier.fillMaxWidth(), picks = f.picks)
                     }
                 }
             }

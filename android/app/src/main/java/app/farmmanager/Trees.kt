@@ -60,7 +60,7 @@ fun wholeNumber(v: String) = v.filter(Char::isDigit).take(6)
 /** The number asked for when a tree crop is planted. */
 @Composable
 fun TreesField(value: String, set: (String) -> Unit) = InputField(value, { set(wholeNumber(it)) }, label = { Text(t("Number of trees (optional)")) }, singleLine = true,
-    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), picks = "count")
 
 /** "Mango: 5 died": what an entry about trees says. */
 fun treeLine(l: JSONObject): String {
@@ -196,10 +196,10 @@ fun TreeForm(m: AppModel, start: String, first: String? = null, close: () -> Uni
                     PickChip(change == "removed", { change = "removed" }, label = { ChipText("🪓 " + t("Cut or taken out")) })
                 }
                 InputField(count, { count = wholeNumber(it) }, label = { Text(t(if (start == "count") "Trees standing now" else "How many trees")) }, singleLine = true, isError = tooMany,
-                    supportingText = if (tooMany) ({ Text(t("Only %d are there.").format(crop.have ?: 0)) }) else null, keyboardOptions = number, modifier = Modifier.fillMaxWidth())
+                    supportingText = if (tooMany) ({ Text(t("Only %d are there.").format(crop.have ?: 0)) }) else null, keyboardOptions = number, modifier = Modifier.fillMaxWidth(), picks = "count")
                 DateField(t("Day"), date, { date = it })
                 if (losing) {
-                    InputField(cause, { cause = it.take(120) }, label = { Text(t("Cause (optional)")) }, placeholder = { Text(t("e.g. Pest, storm, old age")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    InputField(cause, { cause = it.take(120) }, label = { Text(t("Cause (optional)")) }, placeholder = { Text(t("e.g. Pest, storm, old age")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "tree_cause")
                     Text(t("Replaced with"), fontWeight = FontWeight.Bold)
                     ChipRow {
                         PickChip(with.isEmpty(), { with = "" }, label = { ChipText(t("Not replaced")) })
@@ -212,7 +212,7 @@ fun TreeForm(m: AppModel, start: String, first: String? = null, close: () -> Uni
                         Text(t("To count the new trees too, add them as another crop of this plot."), fontSize = 12.sp, color = Muted)
                     }
                     if (with.isNotEmpty()) InputField(again, { again = wholeNumber(it) }, label = { Text(t("How many were replaced")) }, singleLine = true, isError = wrong,
-                        supportingText = { Text(t(if (wrong) "No more can be replaced than were lost." else "Empty: all of them.")) }, keyboardOptions = number, modifier = Modifier.fillMaxWidth())
+                        supportingText = { Text(t(if (wrong) "No more can be replaced than were lost." else "Empty: all of them.")) }, keyboardOptions = number, modifier = Modifier.fillMaxWidth(), picks = "count0")
                     Text(t("Nothing is deleted: they are kept under Past trees, with the day and the cause."), fontSize = 12.sp, color = Muted)
                 }
                 InputField(notes, { notes = it.take(300) }, label = { Text(t("Notes")) }, modifier = Modifier.fillMaxWidth())

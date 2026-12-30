@@ -139,7 +139,7 @@ fun CorrectSheet(m: AppModel, kind: String, e: JSONObject, title: String, close:
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DateField(t("Day"), date, { date = it })
                 if (hasKg) InputField(kg, { kg = it.take(10) }, label = { Text(t("How many kg")) }, singleLine = true, isError = newKg == null || newKg <= 0,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "kg_day")
                 fields.forEach { f ->
                     val v = typed.getValue(f.key)
                     fun put(s: String) { typed = typed + (f.key to s) }
@@ -150,7 +150,7 @@ fun CorrectSheet(m: AppModel, kind: String, e: JSONObject, title: String, close:
                             PickChip(v != "true", { put("false") }, label = { ChipText(t("No")) })
                         }
                     } else InputField(v, { put(it.take(if (f.kind == Kept.Text) 200 else 12)) }, label = { Text(f.label + if (f.kind == Kept.Money) " ($currency)" else "") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = if (f.kind == Kept.Text) KeyboardType.Text else KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                        keyboardOptions = KeyboardOptions(keyboardType = if (f.kind == Kept.Text) KeyboardType.Text else KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = if (f.kind == Kept.Money) "price" else keptKeys[f.key] ?: if (f.kind == Kept.Number) "count0" else "")
                 }
                 InputField(notes, { notes = it.take(500) }, label = { Text(t("Notes")) }, modifier = Modifier.fillMaxWidth())
                 TextButton({ asking = true }) { ButtonText("🗑️ " + t("Delete this entry"), color = Bad) }

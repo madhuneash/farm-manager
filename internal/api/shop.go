@@ -110,6 +110,8 @@ func (s *Server) shopRoutes(f func(pattern, role string, h farmHandler)) {
 	on("GET"+at+"/candidates", "manager", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
 		return s.Shop.Candidates(r.Context(), sh)
 	})
+	on("GET"+at+"/plants/{plot}", "manager", s.plantSales)
+	on("POST"+at+"/plants/{plot}", "manager", s.findPlantSales)
 	on("POST"+at+"/listings", "manager", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
 		var in struct {
 			Listing   shop.Listing  `json:"listing"`

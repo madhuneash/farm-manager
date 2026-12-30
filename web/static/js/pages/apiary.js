@@ -188,8 +188,8 @@ export function hiveModal(existing, a) {
   const err = h("p", { class: "error-text" });
   const form = h("form", { class: "form" },
     h("div", { class: "two" },
-      field("name", "Name (optional)", { value: x.name, placeholder: "e.g. Mango tree hive" }),
-      field("site", "Where it stands", { value: x.site, placeholder: "e.g. Orchard, north fence" })),
+      field("name", "Name (optional)", { picks: "hive_name", value: x.name, placeholder: "e.g. Mango tree hive" }),
+      field("site", "Where it stands", { picks: "site", value: x.site, placeholder: "e.g. Orchard, north fence" })),
     h("div", { class: "two" },
       field("bee", "Kind of bee", { options: a.bees.map((b) => [b.id, `${b.icon} ${b.name}`]), value: x.bee || "apis_cerana" }),
       field("box_type", "Box", { options: [["", "—"], ...Object.entries(a.boxes)], value: x.box_type })),
@@ -200,11 +200,11 @@ export function hiveModal(existing, a) {
       field("queen_born_on", "Queen born or introduced", { type: "date", value: x.queen_born_on || "", max: today(), hint: "Gives the queen's age" }),
       field("queen_source", "Queen", { options: QUEEN_SOURCES, value: x.queen_source })),
     h("div", { class: "two" },
-      field("queen_mark", "Queen mark (paint colour)", { value: x.queen_mark, placeholder: "e.g. white" }),
+      field("queen_mark", "Queen mark (paint colour)", { picks: "queen_mark", value: x.queen_mark, placeholder: "e.g. white" }),
       existing ? field("status", "Status", { options: Object.entries(STATUS), value: x.status }) : h("div")),
     h("div", { class: "two" },
-      field("frames", "Frames", { type: "number", min: 0, max: 40, value: x.frames ?? 8 }),
-      field("supers", "Supers (honey boxes on top)", { type: "number", min: 0, max: 10, value: x.supers ?? 0 })),
+      field("frames", "Frames", { picks: "frames", type: "number", min: 0, max: 40, value: x.frames ?? 8 }),
+      field("supers", "Supers (honey boxes on top)", { picks: "supers", type: "number", min: 0, max: 10, value: x.supers ?? 0 })),
     field("notes", "Notes", { type: "textarea", value: x.notes }),
     err,
     h("div", { class: "modal-foot" }, h("button", { class: "btn primary", type: "submit" }, existing ? "Save" : "Add hive")));
@@ -227,8 +227,8 @@ function splitModal(x) {
   const err = h("p", { class: "error-text" });
   const form = h("form", { class: "form" },
     h("p", { class: "small" }, `Frames of brood and bees from ${x.code} go into a new box. Without a queen the new colony is marked queenless until the bees raise one or you give it one.`),
-    field("name", "Name of the new hive (optional)"),
-    field("site", "Where it stands", { value: x.site }),
+    field("name", "Name of the new hive (optional)", { picks: "hive_name" }),
+    field("site", "Where it stands", { picks: "site", value: x.site }),
     field("date", "When", { type: "date", value: today(), max: today() }),
     field("queen_born_on", "Queen given on (leave empty if none)", { type: "date", max: today() }),
     err,
@@ -251,8 +251,9 @@ export function logModal(x, type = "inspection") {
   const err = h("p", { class: "error-text" });
   const extra = h("div");
   const typeSel = field("type", "What", { options: Object.entries(LOG).filter(([k]) => k !== "split").map(([k, [i, l]]) => [k, `${i} ${l}`]), value: type });
+  const HIVE_PICKS = { brood_frames: "frames0", honey_frames: "frames0", queen_cells: "count0", varroa: "count0", honey_kg: "kg_day", wax_kg: "kg_day", pollen_kg: "kg_day", propolis_g: "weight_g", price: "price", cost: "money", qty_kg: "kg_day", withdrawal_days: "days0" };
   const yn = (name, lbl) => field(name, lbl, { options: [["", "—"], ["yes", "Yes"], ["no", "No"]] });
-  const num = (name, lbl, opts = {}) => field(name, lbl, { inputmode: "decimal", ...opts });
+  const num = (name, lbl, opts = {}) => field(name, lbl, { picks: HIVE_PICKS[name], inputmode: "decimal", ...opts });
   const draw = () => {
     extra.replaceChildren();
     const t = typeSel.querySelector("select").value;
@@ -261,7 +262,7 @@ export function logModal(x, type = "inspection") {
       h("div", { class: "two" }, num("brood_frames", "Frames with brood"), num("honey_frames", "Frames with honey")),
       h("div", { class: "two" }, field("strength", "Strength", { options: [["", "—"], ...STRENGTH] }), field("temper", "Temper", { options: [["", "—"], ...TEMPER] })),
       h("div", { class: "two" }, num("queen_cells", "Queen cells seen", { hint: "Any means the colony may swarm" }), num("varroa", "Mites counted (if checked)")),
-      h("div", { class: "two" }, field("pests", "Pests seen", { placeholder: "e.g. wax moth, ants, hornets" }), field("disease", "Signs of disease", { placeholder: "e.g. sacbrood" })));
+      h("div", { class: "two" }, field("pests", "Pests seen", { picks: "bee_pests", placeholder: "e.g. wax moth, ants, hornets" }), field("disease", "Signs of disease", { picks: "bee_disease", placeholder: "e.g. sacbrood" })));
     if (t === "harvest") extra.append(
       h("div", { class: "two" }, num("honey_kg", "Honey (kg)"), num("wax_kg", "Wax (kg)")),
       h("div", { class: "two" }, num("pollen_kg", "Pollen (kg)"), num("propolis_g", "Propolis (g)")),
@@ -270,12 +271,12 @@ export function logModal(x, type = "inspection") {
       h("div", { class: "two" }, field("feed_type", "Feed", { options: [["sugar syrup", "Sugar syrup"], ["pollen patty", "Pollen patty"], ["candy", "Sugar candy"], ["other", "Other"]] }), num("qty_kg", "Amount (kg or litres)")),
       isManager() ? num("cost", `Cost (${cur()}, optional)`) : null);
     if (t === "treatment") extra.append(
-      h("div", { class: "two" }, field("product", "Treatment", { placeholder: "e.g. formic acid, oxalic acid", required: true }), num("withdrawal_days", "Days before honey can be taken", { hint: "From the label; locks harvests until then" })),
+      h("div", { class: "two" }, field("product", "Treatment", { picks: "bee_treatment", placeholder: "e.g. formic acid, oxalic acid", required: true }), num("withdrawal_days", "Days before honey can be taken", { hint: "From the label; locks harvests until then" })),
       isManager() ? num("cost", `Cost (${cur()}, optional)`) : null);
     if (t === "queen") extra.append(
       h("div", { class: "two" }, field("born_on", "Born or introduced on", { type: "date", value: today(), max: today() }), field("source", "Queen", { options: QUEEN_SOURCES.slice(1) })),
-      h("div", { class: "two" }, field("mark", "Mark (paint colour)"), isManager() ? num("cost", `Cost (${cur()}, optional)`) : h("div")));
-    if (t === "move") extra.append(field("site", "New site", { required: true, value: x.site }));
+      h("div", { class: "two" }, field("mark", "Mark (paint colour)", { picks: "queen_mark" }), isManager() ? num("cost", `Cost (${cur()}, optional)`) : h("div")));
+    if (t === "move") extra.append(field("site", "New site", { picks: "site", required: true, value: x.site }));
     if (t === "loss") extra.append(
       field("status", "What happened", { options: [["dead", "⚫ Died"], ["absconded", "💨 Absconded (flew away)"], ["merged", "🔗 Joined to another hive"], ["sold", "🏷️ Sold"], ["gone", "— Other"]] }),
       isManager() ? num("price", `Sold for (${cur()}, if sold)`) : null);

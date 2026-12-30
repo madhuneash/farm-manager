@@ -55,15 +55,15 @@ const notesButton = (it) => h("button", { class: "btn small", onclick: () => mod
 // itemModal adds something to the stock, or changes it.
 export function itemModal(it = null) {
   const err = h("p", { class: "error-text" });
-  const kg = field("kg_per_unit", "Kg in one bag, bale or other unit", { type: "number", min: 0, step: "any", value: it?.kg_per_unit || "", hint: "Needed to work out how long it lasts." });
+  const kg = field("kg_per_unit", "Kg in one bag, bale or other unit", { picks: "bag_kg", type: "number", min: 0, step: "any", value: it?.kg_per_unit || "", hint: "Needed to work out how long it lasts." });
   const form = h("form", { class: "form" },
-    h("div", { class: "two" }, field("name", "Name", { required: true, value: it?.name, placeholder: "e.g. Layer mash, Cattle feed, Fish pellets 2mm" }),
+    h("div", { class: "two" }, field("name", "Name", { picks: "feed_name", required: true, value: it?.name, placeholder: "e.g. Layer mash, Cattle feed, Fish pellets 2mm" }),
       field("kind", "Type", { options: [["feed", "Feed"], ["medicine", "Medicine"], ["bedding", "Bedding"], ["other", "Other"]], value: it?.kind })),
-    h("div", { class: "two" }, field("unit", "Unit", { required: true, value: it?.unit, placeholder: "kg, bag, litre, dose" }),
+    h("div", { class: "two" }, field("unit", "Unit", { picks: "unit", required: true, value: it?.unit, placeholder: "kg, bag, litre, dose" }),
       field("species_id", "Which animals eat or use it", { value: it?.species_id, hint: "For feed, the app counts these animals and takes their usual daily amount off the stock, even on days you log nothing.", options: [["", "All / several"], ...enabledSpecies().map((s) => [s.id, `${s.icon} ${s.name}`])] })),
     kg,
-    it ? null : field("on_hand", "How much you have now (optional)", { type: "number", min: 0, step: "any" }),
-    h("div", { class: "two" }, field("low_days_threshold", "Warn when fewer than (days) left", { type: "number", min: 1, value: it?.low_days_threshold || 7 }), field("expiry_date", "Expiry date (optional)", { type: "date", value: it?.expiry_date || "" })),
+    it ? null : field("on_hand", "How much you have now (optional)", { picks: "stock", type: "number", min: 0, step: "any" }),
+    h("div", { class: "two" }, field("low_days_threshold", "Warn when fewer than (days) left", { picks: "warn_days", type: "number", min: 1, value: it?.low_days_threshold || 7 }), field("expiry_date", "Expiry date (optional)", { type: "date", value: it?.expiry_date || "" })),
     err,
     h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"), h("button", { class: "btn primary" }, "Save")));
   const unitIn = form.querySelector("[name=unit]"), kindIn = form.querySelector("[name=kind]");
@@ -123,9 +123,9 @@ function moveModal(it, dir, mv = null) {
   const err = h("p", { class: "error-text" });
   const first = out && !mv && it.not_logged_since ? dayAfter(it.not_logged_since, 1) : null;
   const was = mv ? (inKg ? mv.kg : +mv.qty.toFixed(4)) : "";
-  const qtyField = field("qty", "How much", { type: "number", min: 0, step: "any", required: true, inputmode: "decimal", value: was });
+  const qtyField = field("qty", "How much", { picks: "kg_day", type: "number", min: 0, step: "any", required: true, inputmode: "decimal", value: was });
   const unitBox = h("div", { class: "row", style: { gap: "8px" }, role: "group", "aria-label": "Enter in" });
-  const weight = field("bag_kg", `Kg in one ${it.unit}`, { type: "number", min: 0, step: "any", inputmode: "decimal", hint: "Asked only once." });
+  const weight = field("bag_kg", `Kg in one ${it.unit}`, { picks: "bag_kg", type: "number", min: 0, step: "any", inputmode: "decimal", hint: "Asked only once." });
   const chips = h("div", { class: "row", style: { gap: "8px", flexWrap: "wrap" } });
   const note = h("p", { class: "hint", "aria-live": "polite" });
   const whoSel = h("select", { name: "who" }, h("option", { value: "" }, it.species_id ? `All: ${species(it.species_id)?.name || ""}` : "All the animals"));
@@ -137,7 +137,7 @@ function moveModal(it, dir, mv = null) {
     bags && !mv && it.kind === "feed" ? unitBox : null,
     h("div", { class: "two" }, qtyField, field("date", "Date", { type: "date", value: mv?.date || today(), max: today() })),
     chips, weight, note, whoField, missed,
-    dir === "in" && isManager() ? field("cost", `Price paid (${cur()}, optional)`, { inputmode: "decimal", value: minorText(mv?.cost_minor), hint: "Saved as a running cost automatically." }) : null,
+    dir === "in" && isManager() ? field("cost", `Price paid (${cur()}, optional)`, { picks: "money", inputmode: "decimal", value: minorText(mv?.cost_minor), hint: "Saved as a running cost automatically." }) : null,
     field("note", "Note (optional)", { value: mv?.note }), err,
     h("div", { class: "modal-foot" }, mv ? h("button", { type: "button", class: "btn danger", onclick: async () => {
       if (!(await confirmBox("Delete this entry?", "The stock, and any cost saved with it, is put back.", "Yes, delete"))) return;

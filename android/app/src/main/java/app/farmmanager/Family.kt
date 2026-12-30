@@ -61,7 +61,7 @@ fun ParentsFields(m: AppModel, q: QuickData, species: String, self: String?, p: 
         Text(t("Father") + " · " + sexWord(species, "male"), fontSize = 13.sp, color = Muted)
         Picker(males.map { it.getString("id") to animalLabel(it) }, p.sire) { change(p.copy(sire = if (p.sire == it) null else it)) }
     }
-    InputField(p.note, { change(p.copy(note = it.take(120))) }, label = { Text(t("Or: a male from elsewhere (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    InputField(p.note, { change(p.copy(note = it.take(120))) }, label = { Text(t("Or: a male from elsewhere (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "sire_note")
     if (females.isNotEmpty()) {
         Text(t("Mothers (choose all that laid or gave birth)") + " · " + sexWord(species, "female"), fontSize = 13.sp, color = Muted)
         ChipRow {

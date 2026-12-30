@@ -9,6 +9,9 @@
 - **Shop stock:** choose how many to sell, never more than you have logged. Food comes off the website by itself when it expires.
 - **Animals by live weight:** sell for a price per kg. Customers see about what it costs, you weigh before it leaves, and the rest is
   paid or refunded. Choose chicks, young ones or adults, and whether adults are for meat or breeding.
+- **What a crop is sold as:** choose from what the plant really gives, such as coconuts, copra or coir pith, and the unit it is usually
+  sold in. The AI agent looks each plant up once; without it there is a built-in list. See [docs/SHOP.md](docs/SHOP.md#how-crops-are-sold).
+- **Drop-downs instead of typing:** forms offer the usual answers and your own earlier ones, with **Other** to type anything else.
 - **Evals:** the assistant's tools, and how well a model uses them, are scored on an invented farm. See [docs/AI.md](docs/AI.md#evals).
 - **Easier to read:** titles and labels have strong contrast in the day, dusk and night themes, and birds, clouds and the moon no longer hide them.
 - **Quick add, search and dialogs** are solid, with the page dimmed behind them.

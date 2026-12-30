@@ -159,7 +159,7 @@ fun NoteForm(m: AppModel, s: NoteSubject, n: JSONObject?, close: () -> Unit) {
         title = { Text((if (n == null) "🔔 " + t("New reminder") else "✏️ " + t("Edit reminder")) + if (s.type != "farm") "\n" + s.label else "", fontSize = 18.sp) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                InputField(title, { title = it.take(120) }, label = { Text(t("Remind me to…")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                InputField(title, { title = it.take(120) }, label = { Text(t("Remind me to…")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "title")
                 if (n == null) ChipRow {
                     noteSuggestions(s).forEach { sug -> PickChip(title == t(sug), { title = t(sug) }, label = { ChipText(t(sug)) }) }
                 }
@@ -171,19 +171,15 @@ fun NoteForm(m: AppModel, s: NoteSubject, n: JSONObject?, close: () -> Unit) {
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    InputField(day, { day = it.take(10) }, label = { Text(t("Day"), maxLines = 1) }, placeholder = { Text("YYYY-MM-DD") }, singleLine = true, isError = !dayOk, modifier = Modifier.weight(1.4f))
-                    InputField(time, { time = it.take(5) }, label = { Text(t("Time"), maxLines = 1) }, placeholder = { Text("07:00") }, singleLine = true, isError = !timeOk,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                }
-                ChipRow {
-                    listOf("06:00", "07:00", "09:00", "17:00", "18:00").forEach { v -> PickChip(time == v, { time = if (time == v) "" else v }, label = { ChipText(v) }) }
+                    Column(Modifier.weight(1.4f)) { DateField(t("Day"), day, { day = it }, future = true) }
+                    InputField(time, { time = it.take(5) }, label = { Text(t("Time"), maxLines = 1) }, placeholder = { Text("07:00") }, singleLine = true, isError = !timeOk, modifier = Modifier.weight(1f), picks = "clock")
                 }
                 Text(t("Repeat"), fontWeight = FontWeight.Bold)
                 ChipRow {
                     repeatChoices.forEach { (k, l) -> PickChip(repeats == k, { repeats = k }, label = { ChipText(t(l)) }) }
                 }
                 if (repeats == "days") InputField(every, { every = it.filter(Char::isDigit).take(3) }, label = { Text(t("Every how many days")) }, singleLine = true, isError = !everyOk,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), picks = "days")
                 InputField(note, { note = it.take(1000) }, label = { Text(t("Note (optional)")) }, minLines = 2, modifier = Modifier.fillMaxWidth())
                 if (n != null) TextButton({ confirmCancel = true }) { ButtonText("🗑️ " + t("Cancel this reminder"), color = Bad) }
             }

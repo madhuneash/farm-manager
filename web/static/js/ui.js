@@ -217,7 +217,61 @@ export function field(name, labelText, opts = {}) {
       min: opts.min, max: opts.max, placeholder: opts.placeholder, inputmode: opts.inputmode, autocomplete: opts.autocomplete,
     });
   }
-  return h("label", null, labelText, input, opts.hint ? h("div", { class: "hint" }, opts.hint) : null);
+  const list = opts.options || opts.type === "textarea" ? [] : answersFor(input, opts);
+  return h("label", null, labelText, list.length ? pickOrType(input, list) : null, input, opts.hint ? h("div", { class: "hint" }, opts.hint) : null);
+}
+
+// ---------- Drop-downs with "Other" ----------
+let answers = {};
+// setPicks keeps the answers forms offer: what this farm entered before, then the usual ones.
+export const setPicks = (map) => { answers = map || {}; };
+
+// answersFor lists what a box offers. opts.picks names the kind of answer; opts.first holds answers of this very
+// form, such as how many there are, which come first. Numbers the box wouldn't accept are left out.
+function answersFor(input, opts) {
+  if (!opts.picks) return [];
+  const all = [...new Set([...(opts.first || []), ...(answers[opts.picks] || [])].filter((v) => v !== null && v !== undefined && v !== "").map(String))];
+  if (input.type !== "number") return all;
+  const min = input.min === "" ? -Infinity : +input.min, max = input.max === "" ? Infinity : +input.max;
+  const whole = (input.step === "" || +input.step === 1);
+  return all.filter((v) => !isNaN(v) && +v >= min && +v <= max && (!whole || Number.isInteger(+v)));
+}
+
+// pickOrType puts a drop-down in front of a text box. The box keeps its name and value, so the form is read as
+// before, but it shows only after "Other" is chosen.
+function pickOrType(input, list) {
+  const OTHER = "~other", kind = input.type, must = input.required;
+  const real = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+  const get = () => real.get.call(input);
+  const same = (v) => list.find((x) => x === v || (v !== "" && !isNaN(x) && +x === +v));
+  const pick = h("select", { class: "pick", "aria-label": input.getAttribute("aria-label") },
+    h("option", { value: "" }, must ? "Choose…" : "—"), list.map((v) => h("option", { value: v }, v)), h("option", { value: OTHER }, "✏️ Other…"));
+  // A box that isn't shown must not stop the form from being sent, so its rules move to the drop-down.
+  const typing = (on) => {
+    const v = get();
+    input.type = on ? kind : "hidden";
+    real.set.call(input, v); // a hidden box would otherwise bring back an earlier answer
+    input.required = on && must;
+    pick.required = !on && must;
+  };
+  const show = (v) => {
+    const hit = same(v);
+    pick.value = v === "" ? "" : hit ?? OTHER;
+    typing(v !== "" && hit === undefined);
+  };
+  Object.defineProperty(input, "value", { configurable: true, get, set: (v) => { real.set.call(input, v ?? ""); show(get()); } });
+  pick.addEventListener("change", (e) => {
+    e.stopPropagation();
+    const other = pick.value === OTHER;
+    typing(other);
+    real.set.call(input, other ? "" : pick.value);
+    for (const ev of ["input", "change"]) input.dispatchEvent(new Event(ev, { bubbles: true }));
+    if (other) input.focus();
+  });
+  input.placeholder ||= "Type it here";
+  input.classList.add("typed");
+  show(get());
+  return pick;
 }
 
 export function formData(form) {

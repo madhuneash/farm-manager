@@ -127,7 +127,7 @@ private fun GiveSheet(m: AppModel, subject: String, tag: String, doses: List<JSO
                     doses.forEach { d -> PickChip(id == d.s("vaccine_id"), { id = d.s("vaccine_id") }, label = { ChipText(d.s("name")) }) }
                 } else Text(doses.first { it.s("vaccine_id") == vaccine }.s("name"), fontWeight = FontWeight.Bold)
                 DateField(t("Given on"), date, { date = it })
-                InputField(notes, { notes = it.take(300) }, label = { Text(t("Notes, such as the brand or batch number")) }, modifier = Modifier.fillMaxWidth())
+                InputField(notes, { notes = it.take(300) }, label = { Text(t("Notes, such as the brand or batch number")) }, modifier = Modifier.fillMaxWidth(), picks = "vaccine_note")
             }
         },
         confirmButton = { PopButton({ m.giveVaccine(id!!, date, notes, listOf(subject)); close() }, enabled = id != null) { ButtonText(t("Save")) } },
@@ -226,14 +226,14 @@ private fun VaccineForm(m: AppModel, v: JSONObject, kinds: List<String>, preset:
     val firstDay = first.toIntOrNull()
     @Composable
     fun dayField(value: String, label: String, set: (String) -> Unit) = InputField(value, { set(it.filter(Char::isDigit).take(4)) }, label = { Text(label) }, singleLine = true,
-        supportingText = value.toIntOrNull()?.takeIf { it > 0 }?.let { d -> { Text(ageWords(d)) } }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+        supportingText = value.toIntOrNull()?.takeIf { it > 0 }?.let { d -> { Text(ageWords(d)) } }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), picks = "days0")
     FormSheet(
         onDismissRequest = close,
         title = { Text("💉 " + t(if (id == null) "Add a vaccine" else "Change this vaccine")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                InputField(name, { name = it.take(120) }, label = { Text(t("Vaccine name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                InputField(disease, { disease = it.take(160) }, label = { Text(t("Disease it prevents")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                InputField(name, { name = it.take(120) }, label = { Text(t("Vaccine name")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "vaccine")
+                InputField(disease, { disease = it.take(160) }, label = { Text(t("Disease it prevents")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "vaccine_disease")
                 if (own != null) Text(onlyHere(own), fontSize = 13.sp, color = Muted)
                 else Text(t("Which animals get it"), fontSize = 13.sp, color = Muted)
                 if (own == null) ChipRow {

@@ -197,10 +197,10 @@ internal fun StoreLogDialog(m: AppModel, store: JSONObject?, start: String, grou
                     types.forEach { (k, l) -> PickChip(selected = type == k, onClick = { type = k }, label = { ChipText(t(l)) }) }
                 }
                 if (needsQty) InputField(qty, { qty = it.take(10) }, label = { Text(t("How many kg")) }, singleLine = true, isError = qty.isNotBlank() && !qtyOk,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
-                if (type == "use") InputField(forWhat, { forWhat = it.take(60) }, label = { Text(t(if (compost) "Used on (plot or crop)" else "Fed to")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = if (compost) "kg_big" else "kg_day")
+                if (type == "use") InputField(forWhat, { forWhat = it.take(60) }, label = { Text(t(if (compost) "Used on (plot or crop)" else "Fed to")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = if (compost) "used_on" else "fed_to")
                 if (manager && (type == "sell" || type == "add")) InputField(price, { price = it.take(12) }, label = { Text(t(if (type == "sell") "Sold for (optional)" else "Cost (optional)") + " ($currency)") },
-                    singleLine = true, isError = !priceOk, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    singleLine = true, isError = !priceOk, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "price")
                 DateField(t("Day"), date, { date = it })
                 InputField(notes, { notes = it.take(300) }, label = { Text(t("Notes")) }, modifier = Modifier.fillMaxWidth())
             }
@@ -244,15 +244,15 @@ internal fun NewStoreForm(m: AppModel, group: String, x: JSONObject? = null, clo
                     kinds.forEach { k -> PickChip(selected = kind == k.s("id"), onClick = { kind = k.s("id") }, label = { ChipText("${k.s("icon")} ${t(k.s("name"))}") }) }
                 }
                 kinds.firstOrNull { it.s("id") == kind }?.let { Text(t(it.s("note")), fontSize = 12.sp, color = Muted) }
-                InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                InputField(site, { site = it.take(80) }, label = { Text(t("Where it stands")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                InputField(crop, { crop = it.take(80) }, label = { Text(t(if (compost) "Made from" else "Fodder crop")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = if (compost) "bed_name" else "")
+                InputField(site, { site = it.take(80) }, label = { Text(t("Where it stands")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "site")
+                InputField(crop, { crop = it.take(80) }, label = { Text(t(if (compost) "Made from" else "Fodder crop")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = if (compost) "compost_from" else "fodder_crop")
                 DateField(t(if (compost) "Started on" else "Made or brought in"), started.ifEmpty { java.time.LocalDate.now().toString() }, { started = it })
                 DateField(t("Ready on (empty for the usual)"), ready, { ready = it }, optional = true, future = true)
                 InputField(amount, { amount = it.take(10) }, label = { Text(t(if (compost) "Material put in (kg)" else "Amount (kg)")) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "kg_big")
                 if (kind == "vermicompost") InputField(worms, { worms = it.take(8) }, label = { Text(t("Worms added (kg)")) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "worms")
                 if (x != null) ChipRow {
                     PickChip(open, { open = true }, label = { ChipText(t("In use")) }); PickChip(!open, { open = false }, label = { ChipText(t("Finished")) })
                 }

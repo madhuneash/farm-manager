@@ -24,6 +24,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -65,56 +66,56 @@ class FitsEveryScreenTest {
 
     private data class Shape(val name: String, val wide: Int, val high: Int, val text: Float = 1f, val mode: String = "dark", val lang: String = "en", val look: String = "silver")
 
-    @Test(timeout = 170_000) fun smallPhone() = fits(Shape("small", 320, 568))
-    @Test(timeout = 170_000) fun narrowPhone() = fits(Shape("narrow", 360, 800, mode = "light"))
-    @Test(timeout = 170_000) fun largePhone() = fits(Shape("large", 430, 932))
-    @Test(timeout = 170_000) fun bigText() = fits(Shape("big-text", 360, 800, 1.3f))
-    @Test(timeout = 170_000) fun hugeTextOnASmallPhone() = fits(Shape("huge-text", 320, 640, 2f, mode = "light"))
-    @Test(timeout = 170_000) fun sideways() = fits(Shape("sideways", 800, 360))
-    @Test(timeout = 170_000) fun tablet() = fits(Shape("tablet", 800, 1280, mode = "light"))
-    @Test(timeout = 170_000) fun tamil() = fits(Shape("tamil", 360, 800, lang = "ta"))
-    @Test(timeout = 170_000) fun hindi() = fits(Shape("hindi", 360, 800, mode = "light", lang = "hi"))
-    @Test(timeout = 170_000) fun farmScene() = fits(Shape("farm", 360, 800, look = "farm"))
+    @Test(timeout = 300_000) fun smallPhone() = fits(Shape("small", 320, 568))
+    @Test(timeout = 300_000) fun narrowPhone() = fits(Shape("narrow", 360, 800, mode = "light"))
+    @Test(timeout = 300_000) fun largePhone() = fits(Shape("large", 430, 932))
+    @Test(timeout = 300_000) fun bigText() = fits(Shape("big-text", 360, 800, 1.3f))
+    @Test(timeout = 300_000) fun hugeTextOnASmallPhone() = fits(Shape("huge-text", 320, 640, 2f, mode = "light"))
+    @Test(timeout = 300_000) fun sideways() = fits(Shape("sideways", 800, 360))
+    @Test(timeout = 300_000) fun tablet() = fits(Shape("tablet", 800, 1280, mode = "light"))
+    @Test(timeout = 300_000) fun tamil() = fits(Shape("tamil", 360, 800, lang = "ta"))
+    @Test(timeout = 300_000) fun hindi() = fits(Shape("hindi", 360, 800, mode = "light", lang = "hi"))
+    @Test(timeout = 300_000) fun farmScene() = fits(Shape("farm", 360, 800, look = "farm"))
 
     // The forms, sheets and newer pages, on the shapes that are hardest to fit.
-    @Test(timeout = 170_000) fun formsNarrow() = fits(Shape("forms", 360, 800), forms = true)
-    @Test(timeout = 170_000) fun formsHugeText() = fits(Shape("forms-huge-text", 320, 640, 2f, mode = "light"), forms = true)
-    @Test(timeout = 170_000) fun formsSideways() = fits(Shape("forms-sideways", 800, 360), forms = true)
-    @Test(timeout = 170_000) fun formsTamil() = fits(Shape("forms-tamil", 360, 800, mode = "light", lang = "ta"), forms = true)
-    @Test(timeout = 170_000) fun formsHindi() = fits(Shape("forms-hindi", 320, 568, lang = "hi"), forms = true)
+    @Test(timeout = 300_000) fun formsNarrow() = fits(Shape("forms", 360, 800), forms = true)
+    @Test(timeout = 300_000) fun formsHugeText() = fits(Shape("forms-huge-text", 320, 640, 2f, mode = "light"), forms = true)
+    @Test(timeout = 300_000) fun formsSideways() = fits(Shape("forms-sideways", 800, 360), forms = true)
+    @Test(timeout = 300_000) fun formsTamil() = fits(Shape("forms-tamil", 360, 800, mode = "light", lang = "ta"), forms = true)
+    @Test(timeout = 300_000) fun formsHindi() = fits(Shape("forms-hindi", 320, 568, lang = "hi"), forms = true)
 
     // The land card, a new plot, and the entries behind the + and on their pages.
-    @Test(timeout = 170_000) fun moreFormsNarrow() = fits(Shape("more", 360, 800), forms = true, more = true)
-    @Test(timeout = 170_000) fun moreFormsHugeText() = fits(Shape("more-huge-text", 320, 640, 2f, mode = "light"), forms = true, more = true)
-    @Test(timeout = 170_000) fun moreFormsSideways() = fits(Shape("more-sideways", 800, 360), forms = true, more = true)
-    @Test(timeout = 170_000) fun moreFormsTamil() = fits(Shape("more-tamil", 360, 800, mode = "light", lang = "ta"), forms = true, more = true)
-    @Test(timeout = 170_000) fun moreFormsHindi() = fits(Shape("more-hindi", 320, 568, lang = "hi"), forms = true, more = true)
+    @Test(timeout = 300_000) fun moreFormsNarrow() = fits(Shape("more", 360, 800), forms = true, more = true)
+    @Test(timeout = 300_000) fun moreFormsHugeText() = fits(Shape("more-huge-text", 320, 640, 2f, mode = "light"), forms = true, more = true)
+    @Test(timeout = 300_000) fun moreFormsSideways() = fits(Shape("more-sideways", 800, 360), forms = true, more = true)
+    @Test(timeout = 300_000) fun moreFormsTamil() = fits(Shape("more-tamil", 360, 800, mode = "light", lang = "ta"), forms = true, more = true)
+    @Test(timeout = 300_000) fun moreFormsHindi() = fits(Shape("more-hindi", 320, 568, lang = "hi"), forms = true, more = true)
 
     // Sheds and ponds, and planning a new farm with its drawing.
-    @Test(timeout = 170_000) fun shedsNarrow() = fits(Shape("sheds", 360, 800), forms = true, sheds = true)
-    @Test(timeout = 170_000) fun shedsHugeText() = fits(Shape("sheds-huge-text", 320, 640, 2f, mode = "light"), forms = true, sheds = true)
-    @Test(timeout = 170_000) fun shedsSideways() = fits(Shape("sheds-sideways", 800, 360), forms = true, sheds = true)
-    @Test(timeout = 170_000) fun shedsTamil() = fits(Shape("sheds-tamil", 360, 800, mode = "light", lang = "ta"), forms = true, sheds = true)
-    @Test(timeout = 170_000) fun shedsHindi() = fits(Shape("sheds-hindi", 320, 568, lang = "hi"), forms = true, sheds = true)
+    @Test(timeout = 300_000) fun shedsNarrow() = fits(Shape("sheds", 360, 800), forms = true, sheds = true)
+    @Test(timeout = 300_000) fun shedsHugeText() = fits(Shape("sheds-huge-text", 320, 640, 2f, mode = "light"), forms = true, sheds = true)
+    @Test(timeout = 300_000) fun shedsSideways() = fits(Shape("sheds-sideways", 800, 360), forms = true, sheds = true)
+    @Test(timeout = 300_000) fun shedsTamil() = fits(Shape("sheds-tamil", 360, 800, mode = "light", lang = "ta"), forms = true, sheds = true)
+    @Test(timeout = 300_000) fun shedsHindi() = fits(Shape("sheds-hindi", 320, 568, lang = "hi"), forms = true, sheds = true)
 
     // What helps a farmer do better, and the farm's business: orders, workers, prices, and saying an entry.
-    @Test(timeout = 170_000) fun improveNarrow() = fits(Shape("improve", 360, 800), forms = true, improve = true)
-    @Test(timeout = 170_000) fun improveHugeText() = fits(Shape("improve-huge-text", 320, 640, 2f, mode = "light"), forms = true, improve = true)
-    @Test(timeout = 170_000) fun improveSideways() = fits(Shape("improve-sideways", 800, 360), forms = true, improve = true)
-    @Test(timeout = 170_000) fun improveTamil() = fits(Shape("improve-tamil", 360, 800, mode = "light", lang = "ta"), forms = true, improve = true)
-    @Test(timeout = 170_000) fun improveHindi() = fits(Shape("improve-hindi", 320, 568, lang = "hi"), forms = true, improve = true)
+    @Test(timeout = 300_000) fun improveNarrow() = fits(Shape("improve", 360, 800), forms = true, improve = true)
+    @Test(timeout = 300_000) fun improveHugeText() = fits(Shape("improve-huge-text", 320, 640, 2f, mode = "light"), forms = true, improve = true)
+    @Test(timeout = 300_000) fun improveSideways() = fits(Shape("improve-sideways", 800, 360), forms = true, improve = true)
+    @Test(timeout = 300_000) fun improveTamil() = fits(Shape("improve-tamil", 360, 800, mode = "light", lang = "ta"), forms = true, improve = true)
+    @Test(timeout = 300_000) fun improveHindi() = fits(Shape("improve-hindi", 320, 568, lang = "hi"), forms = true, improve = true)
 
     // The website shop: what is for sale and how many; then the orders, the agent and the setup.
-    @Test(timeout = 170_000) fun shopNarrow() = fits(Shape("shop", 360, 800), forms = true, shop = 1)
-    @Test(timeout = 170_000) fun shopHugeText() = fits(Shape("shop-huge-text", 320, 640, 2f, mode = "light"), forms = true, shop = 1)
-    @Test(timeout = 170_000) fun shopSideways() = fits(Shape("shop-sideways", 800, 360), forms = true, shop = 1)
-    @Test(timeout = 170_000) fun shopTamil() = fits(Shape("shop-tamil", 360, 800, mode = "light", lang = "ta"), forms = true, shop = 1)
-    @Test(timeout = 170_000) fun shopHindi() = fits(Shape("shop-hindi", 320, 568, lang = "hi"), forms = true, shop = 1)
-    @Test(timeout = 170_000) fun shopOrdersNarrow() = fits(Shape("shop-orders", 360, 800), forms = true, shop = 2)
-    @Test(timeout = 170_000) fun shopOrdersHugeText() = fits(Shape("shop-orders-huge-text", 320, 640, 2f, mode = "light"), forms = true, shop = 2)
-    @Test(timeout = 170_000) fun shopOrdersSideways() = fits(Shape("shop-orders-sideways", 800, 360), forms = true, shop = 2)
-    @Test(timeout = 170_000) fun shopOrdersTamil() = fits(Shape("shop-orders-tamil", 360, 800, mode = "light", lang = "ta"), forms = true, shop = 2)
-    @Test(timeout = 170_000) fun shopOrdersHindi() = fits(Shape("shop-orders-hindi", 320, 568, lang = "hi"), forms = true, shop = 2)
+    @Test(timeout = 300_000) fun shopNarrow() = fits(Shape("shop", 360, 800), forms = true, shop = 1)
+    @Test(timeout = 300_000) fun shopHugeText() = fits(Shape("shop-huge-text", 320, 640, 2f, mode = "light"), forms = true, shop = 1)
+    @Test(timeout = 300_000) fun shopSideways() = fits(Shape("shop-sideways", 800, 360), forms = true, shop = 1)
+    @Test(timeout = 300_000) fun shopTamil() = fits(Shape("shop-tamil", 360, 800, mode = "light", lang = "ta"), forms = true, shop = 1)
+    @Test(timeout = 300_000) fun shopHindi() = fits(Shape("shop-hindi", 320, 568, lang = "hi"), forms = true, shop = 1)
+    @Test(timeout = 300_000) fun shopOrdersNarrow() = fits(Shape("shop-orders", 360, 800), forms = true, shop = 2)
+    @Test(timeout = 300_000) fun shopOrdersHugeText() = fits(Shape("shop-orders-huge-text", 320, 640, 2f, mode = "light"), forms = true, shop = 2)
+    @Test(timeout = 300_000) fun shopOrdersSideways() = fits(Shape("shop-orders-sideways", 800, 360), forms = true, shop = 2)
+    @Test(timeout = 300_000) fun shopOrdersTamil() = fits(Shape("shop-orders-tamil", 360, 800, mode = "light", lang = "ta"), forms = true, shop = 2)
+    @Test(timeout = 300_000) fun shopOrdersHindi() = fits(Shape("shop-orders-hindi", 320, 568, lang = "hi"), forms = true, shop = 2)
 
     private fun shell(command: String) =
         ParcelFileDescriptor.AutoCloseInputStream(tools.uiAutomation.executeShellCommand(command)).use { it.readBytes().decodeToString().trim() }
@@ -231,6 +232,15 @@ class FitsEveryScreenTest {
                     runCatching { n[i].performScrollTo() }
                     n[i].performClick(); compose.waitForIdle(); Thread.sleep(500)
                 }
+                /** Answers the [n]th drop-down: with one of its answers, or with "Other" and typing. */
+                fun say(n: Int, words: String, other: Boolean = false, look: String = "") {
+                    val b = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList))[n]
+                    runCatching { b.performScrollTo() }; b.performClick(); compose.waitForIdle(); Thread.sleep(300)
+                    if (look.isNotEmpty()) at(look)
+                    val item = compose.onAllNodes(hasText(if (other) "✏️ " + t("Other…") else words) and androidx.compose.ui.test.hasClickAction() and !SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText)).onLast()
+                    runCatching { item.performScrollTo() }; item.performClick(); compose.waitForIdle(); Thread.sleep(300)
+                    if (other) { compose.onAllNodes(hasSetTextAction()).onLast().performTextReplacement(words); compose.waitForIdle(); closeKeyboard() }
+                }
                 fun shut() {
                     closeKeyboard()
                     val n = compose.onAllNodesWithText(t("Cancel")).fetchSemanticsNodes().size
@@ -259,28 +269,32 @@ class FitsEveryScreenTest {
                     on { m.openTab(Tab.Shop) }; compose.waitUntil(10_000) { m.shop.data != null }; compose.waitForIdle()
                     fun form(name: String, scroll: Int, f: @androidx.compose.runtime.Composable (() -> Unit) -> Unit) { on { Ui.sheet = f }; Thread.sleep(500); at(name); down(name, scroll) }
                     fun listing(title: String) = m.shop.listings.first { it.s("title") == title }
-                    fun type(n: Int, words: String) { val b = compose.onAllNodes(hasSetTextAction())[n]; runCatching { b.performScrollTo() }; b.performTextReplacement(words); compose.waitForIdle(); closeKeyboard() }
                     if (shop == 1) {
                         at("products"); down("products", 9)
                         form("how many", 2) { StockSheet(m, listing("Chicken eggs"), it) }
-                        tap("Sell only some"); type(0, "50"); at("how many typed"); tap("Save")
+                        tap("Sell only some"); say(0, "50", look = "drop-down"); at("how many chosen"); tap("Save")
                         assertTrue("warns above what is logged", compose.onAllNodesWithText(t("More than you have logged"), substring = true).fetchSemanticsNodes().isNotEmpty()); at("warning")
                         compose.onAllNodesWithText(t("Sell %d").format(13)).onFirst().performClick(); compose.waitForIdle()
-                        assertTrue("the most there is", compose.onAllNodes(hasSetTextAction()).onFirst().fetchSemanticsNode().config[SemanticsProperties.EditableText].text == "13")
+                        assertTrue("the most there is", compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText)).fetchSemanticsNodes().any { it.config[SemanticsProperties.EditableText].text == "13" })
                         tap("Used or broken"); at("used"); shut()
                         form("expiry", 1) { StockSheet(m, listing("Chicken eggs"), it) }; tap("Expiry"); at("expiry days"); shut()
-                        form("own count", 1) { StockSheet(m, listing("Cow ghee"), it) }; type(0, "9"); at("own count more"); shut()
+                        form("own count", 1) { StockSheet(m, listing("Cow ghee"), it) }; say(0, "9", other = true); at("own count more"); shut()
                         form("edit product", 6) { ProductForm(m, listing("Chicken eggs"), null, it) }; tap("Deposit and tax"); down("edit product tax", 3); shut()
                         form("reserve", 0) { ReserveForm(m, listing("Guppy"), it) }; shut()
                         form("sell", 0) { SellSheet(m, null, it) }; compose.waitUntil(10_000) { compose.onAllNodesWithText("Hill flock", substring = true).fetchSemanticsNodes().isNotEmpty() }; at("sell list"); down("sell list", 4); shut()
                         form("sell again", 0) { SellSheet(m, null, it) }; compose.waitUntil(10_000) { compose.onAllNodesWithText("Hill flock", substring = true).fetchSemanticsNodes().isNotEmpty() }
                         tap("A box of products"); at("box"); down("box", 4); shut()
+                        form("sell crop", 0) { SellSheet(m, null, it) }; compose.waitUntil(10_000) { compose.onAllNodesWithText("Well side", substring = true).fetchSemanticsNodes().isNotEmpty() }
+                        compose.onAllNodesWithText("Well side", substring = true).onFirst().performScrollTo().performClick()
+                        compose.waitUntil(10_000) { compose.onAllNodesWithText(t("What do you sell?"), substring = true).fetchSemanticsNodes().isNotEmpty() }; compose.waitForIdle(); at("what from a crop"); down("what from a crop", 2)
+                        say(0, t("Coir pith"), look = "what from a crop list"); assertTrue("coir is counted by hand", compose.onAllNodesWithText(t("a coir fibre machine"), substring = true).fetchSemanticsNodes().isNotEmpty()); at("coir pith")
+                        tap("Next"); assertTrue("the form opened for coir", compose.onAllNodesWithText(t("How many you have"), substring = true).fetchSemanticsNodes().isNotEmpty()); at("new coir product"); shut()
                         form("new flock", 0) { SellSheet(m, null, it) }; compose.waitUntil(10_000) { compose.onAllNodesWithText("Hill flock", substring = true).fetchSemanticsNodes().isNotEmpty() }
                         compose.onAllNodesWithText("Hill flock", substring = true).onFirst().performScrollTo().performClick(); compose.waitForIdle(); Thread.sleep(400)
                         assertTrue("the form opened", compose.onAllNodesWithText(t("Publish to the website"), substring = true).fetchSemanticsNodes().isNotEmpty()); at("new product"); down("new product", 5)
                         assertTrue("grown birds open with a price for a kg", compose.onAllNodesWithText(t("Price for a kg"), substring = true).fetchSemanticsNodes().isNotEmpty())
                         tap("Chicks"); assertTrue("chicks are only to grow out", compose.onAllNodesWithText(t("For meat")).fetchSemanticsNodes().isEmpty()); at("sell chicks")
-                        tap("Adults"); tap("For breeding"); at("sell breeders"); shut()
+                        tap("Adults"); assertTrue("grown birds are for meat first", compose.onAllNodesWithText(t("Price for a kg"), substring = true).fetchSemanticsNodes().isNotEmpty()); tap("For breeding"); at("sell breeders"); shut()
                         form("edit goat", 5) { ProductForm(m, m.shop.listings.first { x -> x.optBoolean("per_kg") }, null, it) }; shut()
                         on { Ui.quickAdd = true }; at("shop add"); on { Ui.quickAdd = false; m.shop.data = JSONObject(m.shop.data.toString()).put("listings", org.json.JSONArray()).put("alerts", org.json.JSONArray()).put("open", false) }; at("empty shop"); down("empty shop", 2)
                     } else {
@@ -291,7 +305,7 @@ class FitsEveryScreenTest {
                         form("sent", 1) { StepForm(m, o, "out_for_delivery", false, it) }; shut()
                         form("cancel", 0) { StepForm(m, o, "cancelled", false, it) }; compose.onAllNodesWithText(t("Cancel")).onFirst().performClick(); compose.waitForIdle(); tools.runOnMainSync { Ui.sheet = null }
                         form("balance", 0) { BalanceForm(m, o, it) }; shut()
-                        form("weigh", 0) { WeighForm(m, o, it) }; type(0, "3.4"); at("weigh typed"); shut()
+                        form("weigh", 0) { WeighForm(m, o, it) }; say(0, "3.4", other = true); at("weigh typed"); shut()
                         form("refund", 1) { RefundForm(m, o, 341000, it) }; shut()
                         on { m.back() }
                         on { m.shopView("log") }; compose.waitUntil(10_000) { m.shop.log != null }; at("agent"); down("agent", 3)
@@ -430,7 +444,7 @@ class FitsEveryScreenTest {
                 on { m.back() }; on { m.open(Page.FeedItem(m.feedTracks.first { it.s("unit") == "bag" }.s("id"))) }; at("bag feed")
                 assertTrue("no other record's urgent task above a feed", compose.onAllNodesWithText("Replace the queen", substring = true).fetchSemanticsNodes().isEmpty())
                 down("bag feed", 3); top(); tap("Used"); at("feed used")
-                compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("5"); compose.waitForIdle()
+                say(0, "5")
                 assertTrue("says what is left", compose.onAllNodesWithText(t("Leaves %s in store.").format("170 kg"), substring = true).fetchSemanticsNodes().isNotEmpty())
                 at("feed used typed"); down("feed used", 3); shut()
                 on { m.back() }; on { m.openSpecies("chicken") }

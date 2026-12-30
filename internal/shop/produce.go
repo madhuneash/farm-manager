@@ -1,0 +1,201 @@
+package shop
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/madhuneash/farm-manager/internal/agent"
+	"github.com/madhuneash/farm-manager/internal/catalog"
+	"github.com/madhuneash/farm-manager/internal/farm"
+)
+
+// What a crop can be sold as: a coconut tree gives coconuts, but also coir; spinach goes as whole plants, orchids as flowers.
+// The usual list is there at once. The agent looks each plant up once, and what it finds comes first from then on.
+
+// Choice is one thing to sell from a crop, ready to put on the website.
+type Choice struct {
+	Name     string     `json:"name"`
+	Title    string     `json:"title"` // what customers see at first
+	Category string     `json:"category"`
+	Made     bool       `json:"made"`
+	Needs    string     `json:"needs"`
+	ByHand   bool       `json:"by_hand"` // its stock isn't the logged harvest: the farmer counts it
+	Found    bool       `json:"found"`   // by the agent, not from the usual list
+	Usual    *Shelf     `json:"usual,omitempty"`
+	Sold     []SoldUnit `json:"sold"` // the commonest first
+}
+
+// SoldUnit is one unit it is sold in.
+type SoldUnit struct {
+	Label string `json:"label"`
+	Unit  string `json:"unit"` // piece | g
+	Qty   int64  `json:"qty"`  // pieces or grams in one
+}
+
+// PlantSales is what a crop can be sold as, and how the agent's look-up stands.
+type PlantSales struct {
+	Crop    string         `json:"crop"`
+	Choices []Choice       `json:"choices"`
+	Status  string         `json:"status"` // "" = never asked | looking | done | failed
+	Error   string         `json:"error,omitempty"`
+	FoundOn string         `json:"found_on,omitempty"`
+	Sources []agent.Source `json:"sources"`
+	CanAsk  bool           `json:"can_ask"`
+	Units   []SoldUnit     `json:"units"` // for something that isn't in the list
+}
+
+// lookFor is how long a look-up may take before it counts as broken off, for example by a restart.
+const lookFor = time.Hour
+
+type plant struct{ key, id, name, scientific, category string }
+
+func (s *Service) plant(ctx context.Context, farmID, plotID, product string) (plant, error) {
+	var p plant
+	var info string
+	query, args := `SELECT crop_id,crop_name,COALESCE(crop_info,'') FROM plots WHERE id=? AND farm_id=?`, []any{plotID, farmID}
+	if product != "" {
+		query, args = `SELECT c.crop_id,c.crop_name,COALESCE(c.crop_info,'') FROM plot_crops c JOIN plots p ON p.id=c.plot_id WHERE c.id=? AND p.id=? AND p.farm_id=?`, []any{product, plotID, farmID}
+	}
+	err := s.DB.QueryRowContext(ctx, query, args...).Scan(&p.id, &p.name, &info)
+	if errors.Is(err, sql.ErrNoRows) {
+		return p, farm.ErrNotFound
+	}
+	if err != nil {
+		return p, err
+	}
+	if p.id == "" {
+		return p, farm.Invalid("nothing grows in this plot now")
+	}
+	known, _ := catalog.GetCropInfo(p.id)
+	if info != "" {
+		var own catalog.CropInfo
+		if json.Unmarshal([]byte(info), &own) == nil && own.Name != "" {
+			known = own
+		}
+	}
+	p.scientific, p.category = known.Scientific, known.Category
+	if p.name == "" {
+		p.name = known.Name
+	}
+	p.key = strings.ToLower(farm.CropKey(p.id, p.name))
+	return p, nil
+}
+
+// PlantSales lists what a crop can be sold as.
+func (s *Service) PlantSales(ctx context.Context, farmID, plotID, product string) (PlantSales, error) {
+	p, err := s.plant(ctx, farmID, plotID, product)
+	if err != nil {
+		return PlantSales{}, err
+	}
+	out := PlantSales{Crop: p.name, Sources: []agent.Source{}, Units: []SoldUnit{{"1 kg", "g", 1000}, {"500 g", "g", 500}, {"250 g", "g", 250}, {"100 g", "g", 100}, {"5 kg", "g", 5000}, {"25 kg", "g", 25000},
+		{"each", "piece", 1}, {"bunch", "piece", 1}, {"bundle", "piece", 1}, {"dozen", "piece", 1}, {"1 litre", "piece", 1}, {"500 ml", "piece", 1}, {"pack", "piece", 1}, {"bag", "piece", 1}}}
+	usual := catalog.UsualProduce(p.id, p.name, p.category)
+	var raw, started string
+	err = s.DB.QueryRowContext(ctx, `SELECT status,result,error,started_at,finished_at FROM shop_produce WHERE farm_id=? AND crop_key=?`, farmID, p.key).Scan(&out.Status, &raw, &out.Error, &started, &out.FoundOn)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return out, err
+	}
+	if out.Status == "looking" && s.brokenOff(started) {
+		out.Status, out.Error = "failed", "the search was broken off; try again"
+	}
+	var found agent.ProduceResult
+	if raw != "" {
+		if err := json.Unmarshal([]byte(raw), &found); err != nil {
+			return out, err
+		}
+		out.Sources = append(out.Sources, found.Sources...)
+	}
+	for i, x := range catalog.MoreProduce(found.Items, usual) {
+		out.Choices = append(out.Choices, choice(p, x, i < len(found.Items)))
+	}
+	return out, nil
+}
+
+func (s *Service) brokenOff(started string) bool {
+	t, err := time.Parse(time.RFC3339, started)
+	return err != nil || s.Now().Sub(t) > lookFor
+}
+
+func choice(p plant, x catalog.Produce, found bool) Choice {
+	c := Choice{Name: x.Name, Title: titleOf(p.name, x.Name), Category: x.Category, Made: x.Made, Needs: x.Needs, Found: found}
+	// The logged harvest is in kg, so only what is weighed, or whose weight is known, can be taken from it.
+	c.ByHand = !x.Main || x.Units[0].Grams == 0
+	for _, u := range x.Units {
+		weighed := u.Grams > 0
+		switch {
+		case !c.ByHand && weighed:
+			c.Sold = append(c.Sold, SoldUnit{u.Label, "g", u.Grams})
+		case c.ByHand && catalog.LabelGrams(u.Label) > 0:
+			c.Sold = append(c.Sold, SoldUnit{u.Label, "g", u.Grams})
+		case c.ByHand:
+			c.Sold = append(c.Sold, SoldUnit{u.Label, "piece", 1})
+		}
+	}
+	if !c.ByHand {
+		if u := UsualShelf("crop", p.id, p.name+" "+c.Title, c.Category); u.Days > 0 {
+			c.Usual = &u
+		}
+	} else {
+		if u := UsualShelf("manual", "", c.Title, c.Category); u.Days > 0 && !(x.Made && c.Category == "produce" && u.Days < 30) {
+			c.Usual = &u
+		}
+	}
+	return c
+}
+
+// titleOf puts the plant in the name when it isn't there: "Whole plants" of spinach become "Spinach, whole plants".
+func titleOf(crop, name string) string {
+	low, first := strings.ToLower(name), ""
+	for _, w := range strings.FieldsFunc(strings.ToLower(crop), func(r rune) bool { return strings.ContainsRune(" ,()/&-", r) }) {
+		if len(w) > 3 && first == "" {
+			first = strings.TrimSuffix(strings.TrimSuffix(w, "s"), "e")
+		}
+	}
+	if name == "Harvest" {
+		return crop
+	}
+	if first != "" && strings.Contains(low, first) {
+		return name
+	}
+	return crop + ", " + low
+}
+
+// StartLook notes that the agent is looking a plant up. start is false when it already is, or when the answer is there and
+// again wasn't asked for.
+func (s *Service) StartLook(ctx context.Context, farmID, plotID, product string, again bool) (key string, req agent.ProduceRequest, start bool, err error) {
+	p, err := s.plant(ctx, farmID, plotID, product)
+	if err != nil {
+		return "", req, false, err
+	}
+	now := s.Now().UTC()
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO shop_produce(farm_id,crop_key,status,started_at) VALUES (?1,?2,'looking',?3)
+		ON CONFLICT DO UPDATE SET status='looking', error='', started_at=excluded.started_at WHERE (status='looking' AND started_at<?4) OR (status<>'looking' AND ?5)`,
+		farmID, p.key, now.Format(time.RFC3339), now.Add(-lookFor).Format(time.RFC3339), again)
+	if err != nil {
+		return "", req, false, err
+	}
+	n, err := res.RowsAffected()
+	return p.key, agent.ProduceRequest{Name: p.name, Scientific: p.scientific, Today: s.Farms.Today()}, n > 0, err
+}
+
+// FinishLook keeps the agent's answer. After a failure an earlier answer stays.
+func (s *Service) FinishLook(ctx context.Context, farmID, key string, found agent.ProduceResult, failure string) error {
+	now := s.Now().UTC().Format(time.RFC3339)
+	if failure == "" && !found.Found {
+		failure = "nothing was found for this plant"
+	}
+	if failure != "" {
+		_, err := s.DB.ExecContext(ctx, `UPDATE shop_produce SET status='failed', error=?, finished_at=? WHERE farm_id=? AND crop_key=?`, clip(failure, 300), now, farmID, key)
+		return err
+	}
+	raw, err := json.Marshal(found)
+	if err != nil {
+		return err
+	}
+	_, err = s.DB.ExecContext(ctx, `UPDATE shop_produce SET status='done', result=?, error='', finished_at=? WHERE farm_id=? AND crop_key=?`, string(raw), now, farmID, key)
+	return err
+}

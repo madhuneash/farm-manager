@@ -51,6 +51,19 @@ func TestParseCrop(t *testing.T) {
 	}
 }
 
+func TestParseProduce(t *testing.T) {
+	res, err := parseProduce(`Here: {"found": true, "items": [{"name": "Coir pith"}], "sources": [{"title": "a", "url": "https://a.org"}, {"title": "b", "url": "https://made-up.org"}]}`, map[string]string{"https://a.org": "A"})
+	if err != nil || !res.Found || len(res.Items) != 1 || len(res.Sources) != 1 {
+		t.Fatalf("%+v, %v", res, err)
+	}
+	if res, err := parseProduce(`{"found": false}`, nil); err != nil || res.Found {
+		t.Errorf("not a plant: %+v, %v", res, err)
+	}
+	if _, err := parseProduce("sorry", nil); err == nil {
+		t.Error("no JSON accepted")
+	}
+}
+
 func TestParseHelpKeepsRealLinks(t *testing.T) {
 	res, err := parseHelp(`Here: {"summary":"ok","sources":[{"title":"a","url":"https://a.org"},{"title":"b","url":"https://made-up.org"}]}`, map[string]string{"https://a.org": "A"})
 	if err != nil || len(res["sources"].([]source)) != 1 || res["summary"] != "ok" {

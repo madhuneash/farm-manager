@@ -191,7 +191,8 @@ object Drafts {
 
 /**
  * An outlined text field with a floating label, soft 16dp corners and a clear (✕) button while it has text.
- * Takes OutlinedTextField's arguments.
+ * Takes OutlinedTextField's arguments. With [picks], the kind of answer, it is a drop-down of the usual answers with
+ * "Other" to type anything else; [first] holds answers of this very form, which come before them.
  */
 @Composable
 fun InputField(
@@ -214,13 +215,17 @@ fun InputField(
     minLines: Int = 1,
     shape: Shape = MaterialTheme.shapes.medium,
     clearable: Boolean = true,
+    picks: String = "",
+    first: List<String> = emptyList(),
 ) {
-    val clear: (@Composable () -> Unit)? = trailingIcon ?: if (clearable && enabled && !readOnly && value.isNotEmpty() && visualTransformation == VisualTransformation.None) {
-        { IconButton({ onValueChange("") }) { Icon(Icons.Rounded.Close, t("Clear"), tint = Muted) } }
-    } else null
     val form = LocalForm.current
     // In every amount box a second decimal point replaces the first.
     val change: (String) -> Unit = if (keyboardOptions.keyboardType == KeyboardType.Decimal) { new -> form?.touched = true; onValueChange(oneDecimal(value, new)) } else { new -> if (new != value) form?.touched = true; onValueChange(new) }
+    val list = if (picks.isEmpty()) emptyList() else offered(first, Picks.of(picks), keyboardOptions.keyboardType)
+    if (list.isNotEmpty()) return PickOrType(list, keepsEnglish(picks), value, change, modifier, enabled, label, supportingText, isError, keyboardOptions, keyboardActions)
+    val clear: (@Composable () -> Unit)? = trailingIcon ?: if (clearable && enabled && !readOnly && value.isNotEmpty() && visualTransformation == VisualTransformation.None) {
+        { IconButton({ onValueChange("") }) { Icon(Icons.Rounded.Close, t("Clear"), tint = Muted) } }
+    } else null
     OutlinedTextField(
         value, change, modifier, enabled = enabled, readOnly = readOnly, label = label, placeholder = placeholder,
         leadingIcon = leadingIcon, trailingIcon = clear, supportingText = supportingText, isError = isError,
@@ -242,7 +247,9 @@ fun AutoField(
     label: (@Composable () -> Unit)? = null,
     placeholder: (@Composable () -> Unit)? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    picks: String = "",
 ) {
+    if (picks.isNotEmpty() && Picks.of(picks).isNotEmpty()) return InputField(value, onValueChange, modifier, label = label, singleLine = true, keyboardOptions = keyboardOptions, picks = picks, first = options.filter { it.isNotBlank() }.distinct())
     val typed = value.trim()
     val matches = remember(typed, options) {
         if (typed.isEmpty()) emptyList()
@@ -473,13 +480,14 @@ class Choice(val id: String, val words: String, val group: String = "")
 @Composable
 fun PickField(label: String, chosen: String, choices: List<Choice>, modifier: Modifier = Modifier, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
+    val form = LocalForm.current
     androidx.compose.material3.ExposedDropdownMenuBox(open, { open = it }, modifier) {
         InputField(choices.firstOrNull { it.id == chosen }?.words.orEmpty(), {}, Modifier.fillMaxWidth().menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable), readOnly = true,
             label = { Text(label) }, trailingIcon = { androidx.compose.material3.ExposedDropdownMenuDefaults.TrailingIcon(open) })
         ExposedDropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.medium) {
             choices.forEachIndexed { i, c ->
                 if (c.group.isNotEmpty() && choices.getOrNull(i - 1)?.group != c.group) MicroHeader(c.group, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))
-                androidx.compose.material3.DropdownMenuItem({ Text(c.words, fontWeight = if (c.id == chosen) FontWeight.Bold else null) }, { open = false; onPick(c.id) },
+                androidx.compose.material3.DropdownMenuItem({ Text(c.words, fontWeight = if (c.id == chosen) FontWeight.Bold else null) }, { open = false; form?.touched = true; onPick(c.id) },
                     trailingIcon = if (c.id == chosen) { { Text("✓") } } else null)
             }
         }

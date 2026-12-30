@@ -78,7 +78,7 @@ const ORIGIN = { ai: "From the AI helper. Check it with your agriculture office 
   guide: "From the app's own list. Dates differ by variety and place." };
 
 function facts(i, change) {
-  const days = field("i_days", "Days from planting to first harvest", { type: "number", min: 0, max: 20000, value: i.first_harvest_days || "", hint: "Sets the growth plan and the harvest date." });
+  const days = field("i_days", "Days from planting to first harvest", { picks: "harvest_days", type: "number", min: 0, max: 20000, value: i.first_harvest_days || "", hint: "Sets the growth plan and the harvest date." });
   days.addEventListener("input", () => change({ first_harvest_days: Math.max(0, Math.round(Number(days.querySelector("input").value) || 0)) }));
   const choice = (key, name, opts) => { const f = field("i_" + key, name, { options: [["", "Not known"], ...opts], value: i[key] || "" }); f.addEventListener("change", () => change({ [key]: f.querySelector("select").value })); return f; };
   return h("div", { class: "form", style: { marginTop: "8px" } },
@@ -134,8 +134,8 @@ function plotCropModal(p, c = null) {
     cropPicker(crop, (k) => { crop = k; trees.sync(k); compare(k); }), advice, trees.el,
     h("div", { class: "two" }, field("status", "Status", { options: [["growing", "🌱 Growing"], ["planned", "📝 Planned"], ...(c ? [["harvested", "🧺 Harvested"]] : [])], value: c?.status || "growing" }),
       field("planted_on", "Sown or planted on", { type: "date", value: c ? c.planted_on || "" : today() })),
-    h("div", { class: "two" }, field("variety", "Variety (optional)", { value: c?.variety }),
-      field("area_m2", "Ground it takes (m², optional)", { type: "number", min: 0, step: "any", value: c?.area_m2 || "", hint: "Empty: the field is shared evenly." })),
+    h("div", { class: "two" }, field("variety", "Variety (optional)", { picks: "variety", value: c?.variety }),
+      field("area_m2", "Ground it takes (m², optional)", { picks: "area", type: "number", min: 0, step: "any", value: c?.area_m2 || "", hint: "Empty: the field is shared evenly." })),
     err,
     h("div", { class: "modal-foot" }, c ? h("button", { type: "button", class: "btn danger", onclick: async () => {
       if (!(await confirmBox(`Remove ${c.crop_name} from this field?`, "For a crop added by mistake. If it was harvested, mark it as harvested instead, so its record stays.", "Yes, remove"))) return;

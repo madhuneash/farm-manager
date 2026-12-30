@@ -329,6 +329,7 @@ a.stat:hover .big-ico { animation: wiggle .5s ease-in-out; }
 /* ---------- Forms ---------- */
 label { display: block; font-weight: 600; font-size: .9rem; color: var(--text-soft); }
 label > input, label > select, label > textarea { margin-top: 5px; }
+label > input.typed { margin-top: 8px; }
 input, select, textarea {
   width: 100%; padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border);
   background: var(--bg-card-solid); outline: none; transition: border-color .2s, box-shadow .2s;

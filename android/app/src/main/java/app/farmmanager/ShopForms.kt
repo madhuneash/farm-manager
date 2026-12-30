@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
@@ -30,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewModelScope
 import java.time.LocalDate
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -82,14 +84,14 @@ internal fun OverLogged(most: Long, asked: Long, use: (Long) -> Unit, close: () 
     dismissButton = if (most > 0) { { TextButton(close) { ButtonText(t("Change the number")) } } } else null)
 
 @Composable
-private fun NumberField(value: String, change: (String) -> Unit, label: String, hint: String = "", decimal: Boolean = false) =
+private fun NumberField(value: String, change: (String) -> Unit, label: String, hint: String = "", decimal: Boolean = false, picks: String = "", first: List<String> = emptyList()) =
     InputField(value, { change(it.filter { c -> c.isDigit() || decimal && (c == '.' || c == ',') }.take(9)) }, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
-        supportingText = if (hint.isEmpty()) null else { { Text(hint) } }, keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number))
+        supportingText = if (hint.isEmpty()) null else { { Text(hint) } }, keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number), picks = picks, first = first)
 
 @Composable
-private fun WordsField(value: String, change: (String) -> Unit, label: String, hint: String = "", max: Int = 200, lines: Int = 1, type: KeyboardType = KeyboardType.Text) =
+private fun WordsField(value: String, change: (String) -> Unit, label: String, hint: String = "", max: Int = 200, lines: Int = 1, type: KeyboardType = KeyboardType.Text, picks: String = "", first: List<String> = emptyList()) =
     InputField(value, { change(it.take(max)) }, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = lines == 1, minLines = lines,
-        supportingText = if (hint.isEmpty()) null else { { Text(hint) } }, keyboardOptions = KeyboardOptions(keyboardType = type))
+        supportingText = if (hint.isEmpty()) null else { { Text(hint) } }, keyboardOptions = KeyboardOptions(keyboardType = type), picks = picks, first = first)
 
 @Composable
 private fun YesChip(on: Boolean, label: String, change: (Boolean) -> Unit) = ChipRow { PickChip(on, { change(!on) }, label = { ChipText((if (on) "✓ " else "") + label) }) }
@@ -130,7 +132,9 @@ internal fun SellSheet(m: AppModel, about: Pair<String, String>?, close: () -> U
         }
         onDispose { asking.cancel() }
     }
+    var crop by remember { mutableStateOf(true) } // first ask what is sold from it
     val c = chosen
+    if (c != null && crop && c.optJSONObject("source")?.s("kind") == "crop") return ProduceSheet(m, c, close, change = { l -> chosen = JSONObject(c.toString()).put("listing_id", l.s("id")); crop = false }) { chosen = it; crop = false }
     if (c != null) {
         val had = m.shop.listings.firstOrNull { it.s("id") == c.s("listing_id") && c.s("listing_id").isNotEmpty() }
         return key(again) { ProductForm(m, if (again) null else had, c, close, also = if (again) had?.s("title") else null, another = { again = true }) }
@@ -168,6 +172,89 @@ internal fun SellSheet(m: AppModel, about: Pair<String, String>?, close: () -> U
         })
 }
 
+/**
+ * What is sold from a crop: a coconut tree gives coconuts, but also coir. The usual things are there at once, and the
+ * agent looks each plant up once and adds what it finds.
+ */
+@Composable
+internal fun ProduceSheet(m: AppModel, c: JSONObject, close: () -> Unit, change: (JSONObject) -> Unit, next: (JSONObject) -> Unit) {
+    val src = c.getJSONObject("source")
+    val path = "/plants/${src.s("id")}?crop=${src.s("product")}"
+    var v by remember { mutableStateOf<JSONObject?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var what by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var unit by remember { mutableStateOf("") }
+    var asks by remember { mutableStateOf(0) }
+    LaunchedEffect(asks) {
+        var r = if (asks > 0) m.shopSend("POST", path, JSONObject().put("again", true)) else m.shopSend("GET", path)
+        if (asks == 0 && r.optBoolean("can_ask") && r.s("status").isEmpty()) { v = r; r = m.shopSend("POST", path, JSONObject().put("again", false)) }
+        while (true) {
+            if (r.has("choices")) { v = r; problem = null } else { problem = r.s("error").ifEmpty { t("No answer. Check the connection and try again.") }; break }
+            if (r.s("status") != "looking") break
+            delay(6000)
+            r = m.shopSend("GET", path)
+        }
+    }
+    val d = v
+    val choices = d?.optJSONArray("choices").list { getJSONObject(it) }
+    val x = choices.firstOrNull { it.s("name") == what } ?: if (what == NEW_PRODUCE) null else choices.firstOrNull()
+    val units = (if (x != null) x.optJSONArray("sold") else d?.optJSONArray("units")).list { getJSONObject(it) }
+    val u = units.firstOrNull { it.s("label") == unit } ?: units.firstOrNull()
+    FormSheet(close, title = { Text(c.s("icon").ifEmpty { "🌾" } + " " + t("Sell from %s").format(t(c.s("title")))) },
+        confirmButton = { PopButton({ next(produceCandidate(c, x, u!!, units, name.trim())) }, enabled = u != null && (x != null || name.isNotBlank())) { ButtonText(t("Next")) } },
+        dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                problem?.let { Text("⚠️ $it", color = Bad) }
+                val had = m.shop.listings.filter { l -> l.s("subject_type") == "plot" && l.s("subject_id") == src.s("id") ||
+                    l.optJSONArray("parts").list { getJSONObject(it) }.any { it.s("source_id") == src.s("id") && it.s("product") == src.s("product") } }
+                if (had.isNotEmpty()) {
+                    Text(t("Already on the website"), color = Muted, fontSize = 13.sp)
+                    ButtonRow { had.forEach { l -> GhostButton({ change(l) }) { ButtonText("✏️ " + l.s("title")) } } }
+                }
+                if (d == null) { if (problem == null) Text(t("Loading…")); return@Column }
+                PickField(t("What do you sell?"), x?.s("name") ?: NEW_PRODUCE, choices.map { Choice(it.s("name"), produceName(it.s("name"))) } + Choice(NEW_PRODUCE, "✏️ " + t("Other…"))) { what = it }
+                if (x == null) WordsField(name, { name = it }, t("What is it?"), max = 50)
+                PickField(t("Sold by"), u?.s("label").orEmpty(), units.map { Choice(it.s("label"), wayName(it.s("label"))) }) { unit = it }
+                Text(when {
+                    x != null && !x.optBoolean("by_hand") -> t("Its stock comes from the harvest you log.") + if (u != null && !u.s("label").first().isDigit()) " " + t("The weight of one is a usual figure, which you can change next.") else ""
+                    x != null && x.s("needs").isNotEmpty() -> t("You count this one yourself. It takes %s.").format(t(x.s("needs")))
+                    x != null && x.optBoolean("made") -> t("You count this one yourself, because it is made after the harvest.")
+                    else -> t("You count this one yourself.")
+                }, color = Muted, fontSize = 13.sp)
+                when (d.s("status")) {
+                    "looking" -> Text("🔎 " + t("The agent is looking up what %s is sold as. It can take several minutes. You can go on, and what it finds will be here next time.").format(t(d.s("crop"))), fontSize = 13.sp)
+                    "done" -> Text("✓ " + t("Looked up by the agent. Check that it fits your farm."), fontSize = 13.sp)
+                    "failed" -> Text("⚠️ " + t("The search didn't work: %s").format(t(d.s("error"))), color = Warn, fontSize = 13.sp)
+                    else -> if (!d.optBoolean("can_ask")) Text(t("This is the usual list. Set up the AI agent to have each plant looked up."), color = Muted, fontSize = 13.sp)
+                }
+                val pages = d.optJSONArray("sources").list { getJSONObject(it) }.take(4)
+                if (pages.isNotEmpty()) {
+                    val open = androidx.compose.ui.platform.LocalUriHandler.current
+                    ButtonRow { pages.forEach { p -> TextButton({ runCatching { open.openUri(p.s("url")) } }) { ButtonText("🔗 " + (android.net.Uri.parse(p.s("url")).host ?: p.s("title")).removePrefix("www.")) } } }
+                }
+                if (d.optBoolean("can_ask") && d.s("status") in setOf("done", "failed")) GhostButton({ asks++ }) { ButtonText("🔎 " + t("Look again")) }
+            }
+        })
+}
+
+internal const val NEW_PRODUCE = "~other"
+
+/** The crop [c] as the product [x] of it, or as something new called [name], sold by [u]. */
+internal fun produceCandidate(c: JSONObject, x: JSONObject?, u: JSONObject, units: List<JSONObject>, name: String): JSONObject {
+    val out = JSONObject(c.toString()).put("title", x?.s("title") ?: name).put("category", x?.s("category") ?: "produce").put("unit_label", u.s("label")).put("listing_id", "")
+    val src = c.getJSONObject("source")
+    if (x == null || x.optBoolean("by_hand")) return out.apply {
+        remove("ways"); remove("market_minor"); remove("why"); remove("usual")
+        x?.optJSONObject("usual")?.let { put("usual", it) }
+    }.put("on_farm", 0).put("subject_type", "plot").put("subject_id", src.s("id")).put("source", JSONObject().put("kind", "manual").put("unit", u.s("unit")).put("qty", u.optLong("qty")))
+    val first = listOf(u) + units.filter { it.s("label") != u.s("label") } // the one chosen opens the form
+    if (x.optJSONObject("usual") != null) out.put("usual", x.getJSONObject("usual")) else out.remove("usual")
+    return out.put("source", JSONObject(src.toString()).put("qty", u.optLong("qty")))
+        .put("ways", JSONArray(first.mapIndexed { i, w -> JSONObject().put("id", "u$i").put("name", w.s("label")).put("qty", w.optLong("qty")).put("unit_label", w.s("label")).put("purpose", "").put("per_kg", false) }))
+}
+
 private fun byHand() = JSONObject().put("title", "").put("category", "other").put("unit_label", "each").put("source", JSONObject().put("kind", "manual").put("unit", "piece").put("qty", 1))
 
 /** What a kind of stock is counted in. */
@@ -179,6 +266,9 @@ internal fun mostUnits(logged: Long, size: Long): Long = if (size < 1) 0 else lo
 // ---------------------------------------------------------------- a product
 
 /** How something is usually sold, in the farmer's language: "25 at a time", "6 eggs", "500 g". */
+/** A product's own name where the crop list means the plant: the nut, not the palm; the wood, not trees for wood. */
+internal fun produceName(s: String): String = t("$s (product)").takeIf { it != "$s (product)" && L.lang != "en" } ?: t(s)
+
 internal fun wayName(s: String): String {
     val n = Regex("\\d+").find(s)?.value ?: return t(s)
     val unit = Regex("\\d+ (g|kg|ml|litres?)").matchEntire(s)?.groupValues?.get(1)
@@ -192,6 +282,10 @@ internal fun wayName(s: String): String {
 internal fun purposesAt(ways: List<JSONObject>, stage: String): List<String> =
     if (ways.any { it.s("stage").isNotEmpty() }) ways.filter { it.s("stage") == stage }.map { it.s("purpose") }.distinct()
     else if (stage == "baby" || stage == "young") listOf("") else listOf("meat", "breeding", "")
+
+/** What grown animals are sold for when that isn't chosen yet: breeding if the farm keeps them as [breeders], otherwise the commonest, meat. */
+internal fun purposeFor(can: List<String>, chosen: String, breeders: String): String =
+    if (chosen.isNotEmpty() && chosen in can) chosen else if (breeders in can && breeders.isNotEmpty()) breeders else can.firstOrNull().orEmpty()
 
 /** The ways to sell for one stage and purpose. What isn't an animal has neither, and shows them all. */
 internal fun waysFor(ways: List<JSONObject>, stage: String, purpose: String): List<JSONObject> =
@@ -233,7 +327,7 @@ internal fun ProductForm(m: AppModel, l: JSONObject?, c: JSONObject?, close: () 
     val fromFarm = src != null && (c!!.optJSONArray("stages")?.length() ?: 0) > 0
     val names = ((if (fromFarm) c!!.optJSONArray("stages") else l?.optJSONArray("stages")) ?: d.optJSONArray("stages")).list { getJSONObject(it) }
     var stage by remember { mutableStateOf(v.s("stage").ifEmpty { if (fromFarm) "adult" else "" }) }
-    var purpose by remember { mutableStateOf(if (fromFarm) purposesAt(ways, stage).firstOrNull().orEmpty() else v.s("purpose")) }
+    var purpose by remember { mutableStateOf(if (fromFarm) purposeFor(purposesAt(ways, stage), "", c!!.s("purpose")) else v.s("purpose")) }
     var way by remember { mutableStateOf(waysFor(ways, stage, purpose).firstOrNull()?.s("id").orEmpty()) }
     var perKg by remember { mutableStateOf(v.optBoolean("per_kg")) }
     var weighs by remember { mutableStateOf((if (l != null) l.optLong("unit_g") / animals else c!!.optLong("weight_g")).let { if (it > 0) fmtQty(it / 1000.0) else "" }) }
@@ -245,7 +339,7 @@ internal fun ProductForm(m: AppModel, l: JSONObject?, c: JSONObject?, close: () 
         if (!only) size = fmtQty(w.optLong("qty") / base.toDouble())
     }
     fun sellFor(p: String) { purpose = p; waysFor(ways, stage, p).let { w -> sellAs((w.firstOrNull { it.s("id") == way } ?: w.firstOrNull())?.s("id").orEmpty()) } }
-    fun grown(s: String) { stage = s; val can = purposesAt(ways, s); sellFor(if (purpose in can) purpose else can.firstOrNull().orEmpty()) }
+    fun grown(s: String) { val was = purpose; stage = s; sellFor(purposeFor(purposesAt(ways, s), was, c?.s("purpose").orEmpty())) }
     remember { if (fromFarm) sellFor(purpose); 0 } // before byKg is read, or the form would open with a price for each
     val byKg = perKg && pieces && (animal || category == "meat")
     val farmPhoto = c?.s("farm_photo").orEmpty()
@@ -319,13 +413,13 @@ internal fun ProductForm(m: AppModel, l: JSONObject?, c: JSONObject?, close: () 
                 PickChip(perKg, { perKg = true }, label = { ChipText(t("For a kg")) })
             }
         }
-        if (kind == "batch") NumberField(size, { size = it }, t("Animals in one unit"))
-        if (src != null && !only && kind != "batch" && kind != "propagation" && kind != "manual") NumberField(size, { size = it }, t(when (unitOf(kind)) { "ml" -> "Litres in one unit"; "g" -> "Kg in one unit"; else -> "Eggs in one pack" }), decimal = base > 1)
-        WordsField(unit, { unit = it }, t("Sold as"), t("For example 6 eggs, 1 kg, or each"), max = 40)
-        if (animal || byKg) NumberField(weighs, { weighs = it }, t("Weight of one (kg)"), c?.s("weighed_on")?.takeIf { it.isNotEmpty() }?.let { t("Your last weighing, %s").format(dayText(it)) } ?: t("Weigh a few and enter the average"), decimal = true)
+        if (kind == "batch") NumberField(size, { size = it }, t("Animals in one unit"), picks = "count")
+        if (src != null && !only && kind != "batch" && kind != "propagation" && kind != "manual") NumberField(size, { size = it }, t(when (unitOf(kind)) { "ml" -> "Litres in one unit"; "g" -> "Kg in one unit"; else -> "Eggs in one pack" }), decimal = base > 1, picks = if (base > 1) "kg_day" else "count", first = ways.map { fmtQty(it.optLong("qty") / base.toDouble()) }.distinct())
+        WordsField(unit, { unit = it }, t("Sold as"), t("For example 6 eggs, 1 kg, or each"), max = 40, picks = "shop_unit", first = listOf(v.s("unit_label")).filter { it.isNotEmpty() })
+        if (animal || byKg) NumberField(weighs, { weighs = it }, t("Weight of one (kg)"), c?.s("weighed_on")?.takeIf { it.isNotEmpty() }?.let { t("Your last weighing, %s").format(dayText(it)) } ?: t("Weigh a few and enter the average"), decimal = true, picks = "kg_one")
         // How many to sell: chosen by the farmer, never more than is logged.
         if (kind == "manual") {
-            NumberField(count, { count = it }, t(if (ahead.isNotEmpty()) "How many can be ordered ahead" else "How many you have"))
+            NumberField(count, { count = it }, t(if (ahead.isNotEmpty()) "How many can be ordered ahead" else "How many you have"), picks = "count")
             if (ahead.isEmpty()) DateField(t("Made or packed on"), made, { made = it })
         } else if (src != null && !only && also == null) {
             Text(t("Your records have enough for %d.").format(can), fontWeight = FontWeight.SemiBold)
@@ -334,11 +428,11 @@ internal fun ProductForm(m: AppModel, l: JSONObject?, c: JSONObject?, close: () 
                 PickChip(all, { all = true }, label = { ChipText(t(if (logged) "Sell all I log" else "Sell all of them")) })
                 PickChip(!all, { all = false }, label = { ChipText(t("Sell only some")) })
             }
-            if (!all) NumberField(count, { count = it }, t("How many to sell"), t("At most %d").format(can))
+            if (!all) NumberField(count, { count = it }, t("How many to sell"), t("At most %d").format(can), picks = "count", first = listOf(can).filter { it > 0 }.map { it.toString() })
         }
         if (src != null && c!!.optJSONObject("usual") != null) {
             UsualLine(c.optJSONObject("usual"))
-            NumberField(keeps, { keeps = it.take(4) }, t("Yours keeps for how many days? (optional)"), t("After that it comes off the website by itself."))
+            NumberField(keeps, { keeps = it.take(4) }, t("Yours keeps for how many days? (optional)"), t("After that it comes off the website by itself."), picks = "days")
         }
         val market = when {
             l != null -> if (l.isNull("price_minor")) l.optLong(if (l.optBoolean("per_kg")) "rate" else "price") else 0
@@ -349,15 +443,15 @@ internal fun ProductForm(m: AppModel, l: JSONObject?, c: JSONObject?, close: () 
             market > 0 -> t("Empty = your selling price, now %s").format(money(market, cur))
             animal && (!byKg || purpose == "breeding") -> t("Customers see it once it has a price")
             else -> t("Empty = your price from Selling prices, if it has one")
-        }, decimal = true)
+        }, decimal = true, picks = "price", first = if (market > 0) listOf(plain(market, cur)) else emptyList())
         if (byKg) {
             val g = Math.round((unitCount(weighs) ?: 0.0) * 1000) * (if (l != null) animals else maxOf(1, each))
             val rate = (if (price.isBlank()) null else toMinor(price, cur)) ?: market
             Text("⚖️ " + (if (g > 0 && rate > 0) t("Customers see about %s for about %s.").format(money(Math.round(rate * g / 1000.0), cur), poolAmount(g, "g")) + " " else "") + t("You weigh it before it leaves, and the price follows the scale."), color = Muted, fontSize = 13.sp)
         }
-        NumberField(most, { most = it.take(4) }, t("Most in one cart"))
+        NumberField(most, { most = it.take(4) }, t("Most in one cart"), picks = "cart")
         WordsField(about, { about = it }, t("About it"), max = 2000, lines = 2)
-        WordsField(care, { care = it }, t("Care or storage"), max = 2000, lines = 2)
+        WordsField(care, { care = it }, t("Care or storage"), max = 2000, lines = 2, picks = "care:$category")
         MicroHeader(t("Photos"))
         if (had.isNotEmpty() || new.isNotEmpty()) ChipRow {
             had.forEach { id -> Column {
@@ -377,9 +471,9 @@ internal fun ProductForm(m: AppModel, l: JSONObject?, c: JSONObject?, close: () 
         if (farmPhoto.isNotEmpty()) YesChip(useFarmPhoto, t("Use the farm's own photo")) { useFarmPhoto = it }
         FoldHead(t("Deposit and tax"), 0, more) { more = !more }
         if (more) {
-            NumberField(deposit, { deposit = it }, t("Deposit to reserve") + " ($cur)", t("The rest is paid on collection"), decimal = true)
+            NumberField(deposit, { deposit = it }, t("Deposit to reserve") + " ($cur)", t("The rest is paid on collection"), decimal = true, picks = "money")
             DateField(t("Pre-order: ready around"), ahead, { ahead = it }, optional = true, future = true)
-            NumberField(tax, { tax = it.take(5) }, t("Tax included in the price, %"), decimal = true)
+            NumberField(tax, { tax = it.take(5) }, t("Tax included in the price, %"), decimal = true, picks = "tax")
             WordsField(hsn, { hsn = it }, t("HSN code"), max = 12)
         }
         if (l != null && c != null && c.optJSONArray("ways").list { getJSONObject(it) }.any { it.s("stage").isNotEmpty() }) GhostButton(another) { ButtonText("＋ " + t("Sell these another way too"), "＋ " + t("Another way")) }
@@ -421,7 +515,7 @@ internal fun StockSheet(m: AppModel, l: JSONObject, close: () -> Unit) {
                 PickChip(!all, { all = false }, label = { ChipText(t("Sell only some")) })
             }
         }
-        if (!all) NumberField(count, { count = it }, t("For sale now (%s)").format(l.s("unit_label")), if (manual) t("You keep this count yourself.") else t("At most %d").format(can))
+        if (!all) NumberField(count, { count = it }, t("For sale now (%s)").format(l.s("unit_label")), if (manual) t("You keep this count yourself.") else t("At most %d").format(can), picks = "count", first = listOf(can).filter { it > 0 && !manual }.map { it.toString() })
         if (manual && (count.toLongOrNull() ?: 0) > l.optLong("stock")) DateField(t("The new ones were made on"), made, { made = it })
         if (l.optLong("held") > 0) Text(t("%d of these are in customers' carts.").format(l.optLong("held")), color = Muted, fontSize = 13.sp)
         if (lots) {
@@ -453,7 +547,7 @@ private fun TakeOutForm(m: AppModel, l: JSONObject, p: JSONObject, close: () -> 
         if (expired) Text(t("Everything left is past its date. This takes it out of the count, so your stock is right again."))
         else {
             Text(t("Take out what didn't go to a customer, so the website doesn't sell it. The oldest goes first."), color = Muted)
-            NumberField(qty, { qty = it }, t(when (p.s("unit")) { "g" -> "Kg"; "ml" -> "Litres"; else -> "How many" }), decimal = base > 1)
+            NumberField(qty, { qty = it }, t(when (p.s("unit")) { "g" -> "Kg"; "ml" -> "Litres"; else -> "How many" }), decimal = base > 1, picks = if (p.s("unit") == "piece") "count" else "kg_day")
             ChipRow { reasons.forEach { r -> PickChip(why == r, { why = r }, label = { ChipText(t(r)) }) } }
         }
     }
@@ -466,7 +560,7 @@ private fun ShelfForm(m: AppModel, l: JSONObject, p: JSONObject, close: () -> Un
         send = { m.shopSend("PUT", "/listings/${l.s("id")}/shelf", JSONObject().put("days", days.toIntOrNull() ?: 0)) }) {
         Text(t("How many days does it stay good, the way you keep it? When the time is over it comes off the website by itself, and it comes back when you log fresh."))
         UsualLine(l.optJSONObject("usual"))
-        NumberField(days, { days = it.take(4) }, t("Days"), if (p.s("kind") == "manual") t("0 = it doesn't expire") else "")
+        NumberField(days, { days = it.take(4) }, t("Days"), if (p.s("kind") == "manual") t("0 = it doesn't expire") else "", picks = "days0")
     }
 }
 
@@ -474,7 +568,7 @@ private fun ShelfForm(m: AppModel, l: JSONObject, p: JSONObject, close: () -> Un
 internal fun ReserveForm(m: AppModel, l: JSONObject, close: () -> Unit) {
     var who by remember { mutableStateOf("") }
     ShopForm(m, "🔖 " + t("Reserve %s").format(l.s("title")), close, t("Reserve"), t("Reserved: nobody else can buy it"), ready = who.isNotBlank(),
-        send = { m.shopSend("PUT", "/listings/${l.s("id")}", listingBody(l, "reserved_note" to who.trim())) }) { WordsField(who, { who = it }, t("Who is it kept for?")) }
+        send = { m.shopSend("PUT", "/listings/${l.s("id")}", listingBody(l, "reserved_note" to who.trim())) }) { WordsField(who, { who = it }, t("Who is it kept for?"), picks = "reserved_for") }
 }
 
 /** A box: some of several products at one price. It sells out when any of them does. */
@@ -499,11 +593,11 @@ private fun BoxForm(m: AppModel, close: () -> Unit) {
             m.shopSend("POST", "/listings", JSONObject().put("listing", JSONObject().put("title", title.trim()).put("description", about.trim()).put("category", "bundle").put("unit_label", "box").put("price_minor", p).put("max_per_cart", 5).put("status", "live"))
                 .put("from", from).put("stock", 0))
         }) {
-        WordsField(title, { title = it }, t("Name of the box"), max = 80)
-        NumberField(price, { price = it }, t("Price") + " ($cur)", decimal = true)
+        WordsField(title, { title = it }, t("Name of the box"), max = 80, picks = "box_name")
+        NumberField(price, { price = it }, t("Price") + " ($cur)", decimal = true, picks = "price")
         WordsField(about, { about = it }, t("About it"), max = 2000, lines = 2)
         Text(t("How many of each go in? The box sells out when any of them does."), color = Muted)
-        can.forEach { l -> NumberField(counts[l.s("id")].orEmpty(), { counts[l.s("id")] = it }, "${l.s("title")} (${l.s("unit_label")})") }
+        can.forEach { l -> NumberField(counts[l.s("id")].orEmpty(), { counts[l.s("id")] = it }, "${l.s("title")} (${l.s("unit_label")})", picks = "count0") }
     }
 }
 
@@ -520,14 +614,14 @@ internal fun StepForm(m: AppModel, o: JSONObject, status: String, check: Boolean
         send = { m.shopSend("POST", "/orders/${o.s("id")}/step", stepBody(status, courier.trim(), tracking.trim(), note.trim(), healthy)) }) {
         if (status == "cancelled") Text(t("This can't be undone. If the customer paid, refund them too."))
         if (status == "out_for_delivery") {
-            WordsField(courier, { courier = it }, t("Courier or driver"))
+            WordsField(courier, { courier = it }, t("Courier or driver"), picks = "courier")
             WordsField(tracking, { tracking = it }, t("Tracking number"))
         }
         if (check) {
             Text(t("Look the animals over today before they leave."))
             YesChip(healthy, t("Healthy and fit to travel")) { healthy = it }
         }
-        WordsField(note, { note = it }, t("Note for the customer (optional)"))
+        WordsField(note, { note = it }, t("Note for the customer (optional)"), picks = "customer_note")
     }
 }
 
@@ -552,7 +646,7 @@ internal fun WeighForm(m: AppModel, o: JSONObject, close: () -> Unit) {
         send = { m.shopSend("POST", "/orders/${o.s("id")}/weigh", JSONObject().put("items", JSONArray().apply { items.forEach { put(JSONObject().put("item", it.s("id")).put("grams", grams(it))) } })) }) {
         items.forEach { i ->
             Text("${i.optLong("qty")} × ${i.s("title")}", fontWeight = FontWeight.SemiBold)
-            NumberField(kg[i.s("id")].orEmpty(), { kg[i.s("id")] = it }, t("All together, kg"), t("Expected about %s, at %s a kg").format(poolAmount(i.optLong("unit_g") * i.optLong("qty"), "g"), money(i.optLong("rate_minor"), cur)), decimal = true)
+            NumberField(kg[i.s("id")].orEmpty(), { kg[i.s("id")] = it }, t("All together, kg"), t("Expected about %s, at %s a kg").format(poolAmount(i.optLong("unit_g") * i.optLong("qty"), "g"), money(i.optLong("rate_minor"), cur)), decimal = true, picks = "kg_one")
         }
         val total = o.optLong("total_minor") + items.sumOf { i -> grams(i).let { g -> if (g > 0) Math.round(i.optLong("rate_minor") * g / 1000.0) - i.optLong("line_minor") else 0 } }
         Text(t("New total %s, was %s").format(money(total, cur), money(o.optLong("total_minor"), cur)), fontWeight = FontWeight.SemiBold)
@@ -572,8 +666,8 @@ internal fun RefundForm(m: AppModel, o: JSONObject, left: Long, close: () -> Uni
             m.shopSend("POST", "/orders/${o.s("id")}/refund", JSONObject().put("amount_minor", n).put("restock", back && n == left).put("reason", why.trim()))
         }) {
         Text(t(if (o.optBoolean("test")) "This was a test payment, so no real money moves." else "The money goes back the way it was paid."))
-        NumberField(amount, { amount = it }, t("Amount") + " ($cur)", decimal = true)
-        WordsField(why, { why = it }, t("Why"))
+        NumberField(amount, { amount = it }, t("Amount") + " ($cur)", decimal = true, picks = "money")
+        WordsField(why, { why = it }, t("Why"), picks = "refund_reason")
         YesChip(back, t("Put everything back in stock")) { back = it }
         if (back && toMinor(amount, cur) != left) Text(t("Stock goes back only with a full refund."), color = Muted, fontSize = 13.sp)
     }
@@ -604,7 +698,7 @@ internal fun ShopSettingsForm(m: AppModel, d: JSONObject, close: () -> Unit) {
     val words = remember { androidx.compose.runtime.mutableStateMapOf<String, String>().apply {
         for (k in listOf("tagline", "about", "phone", "email", "address", "tax_number", "food_licence", "dog_breeder_reg", "refund_policy", "live_fish_policy", "live_animal_policy", "pack_hours", "dispatch_hours")) put(k, s.s(k))
     } }
-    @Composable fun words(key: String, label: String, hint: String = "", lines: Int = 1, type: KeyboardType = KeyboardType.Text) = WordsField(words[key].orEmpty(), { words[key] = it }, label, hint, if (lines > 1) 2000 else 200, lines, type)
+    @Composable fun words(key: String, label: String, hint: String = "", lines: Int = 1, type: KeyboardType = KeyboardType.Text, picks: String = "") = WordsField(words[key].orEmpty(), { words[key] = it }, label, hint, if (lines > 1) 2000 else 200, lines, type, picks = picks)
     ShopForm(m, "⚙️ " + t("Shop setup"), close, t("Save"), t("Saved"), ready = name.isNotBlank(),
         send = { m.shopSend("PUT", "/settings", settingsBody(d, d.optBoolean("open"), name.trim(), words.mapValues { (k, v) -> if (k.endsWith("_hours")) v.toIntOrNull() ?: 0 else v.trim() })) }) {
         WordsField(name, { name = it }, t("Shop name"), max = 80)
@@ -619,8 +713,8 @@ internal fun ShopSettingsForm(m: AppModel, d: JSONObject, close: () -> Unit) {
         words("refund_policy", t("If something is wrong"), lines = 2)
         words("live_fish_policy", t("Live fish terms"), lines = 2)
         words("live_animal_policy", t("Animals and birds terms"), lines = 2)
-        words("pack_hours", t("Warn me if not packed within (hours)"), type = KeyboardType.Number)
-        words("dispatch_hours", t("Warn me if not sent within (hours)"), type = KeyboardType.Number)
+        words("pack_hours", t("Warn me if not packed within (hours)"), type = KeyboardType.Number, picks = "hours")
+        words("dispatch_hours", t("Warn me if not sent within (hours)"), type = KeyboardType.Number, picks = "hours")
     }
 }
 
@@ -638,8 +732,8 @@ internal fun ZoneForm(m: AppModel, d: JSONObject, z: JSONObject?, save: (JSONObj
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PickField(t("What"), what, listOf(Choice("", t("Everything except live animals"))) + d.optJSONArray("categories").list { getJSONObject(it) }.map { Choice(it.s("id"), t(it.s("name"))) }) { what = it }
                 WordsField(pins, { pins = it }, t("PIN codes, or how they begin"), "600, 601204")
-                NumberField(fee, { fee = it }, t("Delivery fee") + " ($cur)", decimal = true)
-                NumberField(free, { free = it }, t("Free above") + " ($cur)", decimal = true)
+                NumberField(fee, { fee = it }, t("Delivery fee") + " ($cur)", decimal = true, picks = "fee")
+                NumberField(free, { free = it }, t("Free above") + " ($cur)", decimal = true, picks = "free_above")
             }
         })
 }
@@ -659,9 +753,9 @@ internal fun SlotForm(x: JSONObject?, save: (JSONObject) -> Unit, close: () -> U
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ChipRow { listOf("delivery" to "Delivery", "pickup" to "Pickup or farm visit").forEach { (k, l) -> PickChip(mode == k, { mode = k }, label = { ChipText(t(l)) }) } }
                 PickField(t("Day"), day, weekdays.mapIndexed { i, w -> Choice("$i", t(w)) }) { day = it }
-                WordsField(from, { from = it }, t("From (such as 07:00)"), max = 5)
-                WordsField(to, { to = it }, t("To (such as 09:00)"), max = 5)
-                NumberField(most, { most = it.take(3) }, t("Most orders"))
+                WordsField(from, { from = it }, t("From (such as 07:00)"), max = 5, picks = "clock")
+                WordsField(to, { to = it }, t("To (such as 09:00)"), max = 5, picks = "clock")
+                NumberField(most, { most = it.take(3) }, t("Most orders"), picks = "count")
             }
         })
 }

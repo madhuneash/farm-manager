@@ -216,7 +216,7 @@ private fun IdentifyResult(m: AppModel, res: org.json.JSONObject?, again: () -> 
             InputField(nickname, { nickname = it.take(60) }, label = { Text("Its name (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             // Type-ahead from the rooms the other plants are in.
             val rooms = remember(m.plants) { m.plants?.optJSONArray("plants").list { getJSONObject(it).s("room") } }
-            AutoField(room, { room = it.take(60) }, rooms, Modifier.fillMaxWidth(), label = { Text(t("Room or spot (optional)")) })
+            AutoField(room, { room = it.take(60) }, rooms, Modifier.fillMaxWidth(), label = { Text(t("Room or spot (optional)")) }, picks = "room")
             Spacer(Modifier.height(8.dp))
             PopButton({ m.addIdentified(nickname, room) }, modifier = Modifier.fillMaxWidth(), enabled = care != null || res.optString("catalog_id").isNotEmpty()) { ButtonText("🪴 Add to my plants") }
         }

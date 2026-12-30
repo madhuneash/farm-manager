@@ -104,8 +104,8 @@ export function eventSummary(e) {
 async function fieldsFor(type, subjectType, subject, sp) {
   const f = [];
   const notes = () => field("notes", "Notes (optional)", { type: "textarea" });
-  const count = (lbl = "How many", req = true) => field("count", lbl, { type: "number", min: 0, step: 1, required: req, inputmode: "numeric" });
-  const price = (lbl = "Price received (optional)") => isManager() ? field("price", `${lbl} (${cur()})`, { inputmode: "decimal", placeholder: "0" }) : null;
+  const count = (lbl = "How many", req = true) => field("count", lbl, { picks: "count", type: "number", min: 0, step: 1, required: req, inputmode: "numeric" });
+  const price = (lbl = "Price received (optional)") => isManager() ? field("price", `${lbl} (${cur()})`, { picks: "price", inputmode: "decimal", placeholder: "0" }) : null;
   switch (type) {
     case "heat": case "abortion": case "dry_off": case "given_away": case "close": f.push(notes()); break;
     case "service": {
@@ -120,13 +120,13 @@ async function fieldsFor(type, subjectType, subject, sp) {
       } }, h("option", { value: "" }, "— outside sire / AI straw —"), males.map((m) => h("option", { value: m.id }, `${nameAndCode(m)}`)));
       f.push(field("method", "Method", { options: [["natural", "Natural mating"], ["ai", "Artificial insemination (AI)"]] }),
         h("label", null, "Sire on this farm", sire, result),
-        field("sire_note", "Or outside sire / semen straw", { placeholder: "e.g. HF bull #2231, straw batch 44" }), notes());
+        field("sire_note", "Or outside sire / semen straw", { picks: "sire_note", placeholder: "e.g. HF bull #2231, straw batch 44" }), notes());
       break;
     }
     case "preg_check": f.push(field("result", "Result", { options: [["positive", "✅ Pregnant"], ["negative", "❌ Not pregnant"]] }), notes()); break;
     case "birth": {
-      f.push(h("div", { class: "two" }, field("alive", "Born alive", { type: "number", min: 0, step: 1, value: 1, required: true }),
-        field("dead", "Born dead", { type: "number", min: 0, step: 1, value: 0 })));
+      f.push(h("div", { class: "two" }, field("alive", "Born alive", { picks: "young", type: "number", min: 0, step: 1, value: 1, required: true }),
+        field("dead", "Born dead", { picks: "young", type: "number", min: 0, step: 1, value: 0 })));
       if (!sp.young_as_batch) {
         const rows = h("div", { class: "stack" });
         const alive = () => Number(document.querySelector('.modal [name="alive"]')?.value || 0);
@@ -153,46 +153,46 @@ async function fieldsFor(type, subjectType, subject, sp) {
       f.push(field("product_id", "Medicine / vaccine", {
         options: [["", "— type a name below —"], ...products.map((p) => [p.id, `${p.name}${p.withdrawal_milk_days || p.withdrawal_meat_days || p.withdrawal_eggs_days ? " ⏳" : ""}`])],
         hint: "Products with ⏳ have a withdrawal period: the app will warn you not to sell milk, eggs or meat until it ends. Add products under Health › 🧴 Medicines." }),
-        field("product_name", "Or name (if not in the list)"),
-        h("div", { class: "two" }, field("dose", "Dose", { placeholder: "e.g. 10 ml" }), field("next_due", "Next dose due (optional)", { type: "date" })),
+        field("product_name", "Or name (if not in the list)", { picks: "medicine" }),
+        h("div", { class: "two" }, field("dose", "Dose", { picks: "dose", placeholder: "e.g. 10 ml" }), field("next_due", "Next dose due (optional)", { type: "date" })),
         notes());
       break;
     }
     case "weigh":
-      if (subjectType === "animal") f.push(field("weight", `Weight (${conv.kgUnit()})`, { type: "number", step: "0.1", min: 0, required: true }));
-      else f.push(field("avg_weight_g", "Average weight per head (g)", { type: "number", step: "1", min: 0, required: true }));
+      if (subjectType === "animal") f.push(field("weight", `Weight (${conv.kgUnit()})`, { picks: "kg_one", type: "number", step: "0.1", min: 0, required: true }));
+      else f.push(field("avg_weight_g", "Average weight per head (g)", { picks: "weight_g", type: "number", step: "1", min: 0, required: true }));
       f.push(notes());
       break;
     case "production": {
       const products = subjectType === "batch" ? ["eggs"] : (sp.products || []).filter((p) => ["milk", "wool", "eggs"].includes(p));
       const product = products[0] || "milk";
       f.push(field("product", "Product", { options: products.length ? products : ["milk"] }),
-        h("div", { class: "two" }, field("qty", product === "eggs" ? "Eggs collected" : "Quantity", { type: "number", min: 0, step: "0.1", required: true }),
-          product === "eggs" ? field("broken", "Broken / cracked", { type: "number", min: 0, step: 1 }) : field("unit", "Unit", { options: units(["litre", "kg"]) })));
+        h("div", { class: "two" }, field("qty", product === "eggs" ? "Eggs collected" : "Quantity", { picks: product === "eggs" ? "eggs" : "litres", type: "number", min: 0, step: "0.1", required: true }),
+          product === "eggs" ? field("broken", "Broken / cracked", { picks: "count0", type: "number", min: 0, step: 1 }) : field("unit", "Unit", { options: units(["litre", "kg"]) })));
       break;
     }
     case "status": f.push(field("status", "Status", { options: [["active", "Healthy / active"], ["sick", "Sick"], ["quarantine", "Quarantine"],
       ...(subject.sex !== "male" && sp.category === "livestock" ? [["pregnant", "Pregnant"], ...((sp.products || []).includes("milk") ? [["lactating", "Lactating"], ["dry", "Dry"]] : [])] : [])] }), notes()); break;
-    case "death": f.push(subjectType === "batch" ? count("How many died") : null, field("cause", "Cause (if known)", { placeholder: "e.g. disease, predator, heat" }), notes()); break;
-    case "cull": f.push(count("How many culled"), field("cause", "Reason")); break;
-    case "sale": f.push(subjectType === "batch" ? count("How many sold") : null, subjectType === "batch" ? field("weight_kg", "Total weight (kg, optional)", { type: "number", step: "0.1" }) : null,
-      price(), field("buyer", "Buyer (optional)"), h("div", { class: "two" }, field("buyer_phone", "Buyer phone (optional)", { type: "tel", placeholder: "+91 98765 43210" }), field("buyer_email", "Buyer email (optional)", { type: "email" })), notes()); break;
-    case "harvest": f.push(count("How many harvested", false), field("weight_kg", "Total weight (kg)", { type: "number", step: "0.1" }), price("Sale price"), field("buyer", "Buyer (optional)"), h("div", { class: "two" }, field("buyer_phone", "Buyer phone (optional)", { type: "tel", placeholder: "+91 98765 43210" }), field("buyer_email", "Buyer email (optional)", { type: "email" }))); break;
-    case "slaughter": f.push(field("weight_kg", "Carcass weight (kg, optional)", { type: "number", step: "0.1" }), price("Meat sale price (optional)"), notes()); break;
+    case "death": f.push(subjectType === "batch" ? count("How many died") : null, field("cause", "Cause (if known)", { picks: "death_cause", placeholder: "e.g. disease, predator, heat" }), notes()); break;
+    case "cull": f.push(count("How many culled"), field("cause", "Reason", { picks: "cull_reason" })); break;
+    case "sale": f.push(subjectType === "batch" ? count("How many sold") : null, subjectType === "batch" ? field("weight_kg", "Total weight (kg, optional)", { picks: "kg_one", type: "number", step: "0.1" }) : null,
+      price(), field("buyer", "Buyer (optional)", { picks: "buyer" }), h("div", { class: "two" }, field("buyer_phone", "Buyer phone (optional)", { type: "tel", placeholder: "+91 98765 43210" }), field("buyer_email", "Buyer email (optional)", { type: "email" })), notes()); break;
+    case "harvest": f.push(count("How many harvested", false), field("weight_kg", "Total weight (kg)", { picks: "kg_one", type: "number", step: "0.1" }), price("Sale price"), field("buyer", "Buyer (optional)", { picks: "buyer" }), h("div", { class: "two" }, field("buyer_phone", "Buyer phone (optional)", { type: "tel", placeholder: "+91 98765 43210" }), field("buyer_email", "Buyer email (optional)", { type: "email" }))); break;
+    case "slaughter": f.push(field("weight_kg", "Carcass weight (kg, optional)", { picks: "kg_one", type: "number", step: "0.1" }), price("Meat sale price (optional)"), notes()); break;
     case "stock": f.push(count("How many added"), notes()); break;
     case "hatch": f.push(count("How many hatched"), notes()); break;
-    case "candling": f.push(h("div", { class: "two" }, field("eggs_set", "Eggs checked", { type: "number", min: 0, value: subject.live_count, required: true }),
-      field("fertile", "Fertile eggs", { type: "number", min: 0, required: true }))); break;
+    case "candling": f.push(h("div", { class: "two" }, field("eggs_set", "Eggs checked", { picks: "eggs", type: "number", min: 0, value: subject.live_count, required: true }),
+      field("fertile", "Fertile eggs", { picks: "eggs", type: "number", min: 0, required: true }))); break;
     case "stage": f.push(field("stage", "New stage", { options: (sp.stages && sp.stages.length ? sp.stages : ["growing", "laying", "market"]), value: subject.stage })); break;
-    case "sample": f.push(h("div", { class: "two" }, field("sample_count", "Fish weighed", { type: "number", min: 1, step: 1, required: true }),
-      field("sample_weight_g", "Their total weight (g)", { type: "number", min: 1, step: "1", required: true })),
+    case "sample": f.push(h("div", { class: "two" }, field("sample_count", "Fish weighed", { picks: "count", type: "number", min: 1, step: 1, required: true }),
+      field("sample_weight_g", "Their total weight (g)", { picks: "weight_g", type: "number", min: 1, step: "1", required: true })),
       h("p", { class: "hint" }, "The app works out the average weight and the total weight in the pond.")); break;
     case "split": f.push(count("How many move to the new batch"), field("location_id", "Where to", { options: locationOptions(subject.species_id) })); break;
     case "promote": f.push(field("sex", "Sex", { options: [["female", "Female"], ["male", "Male"], ["unknown", "Not sure"]] }), field("nickname", "Name (optional)"),
       h("p", { class: "hint" }, "Takes one out of this batch and gives it its own ID, so you can track its breeding.")); break;
     case "note": f.push(field("text", "Note", { type: "textarea", required: true })); break;
     case "removed": f.push(h("p", { class: "muted" }, "It moves to past animals (Animals → No longer on the farm). Nothing is deleted: its history stays, and voiding this entry puts it back. If it was sold or died, record a sale or death instead."),
-      field("reason", "Why", { placeholder: "e.g. entered by mistake, lost, moved to another farm" })); break;
+      field("reason", "Why", { picks: "void_reason", placeholder: "e.g. entered by mistake, lost, moved to another farm" })); break;
   }
   return f.filter(Boolean);
 }

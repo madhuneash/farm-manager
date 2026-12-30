@@ -134,7 +134,7 @@ export function landModal(land) {
   const lon = h("input", { name: "longitude", type: "number", step: "0.0001", min: -180, max: 180, value: land.longitude ?? "", placeholder: "e.g. 76.9558" });
   const form = h("form", { class: "form" },
     h("div", { class: "two" },
-      field("area", "Total land you plan to farm", { type: "number", step: "any", min: 0, value: land.total_area_m2 ? +(land.total_area_m2 / unitM2(unit)).toFixed(4) : "", required: true }),
+      field("area", "Total land you plan to farm", { picks: "area", type: "number", step: "any", min: 0, value: land.total_area_m2 ? +(land.total_area_m2 / unitM2(unit)).toFixed(4) : "", required: true }),
       field("area_unit", "Unit", { options: Object.keys(UNIT_LABEL).map((u) => [u, UNIT_LABEL[u]]), value: unit, hint: "Areas are shown in this unit everywhere" })),
     h("div", { class: "two" }, h("label", null, "Latitude", lat), h("label", null, "Longitude", lon)),
     h("div", { class: "row" }, h("button", { type: "button", class: "btn small", onclick: () => {
@@ -147,7 +147,7 @@ export function landModal(land) {
     } }, "📍 Use my current location"), status),
     h("p", { class: "hint" }, "The location is used only to look up local weather (Open-Meteo). It is rounded to about 1 km before leaving the server."),
     h("div", { class: "two" }, field("soil", "Main soil type", { options: SOILS, value: land.soil }),
-      field("water_source", "Water source", { value: land.water_source, placeholder: "Borewell, canal, pond, rain…" })),
+      field("water_source", "Water source", { picks: "water_source", value: land.water_source, placeholder: "Borewell, canal, pond, rain…" })),
     field("district", "District (or county)", { value: land.district || "", placeholder: "e.g. Coimbatore" }),
     h("p", { class: "hint" }, "Used to look for animal disease outbreaks near you. The state comes from the farm settings."),
     err,
@@ -194,17 +194,17 @@ export function plotModal(plot, land, opts = {}) {
     cropInfo.textContent = c ? `${c.icon} About ${c.stage_days.reduce((a, b) => a + b, 0)} days to harvest${c.perennial ? " (keeps producing)" : ""}. Grows best at ${c.temp_c[0]}–${c.temp_c[1]} °C.${c.legume ? " A legume: it feeds its own nitrogen." : ""}` : crop ? "" : "Leave it empty if nothing grows here yet.";
   };
   const dripKit = h("div", { class: "two" },
-    field("emitters", "Drippers on this plot", { type: "number", min: 0, step: 1, value: p.emitters || "", hint: "Count or estimate: rows × drippers per row. Gives the run time." }),
-    field("emitter_lph", "Flow of one dripper (L/h)", { type: "number", min: 0, step: "any", value: p.emitter_lph || "", hint: "Printed on the dripper or the pipe; 2, 4 or 8 are common. Empty: 4." }));
-  const sprKit = field("sprinkler_mmh", "Sprinkler rate (mm per hour)", { type: "number", min: 0, step: "any", value: p.sprinkler_mmh || "",
+    field("emitters", "Drippers on this plot", { picks: "drippers", type: "number", min: 0, step: 1, value: p.emitters || "", hint: "Count or estimate: rows × drippers per row. Gives the run time." }),
+    field("emitter_lph", "Flow of one dripper (L/h)", { picks: "dripper_lph", type: "number", min: 0, step: "any", value: p.emitter_lph || "", hint: "Printed on the dripper or the pipe; 2, 4 or 8 are common. Empty: 4." }));
+  const sprKit = field("sprinkler_mmh", "Sprinkler rate (mm per hour)", { picks: "sprinkler", type: "number", min: 0, step: "any", value: p.sprinkler_mmh || "",
     hint: "Put a few straight-sided cups out, run for 30 minutes and double the depth in mm. Empty: 10 mm/h." });
   const kit = h("div", null, dripKit, sprKit);
   const status = field("status", "Status", { options: [["planned", "📝 Planned"], ["growing", "🌱 Growing"], ["harvested", "🧺 Harvested"], ["fallow", "🟫 Resting / fallow"]], value: opts.newSeason ? "growing" : p.status });
   const form = h("form", { class: "form" },
-    h("div", { class: "two" }, field("name", "Plot name", { value: p.name && p.name !== p.code ? p.name : "", placeholder: editing ? p.code : "e.g. North field, Kitchen garden" }),
-      field("variety", "Variety (optional)", { value: opts.newSeason ? "" : p.variety, placeholder: "e.g. PKM-1, Arka Rakshak" })),
+    h("div", { class: "two" }, field("name", "Plot name", { picks: "plot_name", value: p.name && p.name !== p.code ? p.name : "", placeholder: editing ? p.code : "e.g. North field, Kitchen garden" }),
+      field("variety", "Variety (optional)", { picks: "variety", value: opts.newSeason ? "" : p.variety, placeholder: "e.g. PKM-1, Arka Rakshak" })),
     h("div", { class: "two" },
-      field("area", `Area (${UNIT_LABEL[unit]})`, { type: "number", step: "any", min: 0, required: true, value: editing ? +(p.area_m2 / unitM2(unit)).toFixed(4) : "",
+      field("area", `Area (${UNIT_LABEL[unit]})`, { picks: "area", type: "number", step: "any", min: 0, required: true, value: editing ? +(p.area_m2 / unitM2(unit)).toFixed(4) : "",
         hint: land.total_area_m2 ? (editing ? `This plot can be up to ${fmtArea(Math.max(0, freeM2), unit)}` : `${fmtArea(Math.max(0, freeM2), unit)} of your land is free`) : "Set your total land in Land settings to keep plots within it" }),
       h("div", null, h("div", { class: "label" }, "Crop"), cropPicker(crop, (c) => { crop = c; syncCrop(); }), cropInfo)),
     trees.el,
@@ -588,14 +588,14 @@ export function logModal(p, type, dose = null) {
     clear(extra);
     const t = typeSel.querySelector("select").value;
     if (cropSel) cropSel.style.display = t === "watering" ? "none" : "";
-    if (t === "watering") extra.append(field("litres", "Litres (optional)", { type: "number", step: "any", min: 0 }));
+    if (t === "watering") extra.append(field("litres", "Litres (optional)", { picks: "litres", type: "number", step: "any", min: 0 }));
     if (t === "fertilizer" || t === "spray") extra.append(h("div", { class: "two" },
-      field("product", "Product", { value: dose ? dose.items.map((i) => i.name).join(" + ") : "", placeholder: t === "spray" ? "e.g. Neem oil 3%" : "e.g. Compost, Urea" }),
-      field("kg", "Amount (kg or L)", { type: "number", step: "any", min: 0, value: dose ? +dose.items.reduce((a, i) => a + (i.kg || i.litres || 0), 0).toFixed(1) : "" })),
-    isManager() ? field("cost", `Cost (${cur}, optional)`, { type: "number", step: "any", min: 0, hint: "Added to this plot's costs" }) : null);
-    if (t === "sowing" && isManager()) extra.append(field("cost", `Seed / seedling cost (${cur}, optional)`, { type: "number", step: "any", min: 0 }));
-    if (t === "harvest") extra.append(h("div", { class: "two" }, field("qty_kg", `Quantity (${conv.kgUnit()})`, { type: "number", step: "any", min: 0, required: true }),
-      isManager() ? field("price", `Sold for (${cur}, optional)`, { type: "number", step: "any", min: 0, hint: "Adds income for this crop" }) : h("div")),
+      field("product", "Product", { picks: t === "spray" ? "spray" : "fertilizer", first: dose ? [dose.items.map((i) => i.name).join(" + ")] : [], value: dose ? dose.items.map((i) => i.name).join(" + ") : "", placeholder: t === "spray" ? "e.g. Neem oil 3%" : "e.g. Compost, Urea" }),
+      field("kg", "Amount (kg or L)", { picks: "kg_day", type: "number", step: "any", min: 0, value: dose ? +dose.items.reduce((a, i) => a + (i.kg || i.litres || 0), 0).toFixed(1) : "" })),
+    isManager() ? field("cost", `Cost (${cur}, optional)`, { picks: "money", type: "number", step: "any", min: 0, hint: "Added to this plot's costs" }) : null);
+    if (t === "sowing" && isManager()) extra.append(field("cost", `Seed / seedling cost (${cur}, optional)`, { picks: "money", type: "number", step: "any", min: 0 }));
+    if (t === "harvest") extra.append(h("div", { class: "two" }, field("qty_kg", `Quantity (${conv.kgUnit()})`, { picks: "kg_day", type: "number", step: "any", min: 0, required: true }),
+      isManager() ? field("price", `Sold for (${cur}, optional)`, { picks: "money", type: "number", step: "any", min: 0, hint: "Adds income for this crop" }) : h("div")),
     h("label", { class: "row" }, h("input", { type: "checkbox", name: "end_season" }), "This was the last picking: the season is over"));
   };
   typeSel.querySelector("select").onchange = build;

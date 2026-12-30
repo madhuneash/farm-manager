@@ -98,13 +98,14 @@ type Listing struct {
 
 // Part is what one unit of a listing takes from a pool.
 type Part struct {
-	PoolID string `json:"pool_id"`
-	Qty    int64  `json:"qty"`
-	Kind   string `json:"kind"`
-	Source string `json:"source_id"`
-	Unit   string `json:"unit"`
-	Shelf  int    `json:"shelf_days"`
-	Limit  *int64 `json:"limit"` // in pool units
+	PoolID  string `json:"pool_id"`
+	Qty     int64  `json:"qty"`
+	Kind    string `json:"kind"`
+	Source  string `json:"source_id"`
+	Product string `json:"product,omitempty"` // a further crop of the plot
+	Unit    string `json:"unit"`
+	Shelf   int    `json:"shelf_days"`
+	Limit   *int64 `json:"limit"` // in pool units
 }
 
 const listingCols = `l.id,l.slug,l.title,l.description,l.care,l.category,l.unit_label,l.price_minor,l.deposit_minor,l.tax_bp,l.hsn,l.max_per_cart,l.status,l.preorder_on,l.subject_type,l.subject_id,l.reserved_note,l.purpose,l.stage,l.per_kg,l.unit_g`
@@ -141,7 +142,7 @@ func (s *Service) listings(ctx context.Context, q queryer, farmID, where string,
 	err = each(ctx, q, func(scan func(...any) error) error {
 		var id string
 		var p Part
-		if err := scan(&id, &p.PoolID, &p.Qty, &p.Kind, &p.Source, &p.Unit, &p.Shelf, &p.Limit); err != nil {
+		if err := scan(&id, &p.PoolID, &p.Qty, &p.Kind, &p.Source, &p.Product, &p.Unit, &p.Shelf, &p.Limit); err != nil {
 			return err
 		}
 		if l := at[id]; l != nil {
@@ -149,7 +150,7 @@ func (s *Service) listings(ctx context.Context, q queryer, farmID, where string,
 			need = append(need, p.PoolID)
 		}
 		return nil
-	}, `SELECT x.listing_id,x.pool_id,x.qty_base,p.kind,p.source_id,p.unit,p.shelf_days,p.limit_base FROM shop_listing_parts x JOIN shop_pools p ON p.id=x.pool_id WHERE p.farm_id=? ORDER BY x.pool_id`, farmID)
+	}, `SELECT x.listing_id,x.pool_id,x.qty_base,p.kind,p.source_id,p.product,p.unit,p.shelf_days,p.limit_base FROM shop_listing_parts x JOIN shop_pools p ON p.id=x.pool_id WHERE p.farm_id=? ORDER BY x.pool_id`, farmID)
 	if err != nil {
 		return nil, err
 	}
@@ -186,6 +187,13 @@ func (s *Service) listings(ctx context.Context, q queryer, farmID, where string,
 			l.Stages = stages(sp)
 		} else if c, ok := catalog.GetCrop(id); ok {
 			l.Icon = c.Icon
+		}
+		if p.Kind == "crop" { // the picture the crop has on the farm's own pages
+			icon, err := s.cropIcon(ctx, q, p.Source, ps[p.PoolID].Product)
+			if err != nil {
+				return nil, err
+			}
+			l.Icon = icon
 		}
 	}
 	err = each(ctx, q, func(scan func(...any) error) error {
@@ -665,4 +673,23 @@ func (s *Service) Remove(ctx context.Context, farmID, userID, id string) error {
 // sortForShop puts what can be bought first.
 func sortForShop(list []*Listing) {
 	sort.SliceStable(list, func(i, j int) bool { return (list[i].Available > 0) && list[j].Available == 0 })
+}
+
+// cropIcon is the picture of the crop on a plot, or of the one grown beside it when plotCrop names that.
+func (s *Service) cropIcon(ctx context.Context, q queryer, plot, plotCrop string) (string, error) {
+	query, id := `SELECT crop_id, COALESCE(json_extract(NULLIF(crop_info,''),'$.icon'),'') FROM plots WHERE id=?`, plot
+	if plotCrop != "" {
+		query, id = strings.Replace(query, "FROM plots", "FROM plot_crops", 1), plotCrop
+	}
+	var crop, icon string
+	if err := q.QueryRowContext(ctx, query, id).Scan(&crop, &icon); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	if c, ok := catalog.GetCrop(crop); ok {
+		return c.Icon, nil
+	}
+	if icon == "" {
+		icon = "🌱"
+	}
+	return icon, nil
 }

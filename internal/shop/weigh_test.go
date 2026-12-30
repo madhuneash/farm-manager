@@ -181,3 +181,43 @@ func TestWays(t *testing.T) {
 		t.Errorf("two fish of 480 g make about a kg: %+v", w)
 	}
 }
+
+// Breeders are first offered for breeding, and a crop shows the picture it has on the farm's own pages.
+func TestCandidatePurposeAndPicture(t *testing.T) {
+	r := newRig(t)
+	b, err := r.s.Farms.CreateBatch(r.ctx, "f1", "u1", "INR", farm.NewBatch{Batch: farm.Batch{SpeciesID: "chicken", Purpose: "breeder", Stage: "laying", StartDate: "2025-11-01", LiveCount: 6}})
+	r.must(err)
+	flock := r.flock(5)
+	p, err := r.s.Farms.CreatePlot(r.ctx, "f1", "u1", farm.Plot{Name: "East", AreaM2: 100, CropID: "custom", CropName: "Coconut", CropInfo: &catalog.CropInfo{Name: "Coconut", Icon: "🌴", Category: "tree"}})
+	r.must(err)
+	list, err := r.s.Candidates(r.ctx, r.sh)
+	r.must(err)
+	seen := 0
+	for _, c := range list {
+		switch c.Source.ID {
+		case b.ID:
+			seen++
+			if c.Purpose != "breeding" {
+				t.Errorf("breeders are for breeding: %q", c.Purpose)
+			}
+		case flock:
+			seen++
+			if c.Purpose != "" {
+				t.Errorf("others aren't: %q", c.Purpose)
+			}
+		case p.ID:
+			seen++
+			if c.Icon != "🌴" {
+				t.Errorf("the crop's picture: %q", c.Icon)
+			}
+		}
+	}
+	if seen != 3 {
+		t.Fatalf("found %d of 3", seen)
+	}
+	l, err := r.s.Create(r.ctx, r.sh, "u1", Listing{Title: "Coconuts", Category: "produce", UnitLabel: "1 kg"}, []Source{{Kind: "crop", ID: p.ID, Qty: 1000}}, 0)
+	r.must(err)
+	if l.Icon != "🌴" {
+		t.Errorf("the product's picture: %q", l.Icon)
+	}
+}

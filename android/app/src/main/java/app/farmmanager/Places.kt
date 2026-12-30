@@ -257,7 +257,7 @@ internal fun PlaceForm(m: AppModel, kind: String, species: String?, place: JSONO
                 if (place == null) ChipRow {
                     placeKinds.filter { livesIn(species, it.first) }.forEach { (k, n) -> PickChip(type == k, { type = k; if (animal.isNotEmpty() && !livesIn(animal, k)) { animal = ""; system = "" } }, label = { ChipText(t(n)) }) }
                 }
-                InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, placeholder = { Text(t("e.g. Cow shed, Nursery pond")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, placeholder = { Text(t("e.g. Cow shed, Nursery pond")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "place_name")
                 if (holds && (species == null || place != null)) {
                     Text(t("Which animal is it for?"), fontWeight = FontWeight.Bold)
                     val kinds = guide?.optJSONArray("ways").list { getJSONObject(it).s("species") }.distinct().filter { livesIn(it, type) }
@@ -279,10 +279,10 @@ internal fun PlaceForm(m: AppModel, kind: String, species: String?, place: JSONO
                 }
                 val keys = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                 val u = t(if (feet) "ft" else "m")
-                InputField(length, { length = decimal(it) }, label = { Text(t("Length") + " ($u)") }, singleLine = true, keyboardOptions = keys, modifier = Modifier.fillMaxWidth())
-                InputField(width, { width = decimal(it) }, label = { Text(t("Width") + " ($u)") }, singleLine = true, isError = half, keyboardOptions = keys, modifier = Modifier.fillMaxWidth())
+                InputField(length, { length = decimal(it) }, label = { Text(t("Length") + " ($u)") }, singleLine = true, keyboardOptions = keys, modifier = Modifier.fillMaxWidth(), picks = "length")
+                InputField(width, { width = decimal(it) }, label = { Text(t("Width") + " ($u)") }, singleLine = true, isError = half, keyboardOptions = keys, modifier = Modifier.fillMaxWidth(), picks = "length")
                 if (half) Text(t("Give both the length and the width."), fontSize = 12.sp, color = Bad)
-                if (holds && !(way?.optBoolean("water") ?: (type in setOf("pond", "tank")))) InputField(yard, { yard = decimal(it) }, label = { Text(t("Open yard beside it") + " (${if (feet) t("sq ft") else "m²"})") }, singleLine = true, keyboardOptions = keys, modifier = Modifier.fillMaxWidth())
+                if (holds && !(way?.optBoolean("water") ?: (type in setOf("pond", "tank")))) InputField(yard, { yard = decimal(it) }, label = { Text(t("Open yard beside it") + " (${if (feet) t("sq ft") else "m²"})") }, singleLine = true, keyboardOptions = keys, modifier = Modifier.fillMaxWidth(), picks = "area")
                 if (holds && way != null) {
                     if (fits != null) Text("✅ " + t("Room for about %1\$s %2\$s").format("%,d".format(fits), t(speciesName(animal))), fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Good)
                     if (fits != null && way.optDouble("open_m2", 0.0) > 0) Text(when {
@@ -293,8 +293,8 @@ internal fun PlaceForm(m: AppModel, kind: String, species: String?, place: JSONO
                     WayGuide(way, feet)
                 }
                 if (holds) InputField(capacity, { capacity = it.filter(Char::isDigit).take(7) }, label = { Text(t("Your own limit (optional)")) }, singleLine = true,
-                    supportingText = { Text(t("Leave empty to use what fits its size.")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-                if (place == null) InputField(cost, { cost = it.take(14) }, label = { Text(t("What it cost to build (optional)") + " ($currency)") }, singleLine = true, isError = cost.isNotBlank() && minor == null, keyboardOptions = keys, modifier = Modifier.fillMaxWidth())
+                    supportingText = { Text(t("Leave empty to use what fits its size.")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), picks = "count")
+                if (place == null) InputField(cost, { cost = it.take(14) }, label = { Text(t("What it cost to build (optional)") + " ($currency)") }, singleLine = true, isError = cost.isNotBlank() && minor == null, keyboardOptions = keys, modifier = Modifier.fillMaxWidth(), picks = "money")
                 DateField(t("Built on (optional)"), built, { built = it }, optional = true)
                 Text(if (place == null) t("It gets a code such as SHD-01 or PND-02 that you can paint on the door or a post.") else t("Add building costs and repairs on its Money tab."), fontSize = 12.sp, color = Muted)
             }

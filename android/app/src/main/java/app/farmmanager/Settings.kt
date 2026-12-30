@@ -167,7 +167,7 @@ private fun AiSection(m: AppModel) {
         }
         Spacer(Modifier.height(6.dp))
         InputField(limit, { limit = it.filter(Char::isDigit).take(4) }, label = { Text(t("Most requests a month (0 = no limit)")) }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), picks = "ai_limit")
         GhostButton({ m.setAiOptions(nightly, limit.toIntOrNull() ?: 0) }, enabled = !m.busy && limit.toIntOrNull() != AiKey.limit(ctx)) { ButtonText(t("Save limit")) }
     }
 }

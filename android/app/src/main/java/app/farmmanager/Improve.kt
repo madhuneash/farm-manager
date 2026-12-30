@@ -538,9 +538,9 @@ private fun itemName(x: JSONObject): String {
 }
 
 @Composable
-private fun AmountField(label: String, value: String, change: (String) -> Unit, cur: String, note: String = "") {
+private fun AmountField(label: String, value: String, change: (String) -> Unit, cur: String, note: String = "", picks: String = "") {
     InputField(value, { change(it.take(12)) }, label = { Text("$label ($cur)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        modifier = Modifier.fillMaxWidth(), isError = value.isNotBlank() && toMinor(value, cur) == null, supportingText = if (note.isEmpty()) null else ({ Text(note) }))
+        modifier = Modifier.fillMaxWidth(), isError = value.isNotBlank() && toMinor(value, cur) == null, supportingText = if (note.isEmpty()) null else ({ Text(note) }), picks = picks)
 }
 
 private fun digits(minor: Long, cur: String): String {
@@ -556,8 +556,8 @@ fun PriceForm(m: AppModel, item: String, name: String, unit: String, close: () -
     val minor = toMinor(price, cur)
     FormSheet(close, title = { Text("🏷️ $name") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmountField(t("What you get") + " " + unitWord(unit), price, { price = it }, cur)
-            InputField(buyer, { buyer = it.take(60) }, label = { Text(t("From whom, optional")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            AmountField(t("What you get") + " " + unitWord(unit), price, { price = it }, cur, picks = "price_kg")
+            InputField(buyer, { buyer = it.take(60) }, label = { Text(t("From whom, optional")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "buyer")
         }
     }, confirmButton = {
         PopButton({ m.change(t("Price saved")) { a, f -> a.post("$f/market/prices", JSONObject().put("item", item).put("price_minor", minor).put("market", buyer.trim())) }; close() }, enabled = (minor ?: 0) > 0) { ButtonText(t("Save")) }
@@ -644,15 +644,15 @@ private fun OrderForm(m: AppModel, o: JSONObject?, close: () -> Unit) {
     val n = if (qty.isBlank()) 0.0 else qty.replace(',', '.').toDoubleOrNull()
     FormSheet(close, title = { Text("📦 " + t(if (o == null) "New order" else "Change the order")) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AutoField(who, { v -> who = v; known.firstOrNull { it.s("customer") == v && it.s("phone").isNotEmpty() }?.let { if (phone.isEmpty()) phone = it.s("phone") } }, known.map { it.s("customer") }.distinct(), Modifier.fillMaxWidth(), label = { Text(t("Customer")) })
+            AutoField(who, { v -> who = v; known.firstOrNull { it.s("customer") == v && it.s("phone").isNotEmpty() }?.let { if (phone.isEmpty()) phone = it.s("phone") } }, known.map { it.s("customer") }.distinct(), Modifier.fillMaxWidth(), label = { Text(t("Customer")) }, picks = "buyer")
             InputField(phone, { phone = it.take(20) }, label = { Text(t("Phone, optional")) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
             PickField(t("What kind"), kind, orderKinds.map { (k, w) -> Choice(k, t(w)) }) { k -> if (item.isBlank() || orderKinds.any { t(it.second) == item }) item = t(orderKinds.first { it.first == k }.second); kind = k; if (unit.isEmpty() && k in setOf("milk", "meat_sale", "fish_sale", "crop_sale", "honey")) unit = if (k == "milk") t("litres") else "kg" }
-            InputField(item, { item = it.take(80) }, label = { Text(t("What they ordered")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            InputField(item, { item = it.take(80) }, label = { Text(t("What they ordered")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "order_item")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                InputField(qty, { qty = it.take(10) }, label = { Text(t("How much")) }, singleLine = true, isError = n == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
-                InputField(unit, { unit = it.take(12) }, label = { Text(t("Unit")) }, singleLine = true, modifier = Modifier.weight(1f))
+                InputField(qty, { qty = it.take(10) }, label = { Text(t("How much")) }, singleLine = true, isError = n == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), picks = "kg_day")
+                InputField(unit, { unit = it.take(12) }, label = { Text(t("Unit")) }, singleLine = true, modifier = Modifier.weight(1f), picks = "unit")
             }
-            AmountField(t("Price of the order"), amount, { amount = it }, cur)
+            AmountField(t("Price of the order"), amount, { amount = it }, cur, picks = "price")
             DateField(t("Wanted on"), due, { due = it }, future = true)
             InputField(notes, { notes = it.take(300) }, label = { Text(t("Notes")) }, modifier = Modifier.fillMaxWidth())
         }
@@ -673,7 +673,7 @@ private fun PayForm(m: AppModel, title: String, owed: Long, path: String, note: 
     val id = rememberSaveable { java.util.UUID.randomUUID().toString().replace("-", "") }
     val minor = toMinor(amount, cur)
     FormSheet(close, title = { Text(title) }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { AmountField(t("Amount"), amount, { amount = it }, cur, note); DateField(t("Day"), date, { date = it }) }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { AmountField(t("Amount"), amount, { amount = it }, cur, note, picks = "money"); DateField(t("Day"), date, { date = it }) }
     }, confirmButton = {
         PopButton({ m.change(t("Payment saved")) { a, f -> a.post("$f/$path", JSONObject().put("id", id).put("amount_minor", minor).put("date", date)) }; close() }, enabled = (minor ?: 0) > 0) { ButtonText(t("Save")) }
     }, dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } })
@@ -732,7 +732,7 @@ private fun WorkerForm(m: AppModel, w: JSONObject?, close: () -> Unit) {
             InputField(name, { name = it.take(60) }, label = { Text(t("Name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             InputField(phone, { phone = it.take(20) }, label = { Text(t("Phone, optional")) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
             Segments(listOf("day", "month"), pay, listOf { t(if (it == "day") "Paid by the day" else "Paid by the month") }, { pay = it })
-            AmountField(t(if (pay == "day") "Pay for a day" else "Pay for a month"), rate, { rate = it }, cur)
+            AmountField(t(if (pay == "day") "Pay for a day" else "Pay for a month"), rate, { rate = it }, cur, picks = "wage")
             DateField(t("Started on"), from, { from = it })
             if (w != null) DateField(t("Left on, if they left"), left, { left = it }, optional = true)
         }

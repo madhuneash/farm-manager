@@ -360,9 +360,9 @@ private fun MoveSheet(m: AppModel, f: JSONObject, mv: JSONObject, what: String, 
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DateField(t("Day"), date, { date = it })
                 InputField(qty, { qty = it.take(10) }, label = { Text(t("How much") + " (${if (inKg) "kg" else t(f.s("unit"))})") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = if (inKg) "kg_day" else "count")
                 if (inn) InputField(price, { price = it.take(12) }, label = { Text(t("Price paid, optional") + " ($cur)") }, singleLine = true, isError = minor == null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "money")
                 InputField(note, { note = it.take(200) }, label = { Text(t("Notes")) }, modifier = Modifier.fillMaxWidth())
                 TextButton({ asking = true }) { ButtonText("🗑️ " + t("Delete this entry"), color = Bad) }
             }
@@ -420,20 +420,20 @@ fun FeedMoveDialog(m: AppModel, f: JSONObject, dir: String, ate: String? = null,
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (bags) Segments(listOf(true, false), inKg, listOf { if (it) "kg" else t(unit) }, { if (it != inKg) { inKg = it; qty = "" } })
                 InputField(qty, { qty = it.take(10) }, label = { Text(t(if (days > 1) "How much each day" else "How much") + " ($typed)") }, singleLine = true, isError = short,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "kg_day")
                 if (out) {
                     val quick = amountsToTap(f, who, eaters, inKg)
                     if (quick.isNotEmpty()) ChipRow { quick.forEach { (l, v) -> PickChip(q == v, { qty = plainNumber(v) }, label = { ChipText("${t(l)}: ${feedQty(v)} $typed") }) } }
                 }
                 if (inKg && bags && known <= 0) InputField(weight, { weight = it.take(8) }, label = { Text(t("Kg in one %s").format(t(unit))) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), supportingText = { Text(t("Asked only once.")) })
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), supportingText = { Text(t("Asked only once.")) }, picks = "bag_kg")
                 if (out && q != null && q > 0 && factor > 0 && left != null) Text(
                     if (short) "⚠️ " + t("Only %s in store. Log what you bought first.").format("${feedQty(have)} $typed")
                     else t("Leaves %s in store.").format("${feedQty(maxOf(0.0, left))} $typed"),
                     fontSize = 13.sp, color = if (short) Bad else Muted)
                 if (!out && canSetUp(m)) InputField(price, { price = it.take(12) }, label = { Text(t("Price paid, optional") + " ($cur)") },
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
-                    supportingText = { Text(t("Saved as a running cost.")) }, isError = minor == null)
+                    supportingText = { Text(t("Saved as a running cost.")) }, isError = minor == null, picks = "money")
                 if (eaters.size > 1) PickField(t("Who ate it"), who, eaters.map { it.choice }) { who = it }
                 DateField(t("Day"), date, { date = it })
                 if (gap in 2..31) PickChip(missed, { missed = !missed }, label = { ChipText((if (missed) "✓ " else "") + t("Same for all %d days since %s").format(gap, shortDay(first.toString())), t("All %d missed days").format(gap)) })

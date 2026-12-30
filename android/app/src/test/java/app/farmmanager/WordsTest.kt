@@ -127,6 +127,28 @@ class WordsTest {
             assertTrue(s + " -> " + wayName(s), wayName(s) != s && '%' !in wayName(s) && s.filter { it.isDigit() }.all { it in wayName(s) })
     }
 
+    /** The drop-downs' usual answers come from the engine. Medicines, breeds and varieties keep their own names. */
+    @Test fun usualAnswersAreTranslated() {
+        val all = org.json.JSONObject(File("../../internal/catalog/picks.json").readText())
+        val names = setOf("variety", "medicine", "vaccine", "vaccine_disease", "bee_treatment", "bee_disease", "fertilizer", "spray", "fodder_crop", "feed_name", "medicine_name", "clock")
+        val said = all.keys().asSequence().filter { it !in names && !it.startsWith("breed:") }.flatMap { k -> (0 until all.getJSONArray(k).length()).map { all.getJSONArray(k).getString(it) } }
+            .filter { v -> !Regex("[\\d.]+( ?(ml|g|kg|litre))?").matches(v) && v.any(Char::isLetter) }.distinct().toList()
+        assertTrue("found the words", said.size > 150)
+        for (lang in listOf("ta", "hi")) { L.lang = lang; assertEquals("still in English in $lang", emptyList<String>(), said.filter { t(it) == it }.sorted()) }
+    }
+
+    /** What each plant is sold as, and in which unit. What the agent finds besides stays as it wrote it. */
+    @Test fun plantProduceIsTranslated() {
+        val book = org.json.JSONObject(File("../../internal/catalog/produce.json").readText())
+        val plants = book.getJSONArray("plants"); val kinds = book.getJSONObject("kinds")
+        val items = (0 until plants.length()).map { plants.getJSONObject(it).getJSONArray("items") } + kinds.keys().asSequence().map { kinds.getJSONArray(it) }
+        val said = items.flatMap { l -> (0 until l.length()).map { l.getJSONObject(it) } }.flatMap { i ->
+            listOf(i.getString("name"), i.optString("needs")) + i.getJSONArray("units").let { u -> (0 until u.length()).map { u.getJSONObject(it).getString("label") } } }.filter { it.isNotEmpty() }.distinct()
+        assertTrue("found the words", said.size > 130)
+        for (lang in listOf("ta", "hi")) { L.lang = lang; assertEquals("still in English in $lang", emptyList<String>(), said.filter { wayName(it) == it }.sorted()) }
+        L.lang = "ta"; assertEquals("the nut, not the palm", "தேங்காய்", produceName("Coconut")); assertEquals("கொப்பரை", produceName("Copra")); L.lang = "en"; assertEquals("Coconut", produceName("Coconut"))
+    }
+
     /** Names, choices and advice of the pages that help to do better, and every sentence the engine makes for them. */
     @Test fun improveAdviceIsTranslated() {
         val shown = Improve.entries.flatMap { listOf(it.label, it.sub) } +

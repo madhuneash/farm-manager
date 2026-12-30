@@ -139,13 +139,13 @@ private fun DraftForm(m: AppModel, d: JSONObject, again: () -> Unit, close: () -
                 Segments(listOf(false, true), bag, listOf { t(if (it) "bag" else "kg") }, { bag = it })
             }
             if (counted) InputField(qty, { qty = it.take(9) }, label = { Text(t(when (kind) { "milk" -> "Litres"; "eggs" -> "Number of eggs"; "death" -> "How many"; "weight" -> "Weight in kg"; else -> "How much" })) }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = sayKeys[kind] ?: "kg_day")
             if (money) {
-                InputField(amount, { amount = it.take(12) }, label = { Text(t("Amount") + " ($cur)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                InputField(amount, { amount = it.take(12) }, label = { Text(t("Amount") + " ($cur)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "price")
                 val kinds = moneyCategories(kind, QuickContext())
                 PickField(t("What for"), if (category in kinds) category else "other", kinds.map { Choice(it, t(it.replace('_', ' ').replaceFirstChar { c -> c.uppercase() })) }) { category = it }
             }
-            if (kind == "reminder") InputField(title, { title = it.take(120) }, label = { Text(t("What to do")) }, modifier = Modifier.fillMaxWidth())
+            if (kind == "reminder") InputField(title, { title = it.take(120) }, label = { Text(t("What to do")) }, modifier = Modifier.fillMaxWidth(), picks = "title")
             if (kind.isNotEmpty() && subjects.isNotEmpty()) PickField(t(if (kind == "feed") "Who ate it" else "Which one"), who, (if (kind == "feed" || money || kind == "reminder") listOf(Choice("", t(if (kind == "feed") "All of them" else "The farm"))) else emptyList()) + subjects) { who = it }
             DateField(t("Day"), date, { date = it }, future = kind == "reminder")
         }

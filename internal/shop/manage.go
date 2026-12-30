@@ -147,6 +147,7 @@ type Candidate struct {
 	Ways       []Way   `json:"ways,omitempty"`         // how such things are usually sold, the commonest first
 	WeightG    int64   `json:"weight_g,omitempty"`     // what one animal weighed last, in grams
 	Stages     []Stage `json:"stages,omitempty"`       // chicks, growers, adults ...
+	Purpose    string  `json:"purpose,omitempty"`      // breeding when the farm keeps them as breeders
 	Stage      string  `json:"stage,omitempty"`        // which it is now, by its age
 	WeanedOn   string  `json:"weaned_on,omitempty"`    // still with its mother until about then, which is when most are first sold
 	WeighedOn  string  `json:"weighed_on,omitempty"`
@@ -232,6 +233,9 @@ func (s *Service) Candidates(ctx context.Context, sh Shop) ([]Candidate, error) 
 		c.WeightG, c.WeighedOn = int64(w.Kg*1000+0.5), w.Date
 		c.Ways, c.Price = ways(c.Source.Kind, sp, c.WeightG), price("live:"+sp.ID)
 		c.Stages = stages(sp)
+		if purpose == "breeder" {
+			c.Purpose = "breeding"
+		}
 		if t, err := farm.ParseDate(born); err == nil {
 			today, _ := farm.ParseDate(s.Farms.Today())
 			c.Stage = stageAt(sp, purpose, int(today.Sub(t).Hours()/24))
@@ -323,14 +327,14 @@ func (s *Service) Candidates(ctx context.Context, sh Shop) ([]Candidate, error) 
 		if name == "" {
 			name = p.Code
 		}
-		crop := func(id, crop, product string) {
+		crop := func(id, crop, product, icon string) {
 			if crop != "" {
-				add(Candidate{Group: "Crops", Label: crop + " · " + name, Title: crop, Category: "produce", UnitLabel: "1 kg", Source: Source{Kind: "crop", ID: p.ID, Product: product, Qty: 1000}, Price: price(farm.CropKey(id, crop))})
+				add(Candidate{Group: "Crops", Icon: icon, Label: crop + " · " + name, Title: crop, Category: "produce", UnitLabel: "1 kg", Source: Source{Kind: "crop", ID: p.ID, Product: product, Qty: 1000}, Price: price(farm.CropKey(id, crop))})
 			}
 		}
-		crop(p.CropID, p.CropName, "")
+		crop(p.CropID, p.CropName, "", p.Icon)
 		for _, c := range p.Crops {
-			crop(c.CropID, c.CropName, c.ID)
+			crop(c.CropID, c.CropName, c.ID, c.Icon)
 		}
 	}
 	if err := each(ctx, s.DB, func(scan func(...any) error) error {

@@ -115,12 +115,12 @@ export async function placeModal(place = null, sp = "") {
   const form = h("form", { class: "form" },
     h("div", { class: "two" }, place ? h("label", null, "Type", h("b", { style: { display: "block", padding: "9px 0" } }, label(place.kind)))
       : field("kind", "Type", { value: isFish(sp) ? "pond" : "shed", options: Object.keys(state.meta.location_kinds).map((k) => [k, `${KIND_ICON[k] || ""} ${label(k)}`]) }),
-      field("name", "Name (optional)", { value: place && place.name !== place.code ? place.name : "", placeholder: "e.g. Cow shed, Nursery pond" })),
+      field("name", "Name (optional)", { picks: "place_name", value: place && place.name !== place.code ? place.name : "", placeholder: "e.g. Cow shed, Nursery pond" })),
     h("div", { class: "two" }, kindBox, wayBox),
-    h("div", { class: "two" }, field("length", `Length (${u})`, { value: was.length, inputmode: "decimal" }), field("width", `Width (${u})`, { value: was.width, inputmode: "decimal" })),
-    h("div", { class: "two" }, field("yard", `Open yard beside it (${su})`, { value: was.yard, inputmode: "decimal" }), field("capacity", "Your own limit (optional)", { type: "number", min: 1, value: place?.capacity ?? "", hint: "Leave empty to use what fits its size." })),
+    h("div", { class: "two" }, field("length", `Length (${u})`, { picks: "length", value: was.length, inputmode: "decimal" }), field("width", `Width (${u})`, { picks: "length", value: was.width, inputmode: "decimal" })),
+    h("div", { class: "two" }, field("yard", `Open yard beside it (${su})`, { picks: "area", value: was.yard, inputmode: "decimal" }), field("capacity", "Your own limit (optional)", { picks: "count", type: "number", min: 1, value: place?.capacity ?? "", hint: "Leave empty to use what fits its size." })),
     says,
-    h("div", { class: "two" }, place ? null : field("cost", `What it cost to build (${c}, optional)`, { inputmode: "decimal" }), field("built_on", "Built on (optional)", { type: "date", max: today(), value: place?.built_on || "" })),
+    h("div", { class: "two" }, place ? null : field("cost", `What it cost to build (${c}, optional)`, { picks: "money", inputmode: "decimal" }), field("built_on", "Built on (optional)", { type: "date", max: today(), value: place?.built_on || "" })),
     err, h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"), save));
   kindBox.append(field("species_id", "Which animal is it for?", { value: place?.species_id ?? sp, options: [["", "Any animal"], ...kinds.map((k) => [k, `${species(k).icon} ${species(k).name}`])] }));
   const drawWays = () => {
@@ -189,7 +189,7 @@ function askPlan(body, guide, from, id) {
     clear(chips).append(...kinds.filter((k) => fishShown || !isFish(k)).map((k) => h("button", { type: "button", class: "chip" + (picked.has(k) ? " on" : ""), "aria-pressed": String(picked.has(k)), onclick: () => { picked.has(k) ? picked.delete(k) : picked.set(k, { count: "", system: "" }); drawRows(); keep(); } }, `${species(k).icon} ${species(k).name}`)), fishShown ? "" : h("button", { type: "button", class: "chip", onclick: () => { fishToo = true; drawRows(); } }, "🐟 Fish …"));
     clear(rows).append(...[...picked].map(([k, a]) => {
       const ways = waysFor(guide, k);
-      const n = field("n_" + k, `${species(k).icon} ${species(k).name}: how many`, { type: "number", min: 1, value: a.count, placeholder: "As many as fit" });
+      const n = field("n_" + k, `${species(k).icon} ${species(k).name}: how many`, { picks: "count", type: "number", min: 1, value: a.count, placeholder: "As many as fit" });
       n.querySelector("input").addEventListener("input", (e) => { a.count = e.target.value; });
       const w = ways.length > 1 ? field("w_" + k, "How are they kept?", { value: a.system, options: ways.map((x) => [x.id, x.name]) }) : h("span");
       w.querySelector?.("select")?.addEventListener("change", (e) => { a.system = e.target.value; a.tiers = 0; drawRows(); });
@@ -207,9 +207,9 @@ function askPlan(body, guide, from, id) {
         h("div", null, h("label", { class: "row" }, h("input", { type: "checkbox", name: "coastal", checked: !!v.coastal, style: { width: "auto" } }), "🌀 Near the sea"), h("label", { class: "row" }, h("input", { type: "checkbox", name: "wet", checked: !!v.wet, style: { width: "auto" } }), "🌧️ Water stands in the rains")))),
     h("div", { class: "card" }, h("h2", null, "2 · Which animals do you want?"), h("p", { class: "muted small" }, "Leave a number empty for as many as fit."), chips, h("div", { style: { height: "12px" } }), rows),
     h("div", { class: "card" }, h("h2", null, "3 · Prices near you (optional)"),
-      h("div", { class: "two" }, field("rate", `Building a square ${feetIn(unit) ? "foot" : "metre"} of shed (${c})`, { inputmode: "decimal", value: v.build_rate ? show(v.build_rate * by() * by() / digits, 1) : "", hint: "Ask a local builder. Prices differ a lot from place to place." }),
-        field("feed", `A kg of feed (${c})`, { inputmode: "decimal", value: v.feed_rate ? show(v.feed_rate / digits, 1) : "" })),
-      field("name", "A name for this plan (optional)", { value: v.name || "" }), err, h("div", { class: "modal-foot" }, save)));
+      h("div", { class: "two" }, field("rate", `Building a square ${feetIn(unit) ? "foot" : "metre"} of shed (${c})`, { picks: "build_rate", inputmode: "decimal", value: v.build_rate ? show(v.build_rate * by() * by() / digits, 1) : "", hint: "Ask a local builder. Prices differ a lot from place to place." }),
+        field("feed", `A kg of feed (${c})`, { picks: "feed_rate", inputmode: "decimal", value: v.feed_rate ? show(v.feed_rate / digits, 1) : "" })),
+      field("name", "A name for this plan (optional)", { picks: "plan_name", value: v.name || "" }), err, h("div", { class: "modal-foot" }, save)));
   const read = () => {
     const d = formData(form);
     return { name: d.name, pieces: land.read(), road: d.road, coastal: d.coastal, wet: d.wet,

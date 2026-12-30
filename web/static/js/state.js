@@ -1,7 +1,7 @@
 // Shared app state: who is signed in, which farm is open, and cached reference data.
 
 import { api } from "./api.js";
-import { setCurrencyDigits } from "./ui.js";
+import { setCurrencyDigits, setPicks } from "./ui.js";
 
 export const state = {
   user: null,
@@ -43,10 +43,19 @@ export function savedFarmId() { return localStorage.getItem(FARM_KEY); }
 
 export async function refreshFarmData() {
   const fp = farmPath("");
-  [state.species, state.locations, state.healthProducts] = await Promise.all([
-    api.get(fp + "/species"), api.get(fp + "/locations"), api.get(fp + "/health-products"),
+  let picks;
+  [state.species, state.locations, state.healthProducts, picks] = await Promise.all([
+    api.get(fp + "/species"), api.get(fp + "/locations"), api.get(fp + "/health-products"), api.get(fp + "/picks").catch(() => ({})),
   ]);
+  setPicks(picks);
 }
+
+// An answer typed under "Other" is in the drop-down the next time.
+let soon;
+window.addEventListener("fm:saved", () => {
+  clearTimeout(soon);
+  soon = setTimeout(() => { if (state.farm) api.get(farmPath("/picks")).then(setPicks, () => {}); }, 400);
+});
 
 export function farmPath(p) { return `/api/farms/${state.farm.id}${p}`; }
 

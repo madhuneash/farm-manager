@@ -143,15 +143,15 @@ export function storeModal(existing, s, group) {
   const form = h("form", { class: "form" },
     existing ? null : field("kind", "Kind", { options: kinds.map((k) => [k.id, `${k.icon} ${k.name}`]), value: kinds[0]?.id }),
     h("div", { class: "two" },
-      field("name", "Name (optional)", { value: x.name, placeholder: compost ? "e.g. Bed 1" : "e.g. Pit near the shed" }),
-      field("site", "Where", { value: x.site })),
-    field("crop", compost ? "Made from" : "Fodder crop", { value: x.crop, placeholder: compost ? "e.g. cow dung and dry leaves" : "e.g. maize, CO-4 grass, paddy straw" }),
+      field("name", "Name (optional)", { picks: "bed_name", value: x.name, placeholder: compost ? "e.g. Bed 1" : "e.g. Pit near the shed" }),
+      field("site", "Where", { picks: "site", value: x.site })),
+    field("crop", compost ? "Made from" : "Fodder crop", { picks: compost ? "compost_from" : "fodder_crop", value: x.crop, placeholder: compost ? "e.g. cow dung and dry leaves" : "e.g. maize, CO-4 grass, paddy straw" }),
     h("div", { class: "two" },
       field("started_on", compost ? "Started on" : "Made or brought in on", { type: "date", value: x.started_on || today(), max: today() }),
       field("ready_on", "Ready on (leave empty for the usual)", { type: "date", value: x.ready_on || "" })),
     h("div", { class: "two" },
-      field("input_kg", compost ? "Material put in (kg)" : "Amount (kg)", { inputmode: "decimal", value: x.input_kg ?? "" }),
-      compost ? field("worms_kg", "Worms added (kg, vermicompost)", { inputmode: "decimal", value: x.worms_kg ?? "" }) : h("div")),
+      field("input_kg", compost ? "Material put in (kg)" : "Amount (kg)", { picks: "kg_big", inputmode: "decimal", value: x.input_kg ?? "" }),
+      compost ? field("worms_kg", "Worms added (kg, vermicompost)", { picks: "worms", inputmode: "decimal", value: x.worms_kg ?? "" }) : h("div")),
     existing ? field("status", "Status", { options: [["active", "In use"], ["closed", "Closed (finished or failed)"]], value: x.status }) : null,
     field("notes", "Notes", { type: "textarea", value: x.notes }),
     err,
@@ -181,10 +181,10 @@ export function logModal(x, type) {
   const draw = () => {
     extra.replaceChildren();
     const t = typeSel.querySelector("select").value;
-    if (["add", "harvest", "use", "sell", "spoil"].includes(t)) extra.append(field("qty_kg", "How many kg", { inputmode: "decimal", required: true }));
-    if (t === "use") extra.append(field("for", compost ? "Used on (plot or crop)" : "Fed to", { placeholder: compost ? "e.g. PLT-01 tomato" : "e.g. cows" }));
-    if (t === "sell" && isManager()) extra.append(field("price", `Sold for (${cur()}, optional)`, { hint: "Adds the income" }));
-    if (t === "add" && isManager()) extra.append(field("cost", `Cost (${cur()}, if bought)`));
+    if (["add", "harvest", "use", "sell", "spoil"].includes(t)) extra.append(field("qty_kg", "How many kg", { picks: "kg_day", inputmode: "decimal", required: true }));
+    if (t === "use") extra.append(field("for", compost ? "Used on (plot or crop)" : "Fed to", { picks: compost ? "used_on" : "fed_to", placeholder: compost ? "e.g. PLT-01 tomato" : "e.g. cows" }));
+    if (t === "sell" && isManager()) extra.append(field("price", `Sold for (${cur()}, optional)`, { picks: "money", hint: "Adds the income" }));
+    if (t === "add" && isManager()) extra.append(field("cost", `Cost (${cur()}, if bought)`, { picks: "money" }));
   };
   typeSel.querySelector("select").addEventListener("change", draw);
   draw();

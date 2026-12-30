@@ -44,6 +44,20 @@ one way: the products share one stock.
 tap **Weigh** and enter the real weight. If it's heavier, the order shows what is still to pay. If it's lighter, it shows what to
 refund. An order can't leave until it's weighed, or be handed over until what was overpaid is refunded. The invoice shows the weight.
 
+## How crops are sold
+
+Choosing a crop first asks what you sell from it, because a plant is rarely sold as "the crop": a coconut palm gives tender nuts,
+coconuts, copra and coir, an orchid gives flower stems or potted plants, and spinach is sold as the whole plant.
+
+- **The list** starts with what is usually sold from about 30 common plants, or from that kind of plant. When the AI agent is set up,
+  it also looks the plant up online, which can take several minutes. What it finds comes first, with its sources, and is kept, so
+  each plant is looked up once. **Look again** repeats it.
+- **Sold by** offers the units that product is usually sold in: each, a bunch, a kg, a tonne and so on.
+- **Other** lets you type a product or a unit that isn't there.
+- **Stock:** what you log as harvest is the stock of the main product. Anything made from it afterwards, such as oil or coir pith, is
+  counted by you, and the form names the machine it takes.
+- **The weight of one** is a usual figure. Weigh a few of yours and correct it, because the stock is worked out from it.
+
 ## Expiry
 
 Food comes off the website by itself when its days are over, and comes back when you log fresh. Customers see the best-before date of the

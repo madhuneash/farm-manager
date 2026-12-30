@@ -174,7 +174,7 @@ private fun CropFacts(i: JSONObject, change: (JSONObject) -> Unit) {
     Field(t("Soil"), i.s("soil"))
     InputField(days, { d -> days = d.filter(Char::isDigit).take(5); with("first_harvest_days", days.toIntOrNull() ?: 0) }, label = { Text(t("Days from planting to first harvest")) }, singleLine = true,
         supportingText = { Text(days.toIntOrNull()?.takeIf { it >= 60 }?.let { ageWords(it) } ?: t("Sets the growth plan and the harvest date.")) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), picks = "harvest_days")
     Text(t("Kind of crop"), fontSize = 13.sp, color = Muted)
     ChipRow {
         listOf("annual" to t("One season"), "perennial" to t("Bears for years"), "timber" to t("Timber")).forEach { (k, l) -> PickChip(i.s("kind") == k, { with("kind", k) }, label = { ChipText(l) }) }
@@ -309,10 +309,10 @@ private fun PlotCropForm(m: AppModel, p: JSONObject, c: JSONObject?, main: Boole
                     listOfNotNull("growing" to t("Growing"), "planned" to t("Planned"), if (empty) null else "harvested" to t("Harvested")).forEach { (k, l) -> PickChip(status == k, { status = k }, label = { ChipText(l) }) }
                 }
                 DateField(t(if (status == "planned") "To be planted on" else "Sown or planted on"), date, { date = it }, optional = status == "planned", future = status == "planned")
-                InputField(variety, { variety = it.take(60) }, label = { Text(t("Variety (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                InputField(variety, { variety = it.take(60) }, label = { Text(t("Variety (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "variety")
                 if (counts) TreesField(trees) { trees = it }
                 if (!main) InputField(area, { area = it.take(10) }, label = { Text(t("Ground it takes (%s, optional)").format(t(unitName(unit)))) }, singleLine = true, isError = tooBig || (area.isNotEmpty() && m2 == null),
-                    supportingText = { Text(if (tooBig) t("This plot's area is exhausted: its crops can't cover more than %s.").format(m.area(p.optDouble("area_m2"))) else t("Empty: the field is shared evenly.")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    supportingText = { Text(if (tooBig) t("This plot's area is exhausted: its crops can't cover more than %s.").format(m.area(p.optDouble("area_m2"))) else t("Empty: the field is shared evenly.")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "area")
                 if (c != null && !main) TextButton({ remove = true }) { ButtonText("🗑️ " + t("Remove this crop"), color = Bad) }
             }
         },
@@ -367,10 +367,10 @@ fun PlotWorkForm(m: AppModel, close: () -> Unit) {
                 }
                 DateField(t("Day"), date, { date = it })
                 if (type in setOf("harvest", "fertilizer", "watering")) InputField(qty, { qty = it.take(10) }, label = { Text(t(if (type == "watering") "Litres (optional)" else "How many kg")) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
-                if (type == "fertilizer" || type == "spray") InputField(product, { product = it.take(80) }, label = { Text(t("What was used")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = if (type == "watering") "litres" else "kg_day")
+                if (type == "fertilizer" || type == "spray") InputField(product, { product = it.take(80) }, label = { Text(t("What was used")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = if (type == "spray") "spray" else "fertilizer")
                 if (canSetUp(m) && (sells || costs)) InputField(price, { price = it.take(12) }, label = { Text(t(if (sells) "Sold for (optional)" else "Cost (optional)") + " ($currency)") }, singleLine = true, isError = minor == null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "price")
                 if (sells) ChipRow {
                     PickChip(!end, { end = false }, label = { ChipText(t("More to pick")) })
                     PickChip(end, { end = true }, label = { ChipText(t("Last harvest")) })

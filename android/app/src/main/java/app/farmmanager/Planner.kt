@@ -124,7 +124,7 @@ private fun PlanQuestions(m: AppModel) {
                     kinds.filter { it in f.counts }.forEach { k ->
                         Text("${speciesIcon(k)} ${t(speciesName(k))}", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
                         InputField(f.counts[k].orEmpty(), { f.counts[k] = it.filter(Char::isDigit).take(6) }, label = { Text(t("How many")) }, placeholder = { Text(t("As many as fit")) }, singleLine = true,
-                            supportingText = { Text(t("Leave empty for as many as fit.")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                            supportingText = { Text(t("Leave empty for as many as fit.")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), picks = "count")
                         val ways = waysFor(guide, k)
                         if (ways.size > 1) ChipRow { ways.forEach { w -> PickChip((f.systems[k]?.ifEmpty { null } ?: ways.first().s("id")) == w.s("id"), { f.systems[k] = w.s("id"); f.tiers.remove(k) }, label = { ChipText(t(w.s("name"))) }) } }
                         val way = ways.firstOrNull { it.s("id") == f.systems[k] } ?: ways.first()
@@ -138,9 +138,9 @@ private fun PlanQuestions(m: AppModel) {
             Panel("3 · " + t("Prices near you (optional)")) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     InputField(f.rate, { f.rate = decimal(it) }, label = { Text((if (f.feet) t("Building a square foot of shed") else t("Building a square metre of shed")) + " ($currency)") }, singleLine = true,
-                        supportingText = { Text(t("Ask a local builder. Prices differ a lot from place to place.")) }, keyboardOptions = decimalKeys, modifier = Modifier.fillMaxWidth())
-                    InputField(f.feed, { f.feed = decimal(it) }, label = { Text(t("A kg of feed") + " ($currency)") }, singleLine = true, keyboardOptions = decimalKeys, modifier = Modifier.fillMaxWidth())
-                    InputField(f.name, { f.name = it.take(60) }, label = { Text(t("A name for this plan (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        supportingText = { Text(t("Ask a local builder. Prices differ a lot from place to place.")) }, keyboardOptions = decimalKeys, modifier = Modifier.fillMaxWidth(), picks = "build_rate")
+                    InputField(f.feed, { f.feed = decimal(it) }, label = { Text(t("A kg of feed") + " ($currency)") }, singleLine = true, keyboardOptions = decimalKeys, modifier = Modifier.fillMaxWidth(), picks = "feed_rate")
+                    InputField(f.name, { f.name = it.take(60) }, label = { Text(t("A name for this plan (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "plan_name")
                     if (!f.ready) Text(t("Give the sides of the land and choose at least one animal."), fontSize = 13.sp, color = Muted)
                     PopButton({ m.workOutPlan() }, Modifier.fillMaxWidth(), enabled = f.ready && !m.busy) { ButtonText("📐 " + t("Show my farm plan")) }
                 }

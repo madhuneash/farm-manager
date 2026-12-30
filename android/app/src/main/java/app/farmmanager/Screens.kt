@@ -730,7 +730,7 @@ fun AnimalsScreen(m: AppModel) {
         }
     }
     eggsFor?.let { b ->
-        QtyDialog(t("Eggs collected today"), t("Number of eggs"), { eggsFor = null }) { qty ->
+        QtyDialog(t("Eggs collected today"), t("Number of eggs"), "eggs", { eggsFor = null }) { qty ->
             m.logProduction("batch", b.getString("id"), "eggs", qty, callName(b))
         }
     }
@@ -883,7 +883,7 @@ internal fun Field(label: String, value: String) {
 internal fun MoneyField(label: String, amount: String) = LedgerLine(label, amount)
 
 @Composable
-internal fun QtyDialog(title: String, label: String, dismiss: () -> Unit, save: (Double) -> Unit) {
+internal fun QtyDialog(title: String, label: String, picks: String, dismiss: () -> Unit, save: (Double) -> Unit) {
     var text by remember { mutableStateOf("") }
     val qty = text.replace(',', '.').toDoubleOrNull()
     FormSheet(
@@ -891,7 +891,7 @@ internal fun QtyDialog(title: String, label: String, dismiss: () -> Unit, save: 
         title = { Text(title) },
         text = {
             InputField(text, { text = it }, label = { Text(label) }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), picks = picks)
         },
         confirmButton = { PopButton({ save(qty!!); dismiss() }, enabled = qty != null && qty > 0 && qty < 100_000) { ButtonText(t("Save")) } },
         dismissButton = { TextButton(dismiss) { ButtonText(t("Cancel")) } },

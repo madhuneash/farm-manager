@@ -25,6 +25,35 @@ class ShopTest {
         assertEquals(2, waysFor(listOf(w("", "", "x"), w("", "breeding", "y")), "", "").size) // eggs: every way
     }
 
+    @Test fun grownAnimalsAreForMeatUnlessTheyAreBreeders() {
+        val can = listOf("meat", "breeding", "")
+        assertEquals("meat", purposeFor(can, "", "")); assertEquals("breeding", purposeFor(can, "", "breeding"))
+        assertEquals("breeding", purposeFor(can, "breeding", "")); assertEquals("", purposeFor(listOf(""), "meat", "breeding"))
+    }
+
+    @Test fun dropDownsFindTheAnswer() {
+        L.lang = "en"
+        val kgs = listOf("0.5", "1", "2.5")
+        assertEquals("1", pickOf(kgs, "1.0")); assertEquals("2.5", pickOf(kgs, "2,5")); assertEquals(null, pickOf(kgs, "3")); assertEquals(null, pickOf(kgs, ""))
+        L.lang = "ta"; assertEquals("Old age", pickOf(listOf("Heat", "Old age"), t("Old age"))); L.lang = "en"
+        val type = androidx.compose.ui.text.input.KeyboardType.Number
+        assertEquals(listOf("13", "1"), offered(listOf("13"), listOf("0.5", "1", "13", "x"), type))
+        assertEquals(listOf("Gir", "Jersey"), offered(listOf("Gir"), listOf("gir", "Jersey"), androidx.compose.ui.text.input.KeyboardType.Text))
+    }
+
+    @Test fun aCropIsSoldAsWhatWasChosen() {
+        fun u(l: String, unit: String, n: Int) = JSONObject().put("label", l).put("unit", unit).put("qty", n)
+        val crop = JSONObject("""{"title":"Coconut","listing_id":"x","on_farm":9000,"why":"w","market_minor":3000,"ways":[],"source":{"kind":"crop","id":"p1","product":"","qty":1000}}""")
+        val nuts = listOf(u("1 kg", "g", 1000), u("each", "g", 600))
+        val a = produceCandidate(crop, JSONObject("""{"title":"Coconut","category":"produce","by_hand":false}"""), nuts[1], nuts, "")
+        assertEquals("crop", a.getJSONObject("source").s("kind")); assertEquals(600, a.getJSONObject("source").optInt("qty")); assertEquals("each", a.getJSONArray("ways").getJSONObject(0).s("unit_label"))
+        assertEquals(2, a.getJSONArray("ways").length()); assertEquals(9000, a.optInt("on_farm")); assertEquals("", a.s("listing_id"))
+        val b = produceCandidate(crop, JSONObject("""{"title":"Coir pith","category":"compost","by_hand":true}"""), u("5 kg", "g", 5000), emptyList(), "")
+        assertEquals("manual", b.getJSONObject("source").s("kind")); assertEquals("g", b.getJSONObject("source").s("unit")); assertEquals(5000, b.getJSONObject("source").optInt("qty"))
+        assertEquals("p1", b.s("subject_id")); assertEquals(0, b.optInt("on_farm")); assertTrue(!b.has("market_minor") && !b.has("ways"))
+        assertEquals("Broom sticks", produceCandidate(crop, null, u("bundle", "piece", 1), emptyList(), "Broom sticks").s("title"))
+    }
+
     @Test fun weightOnAnOrder() {
         val i = JSONObject().put("qty", 2).put("title", "Hens").put("unit_label", "each").put("rate_minor", 45000).put("unit_g", 1500)
         assertTrue(itemLine(i, "INR").contains("about 3 kg at")); assertTrue(itemLine(i.put("weighed_g", 3200), "INR").contains("3.2 kg weighed at"))

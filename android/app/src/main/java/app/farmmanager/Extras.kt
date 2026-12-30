@@ -257,7 +257,7 @@ fun QuickAdd(m: AppModel, c: QuickContext, start: Quick? = null, close: () -> Un
         Quick.Eggs -> {
             val flocks = batches.filter { it.s("species_id") in poultry }
             PickAndQty(m, "🥚 " + t("Eggs collected"), flocks.map { it.getString("id") to batchLabel(it) },
-                t("No laying flock yet."), t("Number of eggs"), close, pre, t("Add a flock") to { kind = Quick.NewBatch }) { id, qty, day ->
+                t("No laying flock yet."), t("Number of eggs"), close, pre, t("Add a flock") to { kind = Quick.NewBatch }, "eggs") { id, qty, day ->
                 m.logProduction("batch", id, "eggs", qty, callName(flocks.first { it.getString("id") == id }), day)
             }
         }
@@ -265,7 +265,7 @@ fun QuickAdd(m: AppModel, c: QuickContext, start: Quick? = null, close: () -> Un
             val cows = animals.filter { it.s("species_id") in dairy && it.s("sex") == "female" }
                 .sortedBy { if (it.s("status") == "lactating") 0 else 1 }
             PickAndQty(m, "🥛 " + t("Milk"), cows.map { it.getString("id") to animalLabel(it) },
-                t("No milking animals yet."), t("Litres"), close, pre, t("Add an animal") to { kind = Quick.NewAnimal }) { id, qty, day ->
+                t("No milking animals yet."), t("Litres"), close, pre, t("Add an animal") to { kind = Quick.NewAnimal }, "litres") { id, qty, day ->
                 m.logProduction("animal", id, "milk", qty, callName(cows.first { it.getString("id") == id }), day)
             }
         }
@@ -346,7 +346,7 @@ internal fun Picker(items: List<Pair<String, String>>, selected: String?, pick: 
 
 @Composable
 private fun PickAndQty(m: AppModel, title: String, items: List<Pair<String, String>>, none: String, qtyLabel: String,
-                       close: () -> Unit, pre: String? = null, add: Pair<String, () -> Unit>? = null, save: (String, Double, String) -> Unit) {
+                       close: () -> Unit, pre: String? = null, add: Pair<String, () -> Unit>? = null, picks: String = "", save: (String, Double, String) -> Unit) {
     var sel by remember { mutableStateOf(pre?.takeIf { id -> items.any { it.first == id } } ?: items.singleOrNull()?.first) }
     var text by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(LocalDate.now().toString()) }
@@ -363,7 +363,7 @@ private fun PickAndQty(m: AppModel, title: String, items: List<Pair<String, Stri
                     Picker(items, sel) { sel = it }
                     DateField(t("Day"), date, { date = it })
                     InputField(text, { text = it }, label = { Text(qtyLabel) }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = picks)
                 }
             }
         },
@@ -385,7 +385,7 @@ private fun AnimalOrBatch(animals: List<JSONObject>, batches: List<JSONObject>, 
     if (group) {
         Picker(batches.map { it.getString("id") to "${batchLabel(it)} (${it.optInt("live_count")})" }, sel, pick)
         InputField(count, { setCount(it.filter(Char::isDigit).take(6)) }, label = { Text(t("How many")) }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), picks = "count")
     } else if (animals.isEmpty()) Text(t("No animals here yet."), color = Muted)
     else Picker(animals.map { it.getString("id") to animalLabel(it) }, sel, pick)
 }
@@ -405,7 +405,7 @@ private fun DeathForm(m: AppModel, animals: List<JSONObject>, batches: List<JSON
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AnimalOrBatch(animals, batches, group, sel, count, { group = it; sel = onlyOne(if (it) batches else animals) }, { sel = it }, { count = it })
                 DateField(t("Day"), date, { date = it })
-                InputField(cause, { cause = it.take(200) }, label = { Text(t("Cause, if known (optional)")) }, modifier = Modifier.fillMaxWidth())
+                InputField(cause, { cause = it.take(200) }, label = { Text(t("Cause, if known (optional)")) }, modifier = Modifier.fillMaxWidth(), picks = "death_cause")
                 Text(t("Several deaths close together are watched for signs of disease spreading."), fontSize = 12.sp, color = Muted)
             }
         },
@@ -444,8 +444,8 @@ private fun SaleForm(m: AppModel, animals: List<JSONObject>, batches: List<JSONO
                 AnimalOrBatch(animals, batches, group, sel, count, { group = it; sel = onlyOne(if (it) batches else animals) }, { sel = it }, { count = it })
                 DateField(t("Day"), date, { date = it })
                 InputField(price, { price = it.take(12) }, label = { Text(t("Price received") + " ($currency)") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
-                InputField(buyer, { buyer = it.take(120) }, label = { Text(t("Buyer (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "price")
+                InputField(buyer, { buyer = it.take(120) }, label = { Text(t("Buyer (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "buyer")
                 InputField(phone, { phone = it.take(24) }, label = { Text(t("Buyer phone (optional)")) }, singleLine = true, isError = phone.isNotBlank() && !phoneOk(phone),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
                 InputField(email, { email = it.take(120).trim() }, label = { Text(t("Buyer email (optional)")) }, singleLine = true, isError = email.isNotBlank() && !emailOk(email),
@@ -496,9 +496,9 @@ private fun BirthForm(m: AppModel, mothers: List<JSONObject>, pre: String?, clos
                     Picker(mothers.map { it.getString("id") to animalLabel(it) }, sel) { sel = it }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         InputField(alive, { alive = it.filter(Char::isDigit).take(2) }, label = { Text(t("Born alive")) }, singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), picks = "young")
                         InputField(dead, { dead = it.filter(Char::isDigit).take(2) }, label = { Text(t("Born dead")) }, singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), picks = "young")
                     }
                     DateField(t("Day"), date, { date = it })
                     Text(t("Each one born alive gets its own ID, with this mother and the father from her last mating."), fontSize = 12.sp, color = Muted)
@@ -542,7 +542,7 @@ private fun MatingForm(m: AppModel, animals: List<JSONObject>, pre: String?, clo
                     }
                     if (related.isNotEmpty()) Text("⚠️ " + t("These two are related: %s. Choose another male if you can.").format(t(related)), fontSize = 13.sp, color = Warn)
                     DateField(t("Day"), date, { date = it })
-                    InputField(note, { note = it.take(120) }, label = { Text(t("Or: AI straw, or a male from elsewhere (optional)")) }, modifier = Modifier.fillMaxWidth())
+                    InputField(note, { note = it.take(120) }, label = { Text(t("Or: AI straw, or a male from elsewhere (optional)")) }, modifier = Modifier.fillMaxWidth(), picks = "sire_note")
                     Text(t("The app works out the pregnancy check and due date from this."), fontSize = 12.sp, color = Muted)
                 }
             }
@@ -596,7 +596,7 @@ private fun NewAnimalForm(m: AppModel, q: QuickData, preset: String?, birds: Boo
                 InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 // Type-ahead from the breeds already on the farm for this kind of animal.
                 val breeds = remember(sp, m.animals) { m.animals.list { getJSONObject(it) }.filter { it.s("species_id") == sp }.map { it.s("breed") } }
-                AutoField(breed, { breed = it.take(60) }, breeds, Modifier.fillMaxWidth(), label = { Text(t("Breed (optional)")) })
+                AutoField(breed, { breed = it.take(60) }, breeds, Modifier.fillMaxWidth(), label = { Text(t("Breed (optional)")) }, picks = "breed:$sp")
                 DateField(t(if (bird) "Hatched on, if known" else "Born on, if known"), dob, { dob = it }, optional = true)
                 Text(t("The date of birth sets its vaccination schedule."), fontSize = 12.sp, color = Muted)
                 ChipRow {
@@ -614,7 +614,7 @@ private fun NewAnimalForm(m: AppModel, q: QuickData, preset: String?, birds: Boo
                 }
                 if (source != "born") DateField(t("Came to the farm on"), date, { date = it })
                 if (source == "purchased" && manager) InputField(price, { price = it.take(12) }, label = { Text(t("Price paid (optional)") + " ($currency)") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "money")
                 Text(t("It gets the next ID for its kind, such as COW-26-0004."), fontSize = 12.sp, color = Muted)
             }
         },
@@ -669,14 +669,14 @@ private fun NewBatchForm(m: AppModel, q: QuickData, preset: String?, close: () -
                     }
                 }
                 InputField(count, { count = it.filter(Char::isDigit).take(7) }, label = { Text(t("How many")) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), picks = "count")
                 DateField(t(if (stage == "incubating") "Eggs set on" else "Started on"), date, { date = it })
                 if (stage != "incubating") DateField(t("Hatched or born on, if known"), born, { born = it }, optional = true)
-                InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "batch_name")
                 if (!family) GhostButton({ family = true }) { ButtonText("👪 " + t("Add its parents (optional)"), "👪 " + t("Parents")) }
                 else sp?.let { ParentsFields(m, q, it, null, parents) { p -> parents = p } }
                 if (m.farm?.role != "worker") InputField(cost, { cost = it.take(12) }, label = { Text(t("Price paid (optional)") + " ($currency)") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "money")
             }
         },
         confirmButton = {
@@ -1024,7 +1024,7 @@ private fun NewFishForm(m: AppModel, q: QuickData, preset: String?, close: () ->
                     }
                 }
                 InputField(count, { count = it.filter(Char::isDigit).take(7) }, label = { Text(t("How many")) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), picks = "count")
                 DateField(t("Stocked on"), date, { date = it })
                 Text(t("Pond or tank"), fontSize = 13.sp, color = Muted)
                 if (ponds.isEmpty()) Text(t("No pond or tank yet. You can add one now, or leave it and move the batch later."), fontSize = 12.sp, color = Muted)
@@ -1034,9 +1034,9 @@ private fun NewFishForm(m: AppModel, q: QuickData, preset: String?, close: () ->
                     if (canSetUp(m)) PickChip(false, { addPond = true }, label = { ChipText("＋ " + t("Pond or tank")) })
                 }
                 if (addPond) PlaceDialog(m, "pond", sp) { addPond = false }
-                InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "batch_name")
                 if (m.farm?.role != "worker") InputField(cost, { cost = it.take(12) }, label = { Text(t("Price paid (optional)") + " ($currency)") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "money")
             }
         },
         confirmButton = {

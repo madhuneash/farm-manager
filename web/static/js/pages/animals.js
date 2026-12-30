@@ -129,21 +129,21 @@ export function addAnimalModal(preset = "", birds = false) {
   const mine = all.filter((o) => o[0] === preset), opts = mine.length ? mine : all;
   const err = h("p", { class: "error-text" });
   const def = opts.find((o) => o[0] === preset) ? preset : (opts.find((o) => species(o[0]).mode === "individual") || opts[0])[0];
-  const speciesSel = field("species_id", "Species", { options: opts, value: def, required: true }), placeWrap = h("div");
-  const drawPlace = () => clear(placeWrap).append(field("location_id", "Location", { options: locationOptions(speciesSel.querySelector("select").value) }));
+  const speciesSel = field("species_id", "Species", { options: opts, value: def, required: true }), placeWrap = h("div"), breedWrap = h("div");
+  const drawPlace = () => { clear(breedWrap).append(field("breed", "Breed", { picks: "breed:" + speciesSel.querySelector("select").value, placeholder: "e.g. Gir, Murrah, Boer" })); clear(placeWrap).append(field("location_id", "Location", { options: locationOptions(speciesSel.querySelector("select").value) })); };
   speciesSel.querySelector("select").addEventListener("change", drawPlace);
   drawPlace();
   const form = h("form", { class: "form" },
     h("div", { class: "two" }, speciesSel,
       field("sex", "Sex", { options: [["female", "Female ♀"], ["male", "Male ♂"], ["unknown", "Not sure"]] })),
     h("div", { class: "two" }, field("nickname", "Name (optional)", { placeholder: "e.g. Lakshmi" }), field("own_tag", "Your ear tag / govt ID (optional)")),
-    h("div", { class: "two" }, field("breed", "Breed", { placeholder: "e.g. Gir, Murrah, Boer" }), placeWrap),
+    h("div", { class: "two" }, breedWrap, placeWrap),
     h("div", { class: "two" }, field("dob", "Date of birth", { type: "date", max: today() }), h("label", { style: { alignSelf: "end" } }, h("input", { type: "checkbox", name: "dob_estimated" }), " Date of birth is a guess")),
     h("div", { class: "two" },
       field("source", "How it came", { options: [["purchased", "Bought"], ["born", "Born here"], ["gift", "Gift"]] }),
       field("date", "Date added / bought", { type: "date", value: today(), max: today() })),
     isManager() ? h("div", { class: "two" },
-      field("price", `Price paid (${cur()}, optional)`, { inputmode: "decimal", placeholder: "0" }),
+      field("price", `Price paid (${cur()}, optional)`, { picks: "money", inputmode: "decimal", placeholder: "0" }),
       field("purchase_kind", "Count price as", { options: [["setup", "Setup cost (starting stock)"], ["running", "Running cost"]] })) : null,
     field("notes", "Notes", { type: "textarea" }),
     h("p", { class: "hint" }, "The app gives it the next ID automatically, e.g. COW-26-0004."),
@@ -182,7 +182,7 @@ export function addBatchModal(preset = "") {
     const s = species(speciesSel.querySelector("select").value);
     clear(placeWrap).append(field("location_id", s.category.startsWith("fish") ? "Pond / tank" : "Shed / pen", { options: locationOptions(s.id) }));
     clear(stageWrap).append(field("stage", "Starting stage", { options: s.stages?.length ? s.stages : ["growing"] }));
-    clear(purposeWrap).append(s.purposes ? field("purpose", "Purpose", { options: s.purposes }) : field("purpose", "Purpose (optional)", { placeholder: "e.g. grow-out, breeding, sale" }));
+    clear(purposeWrap).append(s.purposes ? field("purpose", "Purpose", { options: s.purposes }) : field("purpose", "Purpose (optional)", { picks: "purpose", placeholder: "e.g. grow-out, breeding, sale" }));
     const bits = [];
     if (s.incubation_days) bits.push(`Incubation ${s.incubation_days} days${s.incubation_note ? ` (${s.incubation_note})` : ""}. Choose "incubating" to track eggs until they hatch.`);
     if (s.temperature_c) bits.push(`Water ${s.temperature_c.optimal_min}–${s.temperature_c.optimal_max} °C`);
@@ -199,12 +199,12 @@ export function addBatchModal(preset = "") {
   };
   speciesSel.querySelector("select").addEventListener("change", drawSpecies);
   const form = h("form", { class: "form" },
-    h("div", { class: "two" }, speciesSel, field("live_count", "How many (or eggs set)", { type: "number", min: 0, step: 1, required: true, inputmode: "numeric" })),
+    h("div", { class: "two" }, speciesSel, field("live_count", "How many (or eggs set)", { picks: "count", type: "number", min: 0, step: 1, required: true, inputmode: "numeric" })),
     info,
     h("div", { class: "two" }, stageWrap, purposeWrap),
-    h("div", { class: "two" }, field("name", "Name (optional)", { placeholder: "e.g. March layers, Pond 2 tilapia" }), placeWrap),
+    h("div", { class: "two" }, field("name", "Name (optional)", { picks: "batch_name", placeholder: "e.g. March layers, Pond 2 tilapia" }), placeWrap),
     h("div", { class: "two" }, field("start_date", "Start date", { type: "date", value: today(), max: today() }),
-      isManager() ? field("cost", `Cost of chicks / fingerlings / eggs (${cur()})`, { inputmode: "decimal", placeholder: "0" }) : h("span")),
+      isManager() ? field("cost", `Cost of chicks / fingerlings / eggs (${cur()})`, { picks: "money", inputmode: "decimal", placeholder: "0" }) : h("span")),
     isManager() ? field("cost_kind", "Count cost as", { options: [["running", "Running cost"], ["setup", "Setup cost (starting stock)"]] }) : null,
     field("born_on", "Hatched or born on (if older when they arrived)", { type: "date", max: today() }),
     h("p", { class: "hint" }, "Vaccines follow the age of the animals. Leave it empty if they were hatched or born on the start date."),
@@ -459,7 +459,7 @@ function editAnimal(a, done) {
   const err = h("p", { class: "error-text" });
   const form = h("form", { class: "form" },
     h("div", { class: "two" }, field("nickname", "Your own name for it", { value: a.nickname, maxlength: 60, placeholder: a.tag }), field("own_tag", "Your tag / govt ID", { value: a.own_tag })),
-    h("div", { class: "two" }, field("breed", "Breed", { value: a.breed }), field("sex", "Sex", { options: [["female", "Female"], ["male", "Male"], ["unknown", "Not known"]], value: a.sex })),
+    h("div", { class: "two" }, field("breed", "Breed", { picks: "breed:" + a.species_id, value: a.breed }), field("sex", "Sex", { options: [["female", "Female"], ["male", "Male"], ["unknown", "Not known"]], value: a.sex })),
     field("dob", "Date of birth", { type: "date", value: a.dob || "", max: today() }),
     field("notes", "Notes", { type: "textarea", value: a.notes }),
     h("p", { class: "hint" }, "To move, sell or record a death, use the Record buttons so the history is kept."),
@@ -559,7 +559,7 @@ function fishTargets(sp, sample) {
 function editBatch(b, done) {
   const err = h("p", { class: "error-text" });
   const form = h("form", { class: "form" },
-    field("name", "Your own name for it", { value: b.name, maxlength: 60, placeholder: b.tag }), field("purpose", "Purpose", { value: b.purpose }),
+    field("name", "Your own name for it", { picks: "batch_name", value: b.name, maxlength: 60, placeholder: b.tag }), field("purpose", "Purpose", { picks: "purpose", value: b.purpose }),
     field("born_on", "Hatched or born on", { type: "date", value: b.born_on || "", max: b.start_date }),
     field("notes", "Notes", { type: "textarea", value: b.notes }),
     err,

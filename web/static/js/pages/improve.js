@@ -169,7 +169,7 @@ function pastCropModal(plot) {
 
 const PER = { egg: "for one egg", litre: "for a litre", kg: "for a kg" };
 export function priceModal(item, name, unit) {
-  formModal(name, "🏷️", [field("price", `What you get ${PER[unit] || "for a kg"} (${cur()})`, { required: true, inputmode: "decimal" }), field("buyer", "From whom (optional)")], "Save",
+  formModal(name, "🏷️", [field("price", `What you get ${PER[unit] || "for a kg"} (${cur()})`, { picks: "price_kg", required: true, inputmode: "decimal" }), field("buyer", "From whom (optional)", { picks: "buyer" })], "Save",
     (f) => api.post(farmPath("/market/prices"), { item, price_minor: amount(f.price), market: f.buyer || "" }), "🏷️ Price saved");
 }
 
@@ -195,7 +195,7 @@ export async function marketPage(el) {
 
 function payModal(title, owed, path, note) {
   const id = newId();
-  formModal(title, "💵", [field("amount", `Amount (${cur()})`, { required: true, value: plain(Math.max(0, owed)), inputmode: "decimal" }), field("date", "Day", { type: "date", value: today(), max: today() }), h("p", { class: "faint small" }, note)], "Save",
+  formModal(title, "💵", [field("amount", `Amount (${cur()})`, { picks: "money", required: true, value: plain(Math.max(0, owed)), inputmode: "decimal" }), field("date", "Day", { type: "date", value: today(), max: today() }), h("p", { class: "faint small" }, note)], "Save",
     (f) => api.post(farmPath(path), { id, amount_minor: amount(f.amount), date: f.date }), "💵 Payment saved");
 }
 const payments = (list, path, c) => (list || []).map((p) => line(`Paid ${day(p.date)}`, h("span", null, money(p.amount_minor, c), h("button", { class: "btn ghost small", "aria-label": "Remove this payment", onclick: async () => {
@@ -206,10 +206,10 @@ const ORDER_KIND = [["eggs", "Eggs"], ["milk", "Milk"], ["bird_sale", "Birds"], 
 
 function orderModal(o = null) {
   formModal(o ? "Change the order" : "New order", "📦", [
-    h("div", { class: "two" }, field("customer", "Customer", { required: true, value: o?.customer || "" }), field("phone", "Phone (optional)", { type: "tel", value: o?.phone || "" })),
-    h("div", { class: "two" }, field("category", "What kind", { value: o?.category || "eggs", options: ORDER_KIND }), field("item", "What they ordered", { required: true, value: o?.item || "" })),
-    h("div", { class: "two" }, field("qty", "How much", { value: o?.qty || "", inputmode: "decimal" }), field("unit", "Unit", { value: o?.unit || "", placeholder: "kg, litres, trays" })),
-    h("div", { class: "two" }, field("amount", `Price of the order (${cur()})`, { value: plain(o?.amount_minor), inputmode: "decimal" }), field("due", "Wanted on", { type: "date", required: true, value: o?.due_on || today() })),
+    h("div", { class: "two" }, field("customer", "Customer", { picks: "buyer", required: true, value: o?.customer || "" }), field("phone", "Phone (optional)", { type: "tel", value: o?.phone || "" })),
+    h("div", { class: "two" }, field("category", "What kind", { value: o?.category || "eggs", options: ORDER_KIND }), field("item", "What they ordered", { picks: "order_item", required: true, value: o?.item || "" })),
+    h("div", { class: "two" }, field("qty", "How much", { picks: "kg_day", value: o?.qty || "", inputmode: "decimal" }), field("unit", "Unit", { picks: "unit", value: o?.unit || "", placeholder: "kg, litres, trays" })),
+    h("div", { class: "two" }, field("amount", `Price of the order (${cur()})`, { picks: "money", value: plain(o?.amount_minor), inputmode: "decimal" }), field("due", "Wanted on", { type: "date", required: true, value: o?.due_on || today() })),
     field("notes", "Notes", { value: o?.notes || "" })], "Save", (f) => {
     const b = { customer: f.customer, phone: f.phone || "", item: f.item, category: f.category, qty: number(f.qty), unit: f.unit || "", amount_minor: amount(f.amount, false), due_on: f.due, notes: f.notes || "" };
     return o ? api.put(farmPath("/orders/" + o.id), b) : api.post(farmPath("/orders"), b);
@@ -241,7 +241,7 @@ export async function ordersPage(el) {
 function workerModal(w = null) {
   formModal(w ? "Change the worker" : "Add a worker", "👷", [
     h("div", { class: "two" }, field("name", "Name", { required: true, value: w?.name || "" }), field("phone", "Phone (optional)", { type: "tel", value: w?.phone || "" })),
-    h("div", { class: "two" }, field("pay", "Paid by", { value: w?.pay || "day", options: [["day", "The day"], ["month", "The month"]] }), field("rate", `Pay for a day or month (${cur()})`, { required: true, value: plain(w?.rate_minor), inputmode: "decimal" })),
+    h("div", { class: "two" }, field("pay", "Paid by", { value: w?.pay || "day", options: [["day", "The day"], ["month", "The month"]] }), field("rate", `Pay for a day or month (${cur()})`, { picks: "wage", required: true, value: plain(w?.rate_minor), inputmode: "decimal" })),
     h("div", { class: "two" }, field("from", "Started on", { type: "date", required: true, value: w?.started_on || today() }), w ? field("left", "Left on, if they left", { type: "date", value: w.left_on || "" }) : null)], "Save", (f) => {
     const b = { name: f.name, phone: f.phone || "", pay: f.pay, rate_minor: amount(f.rate), started_on: f.from, left_on: f.left || "", notes: w?.notes || "" };
     return w ? api.put(farmPath("/workers/" + w.id), b) : api.post(farmPath("/workers"), b);
@@ -308,9 +308,9 @@ async function draftModal(d) {
     const who = everyone.filter(([id, , a]) => k === "milk" ? a && a.sex === "female" : k === "eggs" ? id.startsWith("batch") : true).map(([id, name]) => [id, name]);
     clear(box).append(...[field("kind", "What it is", { value: k, options: SAY }),
       k === "feed" ? h("div", { class: "two" }, field("item", "Feed", { value: kept.item, options: feeds }), field("unit", "Unit", { value: kept.unit, options: [["kg", "kg"], ["bag", "bags"]] })) : null,
-      !cash && k !== "reminder" ? field("qty", { milk: "Litres", eggs: "Number of eggs", death: "How many", weight: "Weight in kg" }[k] || "How much", { value: kept.qty, inputmode: "decimal", required: true }) : null,
-      cash ? field("amount", `Amount (${cur()})`, { value: kept.amount, inputmode: "decimal", required: true }) : null,
-      k === "reminder" ? field("title", "What to do", { value: kept.title, required: true }) : null,
+      !cash && k !== "reminder" ? field("qty", { milk: "Litres", eggs: "Number of eggs", death: "How many", weight: "Weight in kg" }[k] || "How much", { picks: { milk: "litres", eggs: "eggs", death: "count", weight: "kg_one" }[k] || "kg_day", value: kept.qty, inputmode: "decimal", required: true }) : null,
+      cash ? field("amount", `Amount (${cur()})`, { picks: "money", value: kept.amount, inputmode: "decimal", required: true }) : null,
+      k === "reminder" ? field("title", "What to do", { picks: "title", value: kept.title, required: true }) : null,
       field("who", k === "feed" ? "Who ate it" : "Which one", { value: kept.who, options: [["", k === "feed" ? "All of them" : cash || k === "reminder" ? "The farm" : "Choose"], ...who] }),
       field("date", "Day", { type: "date", value: kept.date, required: true })].filter(Boolean));
   };

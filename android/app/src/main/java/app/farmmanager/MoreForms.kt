@@ -143,7 +143,7 @@ internal fun EventForm(m: AppModel, q: Quick, data: QuickData, animals: List<JSO
                             }
                             else -> InputField(v, { said[a.key] = if (a.kind == In.Count) it.filter(Char::isDigit).take(6) else it.take(if (a.kind == In.Words) 300 else 12) },
                                 label = { Text(t(a.label) + if (a.kind == In.Price) " ($currency)" else "") }, singleLine = a.kind != In.Words,
-                                keyboardOptions = KeyboardOptions(keyboardType = when (a.kind) { In.Count -> KeyboardType.Number; In.Words -> KeyboardType.Text; else -> KeyboardType.Decimal }), modifier = Modifier.fillMaxWidth())
+                                keyboardOptions = KeyboardOptions(keyboardType = when (a.kind) { In.Count -> KeyboardType.Number; In.Words -> KeyboardType.Text; else -> KeyboardType.Decimal }), modifier = Modifier.fillMaxWidth(), picks = when { a.kind == In.Price -> "price"; else -> keptKeys[a.key] ?: "" })
                         }
                     }
                     DateField(t("Day"), date, { date = it })
@@ -204,16 +204,16 @@ internal fun TreatmentForm(m: AppModel, animals: List<JSONObject>, batches: List
                 }
                 if (offered.isNotEmpty()) Picker(offered.map { it.s("id") to it.s("name") }, product) { product = if (product == it) null else it }
                 if (product == null) {
-                    InputField(name, { name = it.take(80) }, label = { Text(t("Name of the medicine")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    InputField(name, { name = it.take(80) }, label = { Text(t("Name of the medicine")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "medicine")
                     if (canSetUp(m)) {
                         Text(t("Days to wait before using its milk, meat or eggs (from the label)"), fontSize = 13.sp, color = Muted)
                         listOf("milk" to "Milk (days)", "meat" to "Meat (days)", "eggs" to "Eggs (days)").filter { it.first in waitsFor(sp) }.forEach { (k, l) ->
-                            InputField(wait[k] ?: "", { wait[k] = it.filter(Char::isDigit).take(3) }, label = { Text(t(l)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                            InputField(wait[k] ?: "", { wait[k] = it.filter(Char::isDigit).take(3) }, label = { Text(t(l)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), picks = "days0")
                         }
                         Text(t("With days filled in, it joins your medicine list and the app warns you until they are over."), fontSize = 12.sp, color = Muted)
                     }
                 }
-                InputField(dose, { dose = it.take(60) }, label = { Text(t("Dose (optional)")) }, placeholder = { Text(t("e.g. 10 ml")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                InputField(dose, { dose = it.take(60) }, label = { Text(t("Dose (optional)")) }, placeholder = { Text(t("e.g. 10 ml")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "dose")
                 DateField(t("Day given"), date, { date = it })
                 DateField(t("Next dose"), next, { next = it }, optional = true, future = true)
                 InputField(notes, { notes = it.take(300) }, label = { Text(t("Notes (optional)")) }, modifier = Modifier.fillMaxWidth())
@@ -279,7 +279,7 @@ internal fun WaterTestForm(m: AppModel, places: List<JSONObject>, own: String? =
                 Picker(waters.map { it.s("id") to placeLabel(it) }, pond) { pond = it }
                 last?.let { l -> Text(t("Last test %s").format(shortDay(l.s("date"))) + ": " + waterFields.filter { !l.isNull(it.first) }.joinToString(" · ") { (k, n) -> "${t(n).substringBefore(" (")} ${plainNumber(l.optDouble(k))}" }, fontSize = 12.sp, color = Muted) }
                 waterFields.forEach { (k, l) -> InputField(said[k] ?: "", { said[k] = it.take(8) }, label = { Text(t(l)) }, singleLine = true, isError = k in numbers && numbers[k] == null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth()) }
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = waterKeys[k].orEmpty()) }
                 DateField(t("Day"), date, { date = it })
                 Text(t("Fill in what you measured; the rest can stay empty."), fontSize = 12.sp, color = Muted)
                 if (error.isNotEmpty()) Text(error, color = Bad, fontSize = 13.sp)
@@ -332,9 +332,9 @@ internal fun MoneyForm(m: AppModel, c: QuickContext, income: Boolean, close: () 
                     cats.forEach { k -> PickChip(selected = cat == k, onClick = { cat = k }, label = { ChipText(t(k.replace('_', ' ').replaceFirstChar { it.uppercase() })) }) }
                 }
                 InputField(amount, { amount = it.take(12) }, label = { Text(t("Amount") + " ($currency)") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "money")
                 DateField(t("Day"), date, { date = it })
-                InputField(note, { note = it.take(200) }, label = { Text(t("What for (optional)")) }, modifier = Modifier.fillMaxWidth())
+                InputField(note, { note = it.take(200) }, label = { Text(t("What for (optional)")) }, modifier = Modifier.fillMaxWidth(), picks = "money_for")
             }
         },
         confirmButton = { PopButton({ m.addMoney(kind, cat, minor!!, note, date, link, c.subjectId); close() }, enabled = minor != null && minor > 0) { ButtonText(t("Save")) } },
@@ -380,7 +380,7 @@ internal fun NewPlantForm(m: AppModel, close: () -> Unit) {
                     else -> t("Type a name and pick it from the list to get its care guide.")
                 }, fontSize = 12.sp, color = Muted)
                 InputField(nickname, { nickname = it.take(60) }, label = { Text(t("Nickname (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                InputField(room, { room = it.take(60) }, label = { Text(t("Room or place (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                InputField(room, { room = it.take(60) }, label = { Text(t("Room or place (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "room")
                 Text(t("Light where it is"), fontSize = 13.sp, color = Muted)
                 ChipRow {
                     listOf("low", "medium", "bright_indirect", "direct").forEach { l -> PickChip(light == l, { light = l }, label = { ChipText(t(l.replace('_', ' '))) }) }
@@ -410,8 +410,8 @@ internal fun SplitHiveForm(m: AppModel, h: JSONObject, close: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(t("Frames of brood and bees go into a new box. Without a queen, the new colony is marked queenless until it has one."), fontSize = 13.sp, color = Muted)
-                InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                InputField(site, { site = it.take(80) }, label = { Text(t("Where it stands")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "bed_name")
+                InputField(site, { site = it.take(80) }, label = { Text(t("Where it stands")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "site")
                 DateField(t("Day"), date, { date = it })
                 DateField(t("Queen given on (empty if none)"), queen, { queen = it }, optional = true)
             }

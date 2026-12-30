@@ -28,7 +28,7 @@ export function isTree(c) {
 
 // treesField asks for the number while a new tree crop is chosen: sync shows or hides it, value gives the number or null.
 export function treesField(old = null) {
-  const el = field("trees", "Number of trees (optional)", { type: "number", min: 0, step: 1 });
+  const el = field("trees", "Number of trees (optional)", { picks: "count", type: "number", min: 0, step: 1 });
   let on = false;
   return {
     el,
@@ -75,8 +75,8 @@ function treeModal(p, start, first) {
     const w = swap.querySelector("select")?.value;
     clear(kept);
     if (!w) return;
-    kept.append(...[w === "other" ? field("other", "Name of the new plant", { required: true, hint: "To count the new trees too, add them as another crop of this plot." }) : null,
-      field("replanted", "How many were replaced", { type: "number", min: 1, step: 1, hint: "Empty: all of them." })].filter(Boolean));
+    kept.append(...[w === "other" ? field("other", "Name of the new plant", { picks: "plant", first: (state.meta?.crops || []).map((c) => c.name).sort(), required: true, hint: "To count the new trees too, add them as another crop of this plot." }) : null,
+      field("replanted", "How many were replaced", { picks: "count", type: "number", min: 1, step: 1, hint: "Empty: all of them." })].filter(Boolean));
   };
   const sync = () => {
     const c = chosen();
@@ -91,9 +91,9 @@ function treeModal(p, start, first) {
   sync();
   const form = h("form", { class: "form" }, cropSel, now,
     losing ? field("change", "What happened", { options: [["died", "🥀 Died"], ["removed", "🪓 Cut or taken out"]], value: "died" }) : null,
-    h("div", { class: "two" }, field("count", start === "count" ? "Trees standing now" : "How many trees", { type: "number", min: start === "count" ? 0 : 1, step: 1, required: true }),
+    h("div", { class: "two" }, field("count", start === "count" ? "Trees standing now" : "How many trees", { picks: "count0", type: "number", min: start === "count" ? 0 : 1, step: 1, required: true }),
       field("date", "Day", { type: "date", value: today(), max: today(), required: true })),
-    losing ? field("cause", "Cause (optional)", { placeholder: "e.g. Pest, storm, old age" }) : null, swap, kept,
+    losing ? field("cause", "Cause (optional)", { picks: "tree_cause", placeholder: "e.g. Pest, storm, old age" }) : null, swap, kept,
     field("notes", "Notes", { type: "textarea" }),
     losing ? h("p", { class: "hint" }, "Nothing is deleted: they are kept under Past trees, with the day and the cause.") : null, err,
     h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"), h("button", { class: "btn primary" }, "Save")));

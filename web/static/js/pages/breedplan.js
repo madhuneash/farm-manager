@@ -32,15 +32,15 @@ export async function breedingPlanner(el) {
       const now = formData(form); kind = guide.kinds.find((k) => k.id === e.target.value); clear(out);
       draw({ sell: now.sell, per: now.per, feed: now.feed_rate }); form.elements.kind.focus(); } },
     GROUPS.map(([g, words]) => h("optgroup", { label: words }, guide.kinds.filter((k) => k.group === g).map((k) => h("option", { value: k.id, selected: k === kind }, `${k.icon} ${k.name}`)))));
-    const own = (name, text, usual, max, step) => field(name, text, { type: "number", min: step, max, step: "any", value: v[name] || "", placeholder: `Usually ${usual.toLocaleString()}` });
+    const own = (name, text, usual, max, step) => field(name, text, { picks: { hatch_pct: "percent", young_born: "young" }[name] || name, first: [usual], type: "number", min: step, max, step: "any", value: v[name] || "", placeholder: `Usually ${usual.toLocaleString()}` });
     const loss = Math.round(1000 * (1 - (1 - kind.brood_loss_pct / 100) * (1 - kind.grow_loss_pct / 100))) / 10;
     clear(rows).append(
       h("div", { class: "two" }, h("label", null, "Animal", animal),
-        field("sale_weeks", "Age when you sell them, in weeks", { type: "number", min: Math.ceil(kind.min_sale_days / 7), max: Math.floor(kind.max_sale_days / 7), value: v.sale_days ? v.sale_days / 7 : kind.sale_days / 7, hint: `Usually ${kind.sale_days / 7} weeks, ${months(kind.sale_days)}` })),
-      h("div", { class: "two" }, field("sell", "How many to sell", { type: "number", min: 1, max: 1000000, value: v.sell || "", placeholder: "For example 20" }),
+        field("sale_weeks", "Age when you sell them, in weeks", { picks: "weeks", first: [kind.sale_days / 7], type: "number", min: Math.ceil(kind.min_sale_days / 7), max: Math.floor(kind.max_sale_days / 7), value: v.sale_days ? v.sale_days / 7 : kind.sale_days / 7, hint: `Usually ${kind.sale_days / 7} weeks, ${months(kind.sale_days)}` })),
+      h("div", { class: "two" }, field("sell", "How many to sell", { picks: "count", type: "number", min: 1, max: 1000000, value: v.sell || "", placeholder: "For example 20" }),
         field("per", "How often", { options: PERIODS.map(([id, words]) => [id, words]), value: v.per || "month" })),
-      h("div", { class: "two" }, bees || kind.males_each ? null : field("females_per_male", kind.sets ? "Females with each male in one set" : "Females for each male", { type: "number", min: 1, max: kind.max_per_male, value: v.females_per_male || kind.females_per_male }),
-        field("feed_rate", `A kg of feed (${c}, optional)`, { inputmode: "decimal", value: v.feed ?? (v.feed_rate ? String(v.feed_rate / digits) : "") })),
+      h("div", { class: "two" }, bees || kind.males_each ? null : field("females_per_male", kind.sets ? "Females with each male in one set" : "Females for each male", { picks: "females", first: [kind.females_per_male], type: "number", min: 1, max: kind.max_per_male, value: v.females_per_male || kind.females_per_male }),
+        field("feed_rate", `A kg of feed (${c}, optional)`, { picks: "feed_rate", inputmode: "decimal", value: v.feed ?? (v.feed_rate ? String(v.feed_rate / digits) : "") })),
       h("details", { open: ["eggs_year", "hatch_pct", "litters_year", "young_born", "loss_pct"].some((x) => v[x]) }, h("summary", null, "I know my own results"),
         h("p", { class: "muted small" }, "Leave empty for the usual figures. Your own counts make the plan far better."),
         h("div", { class: "two" }, ...(kind.eggs_year ? [own("eggs_year", "Eggs from one hen in a year", kind.eggs_year, 365, 1), own("hatch_pct", "Chicks from 100 eggs set", kind.hatch_pct, 100, 1)]
