@@ -19,7 +19,7 @@ Then press **+**. It is on every page and offers what fits there: an animal, a f
 ![Today on the laptop](images/laptop-today.png)
 
 What you have, what is due and how the money stands. **Today's tasks** shows only reminders you or your team wrote, or asked an
-assistant to add. Warnings have their own place, so the list stays yours.
+assistant to add. Alerts are behind the bell at the top, so the list stays yours. Tap a money figure to see the entries behind it.
 
 <img src="images/phone-say.png" width="260" align="right" alt="Checking an entry made by voice">
 
@@ -41,7 +41,7 @@ health, money, notes and history.
 - **Family tree.** Mark breeding birds and their flocks, and the app warns before you pair close relatives.
 - **Vaccines.** Each animal and flock has its own schedule from its birth or hatch date. Change one without touching the others.
 - **Waiting days.** After a medicine, the app says when milk, eggs or meat can be sold again.
-- **Corrections.** Hold an entry on the phone to change or delete it. Counts and stock follow.
+- **Corrections.** Tap an entry to read it in full. Hold it on the phone to change or delete it. Counts and stock follow.
 - **Past animals.** Sold or dead animals keep their full history.
 
 <br clear="right">

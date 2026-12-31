@@ -2,13 +2,13 @@
 // farm-made inputs from the herd), work logs, and optional research from the local agent.
 
 import { api, newId, postQueued } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, sections, tools } from "../ui.js";
 import { state, farmPath, isManager, conv, species } from "../state.js";
 import { notesCard } from "./notes.js";
 import { plotRotation } from "./improve.js";
 import { writtenCard } from "./written.js";
-import { helpCard, sellCard, helpLink } from "./help.js";
-import { correctable, holdHint } from "./correct.js";
+import { helpCard, sellCard } from "./help.js";
+import { correctable, holdHint, openable, moneyView } from "./correct.js";
 import { cropsCard, cropPicker, cropNames, extraCrops } from "./plotcrops.js";
 import { treesCard, treesField, treesIn, treeLine, treeSwap } from "./trees.js";
 import { rerender, go } from "../app.js";
@@ -44,7 +44,7 @@ export async function cropsPage(el) {
   const growing = plots.filter((p) => p.status === "growing");
 
   el.append(h("div", { class: "page-head" },
-    h("div", null, h("h1", null, "🌱 Crops & land"), h("p", { class: "sub" }, "Split your land into plots. Each plot gets a care plan for its crop: watering from local weather, an organic or chemical fertilizer schedule, and fertilizers you can make from your own animals.")),
+    h("div", null, h("h1", null, "🌱 Crops & land"), h("p", { class: "sub" }, "Your land in plots. Tap a plot for its watering, fertilizer and work log.")),
     isManager() ? h("div", { class: "row" },
       h("button", { class: "btn", onclick: () => landModal(land) }, "🗺️ Land settings"),
       h("button", { class: "btn primary", onclick: () => plotModal(null, land) }, "＋ Add plot")) : null));
@@ -55,6 +55,7 @@ export async function cropsPage(el) {
     return;
   }
 
+  el.append(h("div", { class: "page-tools" }, tools([["🔄", "What to plant next", "#/rotations"], ["🌳", "Past trees", "#/past-trees"], ["🪴", "House plants", "#/plants"], ["🪱", "Compost", "#/compost"], ["🩺", "Ask for help", "#/help/crops/?name=Crops"]])));
   const stats = h("div", { class: "stats stagger" },
     stat("🗺️", land.total_area_m2 ? fmtArea(land.total_area_m2, unit) : "Not set", "Total land", land.latitude != null ? "📍 Location set" : "📍 No location yet"),
     stat("🌾", fmtArea(land.used_area_m2, unit), "In plots", `${plots.length} plot${plots.length === 1 ? "" : "s"}`),
@@ -68,12 +69,11 @@ export async function cropsPage(el) {
       isManager() ? h("button", { class: "btn small", style: { marginLeft: "8px" }, onclick: () => landModal(land) }, "Add location") : null));
   }
 
+  el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, "📋 Plots"),
+    plots.length ? h("div", { class: "list" }, plots.map((p) => plotItem(p, unit))) : empty("🌱", "No plots yet.")));
   el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, "🗺️ Land map"),
     h("p", { class: "muted small" }, "Each block is sized by its area. Tap a plot to open its care plan."),
     landMap(plots, land)));
-
-  el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("div", { class: "row between" }, h("h2", null, "📋 Plots"), h("div", { class: "row" }, helpLink("crops", "", "Crops", "btn small"), h("a", { class: "btn small", href: "#/past-trees" }, "🗂️ Past trees"))),
-    plots.length ? h("div", { class: "list" }, plots.map((p) => plotItem(p, unit))) : empty("🌱", "No plots yet.")));
 }
 
 function stat(ico, value, lbl, meta) {
@@ -260,30 +260,17 @@ export async function plotProfile(el, id, method = "") {
       isManager() && (p.status === "harvested" || p.status === "fallow" || p.status === "planned" || plan.stage.index === 4) ?
         h("button", { class: "btn primary", onclick: () => plotModal(p, land, { newSeason: true }) }, "🌱 New season") : null)));
 
-  el.append(writtenCard({ type: "plot", id: p.id, label: plotLabel(p) }));
-  el.append(helpCard("plot", p.id, plotLabel(p)));
-  if (isManager()) el.append(sellCard("plot", p.id));
-  el.append(notesCard({ type: "plot", id: p.id, label: plotLabel(p) }));
-  el.append(cropsCard(p, data, () => plotModal(p, land)));
-  const trees = treesCard(p, data.trees);
-  if (trees) el.append(trees);
-  if (plan.planted) el.append(stageCard(plan));
-  else if (p.crop_id) el.append(h("div", { class: "banner" }, `📝 Not sown yet. Set the sowing date (Edit) when you plant ${p.crop_name.toLowerCase()} and the plan will start counting days.`));
-
-  const grid = h("div", { class: "grid cols-2", style: { marginTop: "16px" } });
-  if (plan.planted) el.append(irrigationCard(plan, p, land));
-  el.append(grid);
-  grid.append(weatherCard(plan, land));
-  if (!plan.planted) grid.append(waterCard(plan, p));
-  if (plan.care?.length) grid.append(careCard(plan));
-  if (data.money) grid.append(moneyCard(data.money));
-
-  el.append(fertilizerCard(plan, p, el, method || p.method));
+  const subject = { type: "plot", id: p.id, label: plotLabel(p) };
   const next = await plotRotation(p.id).catch(() => null);
-  if (next) el.append(next);
-  el.append(farmMadeCard(plan));
-  el.append(agentCard(p, advice, data.agent_enabled));
-  el.append(historyCard(p, logs));
+  el.append(sections([
+    ["overview", "Overview", plan.planted ? stageCard(plan) : p.crop_id ? h("div", { class: "banner" }, `📝 Not sown yet. Set the sowing date (Edit) when you plant ${p.crop_name.toLowerCase()} and the plan will start counting days.`) : null,
+      h("div", { class: "grid cols-2" }, weatherCard(plan, land), plan.planted ? null : waterCard(plan, p), plan.care?.length ? careCard(plan) : null), isManager() ? sellCard("plot", p.id) : null],
+    ["care", "Care", plan.planted ? irrigationCard(plan, p, land) : null, fertilizerCard(plan, p, el, method || p.method), farmMadeCard(plan), agentCard(p, advice, data.agent_enabled), helpCard("plot", p.id, plotLabel(p))],
+    ["crops", "Crops", cropsCard(p, data, () => plotModal(p, land)), treesCard(p, data.trees), next],
+    ["work", "Work log", historyCard(p, logs, data.money_entries || [])],
+    ["money", "Money", data.money ? moneyCard(data.money, data.money_entries || []) : null],
+    ["notes", "Notes", notesCard(subject), writtenCard(subject)],
+  ]));
 }
 
 function stageCard(plan) {
@@ -435,12 +422,15 @@ function careCard(plan) {
       h("span", { class: "ico" }, t.level === "alert" ? "⚠️" : t.level === "warn" ? "👉" : "💡"), h("div", null, t.text)))));
 }
 
-function moneyCard(m) {
+function moneyCard(m, entries) {
   const cur = state.farm.currency;
   return h("div", { class: "card" }, h("h2", null, "💰 This plot's money"),
     h("div", { class: "facts" }, fact("Spent", money(m.cost, cur)), fact("Earned", money(m.income, cur)),
       h("div", { class: "fact" }, h("div", { class: "faint small" }, "Net"), h("b", { class: m.net >= 0 ? "pos" : "neg" }, money(m.net, cur)))),
-    h("p", { class: "faint small" }, "Costs from fertilizer, spray and seed entries, and harvest sales, are added here automatically. Add other costs on the Money page and link them to this plot."));
+    h("p", { class: "faint small" }, "Costs from fertilizer, spray and seed entries, and harvest sales, are added here automatically. Add other costs on the Money page and link them to this plot."),
+    entries.length ? h("div", { class: "list" }, entries.slice(0, 50).map((e) => openable(h("div", { class: "item" }, h("div", { class: "main-text" },
+      h("div", { class: "title" }, e.description || label(e.category)), h("div", { class: "meta" }, `${fmtDate(e.date)} · ${label(e.category)}`)),
+      h("b", { class: e.kind === "income" ? "pos" : "neg" }, (e.kind === "income" ? "+" : "−") + money(e.amount_minor, e.currency))), () => moneyView(e)))) : null);
 }
 
 function fertilizerCard(plan, p, el, method) {
@@ -680,7 +670,7 @@ export function logModal(p, type, dose = null) {
   };
 }
 
-function historyCard(p, logs) {
+function historyCard(p, logs, spent) {
   const cur = state.farm.currency;
   const describe = (l) => {
     const d = l.data || {};
@@ -693,20 +683,7 @@ function historyCard(p, logs) {
     logs.length ? h("div", { class: "timeline" }, holdHint(), logs.map((l) => correctable(h("div", { class: "tl", "data-ico": LOG_ICON[l.type] || "📝", style: l.voided_at ? { opacity: ".5", textDecoration: "line-through" } : null },
       h("div", { class: "what" }, label(l.type), h("span", { class: "faint small" }, ` · ${fmtDate(l.date)} · ${l.created_by_name}`)),
       h("div", { class: "small" }, describe(l)),
-      l.voided_at ? h("div", { class: "faint small" }, `Void: ${l.void_reason}`) : null), "plot", l, `${label(l.type)} · ${fmtDate(l.date)}`))) : empty("📜", "Nothing logged yet. Log watering, fertilizer, sprays and harvests to keep the plan up to date."));
-}
-
-// cropsSummary is the small card on the dashboard.
-export async function cropsSummary() {
-  const plots = await api.get(farmPath("/plots"));
-  if (!plots.length) return null;
-  const growing = plots.filter((p) => p.status === "growing");
-  const waterToday = growing.filter((p) => p.water_status === "water_today");
-  const due = growing.reduce((a, p) => a + (p.due_doses || 0), 0);
-  return h("div", { class: "card" }, h("h2", null, "🌱 Crops", h("span", { class: "spacer" }), h("a", { href: "#/crops", class: "small" }, "Open →")),
-    h("div", { class: "facts" }, fact("Growing", String(growing.length)), fact("Water today", String(waterToday.length)), fact("Feeding due", String(due))),
-    h("div", { class: "list", style: { marginTop: "10px" } }, growing.slice(0, 4).map((p) => h("a", { class: "item", href: `#/plot/${p.id}` }, h("span", { class: "ico" }, p.icon),
-      h("div", { class: "main-text" }, h("div", { class: "title" }, `${plotName(p)}`), h("div", { class: "meta" }, `day ${p.day_of_crop} · ${p.stage?.name || ""}`))))));
+      l.voided_at ? h("div", { class: "faint small" }, `Void: ${l.void_reason}`) : null), "plot", l, `${label(l.type)} · ${fmtDate(l.date)}`, spent.filter((m) => m.date === l.date && m.kind !== "income")))) : empty("📜", "Nothing logged yet. Log watering, fertilizer, sprays and harvests to keep the plan up to date."));
 }
 
 // herdName names a species id, or a fish category, for recipe lists.

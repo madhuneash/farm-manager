@@ -65,26 +65,6 @@ internal fun moneyCategories(kind: String, c: QuickContext): List<String> {
     return all.filter { it in own || it == "other" }
 }
 
-/** Whether an urgent task belongs in the strip above this page: on a record's own page only its own, elsewhere all of them. */
-internal fun concerns(page: Page?, task: JSONObject): Boolean = when (page) {
-    is Page.Animal -> page.id
-    is Page.Batch -> page.id
-    is Page.Plant -> page.id
-    is Page.Plot -> page.id
-    is Page.Hive -> page.id
-    is Page.Store -> page.id
-    is Page.FeedItem -> page.id
-    is Page.Place -> page.id
-    is Page.Places -> page.species?.let { "" }
-    is Page.Planner -> ""
-    is Page.Breeding -> ""
-    is Page.Improve -> if (page.what == Improve.NextCrop) page.arg else ""
-    is Page.Vaccines -> page.subject?.substringAfter('|') ?: page.species?.let { "" }
-    is Page.PastTrees -> page.plot.ifEmpty { null }
-    is Page.Help -> page.id.takeIf { page.type.isNotEmpty() }
-    else -> null
-}?.let { it == task.s("subject_id") && it.isNotEmpty() } ?: true
-
 /**
  * The vaccines for one kind of animal ([species] null: every kind). With a [subject] ("animal|id" or "batch|id"), its own
  * schedule: the farm's vaccines for its kind and sex, with what was changed for it in their place and what only it gets at the end.

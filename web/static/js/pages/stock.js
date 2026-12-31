@@ -1,12 +1,12 @@
 // Feed and stock: what's in store, how fast it's used and how many days are left.
 
 import { api } from "../api.js";
-import { h, modal, field, formData, busy, toast, today, toMinor, empty, label, money, fmtDate, confirmBox } from "../ui.js";
+import { h, modal, field, formData, busy, toast, today, toMinor, empty, label, money, fmtDate, confirmBox, sections } from "../ui.js";
 import { farmPath, species, enabledSpecies, isManager, cur } from "../state.js";
 import { rerender } from "../app.js";
 import { feedSuggestions } from "./feed.js";
 import { writtenCard } from "./written.js";
-import { holdable, minorText } from "./correct.js";
+import { holdable, openable, entryView, holdHint, minorText } from "./correct.js";
 import { upcomingSwitches, diyFeeds } from "./growth.js";
 
 export async function stockPage(el) {
@@ -16,22 +16,12 @@ export async function stockPage(el) {
     h("div", null, h("h1", null, "🌾 Feed & stock"), h("p", { class: "sub" }, "Buying adds stock (and the cost); daily use takes it away. The app warns before you run out.")),
     isManager() ? h("button", { class: "btn primary", onclick: () => itemModal() }, "＋ Add item") : null));
 
-  if (!items.length) {
-    el.append(h("div", { class: "card" }, empty("🌾", "Add your feeds and medicines to track stock.")));
-    await upcomingSwitches(el);
-    await feedSuggestions(el);
-    await diyFeeds(el);
-    return;
-  }
-  const feeds = items.filter((it) => byId[it.id]);
-  if (feeds.length) {
-    el.append(h("h2", { class: "section-title" }, "🌾 Feed"));
-    el.append(h("div", { class: "grid cols-2 stagger" }, feeds.map((it) => feedCard(byId[it.id]))));
-  }
-  await upcomingSwitches(el);
-  const rest = items.filter((it) => !byId[it.id]);
-  if (rest.length) el.append(h("h2", { class: "section-title" }, "📦 Other stock"));
-  el.append(h("div", { class: "grid cols-3 stagger" }, rest.map((it) => {
+  const feeds = items.filter((it) => byId[it.id]), rest = items.filter((it) => !byId[it.id]);
+  const plans = h("div"), grow = h("div");
+  await Promise.all([upcomingSwitches(plans).then(() => feedSuggestions(plans)), diyFeeds(grow)]);
+  el.append(sections([
+    ["feed", "Feed", feeds.length ? h("div", { class: "grid cols-2 stagger" }, feeds.map((it) => feedCard(byId[it.id]))) : items.length ? null : h("div", { class: "card" }, empty("🌾", "Add your feeds and medicines to track stock."))],
+    ["other", "Other stock", rest.length ? h("div", { class: "grid cols-3 stagger" }, rest.map((it) => {
     const days = it.days_left;
     const pct = days == null ? (it.on_hand > 0 ? 100 : 0) : Math.min(100, (days / Math.max(30, it.low_days_threshold * 3)) * 100);
     const sp = it.species_id ? species(it.species_id) : null;
@@ -45,9 +35,10 @@ export async function stockPage(el) {
       h("div", { class: "actions" },
         h("button", { class: "btn small", onclick: () => moveModal(it, "out") }, "➖ Use"),
         h("button", { class: "btn small primary", onclick: () => moveModal(it, "in") }, "➕ Bought / received"), notesButton(it), editButton(it)));
-  })));
-  await feedSuggestions(el);
-  await diyFeeds(el);
+  })) : null],
+    ["advice", "What to feed", plans.childElementCount ? plans : null],
+    ["grow", "Grow your own", grow.childElementCount ? grow : null],
+  ]));
 }
 
 const notesButton = (it) => h("button", { class: "btn small", onclick: () => modal({ title: it.name, icon: "📝", body: writtenCard({ type: "stock", id: it.id, label: it.name }) }) }, "📝 Notes");
@@ -243,12 +234,14 @@ function recentMoves(t) {
   const moves = t.recent_moves || [];
   if (!moves.length) return null;
   return h("details", { class: "more" }, h("summary", null, "🕘 Bought and used"),
-    isManager() ? h("p", { class: "hint" }, "Hold or right-click an entry to change or delete it.") : null,
+    holdHint(),
     h("div", { class: "list" }, moves.map((mv) => {
       const row = h("div", { class: "item" }, h("span", { class: "ico" }, mv.direction === "in" ? "➕" : "➖"), h("div", { class: "main-text" },
         h("div", { class: "title" }, mv.direction === "in" ? `Bought ${qtyText(mv.qty)} ${t.unit}${mv.kg ? ` (${qtyText(mv.kg)} kg)` : ""}` : `Used ${amount(t, mv.qty)}`),
         h("div", { class: "meta" }, [fmtDate(mv.date), mv.who, mv.cost_minor ? money(mv.cost_minor, cur()) : "", mv.note].filter(Boolean).join(" · "))));
-      return isManager() ? holdable(row, () => moveModal(t, mv.direction, mv)) : row;
+      const change = isManager() ? () => moveModal(t, mv.direction, mv) : null;
+      const view = () => entryView({ title: row.querySelector(".title").textContent, notes: mv.note, change, lines: [["Day", fmtDate(mv.date)], ["Feed", t.name], ["For", mv.who], ["Cost", mv.cost_minor ? money(mv.cost_minor, cur()) : ""]] });
+      return change ? holdable(row, change, view) : openable(row, view);
     })));
 }
 

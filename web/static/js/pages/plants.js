@@ -3,7 +3,7 @@
 // a searchable care guide anyone can read, and identification from a photo through the local agent.
 
 import { api, newId, postQueued } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, nameAndCode } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, nameAndCode, sections } from "../ui.js";
 import { state, farmPath, isManager, cur, enabledSpecies } from "../state.js";
 import { notesCard } from "./notes.js";
 import { writtenCard } from "./written.js";
@@ -167,10 +167,7 @@ export async function houseplantProfile(el, id) {
       isManager() && p.status === "active" ? h("button", { class: "btn", onclick: () => propModal(null, book, p) }, "🌱 Take cuttings") : null,
       isManager() ? h("button", { class: "btn", onclick: () => plantModal(p, book) }, "✏️ Edit") : null)));
   if (p.status === "active") el.append(soldWaiting("houseplant", p.id));
-  el.append(writtenCard({ type: "houseplant", id: p.id, label: p.nickname || p.name }));
-  if (p.status === "active") el.append(helpCard("houseplant", p.id, p.nickname || p.name));
-  if (p.status === "active" && isManager()) el.append(sellCard("houseplant", p.id));
-  if (p.status === "active") el.append(notesCard({ type: "houseplant", id: p.id, label: p.nickname || p.name }));
+  const subject = { type: "houseplant", id: p.id, label: p.nickname || p.name }, alive = p.status === "active";
 
   if (s) {
     const tile = (ico, title, main, sub, cls = "") => h("div", { class: "care-tile " + cls }, h("div", { class: "care-ico" }, ico), h("div", null, h("div", { class: "lbl" }, title), h("div", { class: "care-main" }, main), h("div", { class: "faint small" }, sub)));
@@ -182,18 +179,20 @@ export async function houseplantProfile(el, id) {
       tile("🪴", "Repot", s.repot_status === "due" ? "Due" : s.repot_due ? fmtDate(s.repot_due) : "—", g?.repot_years ? `every ${g.repot_years} year${g.repot_years > 1 ? "s" : ""}` : "", s.repot_status === "due" ? "due" : ""),
       tile(s.light_match === "good" ? "🌤️" : "⚠️", "Light", LIGHT_SHORT[p.light || g?.light] || "—", s.light_match === "good" ? "suits it" : s.light_match === "too_dark" ? "too dark" : "too bright", s.light_match !== "good" ? "due" : "")));
 
-    el.append(h("div", { class: "grid cols-2", style: { marginTop: "16px" } },
-      h("div", { class: "card" }, h("h2", null, "📅 Care now"), h("p", { class: "faint small" }, s.season_note),
-        h("h3", null, "💧 Watering"), h("p", { class: "small" }, s.water_note),
-        h("h3", null, "🧪 Feeding"), h("p", { class: "small" }, s.feed_note),
-        h("h3", null, "🌤️ Light"), h("p", { class: "small" }, s.light_note),
-        s.tips?.length ? [h("h3", null, "💡 Tips"), h("ul", { class: "small tips" }, s.tips.map((t) => h("li", null, t)))] : null),
-      h("div", { class: "stack" }, g ? guideFacts(g, book) : null, historyCard(p, data.logs))));
   } else {
-    el.append(h("div", { class: "card" }, h("p", { class: "muted" }, p.status === "gone" ? "This plant is marked as gone." : "There's no care guide for this plant. Identify it from a photo to get one, or pick it from the list in Edit."),
-      historyCard(p, data.logs)));
+    el.append(h("div", { class: "card" }, h("p", { class: "muted" }, p.status === "gone" ? "This plant is marked as gone." : "There's no care guide for this plant. Identify it from a photo to get one.")));
   }
-  if (g) el.append(guideDetails(g, book));
+  el.append(sections([
+    ["care", "Care", s ? h("div", { class: "card" }, h("h2", null, "📅 Care now"), h("p", { class: "faint small" }, s.season_note),
+      h("h3", null, "💧 Watering"), h("p", { class: "small" }, s.water_note),
+      h("h3", null, "🧪 Feeding"), h("p", { class: "small" }, s.feed_note),
+      h("h3", null, "🌤️ Light"), h("p", { class: "small" }, s.light_note),
+      s.tips?.length ? [h("h3", null, "💡 Tips"), h("ul", { class: "small tips" }, s.tips.map((t) => h("li", null, t)))] : null) : null,
+      alive ? helpCard("houseplant", p.id, subject.label) : null, alive && isManager() ? sellCard("houseplant", p.id) : null],
+    ["history", "History", historyCard(p, data.logs)],
+    ["guide", "Plant guide", g ? [guideFacts(g, book), guideDetails(g, book)] : null],
+    ["notes", "Notes", alive ? notesCard(subject) : null, writtenCard(subject)],
+  ]));
 }
 
 function guideFacts(g, book) {
@@ -539,16 +538,4 @@ function idResult(r, book) {
     h("ul", { class: "small" }, res.sources.map((s) => h("li", null, h("a", { href: s.url, target: "_blank", rel: "noopener noreferrer" }, s.title || s.url))))));
   wrap.append(h("p", { class: "faint small", style: { marginTop: "8px" } }, `${fmtDate(r.created_at.slice(0, 10))}${res.model ? " · " + res.model : ""} · AI identification can be wrong: check before you rely on it, especially for pet safety.`));
   return wrap;
-}
-
-// plantsSummary is the small card on the dashboard.
-export async function plantsSummary() {
-  const data = await api.get(farmPath("/houseplants"));
-  const active = data.plants.filter((p) => p.status === "active");
-  if (!active.length && !data.propagations.length) return null;
-  const water = active.filter((p) => p.schedule?.water_status === "due" || p.schedule?.water_status === "unknown");
-  return h("div", { class: "card" }, h("h2", null, "🪴 House plants", h("span", { class: "spacer" }), h("a", { href: "#/plants", class: "small" }, "Open →")),
-    h("div", { class: "facts" }, fact("Plants", String(active.length)), fact("Check water", String(water.length)), fact("Feeding due", String(active.filter((p) => p.schedule?.feed_status === "due").length))),
-    water.length ? h("div", { class: "list", style: { marginTop: "10px" } }, water.slice(0, 5).map((p) => h("a", { class: "item", href: `#/houseplant/${p.id}` }, h("span", { class: "ico" }, p.icon),
-      h("div", { class: "main-text" }, h("div", { class: "title" }, p.nickname || p.name), h("div", { class: "meta" }, p.room || p.code))))) : h("p", { class: "muted small", style: { marginTop: "8px" } }, "✅ Nothing to water today."));
 }

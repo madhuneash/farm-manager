@@ -367,8 +367,3 @@ async function draftModal(d) {
   }, "✅ Saved");
 }
 
-// doingCard, for the dashboard: how the farm is doing, one click from each answer.
-export const doingCard = () => h("div", { class: "card" }, h("h2", null, "📈 How your farm is doing"), h("div", { class: "list" }, [["weekly", "📊", "Weekly report", "What went well, what didn't, and what to do next."], ["warnings", "🚨", "Early warnings", "Eggs, milk or feed below the usual."], ["animal-weather", "🌦️", "Weather for animals", "Heat, rain and cold in the days ahead."],
-  ...(isManager() ? [["earners", "🏆", "What earns most", "Which to keep, breed from or sell."], ["orders", "📦", "Orders and dues", "Who ordered what, and who owes you."]] : [])].map(([path, ico, title, meta]) =>
-  h("a", { class: "item", href: "#/" + path }, h("span", { class: "ico" }, ico), h("div", { class: "main-text" }, h("div", { class: "title" }, title), h("div", { class: "meta" }, meta))))),
-  h("button", { class: "btn primary", style: { marginTop: "12px" }, onclick: sayModal }, "🎤 Say what you did"));

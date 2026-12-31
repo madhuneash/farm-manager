@@ -1,35 +1,47 @@
-// Correcting history: hold (or right-click) a past entry to change its day, numbers and notes, or to delete it. The
+// History: tap a past entry to see all of it; hold (or right-click) it to change its day, numbers and notes, or to delete it. The
 // engine puts what followed from the entry right too: head counts, stock, money and due dates.
 
 import { api } from "../api.js";
-import { h, modal, field, formData, busy, toast, today, label, toMinor, currencyDigits, confirmBox } from "../ui.js";
+import { h, modal, field, formData, busy, toast, today, label, money, fmtDate, toMinor, currencyDigits, confirmBox } from "../ui.js";
 import { farmPath, isManager, cur } from "../state.js";
 import { rerender } from "../app.js";
 
 const HOLD_MS = 500;
 
-// holdable makes a row open something when it is held, right-clicked, or chosen with the keyboard (Enter).
-export function holdable(row, open) {
-  let timer, x = 0, y = 0;
+// holdable makes a row open something when it is held or right-clicked, and view when it is tapped or chosen with the
+// keyboard (Enter). Without a view, Enter opens it too.
+export function holdable(row, open, view = null) {
+  let timer, x = 0, y = 0, held = false;
   const stop = () => { clearTimeout(timer); row.classList.remove("holding"); };
   row.classList.add("holdable");
   row.tabIndex = 0;
-  row.title = "Hold or right-click to change or delete";
+  row.title = view ? "Click to open. Hold or right-click to change or delete" : "Hold or right-click to change or delete";
   row.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || e.target.closest("a, button, input")) return;
-    x = e.clientX; y = e.clientY;
+    x = e.clientX; y = e.clientY; held = false;
     row.classList.add("holding");
-    timer = setTimeout(() => { stop(); open(); }, HOLD_MS);
+    timer = setTimeout(() => { stop(); held = true; open(); }, HOLD_MS);
   });
   row.addEventListener("pointermove", (e) => { if (Math.hypot(e.clientX - x, e.clientY - y) > 8) stop(); });
   for (const ev of ["pointerup", "pointerleave", "pointercancel"]) row.addEventListener(ev, stop);
   row.addEventListener("contextmenu", (e) => { if (e.target.closest("a")) return; e.preventDefault(); stop(); open(); });
-  row.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === row) { e.preventDefault(); open(); } });
+  row.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === row) { e.preventDefault(); (view || open)(); } });
+  if (view) row.addEventListener("click", (e) => { if (!held && !e.target.closest("a, button, input")) view(); });
+  return row;
+}
+
+// openable is a row that can only be read.
+export function openable(row, view) {
+  row.classList.add("holdable");
+  row.tabIndex = 0;
+  row.title = "Click to open";
+  row.addEventListener("click", (e) => { if (!e.target.closest("a, button, input")) view(); });
+  row.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === row) { e.preventDefault(); view(); } });
   return row;
 }
 
 export function holdHint(rows = 1) {
-  return isManager() && rows ? h("p", { class: "hint" }, "Hold or right-click an entry to change or delete it.") : null;
+  return rows ? h("p", { class: "hint" }, isManager() ? "Tap an entry to open it. Hold or right-click it to change or delete it." : "Tap an entry to open it.") : null;
 }
 
 // What the engine works out by itself or can't change afterwards.
@@ -84,6 +96,35 @@ export function entryChanges(fields, data, typed) {
   return out;
 }
 
+// entryLines is everything a saved entry holds, as a name and a value each, without the engine's own bookkeeping.
+const INNER = new Set(["undo", "created", "unit", "unit_g", "tree_key", "replanted_key", "notes", "note"]);
+export function entryLines(kind, e) {
+  const d = e.data || {}, out = [["Day", fmtDate(e.date)]];
+  if (kind === "store" && e.qty_kg > 0) out.push(["How many kg", String(e.qty_kg)]);
+  for (const k of Object.keys(d).filter((k) => !INNER.has(k) && !k.startsWith("_") && !k.endsWith("_id")).sort((a, b) => (b === "qty") - (a === "qty"))) {
+    const v = d[k];
+    const said = typeof v === "boolean" ? (v ? "Yes" : "No") : typeof v === "number" ? (k.endsWith("_minor") ? (v ? money(v, cur()) : "") : k === "qty" && d.unit ? `${v.toLocaleString()} ${d.unit}` : v.toLocaleString())
+      : typeof v !== "string" ? "" : /^\d{4}-\d{2}-\d{2}$/.test(v) ? fmtDate(v) : v.replace(/_/g, " ");
+    if (said) out.push([k === "qty_kg" && d.unit ? "Weight of all of it (kg)" : NAMES[k] || label(k), said]);
+  }
+  if (d.unit && d.unit_g > 0 && !WEIGHTS.includes(d.unit)) out.push(["One weighs about", `${d.unit_g / 1000} kg`]);
+  return out;
+}
+
+// entryView shows one saved entry in full. costs are money entries of the same day and place; change opens it for correction.
+export function entryView({ title, lines, notes = "", by = "", costs = [], change = null }) {
+  const row = (k, v) => h("div", { class: "row between entry-line" }, h("span", { class: "muted" }, k), h("b", null, v));
+  const m = modal({ title, icon: "📋", body: h("div", null, lines.filter(([, v]) => v).map(([k, v]) => row(k, v)),
+    notes ? h("p", null, notes) : null,
+    costs.length ? h("div", null, h("h3", { style: { margin: "14px 0 4px" } }, "Costs on this day"), costs.map((c) => row(c.description || label(c.category), money(c.amount_minor, c.currency)))) : null,
+    by ? h("p", { class: "faint small" }, `Recorded by ${by}`) : null,
+    h("div", { class: "modal-foot" }, change ? h("button", { type: "button", class: "btn", onclick: () => { m.close(); change(); } }, "✏️ Change or delete") : null,
+      h("button", { type: "button", class: "btn primary", onclick: () => m.close() }, "Close"))) });
+}
+
+export const moneyView = (m) => entryView({ title: { setup: "Setup cost", income: "Money received" }[m.kind] || "Running cost", notes: m.description, by: m.created_by_name,
+  lines: [["Day", fmtDate(m.date)], ["Amount", money(m.amount_minor, m.currency)], ["Category", label(m.category)], ["For", m.link_label]] });
+
 const PATHS = { event: "events", plot: "plot-logs", hive: "hive-logs", store: "store-logs", houseplant: "houseplant-logs" };
 
 // correctModal changes or deletes one saved entry. kind is event, plot, hive, store or houseplant.
@@ -131,7 +172,9 @@ export function correctModal(kind, e, title, after = rerender) {
   });
 }
 
-// correctable makes a history row open its entry, for owners and managers, unless it was deleted already.
-export function correctable(row, kind, e, title) {
-  return isManager() && !e.voided_at && !(kind === "hive" && e.type === "split") ? holdable(row, () => correctModal(kind, e, title)) : row;
+// correctable makes a history row open its entry; owners and managers can also change it, unless it was deleted already.
+export function correctable(row, kind, e, title, costs = []) {
+  const change = isManager() && !e.voided_at && !(kind === "hive" && e.type === "split") ? () => correctModal(kind, e, title) : null;
+  const view = () => entryView({ title, lines: entryLines(kind, e), notes: e.notes || e.data?.notes || e.data?.note, by: e.created_by_name, costs, change });
+  return change ? holdable(row, change, view) : openable(row, view);
 }

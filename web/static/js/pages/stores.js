@@ -2,7 +2,7 @@
 // and fodder stores (silage, hay, straw, cut green fodder) with how long they last for the farm's animals.
 
 import { api, newId, postQueued } from "../api.js";
-import { h, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, callName, nameAndCode } from "../ui.js";
+import { h, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, callName, nameAndCode, sections } from "../ui.js";
 import { farmPath, isManager, cur } from "../state.js";
 import { notesCard } from "./notes.js";
 import { writtenCard } from "./written.js";
@@ -98,10 +98,8 @@ export async function storeProfile(el, id) {
   if (x.next_turn && x.next_turn <= today()) todo.push("🔄 Time to turn the heap so air gets in.");
   if (compost && x.stage === "ready") todo.push("🧺 It should be ready: dark, crumbly and smelling of earth. Stop watering a few days before, then harvest.");
   if (todo.length) el.append(h("div", { class: "card warn-card" }, todo.map((t) => h("p", null, t))));
-  el.append(writtenCard({ type: "store", id: x.id, label: nameAndCode(x) }));
-  if (open) el.append(notesCard({ type: "store", id: x.id, label: nameAndCode(x) }));
-
-  el.append(h("div", { class: "grid cols-2", style: { marginTop: "16px" } },
+  const subject = { type: "store", id: x.id, label: nameAndCode(x) };
+  el.append(sections([["overview", "Overview", h("div", { class: "grid cols-2" },
     h("div", { class: "card" }, h("h2", null, "📋 Details"),
       h("div", { class: "facts" },
         fact(compost ? "Started" : "Made or brought in", `${fmtDate(x.started_on)} (${x.age_days} days ago)`),
@@ -114,8 +112,7 @@ export async function storeProfile(el, id) {
     h("div", { class: "card" }, h("h2", null, compost ? "🧺 Compost" : "⚖️ Stock"),
       h("div", { class: "facts" },
         fact(compost ? "Harvested" : "Made, bought or added", kg(x.made_kg)), fact("Used", kg(x.used_kg)), fact("Sold", kg(x.sold_kg)),
-        fact("Spoilt", kg(x.spoilt_kg)), fact("Left", kg(x.left_kg)), !compost ? fact("Used a day (last 2 weeks)", kg(x.use_per_day_kg)) : null), soldWaiting("store", x.id))));
-  el.append(historyCard(data.logs));
+        fact("Spoilt", kg(x.spoilt_kg)), fact("Left", kg(x.left_kg)), !compost ? fact("Used a day (last 2 weeks)", kg(x.use_per_day_kg)) : null), soldWaiting("store", x.id)))], ["history", "History", historyCard(data.logs)], ["notes", "Notes", open ? notesCard(subject) : null, writtenCard(subject)]]));
 }
 
 function historyCard(logs) {

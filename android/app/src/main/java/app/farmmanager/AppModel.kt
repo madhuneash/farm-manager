@@ -52,6 +52,10 @@ sealed class Page {
     /** One part of the alerts; opened from a notice, the one it was about comes first, with its details. */
     data class Alerts(val part: AlertPart, val first: String = "") : Page()
     data object Feed : Page()
+    /** Every cost and income of the last twelve months, or only one [kind]. */
+    data class Money(val kind: String = "") : Page()
+    /** Every page of the app, group by group. */
+    data object All : Page()
     data class FeedItem(val id: String) : Page()
     /** The farm's vaccines; opened from a kind of animal, only that kind's, and from one animal or flock ("batch|id"), its own schedule. */
     data class Vaccines(val species: String? = null, val subject: String? = null, val label: String = "") : Page()
@@ -106,7 +110,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var species by mutableStateOf<String?>(null) // the Animals tab's chosen species, null for all
     var stores by mutableStateOf<JSONObject?>(null) // compost beds, fodder stores and the fodder budget (the Crops tab)
     var cropsView by mutableStateOf("plots") // the Crops tab shows plots, house plants or compost
-    var feedView by mutableStateOf("feed") // the Feed tab shows bought feeds or fodder
+    var feedView by mutableStateOf("feed") // the Feed tab shows bought feeds, fodder, or feed to grow ("grow")
     var planning by mutableStateOf<JSONObject?>(null) // the farm plans kept, and what the next months hold
     var apiary by mutableStateOf<JSONObject?>(null) // the beehives and the apiary's figures (the Animals tab's Bees)
     var past by mutableStateOf(false) // the Animals tab lists animals no longer on the farm: sold, died, removed
@@ -567,6 +571,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             is Page.ShopOrder -> detail = JSONObject(a.shop("GET", f.id, "/orders/${p.id}"))
             is Page.Reminders -> detailNotes = notesFor(a, "", "", "all")
             is Page.Alerts -> detail = JSONObject().put("alerts", a.healthAlerts(f.id).getJSONArray("alerts")).put("benefits", a.healthBenefits(f.id).getJSONArray("benefits"))
+            is Page.Money -> { val from = moneyFrom(dashboard); detail = JSONObject().put("from", from).put("entries", a.getArray("/api/farms/${f.id}/money?from=$from")) }
             is Page.Feed -> detail = a.getObject("/api/farms/${f.id}/feed")
             is Page.FeedItem -> loadFeedTracks(a)
             is Page.PastTrees -> detail = a.getObject("/api/farms/${f.id}/lost-trees")

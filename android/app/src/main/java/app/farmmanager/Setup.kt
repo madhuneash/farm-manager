@@ -114,10 +114,8 @@ fun LandCard(m: AppModel) {
         val left = landLeft(land)
         if (left == null) Text(t("Set how much land you have, and the app keeps count of what is left as you add plots."), color = Muted, fontSize = 14.sp)
         else {
-            Field(t("Total land"), m.area(total))
-            Field(t("In plots"), m.area(total - left))
-            Field(t("Left to use"), m.area(left))
-            Spacer(Modifier.height(6.dp))
+            Text(t("%s of %s in plots").format(m.area(total - left), m.area(total)), fontWeight = FontWeight.SemiBold)
+            Text(t("%s left to use").format(m.area(left)), fontSize = 13.sp, color = Muted, modifier = Modifier.padding(bottom = 6.dp))
             LinearProgressIndicator(progress = { ((total - left) / total).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
             if (landFull(land)) Text("✅ " + t("The total land area is exhausted: every part is in a plot."), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
         }

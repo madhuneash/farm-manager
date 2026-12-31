@@ -100,6 +100,7 @@ fun StoreDetail(m: AppModel) {
     val open = x.s("stage") != "closed"
     val currency = m.farm?.currency ?: "INR"
     var section by rememberSaveable(x.s("id")) { mutableStateOf("Overview") }
+    val subject = NoteSubject("store", x.s("id"), listOf(x.s("name"), x.s("code")).filter { it.isNotEmpty() }.joinToString(" · "))
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Header(x.s("icon"), callName(x),
@@ -118,15 +119,16 @@ fun StoreDetail(m: AppModel) {
                 GhostButton({ log = if (compost) "use" else "add" }, contentPadding = pad) { ButtonText("📝 " + t("Log")) }
             }
             SoldWaiting(m, "store", x.s("id"))
-            if (open) NotesPanel(m, NoteSubject("store", x.s("id"), listOf(x.s("name"), x.s("code")).filter { it.isNotEmpty() }.joinToString(" · ")))
             val names = listOf("Overview", notesTab(m))
             Sections(names, names.first { it.startsWith(section) }) { section = it.substringBefore(" (") }
         }
         if (section == "Notes") {
-            writtenSection(m, NoteSubject("store", x.s("id"), listOf(x.s("name"), x.s("code")).filter { it.isNotEmpty() }.joinToString(" · ")), x.s("notes"))
+            if (open) item { NotesPanel(m, subject) }
+            writtenSection(m, subject, x.s("notes"))
             return@LazyColumn
         }
         item {
+            if (open) NotesPanel(m, subject, ifAny = true)
             Panel(t("Details")) {
                 Field(t(if (compost) "Started" else "Made or brought in"), shortDay(x.s("started_on")) + " · " + t("%d days ago").format(x.optInt("age_days")))
                 Field(t("Ready"), x.s("ready_on").ifEmpty { null }?.let { shortDay(it) } ?: t("at once"))
@@ -134,7 +136,6 @@ fun StoreDetail(m: AppModel) {
                 if (compost && x.optDouble("worms_kg") > 0) Field(t("Worms"), kgs(x.optDouble("worms_kg")))
                 if (compost) Field(t("Last watered"), x.s("last_water").ifEmpty { null }?.let { shortDay(it) } ?: "—")
                 if (x.s("next_turn").isNotEmpty()) Field(t("Turn next"), shortDay(x.s("next_turn")))
-                if (x.s("notes").isNotEmpty()) Text(x.s("notes"), fontSize = 13.sp)
             }
             Panel(t(if (compost) "Compost" else "Stock")) {
                 Field(t(if (compost) "Harvested" else "Made, bought or added"), kgs(x.optDouble("made_kg")))

@@ -1,9 +1,10 @@
 // Money: setup costs, running costs and income; profit per species; investment and payback.
 
 import { api, postQueued } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate, empty, promptBox, countMoney, nameAndCode } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate, empty, sections, tools, promptBox, countMoney, nameAndCode } from "../ui.js";
 import { state, farmPath, species, enabledSpecies, isManager, moneyFor, cur } from "../state.js";
-import { rerender } from "../app.js";
+import { rerender, query } from "../app.js";
+import { openable, moneyView } from "./correct.js";
 
 const KIND_ICON = { setup: "🏗️", running: "🔁", income: "💵" };
 
@@ -20,7 +21,7 @@ function periodRange(p) {
 }
 
 export async function moneyPage(el) {
-  let period = sessionStorage.getItem("fm.period") || "year";
+  let period = query().get("period") || sessionStorage.getItem("fm.period") || "12m", kind = query().get("kind") || "", shown = false;
   const c = cur();
   const body = h("div", { class: "stack" });
   const csv = h("a", { class: "btn", download: "" }, "⬇️ Export CSV");
@@ -28,10 +29,11 @@ export async function moneyPage(el) {
     [["month", "This month"], ["year", "This year"], ["12m", "Last 12 months"], ["last_year", "Last year"], ["all", "All time"]].map(([v, l]) => h("option", { value: v, selected: v === period }, l)));
 
   el.append(h("div", { class: "page-head" },
-    h("div", null, h("h1", null, "💰 Money"), h("p", { class: "sub" }, `Setup costs, running costs and income in ${c}. Profit per species.`)),
+    h("div", null, h("h1", null, "💰 Money"), h("p", { class: "sub" }, `What came in, what went out and what is left, in ${c}.`)),
     h("div", { class: "row" }, periodSel,
       csv,
-      h("button", { class: "btn primary", onclick: () => addMoneyModal() }, "＋ Add entry"))), body);
+      h("button", { class: "btn primary", onclick: () => addMoneyModal() }, "＋ Add entry"))),
+    h("div", { class: "page-tools" }, tools([["🏆", "What earns most", "#/earners"], ["🏷️", "Selling prices", "#/market"], ["📦", "Orders & dues", "#/orders"], ["👷", "Workers & wages", "#/workers"]])), body);
 
   async function load() {
     const [from, to] = periodRange(period);
@@ -46,19 +48,20 @@ export async function moneyPage(el) {
     const tiles = [
       ["Income", rep.totals.income, "income", "💵"],
       ["Running costs", rep.totals.running, "cost", "🔁"],
-      ["Depreciation", rep.totals.depreciation, "cost", "📉"],
       ["Profit", rep.totals.profit, rep.totals.profit >= 0 ? "income" : "cost", "📈"],
-      ["Setup spent (period)", rep.totals.setup, "", "🏗️"],
     ];
     const stats = h("div", { class: "stats stagger" }, tiles.map(([l, v, cls, ico]) => {
-      const n = h("div", { class: "num" });
+      const n = h("div", { class: "num" }), only = { "Income": "income", "Running costs": "running", "Profit": "" }[l];
       countMoney(n, v, c);
-      return h("div", { class: "stat money " + cls }, h("span", { class: "big-ico", style: { fontSize: "1.5rem" } }, ico), n, h("div", { class: "lbl" }, l));
+      const see = only == null ? null : (e) => { e.preventDefault(); kind = only; drawEntries(); parts.querySelectorAll('[role="tab"]')[1].click(); parts.scrollIntoView({ block: "start" }); };
+      return h(see ? "a" : "div", { class: "stat money " + cls, href: see ? "#/money" : null, onclick: see }, h("span", { class: "big-ico", style: { fontSize: "1.5rem" } }, ico), n, h("div", { class: "lbl" }, l));
     }));
 
     const payback = h("div", { class: "card" }, h("h2", null, "🏗️ Investment and payback"),
       h("div", { class: "facts" },
         h("div", { class: "fact" }, h("div", { class: "k" }, "Total invested (all time)"), h("div", { class: "v" }, fmt(rep.investment))),
+        h("div", { class: "fact" }, h("div", { class: "k" }, "One-time costs in this period"), h("div", { class: "v" }, fmt(rep.totals.setup))),
+        h("div", { class: "fact" }, h("div", { class: "k" }, "Depreciation in this period"), h("div", { class: "v" }, fmt(rep.totals.depreciation))),
         h("div", { class: "fact" }, h("div", { class: "k" }, "Net so far (all time)"), h("div", { class: "v " + (rep.cumulative_net >= 0 ? "pos" : "neg") }, fmt(rep.cumulative_net))),
         h("div", { class: "fact" }, h("div", { class: "k" }, "Monthly profit (recent)"), h("div", { class: "v " + (rep.avg_monthly_net >= 0 ? "pos" : "neg") }, fmt(rep.avg_monthly_net))),
         h("div", { class: "fact" }, h("div", { class: "k" }, "Payback"), h("div", { class: "v" },
@@ -92,17 +95,27 @@ export async function moneyPage(el) {
             h("div", { class: "hbar" }, h("span", { style: { width: `${(v / max) * 100}%`, background: k === "income" ? "var(--income)" : k === "running" ? "var(--cost)" : "var(--info)" } })))));
       }).filter(Boolean));
 
-    const list = h("div", { class: "card" }, h("h2", null, `📒 Entries (${entries.filter((e) => !e.voided_at).length})`),
-      entries.length ? h("div", { class: "table-wrap" }, h("table", null,
+    // The transactions themselves, all of them or one kind.
+    const list = h("div", { class: "card" });
+    const drawEntries = () => {
+      const rows = entries.filter((e) => !kind || e.kind === kind), kept = rows.filter((e) => !e.voided_at);
+      const sum = kept.reduce((n, e) => n + (e.kind === "income" ? e.amount_minor : -e.amount_minor), 0);
+      clear(list).append(h("div", { class: "row between" }, h("h2", { style: { margin: 0 } }, `📒 Transactions (${kept.length})`), h("b", { class: sum < 0 ? "neg" : "pos" }, (sum < 0 ? "−" : "+") + fmt(Math.abs(sum)))),
+        h("div", { class: "chips", style: { margin: "12px 0" } }, [["", "All"], ["running", "Running costs"], ["income", "Income"], ["setup", "One-time costs"]].map(([k, l]) =>
+          h("button", { type: "button", class: "chip" + (k === kind ? " on" : ""), "aria-pressed": String(k === kind), onclick: () => { kind = k; drawEntries(); } }, l))),
+        kind || !kept.some((e) => e.kind === "setup") ? "" : h("p", { class: "hint" }, "One-time costs, such as buying animals or building sheds, are in this list but not in Profit."),
+        rows.length ? h("div", { class: "table-wrap" }, h("table", null,
         h("thead", null, h("tr", null, ["Date", "", "Category", "For", "Description", "Amount", ""].map((t, i) => h("th", { class: i === 5 ? "num" : "" }, t)))),
-        h("tbody", null, entries.map((m) => h("tr", { class: m.voided_at ? "voided" : "" },
+        h("tbody", null, rows.map((m) => openable(h("tr", { class: m.voided_at ? "voided" : "" },
           h("td", null, fmtDate(m.date)), h("td", { title: m.kind }, KIND_ICON[m.kind]), h("td", null, label(m.category)),
           h("td", null, m.link_type === "animal" || m.link_type === "batch" || m.link_type === "plot" ? h("a", { href: `#/${m.link_type}/${m.link_id}` }, m.link_label) :
             m.link_type === "species" ? `${species(m.link_id).icon} ${species(m.link_id).name}` : m.link_label),
           h("td", null, m.description || "—", m.useful_life_years ? h("div", { class: "faint" }, `lasts ${m.useful_life_years} years`) : null),
           h("td", { class: "num " + (m.kind === "income" ? "pos" : "neg") }, (m.kind === "income" ? "+" : "−") + fmt(m.amount_minor)),
-          h("td", null, !m.voided_at && !m.source_event_id ? h("button", { class: "btn ghost small", title: "Void", onclick: () => voidEntry(m) }, "↩︎") : null)))))) :
-        empty("📒", "No entries yet. Add your setup costs (sheds, ponds, equipment) first, then running costs and income."));
+          h("td", null, !m.voided_at && !m.source_event_id ? h("button", { class: "btn ghost small", title: "Void", onclick: () => voidEntry(m) }, "↩︎") : null)), () => moneyView(m)))))) :
+        empty("📒", entries.length ? "Nothing of this kind in this period." : "No entries yet. Add your setup costs (sheds, ponds, equipment) first, then running costs and income."));
+    };
+    drawEntries();
 
     const buyerCard = h("div", { class: "card" }, h("h2", null, `🤝 Buyers (${buyers.length})`),
       buyers.length ? h("div", { class: "table-wrap" }, h("table", null,
@@ -117,7 +130,10 @@ export async function moneyPage(el) {
         empty("🤝", "No buyers yet. Add the buyer's name, phone and email when you record a sale."),
       h("p", { class: "hint" }, "From every sale with a buyer's name, all time. Your assistant can look these up too."));
 
-    body.append(stats, h("div", { class: "grid cols-2" }, payback, cats), bySpecies, buyerCard, list);
+    const parts = sections([["overview", "Overview", h("div", { class: "grid cols-2" }, payback, cats), bySpecies], ["entries", "Transactions", list], ["buyers", "Buyers", buyerCard]]);
+    body.append(stats, parts);
+    if (query().get("part") && !shown) parts.scrollIntoView({ block: "start" }); // opened from a figure on Home
+    shown = true;
   }
   await load();
 }

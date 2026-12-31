@@ -146,19 +146,7 @@ fun PlaceDetail(m: AppModel) {
                 }
                 ListHead(t("Entries") + " (${entries.size})", if (entries.isEmpty()) t("Nothing recorded yet.") else null)
             }
-            items(entries) { e ->
-                Panel {
-                    Row {
-                        Column(Modifier.weight(1f)) {
-                            Text("${shortDay(e.s("date"))} · ${t(e.s("category").replace('_', ' ').replaceFirstChar { it.uppercase() })}", fontWeight = FontWeight.Bold)
-                            if (e.s("description").isNotEmpty()) Text(e.s("description"), fontSize = 13.sp, color = Muted)
-                            Text(t(when (e.s("kind")) { "setup" -> "One-time cost"; "income" -> "Money received"; else -> "Day-to-day cost" }), fontSize = 12.sp, color = Muted)
-                        }
-                        val income = e.s("kind") == "income"
-                        Text((if (income) "+" else "−") + money(e.optLong("amount_minor"), currency), fontWeight = FontWeight.Bold, color = if (income) Good else Bad)
-                    }
-                }
-            }
+            items(entries, key = { it.s("id") }) { e -> MoneyRow(m, e, currency) }
             return@LazyColumn
         }
         item {

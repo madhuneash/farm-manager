@@ -242,6 +242,10 @@ fun ChipRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) = Ev
 @Composable
 fun TileRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) = Even(modifier, 8.dp, 8.dp, cell = textColumn(84.dp), content = content)
 
+/** Small pictures with their names, as many to a row as fit. */
+@Composable
+fun ToolRow(modifier: Modifier = Modifier, cell: Dp, content: @Composable () -> Unit) = Even(modifier, 8.dp, 4.dp, cell = textColumn(cell), content = content)
+
 /** Two links or a line and its link: at each edge when they fit side by side, one under the other when not. */
 @Composable
 fun EdgeRow(modifier: Modifier = Modifier, content: @Composable FlowRowScope.() -> Unit) =

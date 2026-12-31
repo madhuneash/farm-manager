@@ -5,6 +5,7 @@ import { api } from "../api.js";
 import { h, clear, modal, field, formData, busy, toast, empty, label, money, toMinor, fmtDate, today, confirmBox, nameAndCode, currencyDigits } from "../ui.js";
 import { state, farmPath, isManager, isFish, species, cur, refreshFarmData } from "../state.js";
 import { go, rerender } from "../app.js";
+import { openable, moneyView } from "./correct.js";
 import { writtenCard } from "./written.js";
 import { addMoneyModal } from "./money.js";
 import { FT, blockName, blueprint, farm3d, farmPhoto, landEditor } from "./planland.js";
@@ -97,8 +98,8 @@ export async function placePage(el, id) {
     isManager() ? h("div", { class: "card" }, h("div", { class: "row between" }, h("h2", { style: { margin: 0 } }, "💰 Money"),
       h("button", { class: "btn small", onclick: () => addMoneyModal({ link_type: "location", link_id: l.id, name: nameAndCode(l), kind: "setup" }) }, "＋ Add a cost")),
       h("div", { class: "grid cols-3", style: { margin: "12px 0" } }, fact("Invested: building and fittings", money(l.invested_minor || 0, d.currency)), fact("Repairs and running costs", money(l.running_minor || 0, d.currency))),
-      entries.length ? h("div", { class: "list" }, entries.map((e) => h("div", { class: "item" }, h("div", { class: "main-text" }, h("div", { class: "title" }, `${fmtDate(e.date)} · ${label(e.category)}`), h("div", { class: "meta" }, e.description || "")),
-        h("b", null, (e.kind === "income" ? "+" : "−") + money(e.amount_minor, d.currency))))) : h("p", { class: "faint" }, "Nothing recorded yet.")) : null,
+      entries.length ? h("div", { class: "list" }, entries.map((e) => openable(h("div", { class: "item" }, h("div", { class: "main-text" }, h("div", { class: "title" }, `${fmtDate(e.date)} · ${label(e.category)}`), h("div", { class: "meta" }, e.description || "")),
+        h("b", null, (e.kind === "income" ? "+" : "−") + money(e.amount_minor, d.currency))), () => moneyView(e)))) : h("p", { class: "faint" }, "Nothing recorded yet.")) : null,
     h("div", null, writtenCard({ type: "location", id: l.id, label: nameAndCode(l) }), l.notes ? h("p", { class: "muted small", style: { margin: "8px 4px" } }, "From its details: " + l.notes) : null)));
   if (isManager()) el.append(h("div", { style: { marginTop: "16px" } }, h("button", { class: "btn", onclick: close }, "🚪 No longer used")));
 }

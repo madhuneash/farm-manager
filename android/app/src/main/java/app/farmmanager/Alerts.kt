@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -90,34 +91,26 @@ object Folds {
 fun FoldHead(title: String, count: Int, open: Boolean, toggle: () -> Unit) {
     val state = if (open) t("Shown") else t("Folded")
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = toggle).semantics { stateDescription = state }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        FitText(title, modifier = Modifier.weight(1f), style = LocalTextStyle.current.copy(fontWeight = FontWeight.Bold), align = Alignment.CenterStart)
         if (count > 0) Text("$count", fontWeight = FontWeight.Bold, color = Muted)
         Spacer(Modifier.width(6.dp))
         Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = Muted)
     }
 }
 
-/** Today's tasks: only what someone asked to be reminded of. */
+private const val MOST_TASKS = 4 // Home shows the next few; the Reminders page has them all
+
+/** Today's tasks: only what someone asked to be reminded of, and only what is due. */
 @Composable
 fun TasksPanel(m: AppModel) {
-    val ctx = LocalContext.current
-    var open by remember { mutableStateOf(Folds.open(ctx, "tasks", true)) }
     var adding by remember { mutableStateOf(false) }
-    val (now, soon) = ownTasks(m.dashboard).partition { it.optInt("days_left") <= 0 }
-    Panel {
-        FoldHead("🔔 " + t("Today's tasks"), now.size, open) { open = !open; Folds.set(ctx, "tasks", open) }
-        if (open) {
-            if (now.isEmpty()) Text(t("Nothing due.") + " 🌤️", color = Muted, fontSize = 13.sp)
-            now.forEach { TaskLine(m, it) }
-            if (soon.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                MicroHeader(t("Coming up"))
-                soon.forEach { TaskLine(m, it) }
-            }
-            ButtonRow(Modifier.padding(top = 8.dp)) {
-                PopButton({ adding = true }) { ButtonText("＋ " + t("Add a task"), "＋ " + t("Add")) }
-                GhostButton({ m.open(Page.Reminders()) }) { ButtonText(t("All reminders") + if (m.openNotes > 0) " (${m.openNotes})" else "") }
-            }
+    val now = ownTasks(m.dashboard).filter { it.optInt("days_left") <= 0 }
+    Panel(t("Today's tasks") + if (now.isEmpty()) "" else " (${now.size})") {
+        if (now.isEmpty()) Text(t("Nothing due.") + " 🌤️", color = Muted)
+        now.take(MOST_TASKS).forEach { TaskLine(m, it) }
+        ButtonRow(Modifier.padding(top = 8.dp)) {
+            GhostButton({ adding = true }) { ButtonText("＋ " + t("Add a task"), "＋ " + t("Add")) }
+            GhostButton({ m.open(Page.Reminders()) }) { ButtonText(t("All reminders") + if (m.openNotes > 0) " (${m.openNotes})" else "") }
         }
     }
     if (adding) NoteForm(m, NoteSubject("farm", "", t("The farm")), null) { adding = false }
@@ -125,31 +118,25 @@ fun TasksPanel(m: AppModel) {
 
 @Composable
 private fun TaskLine(m: AppModel, r: JSONObject) {
-    val target = taskPage(r)
     val late = r.optInt("days_left") < 0
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Row(Modifier.fillMaxWidth().then(if (target != null) Modifier.clickable { m.open(target) } else Modifier).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(r.s("title"), fontWeight = FontWeight.SemiBold)
-                Text(listOf(whenDue(r.optInt("days_left")), r.s("time")).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 12.sp, color = if (late) Bad else Muted)
-                if (r.s("detail").isNotEmpty()) Text(r.s("detail"), fontSize = 13.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
-            }
-            if (target != null) Chevron()
+    Row(Modifier.fillMaxWidth().clickable { m.open(taskPage(r) ?: Page.Reminders(r.s("note_id"))) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(r.s("title"), fontWeight = FontWeight.SemiBold)
+            Text(listOf(whenDue(r.optInt("days_left")), r.s("time")).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 12.sp, color = if (late) Bad else Muted)
         }
-        if (r.s("note_id").isNotEmpty()) ButtonRow {
-            val n = JSONObject().put("id", r.s("note_id")).put("title", r.s("title")).put("due_time", r.s("time"))
-            GhostButton({ m.noteDone(n) }) { ButtonText("✔ " + t("Done")) }
-            if (r.optInt("days_left") <= 0) TextButton({ m.snoozeNote(n, LocalDate.now().plusDays(1).toString(), r.s("time")) }) { ButtonText("⏰ " + t("Tomorrow")) }
+        if (r.s("note_id").isNotEmpty()) {
+            Spacer(Modifier.width(8.dp))
+            GhostButton({ m.noteDone(JSONObject().put("id", r.s("note_id")).put("title", r.s("title")).put("due_time", r.s("time"))) }) { ButtonText("✔ " + t("Done")) }
         }
     }
 }
 
-/** The way into the alerts from Today: one line for each part, with how many there are. */
+/** The way into the alerts, at the top of the bell: one line for each part, with how many there are. */
 @Composable
-fun AlertsPanel(m: AppModel) = Panel(t("Alerts")) {
+fun AlertsPanel(m: AppModel, close: () -> Unit) = Panel(t("Alerts")) {
     AlertPart.entries.forEach { p ->
         val n = inPart(m.dashboard, p).size
-        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { m.open(Page.Alerts(p)) }.padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { close(); m.open(Page.Alerts(p)) }.padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(p.icon, fontSize = 20.sp)
             Spacer(Modifier.width(10.dp))
             FitText(t(p.label), t(p.short), modifier = Modifier.weight(1f), align = Alignment.CenterStart)

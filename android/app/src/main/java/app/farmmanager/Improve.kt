@@ -71,16 +71,6 @@ enum class Improve(val path: String, val icon: String, val label: String, val su
 /** The pages this person may open, in the order given. */
 fun allowed(m: AppModel, vararg pages: Improve): List<Improve> = pages.filter { !it.manager || canSetUp(m) }
 
-/** Buttons that open some of these pages; [arg] keeps them to one kind of animal or one plot. */
-@Composable
-fun ImproveButtons(m: AppModel, vararg pages: Improve, arg: String = "", label: String = "", modifier: Modifier = Modifier) = ButtonRow(modifier) {
-    allowed(m, *pages).forEach { p -> GhostButton({ m.open(Page.Improve(p, arg, label)) }) { ButtonText(p.icon + " " + t(p.label)) } }
-}
-
-/** A row that opens one of these pages, with a line about it. */
-@Composable
-fun ImproveRow(m: AppModel, p: Improve) = OpenRow(p.icon, t(p.label), t(p.sub)) { m.open(Page.Improve(p)) }
-
 @Composable
 fun OpenRow(icon: String, title: String, sub: String, open: () -> Unit) =
     Row(Modifier.fillMaxWidth().clickable(onClick = open).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -775,17 +765,5 @@ private fun DayForm(m: AppModel, workers: List<JSONObject>, close: () -> Unit) {
     }, dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } })
 }
 
-/** On the Animals tab: the pages that help to do better with these animals, folded until wanted. */
-@Composable
-fun DoBetter(m: AppModel, species: String?) {
-    val ctx = LocalContext.current
-    var open by remember { mutableStateOf(Folds.open(ctx, "better", false)) }
-    Panel {
-        FoldHead("📈 " + t("Do better"), 0, open) { open = !open; Folds.set(ctx, "better", open) }
-        if (open) allowed(m, *listOfNotNull(Improve.Warnings, Improve.Earners, Improve.SellTime, Improve.Deaths, Improve.Weather.takeIf { species == null }).toTypedArray())
-            .forEach { p -> OpenRow(p.icon, t(p.label), "") { m.open(Page.Improve(p, species.orEmpty(), species?.let { t(speciesName(it)) }.orEmpty())) } }
-    }
-}
-
 /** "Dec 2026". */
-private fun monthText(m: YearMonth): String = m.format(java.time.format.DateTimeFormatter.ofPattern("MMM yyyy"))
+internal fun monthText(m: YearMonth): String = m.format(java.time.format.DateTimeFormatter.ofPattern("MMM yyyy"))

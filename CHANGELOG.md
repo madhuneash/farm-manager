@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A shorter Home and grouped pages, on the phone and the laptop:** Home keeps today's tasks, your farm in numbers, money and shortcuts.
+  Alerts moved to the bell at the top. Records are split into parts (Overview, Health, Money, History, Notes and so on), related pages
+  open from icons, and nothing is listed twice on a page.
+- **Open the money behind a figure:** tap Income, Running costs or Profit to see every entry, by month, and tap one to read it in full.
+- **Logs and costs open in full**, and a cost logged for a plot shows on that plot's own page.
 - **"Say what you did" knows 29 kinds of entry:** harvests in the crop's own unit, medicines, vaccines, sickness, matings, births, sales, watering,
   fertilizer, spraying, honey, compost, feed bought, notes and more, besides feed, eggs, milk, weights, deaths, money and reminders.
 - **Your own assistant can keep the logs:** over MCP it can add entries and correct them, after showing you what it would save. It can't delete.

@@ -101,7 +101,7 @@ internal object WordsPlaces {
         "No sheds, pens or ponds yet." to ("இன்னும் கொட்டகை, பட்டி, குளம் இல்லை." to "अभी कोई शेड, बाड़ा या तालाब नहीं।"),
         "Invested: %s" to ("முதலீடு: %s" to "निवेश: %s"),
         "Invested" to ("முதலீடு" to "निवेश"),
-        "Your farm plans" to ("உங்கள் பண்ணைத் திட்டங்கள்" to "आपके फ़ार्म प्लान"),
+        "Your farm plans" to ("பண்ணைத் திட்டங்கள்" to "आपके फ़ार्म प्लान"),
         "sheds added" to ("கொட்டகைகள் சேர்க்கப்பட்டன" to "शेड जोड़े गए"),
         "Invested: building and fittings" to ("முதலீடு: கட்டுமானமும் பொருத்துதல்களும்" to "निवेश: निर्माण और फ़िटिंग"),
         "Repairs and running costs" to ("பழுதுபார்ப்பும் நடப்புச் செலவும்" to "मरम्मत और चालू खर्च"),

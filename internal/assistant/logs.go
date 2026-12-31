@@ -47,11 +47,11 @@ func init() {
 	tools["add_log"] = tool{writes: true,
 		desc: "Prepare a new entry for the farm's records when the owner says what was done, such as \"harvested 100 coconuts\", \"gave 5 kg of layer mash to the hill flock\", \"sprayed neem oil on the tomatoes\". " +
 			"It saves nothing: it answers with the entry as it would be saved and a draft_id. Read the entry back to the owner in plain words, ask whether to save it, and call save_log only after they say yes. " +
-			"Never guess a missing amount, medicine, price or which animal: ask. One call for each entry.",
+			"Never guess a missing amount, medicine, price or which animal: ask. One call for each entry: a harvest and what its labour or transport cost are two or more entries, each about the same plot.",
 		args: map[string]arg{
 			"kind": {kind: "string", max: 12, enum: logKinds(), desc: "feed is feed given; feed_bought is feed added to the stock; mating includes insemination; compost is compost taken out; " +
 				"turning is turning a compost bed; sale is animals sold (other sales are income); inspection is of a hive; note is a written note on one thing."},
-			"about":   {kind: "string", max: 80, desc: "The one thing it is about: tag, code or name of an animal, flock, plot or its crop, hive, house plant or compost bed. Leave out only for costs, income and feed of the whole farm."},
+			"about":   {kind: "string", max: 80, desc: "The one thing it is about: tag, code or name of an animal, flock, plot or its crop, hive, house plant or compost bed. For a cost or income give what it was for, such as the plot that was harvested, so it shows on that page. Leave out only for costs, income and feed of the whole farm."},
 			"amount":  number("How much or how many, as the owner said it: feed, honey, compost and weights in kg, milk and water in litres, eggs, births, hatchings, deaths and sales as a number. For a flock's weight, one bird's."),
 			"unit":    {kind: "string", max: 40, desc: "Only when it differs from that, or for a harvest: g, bag, nuts, bunches, tonnes, crates and so on. Without it a harvest is in the crop's usual unit."},
 			"money":   number("Price or cost in the farm's currency, for harvest, sale, feed_bought, expense and income. Only if the owner said it."),
@@ -83,6 +83,7 @@ func init() {
 			"money":   number("The right money, in the farm's currency."),
 			"product": {kind: "string", max: 120, desc: "The right medicine, fertilizer or spray."},
 			"text":    {kind: "string", max: 500, desc: "The right words of the entry, note or reminder."},
+			"about":   {kind: "string", max: 80, desc: "Only for a cost or income: what it was really for (tag, code, name or crop), or farm for the whole farm."},
 			"day":     {kind: "string", max: 10, desc: "The right day: today, yesterday, tomorrow (reminders only), or a date as YYYY-MM-DD."},
 			"farm":    farmArg(),
 		},
@@ -153,6 +154,7 @@ func view(e farm.LogEntry, currency string) map[string]any {
 		}
 	}
 	put("on", e.On, e.On != "")
+	put("on", "the whole farm, not one plot or animal", e.WholeFarm)
 	put("amount", e.Amount, e.Amount != 0)
 	put("unit", e.Unit, e.Unit != "")
 	put("money", major(e.AmountMinor, currency), e.AmountMinor != 0)
@@ -187,6 +189,7 @@ func (s *Server) addLog(ctx context.Context, f account.Farm, args map[string]any
 	if e.Unit == "count" {
 		e.Unit = ""
 	}
+	e.WholeFarm = d.SubjectID == "" && (d.Kind == "expense" || d.Kind == "income")
 	v := view(e, f.Currency)
 	delete(v, "id")
 	if d.Unit != "kg" && d.UnitG > 0 {
@@ -219,7 +222,7 @@ func (s *Server) editLog(ctx context.Context, f account.Farm, args map[string]an
 			return refuse("%s can't be set to nothing; the owner can delete an entry in the Farm Manager app", k)
 		}
 	}
-	ch := farm.LogChange{Date: s.day(args), Amount: amount(args, "amount"), AmountMinor: minor(amount(args, "money"), f.Currency), Product: str(args, "product"), Text: str(args, "text")}
+	ch := farm.LogChange{Date: s.day(args), Amount: amount(args, "amount"), AmountMinor: minor(amount(args, "money"), f.Currency), Product: str(args, "product"), Text: str(args, "text"), About: str(args, "about")}
 	ref := str(args, "id")
 	before, after, err := s.Farms.CorrectLog(ctx, f.ID, u.ID, f.Currency, ref, ch, false)
 	if err != nil {
@@ -258,7 +261,7 @@ func (s *Server) saveLog(ctx context.Context, args map[string]any, out map[strin
 		} else {
 			var now farm.LogEntry
 			if now, _, err = s.Farms.CorrectLog(ctx, f.ID, u.ID, f.Currency, d.ref, d.change, false); err == nil {
-				if now.Date != d.before.Date || now.Amount != d.before.Amount || now.AmountMinor != d.before.AmountMinor || now.Product != d.before.Product || now.Text != d.before.Text {
+				if now.Date != d.before.Date || now.Amount != d.before.Amount || now.AmountMinor != d.before.AmountMinor || now.Product != d.before.Product || now.Text != d.before.Text || now.On != d.before.On {
 					return refuse("that entry was changed meanwhile: look it up again and ask the owner")
 				}
 				_, _, err = s.Farms.CorrectLog(ctx, f.ID, u.ID, f.Currency, d.ref, d.change, true)

@@ -25,6 +25,7 @@ type LogEntry struct {
 	Product     string         `json:"product,omitempty"`
 	Text        string         `json:"text,omitempty"`
 	Details     map[string]any `json:"details,omitempty"`
+	WholeFarm   bool           `json:"-"` // money that belongs to no one plot, animal or other thing
 
 	createdAt, subject string
 }
@@ -191,6 +192,7 @@ func (s *Store) Logbook(ctx context.Context, farmID string, f LogFilter) ([]LogE
 			return err
 		}
 		e.ID, e.On, e.Details = "money:"+id, names[e.subject], map[string]any{"category": cat}
+		e.WholeFarm = strings.HasPrefix(e.subject, "farm|")
 		out = append(out, e)
 		return nil
 	}); err != nil {
@@ -246,6 +248,7 @@ type LogChange struct {
 	AmountMinor int64
 	Product     string
 	Text        string
+	About       string // money only: what it was for, or "farm" for the whole farm
 }
 
 // CorrectLog checks a correction against the entry as it is now, and makes it when save is set. It returns the entry before
@@ -255,12 +258,15 @@ func (s *Store) CorrectLog(ctx context.Context, farmID, userID, currency, ref st
 	if !ok || id == "" {
 		return before, after, Invalid("give the entry's id as logs or reminders gives it")
 	}
-	ch.Product, ch.Text = strings.TrimSpace(ch.Product), strings.TrimSpace(ch.Text)
+	ch.Product, ch.Text, ch.About = strings.TrimSpace(ch.Product), strings.TrimSpace(ch.Text), strings.TrimSpace(ch.About)
 	if ch.Amount < 0 || ch.AmountMinor < 0 || math.IsNaN(ch.Amount) || math.IsInf(ch.Amount, 0) {
 		return before, after, Invalid("an amount can't be negative")
 	}
 	if ch == (LogChange{}) {
 		return before, after, Invalid("say what to change")
+	}
+	if ch.About != "" && kind != "money" {
+		return before, after, Invalid("what this entry is about can't be changed; only a cost or income can be moved to another plot, animal or flock")
 	}
 	if ch.Date != "" {
 		if _, err := ParseDate(ch.Date); err != nil {
@@ -340,6 +346,11 @@ func (s *Store) CorrectLog(ctx context.Context, farmID, userID, currency, ref st
 		}
 		if ch.AmountMinor > 0 {
 			after.AmountMinor = ch.AmountMinor
+		}
+		if ch.About != "" {
+			if err := s.moveMoney(ctx, farmID, &after, ch.About); err != nil {
+				return before, after, err
+			}
 		}
 		if save {
 			err = s.correctMoney(ctx, farmID, userID, id, after)
@@ -432,11 +443,34 @@ func (s *Store) logData(ctx context.Context, farmID, kind, id string) (map[strin
 	return data, err
 }
 
-// correctMoney changes the amount, words and day of a money entry that stands by itself.
+// moveMoney puts a cost or income on the thing it was for.
+func (s *Store) moveMoney(ctx context.Context, farmID string, e *LogEntry, about string) error {
+	low := strings.ToLower(about)
+	if low == "farm" || low == "the farm" || low == "the whole farm" {
+		e.subject, e.On, e.WholeFarm = "farm|", "", true
+		return nil
+	}
+	all, err := s.SaidSubjects(ctx, farmID)
+	if err != nil {
+		return err
+	}
+	fit, named := aboutSubjects(all, "expense", low)
+	switch len(named) {
+	case 0:
+		return Invalid("nothing that can have this entry is called %q. It can be: %s", about, subjectList(fit))
+	case 1:
+		e.subject, e.On, e.WholeFarm = named[0].Type+"|"+named[0].ID, named[0].Name, false
+		return nil
+	}
+	return Invalid("%q fits several: %s. Ask the owner which one", about, subjectList(named))
+}
+
+// correctMoney changes the amount, words, day and subject of a money entry that stands by itself.
 func (s *Store) correctMoney(ctx context.Context, farmID, userID, id string, e LogEntry) error {
+	linkType, linkID, _ := strings.Cut(e.subject, "|")
 	return s.withTx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE money_entries AS m SET amount_minor=?, description=?, date=? WHERE m.id=? AND m.farm_id=? AND`+ownMoney,
-			e.AmountMinor, clipRunes(e.Text, 200), e.Date, id, farmID)
+		res, err := tx.ExecContext(ctx, `UPDATE money_entries AS m SET amount_minor=?, description=?, date=?, link_type=?, link_id=? WHERE m.id=? AND m.farm_id=? AND`+ownMoney,
+			e.AmountMinor, clipRunes(e.Text, 200), e.Date, linkType, linkID, id, farmID)
 		if err != nil {
 			return err
 		}

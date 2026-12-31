@@ -3,7 +3,7 @@
 // moves and losses. The apiary page adds up honey per box per year and the money.
 
 import { api, newId, postQueued } from "../api.js";
-import { h, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, age, callName, nameAndCode } from "../ui.js";
+import { h, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, age, callName, nameAndCode, sections } from "../ui.js";
 import { farmPath, isManager, cur } from "../state.js";
 import { notesCard } from "./notes.js";
 import { writtenCard } from "./written.js";
@@ -120,12 +120,9 @@ export async function hiveProfile(el, id) {
   if (x.swarm_risk) warn.push("⚠️ Queen cells at the last inspection: the colony may swarm. Give it more room, or split it.");
   if (x.harvest_lock_till) warn.push(`🔒 Treated: don't take honey until after ${fmtDate(x.harvest_lock_till)}.`);
   if (warn.length) el.append(h("div", { class: "card warn-card" }, warn.map((w) => h("p", null, w))));
-  el.append(writtenCard({ type: "hive", id: x.id, label: nameAndCode(x) }));
-  if (x.kept) el.append(helpCard("hive", x.id, nameAndCode(x)));
-  if (x.kept) el.append(notesCard({ type: "hive", id: x.id, label: nameAndCode(x) }));
-
+  const subject = { type: "hive", id: x.id, label: nameAndCode(x) };
   const years = Object.keys(x.honey_kg_by_year || {}).sort().reverse();
-  el.append(h("div", { class: "grid cols-2", style: { marginTop: "16px" } },
+  el.append(sections([["colony", "Colony",
     h("div", { class: "card" }, h("h2", null, "📋 Colony"),
       h("div", { class: "facts" },
         fact("Colony age", x.colony_started_on ? age(x.colony_started_on) : "—"),
@@ -138,11 +135,11 @@ export async function hiveProfile(el, id) {
         fact("Next inspection", x.next_inspection ? relDays(x.next_inspection) : "—"),
         fact("Boxes", `${x.frames || 0} frames · ${x.supers || 0} super${x.supers === 1 ? "" : "s"}`),
         x.parent_code ? fact("Split from", x.parent_code) : null),
-      x.notes ? h("p", { class: "small", style: { marginTop: "10px" } }, x.notes) : null),
-    h("div", { class: "card" }, h("h2", null, "🍯 Harvests"),
+      x.notes ? h("p", { class: "small", style: { marginTop: "10px" } }, x.notes) : null), x.kept ? helpCard("hive", x.id, nameAndCode(x)) : null],
+    ["harvests", "Harvests", h("div", { class: "card" }, h("h2", null, "🍯 Harvests"),
       years.length ? h("div", { class: "facts" }, years.map((y) => fact(y, kg(x.honey_kg_by_year[y])))) : h("p", { class: "muted" }, "No honey taken yet."),
-      h("p", { class: "faint small", style: { marginTop: "10px" } }, `${kg(x.honey_kg_total)} honey and ${kg(x.wax_kg_total)} wax in all.`))));
-  el.append(historyCard(data.logs));
+      h("p", { class: "faint small", style: { marginTop: "10px" } }, `${kg(x.honey_kg_total)} honey and ${kg(x.wax_kg_total)} wax in all.`))],
+    ["record", "Record", historyCard(data.logs)], ["notes", "Notes", x.kept ? notesCard(subject) : null, writtenCard(subject)]]));
 }
 
 function historyCard(logs) {

@@ -1,4 +1,4 @@
-// Today's tasks (only what someone asked to be reminded of) and the alerts, kept apart: disease news, vaccination,
+// Today's tasks (only what someone asked to be reminded of) and, behind the bell, the alerts: disease news, vaccination,
 // government help, and what the farm's own records say. Each finding shows the day it was published.
 
 import { api } from "../api.js";
@@ -43,22 +43,24 @@ function taskRow(r) {
       r.days_left <= 0 ? h("button", { class: "btn small", onclick: (e) => act(e, "snooze", { due_on: tomorrow(), due_time: r.time || "" }, "⏰ Moved to tomorrow") }, "⏰ Tomorrow") : null) : null);
 }
 
+const MOST_TASKS = 4; // Home shows the next few; the Reminders page has them all
+
 export function tasksCard(reminders) {
-  const own = reminders.filter((r) => groupOf(r) === "task");
-  const now = own.filter((r) => r.days_left <= 0), soon = own.filter((r) => r.days_left > 0);
-  return fold("tasks", "📋 Today's tasks", now.length,
-    now.length ? h("div", { class: "list" }, now.map(taskRow)) : h("p", { class: "muted" }, "Nothing due today. Add a task here, or ask your assistant to remind you."),
-    soon.length ? [h("h3", { style: { marginTop: "14px" } }, "Coming up"), h("div", { class: "list" }, soon.map(taskRow))] : null,
+  const now = reminders.filter((r) => groupOf(r) === "task" && r.days_left <= 0);
+  return h("div", { class: "card" }, h("h2", null, "📋 Today's tasks", h("span", { class: "spacer" }), now.length ? h("span", { class: "pill" }, now.length) : null),
+    now.length ? h("div", { class: "list" }, now.slice(0, MOST_TASKS).map(taskRow)) : h("p", { class: "muted" }, "Nothing due today."),
     h("div", { class: "actions" }, h("button", { class: "btn small primary", onclick: () => noteModal({ type: "farm", id: "", label: "" }, null, rerender) }, "＋ Add a task"),
-      h("a", { class: "btn small", href: "#/reminders" }, "All reminders")));
+      h("a", { class: "btn small", href: "#/reminders" }, now.length > MOST_TASKS ? `All ${now.length} tasks` : "All reminders")));
 }
 
-export function alertsCard(reminders) {
-  return fold("alerts", "🚨 Alerts", 0, h("div", { class: "list" }, PARTS.map(([k, ico, name]) => {
+// alertsSheet is what the bell opens: the way into each kind of alert, then what is late or urgent.
+export function alertsSheet(reminders) {
+  const urgent = reminders.filter((r) => r.level === "alert");
+  return [h("div", { class: "list" }, PARTS.map(([k, ico, name]) => {
     const n = reminders.filter((r) => groupOf(r) === k).length;
     return h("a", { class: "item", href: "#/health?tab=" + k }, h("span", { class: "ico" }, ico), h("div", { class: "main-text" }, h("div", { class: "title" }, name)),
       n ? h("span", { class: "pill" }, n) : h("span", { class: "faint" }, "None"));
-  })));
+  })), h("div", null, h("h3", null, "Needs attention"), urgent.length ? remindersList(urgent, 12) : h("p", { class: "muted" }, "All quiet. Nothing is late."))];
 }
 
 export const careList = (reminders) => remindersList(reminders.filter((r) => groupOf(r) === "care"));

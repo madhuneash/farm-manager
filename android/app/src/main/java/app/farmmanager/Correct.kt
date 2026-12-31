@@ -1,10 +1,12 @@
 package app.farmmanager
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -112,7 +114,68 @@ fun Modifier.correctable(m: AppModel, onTap: () -> Unit = {}, open: () -> Unit):
 
 /** Says once above a history that rows can be held. */
 @Composable
-fun HoldHint(m: AppModel) { if (canSetUp(m)) Text(t("Hold an entry to change or delete it."), fontSize = 12.sp, color = Muted) }
+fun HoldHint(m: AppModel) = Text(t(if (canSetUp(m)) "Tap an entry to open it. Hold it to change or delete it." else "Tap an entry to open it."), fontSize = 12.sp, color = Muted)
+
+/** A history row: a tap opens all of it, a long press goes straight to changing it when [change] is given. */
+@Composable
+fun Modifier.entryRow(m: AppModel, open: () -> Unit, change: (() -> Unit)?): Modifier =
+    if (change != null) correctable(m, open, change) else clickable(onClick = open)
+
+/** Bookkeeping of the engine that says nothing to a farmer. */
+private val innerKeys = setOf("undo", "created", "unit", "unit_g", "tree_key", "replanted_key", "notes", "note")
+
+/** Everything a saved entry holds, as a name and a value each, for reading. */
+fun entryLines(kind: String, e: JSONObject, currency: String): List<Pair<String, String>> {
+    val data = e.optJSONObject("data") ?: JSONObject()
+    val out = mutableListOf(t("Day") to dayText(e.s("date")))
+    val unit = data.optString("unit")
+    if (kind == "store" && e.optDouble("qty_kg", 0.0) > 0) out += t("How many kg") to fmtQty(e.optDouble("qty_kg"))
+    for (k in data.keys().asSequence().filter { it !in innerKeys && !it.startsWith("_") && !it.endsWith("_id") }.sortedBy { if (it == "qty") 0 else 1 }) {
+        val v = data.opt(k)
+        val said = when {
+            v is Boolean -> t(if (v) "Yes" else "No")
+            v is Number && k.endsWith("_minor") -> if (v.toLong() == 0L) "" else money(v.toLong(), currency)
+            v is Number && k == "qty" && unit.isNotEmpty() -> "${plainNumber(v.toDouble())} ${t(unit)}"
+            v is Number -> plainNumber(v.toDouble())
+            v is String && Regex("\\d{4}-\\d{2}-\\d{2}").matches(v) -> dayText(v)
+            v is String -> t(v.replace('_', ' '))
+            else -> "" // lists are the engine's own
+        }
+        if (said.isBlank()) continue
+        out += (if (k == "qty_kg" && unit.isNotEmpty()) t("Weight of all of it (kg)") else keyLabel(k)) to said
+    }
+    if (unit.isNotEmpty() && unit !in weightUnits && data.optDouble("unit_g", 0.0) > 0) out += t("One weighs about") to "${fmtQty(data.optDouble("unit_g") / 1000)} kg"
+    return out
+}
+
+/** A money entry the same way. */
+fun moneyLines(e: JSONObject, currency: String): List<Pair<String, String>> = listOf(
+    t("Day") to dayText(e.s("date")), t("Amount") to money(e.optLong("amount_minor"), currency),
+    t("Category") to t(e.s("category").replace('_', ' ').replaceFirstChar { it.uppercase() }), t("For") to e.s("link_label"),
+).filter { it.second.isNotBlank() }
+
+/** One saved entry in full. [costs] are money entries of the same day and place; [change] opens it for correction. */
+@Composable
+fun EntrySheet(m: AppModel, title: String, lines: List<Pair<String, String>>, notes: String, by: String, close: () -> Unit, costs: List<JSONObject> = emptyList(), change: (() -> Unit)? = null) {
+    val currency = m.farm?.currency ?: "INR"
+    FormSheet(
+        onDismissRequest = close,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                lines.forEach { (k, v) -> Field(k, v) }
+                if (notes.isNotBlank()) Text(notes, Modifier.padding(top = 8.dp))
+                if (costs.isNotEmpty()) {
+                    MicroHeader(t("Costs on this day"), Modifier.padding(top = 14.dp, bottom = 2.dp))
+                    costs.forEach { c -> LedgerLine(c.s("description").ifEmpty { t(c.s("category").replace('_', ' ').replaceFirstChar { it.uppercase() }) }, money(c.optLong("amount_minor"), currency), strong = false) }
+                }
+                if (by.isNotBlank()) Text(t("Recorded by %s").format(by), Modifier.padding(top = 10.dp), fontSize = 12.sp, color = Muted)
+            }
+        },
+        confirmButton = { PopButton(close) { ButtonText(t("Close")) } },
+        dismissButton = if (change != null && canSetUp(m)) ({ TextButton(change) { ButtonText("✏️ " + t("Change or delete")) } }) else null,
+    )
+}
 
 /** Change or delete one saved entry. [kind] is event, plot, hive, store or houseplant. */
 @Composable

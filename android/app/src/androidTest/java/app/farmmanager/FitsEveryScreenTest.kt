@@ -133,6 +133,17 @@ class FitsEveryScreenTest {
         for (node in compose.onAllNodes(worded, useUnmergedTree = true).fetchSemanticsNodes()) {
             val words = (node.config.getOrNull(SemanticsProperties.Text)?.map { it.text } ?: node.config.getOrNull(SemanticsProperties.ContentDescription) ?: continue).joinToString()
             if (!node.layoutInfo.isPlaced) continue // a row made ready before it is shown has no size yet
+            val caption = generateSequence(node) { it.parent }.any { it.config.getOrNull(SemanticsProperties.TestTag) == "caption" }
+            if (caption && !node.boundsInRoot.isEmpty) { // the name under a picture may take more lines, but is never cut, nor broken inside a word
+                val name = mutableListOf<TextLayoutResult>()
+                tools.runOnMainSync { node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(name) }
+                name.firstOrNull()?.let { l ->
+                    val wide = (0 until l.lineCount).maxOf { l.getLineRight(it) - l.getLineLeft(it) }
+                    if (l.isLineEllipsized(l.lineCount - 1) || l.multiParagraph.didExceedMaxLines || wide > node.size.width + 2 || l.getLineBottom(l.lineCount - 1) > node.size.height + 2) problems += "$place: caption \"$words\" is cut off"
+                    else if ((0 until l.lineCount - 1).any { val e = l.getLineEnd(it); e in 1 until words.length && words[e - 1] != ' ' && words[e] != ' ' }) problems += "$place: caption \"$words\" is broken inside a word"
+                }
+                continue
+            }
             if (!node.buttonAbove() && !Regex("[+−-]?₹[\\d,.]+").matches(words)) continue
             val root = generateSequence(node) { it.parent }.last().size.width
             if (node.size.width < 8 && words.isNotBlank()) { problems += "$place: \"$words\" is squeezed out"; continue }
@@ -213,7 +224,7 @@ class FitsEveryScreenTest {
             assertTrue("what is coming is listed", row("Harvest: Well side").isDisplayed())
             on { Ui.quickAdd = true }; at("planning add"); tools.runOnMainSync { Ui.quickAdd = false }; compose.waitForIdle()
         }
-        tools.runOnMainSync { Folds.set(context, "pages", true) } // the list of every page, unfolded
+        tools.runOnMainSync { listOf("qr", "problems", "growing", "tips", "waterings", "plans").forEach { Folds.set(context, it, true) } } // what is folded, unfolded
         try {
             scenario.onActivity { it.setContent { FarmTheme { MainScreen(m) } } }
             compose.waitUntil(15_000) { m.dashboard != null && !m.busy }
@@ -350,7 +361,9 @@ class FitsEveryScreenTest {
                     // A tapped notice opens what it is about, and back goes to the main page.
                     fun alert(kind: String, id: String, want: Page) { on { m.phase = Phase.Main; m.alert = AlertLink(kind, id, ids.s("farm")); m.followAlert() }; assertEquals(want, m.page); at("alert $kind"); on { m.back() }; assertEquals(null, m.page) }
                     alert("plot", ids.s("plot"), Page.Plot(ids.s("plot"))); alert("disease", "none", Page.Alerts(AlertPart.Disease, "none")); alert("reminder", "none", Page.Reminders("none"))
-                    on { m.openTab(Tab.Animals) }; row(t("Do better")); at("animals better")
+                    on { m.openTab(Tab.Animals) }; at("animals tools"); tap("Do better"); at("animals better"); shut()
+                    on { m.openTab(Tab.Today) }; row(t("Running costs").uppercase()).performClick(); compose.waitUntil(10_000) { m.detail != null }; compose.waitForIdle()
+                    assertEquals(Page.Money("running"), m.page); at("money spent"); row("Layer feed, 2 bags").performClick(); compose.waitForIdle(); Thread.sleep(400); at("money entry"); shut(); on { m.back() }
                     return
                 }
                 if (sheds) {
@@ -412,12 +425,13 @@ class FitsEveryScreenTest {
                 top(); tab("Family"); at("family"); down("family", 4)
                 assertTrue("a relative is marked", compose.onAllNodesWithText("⛔", substring = true).fetchSemanticsNodes().isNotEmpty())
                 top(); tap("Set the parents"); at("parents"); down("parents", 2); shut()
-                tab("Vaccines"); at("chart"); down("chart", 2)
+                tab("Health"); at("chart"); down("chart", 3)
                 top(); tap("Record a vaccination"); at("give"); shut()
                 tab("History"); at("history")
-                row(t("Hold an entry to change or delete it.")); compose.onAllNodesWithText("Heat", substring = true).fetchSemanticsNodes()
+                row(t("Tap an entry to open it. Hold it to change or delete it.")); compose.onAllNodesWithText("Heat", substring = true).fetchSemanticsNodes()
                 val rows = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick) and hasAnyAncestor(hasTestTag("page")))
                 for (i in 1..6) { if (rows.onFirst().run { isDisplayed() && fetchSemanticsNode().boundsInRoot.height > 40f }) break; compose.onRoot().performTouchInput { swipe(Offset(centerX, height * 0.7f), Offset(centerX, height * 0.45f), 300) }; compose.waitForIdle() }
+                rows.onFirst().performClick(); compose.waitForIdle(); Thread.sleep(400); at("entry"); assertTrue("the entry says more than its row", compose.onAllNodesWithText(t("Change or delete"), substring = true).fetchSemanticsNodes().isNotEmpty()); shut()
                 rows.onFirst().performTouchInput { longClick() }; compose.waitForIdle(); Thread.sleep(400); at("correct")
                 tap("Delete this entry"); at("delete entry"); shut(); shut()
                 on { m.back() }
@@ -449,6 +463,9 @@ class FitsEveryScreenTest {
                 tap("Coconut"); assertTrue("coconuts are counted", compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText)).fetchSemanticsNodes().any { it.config[SemanticsProperties.EditableText].text.equals(t("nuts"), true) }); at("log nuts"); down("log nuts", 2)
                 tap("Marigold"); row(t("The AI agent found this weight. Weigh a few of yours and correct it.")); at("log guess"); tap("Teak")
                 assertTrue("tonnes need no weight of one", compose.onAllNodesWithText(t("About what one weighs (kg)"), substring = true).fetchSemanticsNodes().isEmpty()); at("log tonnes"); shut(); tools.runOnMainSync { Ui.quickAdd = false }
+                top(); tab("Work log"); at("plot log"); row("From the first two rows").performClick(); compose.waitForIdle(); Thread.sleep(400); at("log entry")
+                assertTrue("its cost shows with the harvest", compose.onAllNodesWithText("Labour for picking and loading", substring = true).fetchSemanticsNodes().isNotEmpty()); shut()
+                tab("Money"); row("Labour for picking and loading").performClick(); compose.waitForIdle(); Thread.sleep(400); at("cost entry"); shut()
                 top(); tab("Trees"); at("trees"); down("trees", 4)
                 on { Ui.quickAdd = true }; tap("Trees died or replaced"); at("trees died"); tap("Another plant"); down("trees died", 3); shut(); tools.runOnMainSync { Ui.quickAdd = false }
                 on { m.open(Page.PastTrees()) }; at("past trees"); down("past trees", 2)
@@ -468,7 +485,7 @@ class FitsEveryScreenTest {
                 return
             }
             compose.waitForIdle(); Thread.sleep(1500); at("today"); down("today", 7)
-            press(t("Notifications")); at("bell")
+            press(t("Notifications")); at("bell"); down("bell", 2)
             on { }; tools.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK); compose.waitForIdle()
 
             on { m.openSpecies("cow") }; at("cows")
@@ -479,7 +496,7 @@ class FitsEveryScreenTest {
             on { m.openSpecies(null) }; at("animals"); down("animals", 1)
             on { Ui.quickAdd = true }; at("quick add"); tools.runOnMainSync { Ui.quickAdd = false }
             on { m.openTab(Tab.Feed) }; at("feed"); down("feed", 3)
-            on { m.openFeed("fodder") }; at("fodder")
+            on { m.openFeed("fodder") }; at("fodder"); on { m.openFeed("grow") }; at("grow feed"); on { m.openFeed("feed") }
             for (view in listOf("plots", "plants", "compost")) { on { m.openCrops(view) }; at("crops $view") }
             planningTab()
 
@@ -488,7 +505,7 @@ class FitsEveryScreenTest {
             for ((name, page) in listOf("animal" to Page.Animal(ids.s("animal")), "batch" to Page.Batch(ids.s("batch")), "plant" to Page.Plant(ids.s("plant")),
                 "plot" to Page.Plot(ids.s("plot")), "hive" to Page.Hive(ids.s("hive")), "store" to Page.Store(ids.s("store")), "feed item" to Page.FeedItem(feed),
                 "reminders" to Page.Reminders(), "feed prices" to Page.Feed, "identify" to Page.Identify, "vaccine list" to Page.Vaccines(), "past trees" to Page.PastTrees(), "help list" to Page.Help("crops", "", "Crops"), "disease alerts" to Page.Alerts(AlertPart.Disease),
-                "vaccination alerts" to Page.Alerts(AlertPart.Vaccination), "schemes" to Page.Alerts(AlertPart.Schemes), "farm care" to Page.Alerts(AlertPart.Care))) {
+                "vaccination alerts" to Page.Alerts(AlertPart.Vaccination), "schemes" to Page.Alerts(AlertPart.Schemes), "money" to Page.Money(), "all pages" to Page.All, "farm care" to Page.Alerts(AlertPart.Care))) {
                 on { m.open(page) }; at(name)
                 val tabs = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasAnyAncestor(hasTestTag("page")))
                 for (i in 1 until tabs.fetchSemanticsNodes().size) {

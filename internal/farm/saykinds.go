@@ -211,6 +211,74 @@ func (s *Store) SaidSubjects(ctx context.Context, farmID string) ([]SaidSubject,
 	return out, nil
 }
 
+// aboutSubjects gives everything an entry of this kind can be about, and what fits the name given for it.
+func aboutSubjects(all []SaidSubject, kind, about string) (fit, named []SaidSubject) {
+	var exact []SaidSubject
+	for _, x := range all {
+		if !x.fits(kind) {
+			continue
+		}
+		fit = append(fit, x)
+		if about == "" {
+			continue
+		}
+		hit, whole := false, false
+		for _, n := range append([]string{x.Code, x.Name, x.crop}, x.names...) {
+			n = strings.ToLower(n)
+			whole = whole || n == about
+			hit = hit || n != "" && (strings.Contains(n, about) || len(n) > 3 && strings.Contains(" "+about+" ", " "+n+" "))
+		}
+		switch {
+		case whole:
+			exact = append(exact, x)
+		case hit:
+			named = append(named, x)
+		}
+	}
+	if len(exact) > 0 {
+		named = exact
+	}
+	return fit, named
+}
+
+// subjectList names up to a dozen things, for a question back to the owner.
+func subjectList(xs []SaidSubject) string {
+	out := []string{}
+	for _, x := range xs {
+		if len(out) < 12 {
+			if strings.Contains(x.Name, x.Code) {
+				out = append(out, x.Name)
+			} else {
+				out = append(out, x.Name+" ("+x.Code+")")
+			}
+		}
+	}
+	sort.Strings(out)
+	return strings.Join(out, "; ")
+}
+
+// onlyNamed is the one thing the words name, by its name or crop, or nil when they name none or fit several equally.
+func onlyNamed(xs []SaidSubject, toks []string) *SaidSubject {
+	var best *SaidSubject
+	top, same := 1, false // one weak word is not enough
+	for i, x := range xs {
+		score := 0
+		for _, n := range x.names {
+			score = max(score, namedIn(n, toks))
+		}
+		score = max(score*2, cropIn(x.crop, toks))
+		if score > top {
+			best, top, same = &xs[i], score, false
+		} else if score == top && best != nil {
+			same = true
+		}
+	}
+	if same {
+		return nil
+	}
+	return best
+}
+
 // SaidOptions is what a form needs to let an entry be put right: the kinds, everything they can be about, and the feeds.
 type SaidOptions struct {
 	Kinds    []SaidKind    `json:"kinds"`
@@ -437,46 +505,8 @@ func (s *Store) DraftLog(ctx context.Context, farmID string, in LogParts) (Said,
 		}
 		d.ItemID, d.ItemName, d.Product = ids[exact[0]], exact[0], ""
 	}
-	var fit, exact, part []SaidSubject
-	for _, x := range all {
-		if !x.fits(d.Kind) {
-			continue
-		}
-		fit = append(fit, x)
-		if about == "" {
-			continue
-		}
-		hit := false
-		whole := false
-		for _, n := range append([]string{x.Code, x.Name, x.crop}, x.names...) {
-			n = strings.ToLower(n)
-			whole = whole || n == about
-			hit = hit || n != "" && (strings.Contains(n, about) || len(n) > 3 && strings.Contains(" "+about+" ", " "+n+" "))
-		}
-		switch {
-		case whole:
-			exact = append(exact, x)
-		case hit:
-			part = append(part, x)
-		}
-	}
-	list := func(xs []SaidSubject) string {
-		out := []string{}
-		for _, x := range xs {
-			if len(out) < 12 {
-				if strings.Contains(x.Name, x.Code) {
-					out = append(out, x.Name)
-				} else {
-					out = append(out, x.Name+" ("+x.Code+")")
-				}
-			}
-		}
-		sort.Strings(out)
-		return strings.Join(out, "; ")
-	}
-	if len(exact) > 0 {
-		part = exact
-	}
+	fit, part := aboutSubjects(all, d.Kind, about)
+	list := subjectList
 	var on *SaidSubject
 	switch {
 	case about != "" && len(part) == 1:
@@ -494,6 +524,8 @@ func (s *Store) DraftLog(ctx context.Context, farmID string, in LogParts) (Said,
 		return d, Invalid("nothing on the farm can have an entry of this kind")
 	case k.Who:
 		return d, Invalid("say in about which one, one of: %s", list(fit))
+	case about == "" && (d.Kind == "expense" || d.Kind == "income"): // "transport of the coconuts" belongs to the coconut plot
+		on = onlyNamed(fit, saidTokens(d.Text))
 	}
 	if on != nil {
 		d.SubjectType, d.SubjectID, d.SubjectName, d.CropID = on.Type, on.ID, on.Name, on.CropID

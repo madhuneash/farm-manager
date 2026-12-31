@@ -62,12 +62,13 @@ fun FeedTabScreen(m: AppModel) {
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             ChipRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                listOf("feed" to "🌽 Feed stock", "fodder" to "🌾 Fodder").forEach { (k, l) -> PickChip(m.feedView == k, { m.feedView = k }, label = { ChipText(t(l)) }) }
+                listOf("feed" to "🌽 Feed stock", "fodder" to "🌾 Fodder", "grow" to "🌿 Grow feed").forEach { (k, l) -> PickChip(m.feedView == k, { m.feedView = k }, label = { ChipText(t(l)) }) }
             }
         }
         if (m.feedView == "fodder") { storesList(m, "fodder"); item { Spacer(Modifier.height(90.dp)) }; return@LazyColumn }
+        if (m.feedView == "grow") { item { DiyFeedsPanel(m); if (m.diyFeeds?.optJSONArray("feeds")?.length() ?: 0 == 0) Empty(t("Nothing recorded yet."), "🌿"); Spacer(Modifier.height(90.dp)) }; return@LazyColumn }
         item {
-            Panel("🌾 " + t("Feed")) {
+            Panel {
                 val low = feeds.count { it.optBoolean("low") }
                 val monthly = feeds.sumOf { it.optLong("monthly_cost_minor") }
                 Text(
@@ -89,7 +90,6 @@ fun FeedTabScreen(m: AppModel) {
         items(feeds, key = { it.s("id") }) { f ->
             FeedCard(m, f, onMove = { dir -> move = f to dir }, onOpen = { m.open(Page.FeedItem(f.s("id"))) })
         }
-        item { DiyFeedsPanel(m) }
         item { Spacer(Modifier.height(90.dp)) }
     }
     move?.let { (f, dir) -> FeedMoveDialog(m, f, dir) { move = null } }
@@ -100,9 +100,6 @@ private fun FeedCard(m: AppModel, f: JSONObject, onMove: (String) -> Unit, onOpe
     Panel {
         Column(Modifier.clickable(onClick = onOpen)) {
             FeedSummary(f)
-            Spacer(Modifier.height(6.dp))
-            FeedChart(f, height = 110)
-            Text(basisLine(f), fontSize = 12.sp, color = Muted)
             Text(todayLine(f), fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
         }
         Spacer(Modifier.height(6.dp))
@@ -320,13 +317,16 @@ private fun moveAmount(f: JSONObject, mv: JSONObject): String {
     return if (kg <= 0) whole else if (mv.s("direction") == "in") "$whole (${feedQty(kg)} kg)" else "${feedQty(kg)} kg"
 }
 
-/** One delivery or use; a long press opens it to be changed or deleted. */
+/** One delivery or use: a tap opens all of it, a long press opens it to be changed or deleted. */
 @Composable
 private fun MoveRow(m: AppModel, f: JSONObject, mv: JSONObject) {
     val inn = mv.s("direction") == "in"
     val cur = m.farm?.currency ?: "INR"
     val what = (if (inn) "➕ " + t("Bought") else "➖ " + t("Used")) + " " + moveAmount(f, mv)
-    Row(Modifier.fillMaxWidth().correctable(m) { Ui.sheet = { close -> MoveSheet(m, f, mv, what, close) } }.padding(vertical = 8.dp)) {
+    val change = { Ui.sheet = { close -> MoveSheet(m, f, mv, what, close) } }
+    val open = { Ui.sheet = { close -> EntrySheet(m, what, listOf(t("Day") to dayText(mv.s("date")), t("Feed") to f.s("name"), t("For") to mv.s("who"),
+        t("Cost") to (mv.optLong("cost_minor").takeIf { it > 0 }?.let { money(it, cur) } ?: "")), mv.s("note"), mv.s("created_by_name"), close, change = change) } }
+    Row(Modifier.fillMaxWidth().entryRow(m, open, change).padding(vertical = 8.dp)) {
         Text(shortDay(mv.s("date")), fontSize = 13.sp, color = Muted, modifier = Modifier.width(textColumn(64.dp)))
         Column(Modifier.weight(1f)) {
             Text(what, fontSize = 14.sp)

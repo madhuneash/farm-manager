@@ -30,6 +30,17 @@ class CorrectTest {
         assertNull("a count can't be emptied", entryChanges(f, death, mapOf("count" to ""), "INR"))
     }
 
+    @Test fun anEntryOpensWithEverythingInIt() {
+        val nuts = JSONObject("""{"date":"2026-12-30","type":"harvest","data":{"qty":100,"qty_kg":60,"unit":"nuts","unit_g":600,"price_minor":0,"plot_crop_id":"x","_undo":"y"}}""")
+        val l = entryLines("plot", nuts, "INR").toMap()
+        assertEquals("100 nuts", l["Quantity"]); assertEquals("60", l["Weight of all of it (kg)"]); assertEquals("0.6 kg", l["One weighs about"])
+        assertEquals("no ids, no empty price", 4, l.size)
+        val sale = entryLines("event", JSONObject("""{"date":"2026-12-30","type":"sale","data":{"count":2,"price_minor":80000,"buyer":"Ravi","withdrawal_until":"2020-01-03"}}"""), "INR").toMap()
+        assertEquals("2", sale["How many"]); assertEquals("Ravi", sale["Buyer"]); assertTrue(sale["Price received"]!!.contains("800")); assertTrue("3 Jan 2020" in sale.values)
+        val cost = moneyLines(JSONObject("""{"date":"2026-12-30","category":"labour","amount_minor":90000,"link_label":"East field"}"""), "INR").toMap()
+        assertEquals("Labour", cost["Category"]); assertEquals("East field", cost["For"])
+    }
+
     @Test fun moneyIsTypedInRupeesAndKeptInPaise() {
         val sale = JSONObject().put("price_minor", 123450)
         val f = entryFields("event", "sale", sale)

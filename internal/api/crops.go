@@ -156,8 +156,13 @@ func (s *Server) getPlot(w http.ResponseWriter, r *http.Request, u account.User,
 			return
 		}
 		var cost, income int64
+		kept := []farm.MoneyEntry{}
 		for _, m := range entries {
-			if m.VoidedAt != nil || m.Currency != f.Currency {
+			if m.VoidedAt != nil {
+				continue
+			}
+			kept = append(kept, m)
+			if m.Currency != f.Currency {
 				continue
 			}
 			if m.Kind == "income" {
@@ -167,6 +172,7 @@ func (s *Server) getPlot(w http.ResponseWriter, r *http.Request, u account.User,
 			}
 		}
 		out["money"] = map[string]int64{"cost": cost, "income": income, "net": income - cost}
+		out["money_entries"] = kept
 	}
 	writeJSON(w, 200, out)
 }

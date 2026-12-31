@@ -120,6 +120,7 @@ fun HiveDetail(m: AppModel) {
     var log by remember { mutableStateOf<String?>(null) }
     var section by rememberSaveable(h.s("id")) { mutableStateOf("Colony") }
     val currency = m.farm?.currency ?: "INR"
+    val subject = NoteSubject("hive", h.s("id"), listOf(h.s("name"), h.s("code")).filter { it.isNotEmpty() }.joinToString(" · "))
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Header(h.s("bee_icon").ifEmpty { "🐝" }, callName(h),
@@ -137,13 +138,11 @@ fun HiveDetail(m: AppModel) {
                 if (h.optBoolean("swarm_risk")) "⚠️ " + t("Queen cells at the last inspection: the colony may swarm. Give it more room, or split it.") else null,
                 h.s("harvest_lock_till").ifEmpty { null }?.let { "🔒 " + t("Treated: don't take honey until after %s.").format(shortDay(it)) })
             if (warn.isNotEmpty()) Panel { warn.forEach { Text(it, fontSize = 14.sp) } }
-            if (h.optBoolean("kept")) NotesPanel(m, NoteSubject("hive", h.s("id"), listOf(h.s("name"), h.s("code")).filter { it.isNotEmpty() }.joinToString(" · ")))
-            if (h.optBoolean("kept")) HelpPanel(m, "hive", h.s("id"), listOf(h.s("name"), h.s("code")).filter { it.isNotEmpty() }.joinToString(" · "))
-            val names = listOf("Colony", notesTab(m), "Harvests", "Record (${logs.size})")
+            val names = listOf("Colony", "Harvests", "Record", notesTab(m))
             Sections(names, names.first { it.startsWith(section) }) { section = it.substringBefore(" (") }
         }
         when (section) {
-            "Notes" -> writtenSection(m, NoteSubject("hive", h.s("id"), listOf(h.s("name"), h.s("code")).filter { it.isNotEmpty() }.joinToString(" · ")), h.s("notes"))
+            "Notes" -> { if (h.optBoolean("kept")) item { NotesPanel(m, subject) }; writtenSection(m, subject, h.s("notes")) }
             "Harvests" -> item {
                 Panel(t("Honey by year")) {
                     val by = h.optJSONObject("honey_kg_by_year")
@@ -160,6 +159,7 @@ fun HiveDetail(m: AppModel) {
                 items(logs) { l -> HiveLogRow(m, l, currency) }
             }
             else -> item {
+                if (h.optBoolean("kept")) NotesPanel(m, subject, ifAny = true)
                 Panel(t("Colony")) {
                     Field(t("Colony age"), h.s("colony_started_on").ifEmpty { null }?.let { ageSince(it) } ?: "—")
                     Field(t("Started from"), t(h.s("colony_source").replace('_', ' ')).ifEmpty { "—" })
@@ -171,8 +171,8 @@ fun HiveDetail(m: AppModel) {
                     Field(t("Next inspection"), h.s("next_inspection").ifEmpty { null }?.let { shortDay(it) } ?: "—")
                     Field(t("Frames"), "${h.optInt("frames")} · " + t("%d supers").format(h.optInt("supers")))
                     Field(t("Split from"), h.s("parent_code"))
-                    if (h.s("notes").isNotEmpty()) Text(h.s("notes"), fontSize = 13.sp)
                 }
+                if (h.optBoolean("kept")) HelpPanel(m, "hive", h.s("id"), subject.label)
             }
         }
     }

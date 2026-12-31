@@ -759,7 +759,7 @@ fun QrPanel(m: AppModel, tag: String, name: String) {
     val scope = rememberCoroutineScope()
     var qr by remember(tag) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(tag) { qr = m.qrCode(tag) }
-    Panel("🏷️ " + t("QR label")) {
+    FoldPanel("qr", "🏷️ " + t("QR label")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             qr?.let { Image(it.asImageBitmap(), t("QR label"), modifier = Modifier.size(110.dp)) } ?: Box(Modifier.size(110.dp))
             Spacer(Modifier.width(10.dp))

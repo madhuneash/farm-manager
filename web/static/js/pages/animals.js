@@ -1,12 +1,12 @@
 // Animals: list by species, add animal / batch, and the profile page for one animal or batch.
 
 import { api } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate, age, relDays, daysFromToday, empty, confirmBox, callName, nameAndCode } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate, age, relDays, daysFromToday, empty, confirmBox, callName, nameAndCode, sections, tools } from "../ui.js";
 import { state, farmPath, species, enabledSpecies, isManager, locationOptions, locationLabel, conv, cur } from "../state.js";
 import { go, query, rerender } from "../app.js";
 import { notesCard } from "./notes.js";
 import { writtenCard } from "./written.js";
-import { helpCard, sellCard, helpLink } from "./help.js";
+import { helpCard, sellCard } from "./help.js";
 import { soldWaiting } from "../waiting.js";
 import { eventModal, animalEvents, batchEvents, eventIcon, eventName, eventSummary } from "./events.js";
 import { growthCard } from "./growth.js";
@@ -19,8 +19,7 @@ import { addMoneyModal } from "./money.js";
 async function withGrowth(el, id, body) {
   await body(el, id);
   const g = await growthCard(id).catch(() => null);
-  const first = el.querySelector(".card");
-  if (g) first ? first.after(g) : el.append(g);
+  if (g) (el.querySelector("[data-growth]") || el).append(g);
 }
 
 // ---------- List ----------
@@ -35,12 +34,11 @@ export async function animalsPage(el) {
   const head = h("div", { class: "page-head" },
     h("div", null, h("h1", null, "🐾 Animals"), h("p", { class: "sub" }, "Every animal, flock and fish lot on the farm. Tap one to see its full record.")),
     h("div", { class: "row" },
-      h("a", { class: "btn", href: "#/warnings" + (sp ? "?species=" + sp : "") }, "📈 Do better"),
       h("button", { class: "btn", onclick: () => addBatchModal(sp) }, "👥 Add batch"),
       h("button", { class: "btn primary", onclick: () => addAnimalModal(sp) }, "＋ Add animal")));
 
   const chips = h("div", { class: "chips", style: { marginBottom: "14px" } });
-  const help = h("span");
+  const ways = h("div", { class: "page-tools" }); // the pages about the kind of animal picked, or about all of them
   const body = h("div", { class: "stack" });
   const search = h("input", { type: "search", placeholder: "Filter by ID, name or breed…", style: { maxWidth: "320px" } });
   const statusSel = h("select", { style: { maxWidth: "200px" } },
@@ -49,7 +47,9 @@ export async function animalsPage(el) {
   statusSel.value = status;
 
   const drawChips = () => {
-    clear(help).append(sp ? helpLink("species", sp, species(sp).name) : helpLink());
+    const q = sp ? "?species=" + sp : "", fish = (species(sp)?.category || "").startsWith("fish");
+    clear(ways).append(tools([["🏠", sp ? (fish ? "Ponds" : "Sheds") : "Sheds & ponds", "#/housing"], fish ? ["🌡️", "Water", "#/fish"] : ["💉", "Vaccines", "#/health?tab=vaccination" + (sp ? "&species=" + sp : "")],
+      fish ? null : ["💞", "Mating & births", "#/breeding"], ["📈", "Do better", "#/warnings" + q], ["🩺", "Ask for help", sp ? `#/help/species/${sp}?name=${encodeURIComponent(species(sp).name)}` : "#/help"]]));
     clear(chips).append(h("button", { class: "chip" + (!sp ? " on" : ""), onclick: () => { sp = ""; drawChips(); load(); } }, "All"),
       ...enabled.map((s) => h("button", { class: "chip" + (sp === s.id ? " on" : ""), onclick: () => { sp = s.id; drawChips(); load(); } },
         s.icon, " ", s.name, h("span", { class: "count" }, counts[s.id]?.total || 0))));
@@ -106,7 +106,7 @@ export async function animalsPage(el) {
     }
   }
 
-  el.append(head, h("div", { class: "row", style: { marginBottom: "12px" } }, search, statusSel, help), chips, body);
+  el.append(head, h("div", { class: "row", style: { marginBottom: "12px" } }, search, statusSel), chips, ways, body);
   drawChips();
   await load();
 }
@@ -417,33 +417,27 @@ async function animalProfileBody(el, id) {
         fact("Father", a.sire_id ? h("a", { href: `#/animal/${a.sire_id}` }, a.sire_tag) : a.sire_note || "—"),
         fact("Came", label(a.source)),
         fact("Last weight", lastWeigh ? `${conv.kgOut(lastWeigh.data.weight_kg).toFixed(1)} ${conv.kgUnit()} (${fmtDate(lastWeigh.date)})` : "—")),
-      onFarm ? soldWaiting("animal", a.id) : null,
-      a.notes ? h("p", { class: "muted", style: { marginTop: "10px" } }, "📝 ", a.notes) : null),
-    h("div", { class: "stack", style: { marginTop: "16px" } },
-      withdrawalBanner(d.withdrawals),
-      photosCard("animal", a.id),
-      writtenCard({ type: "animal", id: a.id, label: nameAndCode(a) }),
-      onFarm ? helpCard("animal", a.id, nameAndCode(a)) : null,
-      onFarm && isManager() ? sellCard("animal", a.id) : null,
-      onFarm ? notesCard({ type: "animal", id: a.id, label: nameAndCode(a) }) : null,
-      !types.length ? null : h("div", { class: "card" }, h("h2", null, "⚡ Record"), h("div", { class: "actions" },
-        types.map((t) => h("button", { class: "btn small" + (["birth", "service"].includes(t) ? " primary" : ""), onclick: () => eventModal("animal", a, t, reload) }, `${eventIcon(t)} ${eventName(t)}`)))),
-      preg,
-      h("div", { class: "grid cols-2" },
-        h("div", { class: "card" }, h("h2", null, "🕘 History"), timeline(events)),
-        h("div", { class: "stack" },
-          moneyBlock(d.money, "animal", a),
-          familyTree(d.tree, d.offspring),
-          familyCard("animal", a, d.family),
-          vaccineChart(d.vaccines, "animal", a.id),
-          a.sex === "female" && d.performance.births ? h("div", { class: "card" }, h("h2", null, "📊 Breeding record"),
-            h("div", { class: "facts" },
-              fact("Births", d.performance.births),
-              fact("Born alive", d.performance.born_alive),
-              fact("Born dead", d.performance.born_dead),
-              fact("Avg litter", d.performance.avg_litter),
-              fact("Days between births", d.performance.avg_interval_days || "—"))) : null,
-          productionCard(events)))));
+      onFarm ? soldWaiting("animal", a.id) : null),
+    h("div", { class: "stack", style: { marginTop: "16px" } }, withdrawalBanner(d.withdrawals), preg),
+    sections([
+      ["overview", "Overview", h("div", { class: "stack", "data-growth": "" }),
+        types.length ? h("div", { class: "card" }, h("h2", null, "⚡ Record"), h("div", { class: "actions" },
+          types.map((t) => h("button", { class: "btn small" + (["birth", "service"].includes(t) ? " primary" : ""), onclick: () => eventModal("animal", a, t, reload) }, `${eventIcon(t)} ${eventName(t)}`)))) : null,
+        productionCard(events), photosCard("animal", a.id), onFarm && isManager() ? sellCard("animal", a.id) : null],
+      ["health", "Health", onFarm ? helpCard("animal", a.id, nameAndCode(a)) : null, vaccineChart(d.vaccines, "animal", a.id)],
+      ["family", "Family", familyTree(d.tree, d.offspring), familyCard("animal", a, d.family),
+        a.sex === "female" && d.performance.births ? h("div", { class: "card" }, h("h2", null, "📊 Breeding record"),
+          h("div", { class: "facts" },
+            fact("Births", d.performance.births),
+            fact("Born alive", d.performance.born_alive),
+            fact("Born dead", d.performance.born_dead),
+            fact("Avg litter", d.performance.avg_litter),
+            fact("Days between births", d.performance.avg_interval_days || "—"))) : null],
+      ["money", "Money", moneyBlock(d.money, "animal", a)],
+      ["history", "History", h("div", { class: "card" }, h("h2", null, "🕘 History"), timeline(events))],
+      ["notes", "Notes", onFarm ? notesCard({ type: "animal", id: a.id, label: nameAndCode(a) }) : null, writtenCard({ type: "animal", id: a.id, label: nameAndCode(a) }),
+        a.notes ? h("div", { class: "card" }, h("p", { class: "muted", style: { margin: 0 } }, "📝 ", a.notes)) : null],
+    ]));
 }
 
 function productionCard(events) {
@@ -525,17 +519,18 @@ async function batchProfileBody(el, id) {
     h("div", { class: "stack", style: { marginTop: "16px" } },
       incub,
       withdrawalBanner(d.withdrawals),
-      fish ? fishTargets(sp, lastSample) : null,
-      photosCard("batch", b.id),
-      writtenCard({ type: "batch", id: b.id, label: nameAndCode(b) }),
-      b.status === "active" ? helpCard("batch", b.id, nameAndCode(b)) : null,
-      b.status === "active" && isManager() ? sellCard("batch", b.id) : null,
-      b.status === "active" ? notesCard({ type: "batch", id: b.id, label: nameAndCode(b) }) : null,
-      !types.length ? null : h("div", { class: "card" }, h("h2", null, "⚡ Record"), h("div", { class: "actions" },
-        types.map((t) => h("button", { class: "btn small", onclick: () => eventModal("batch", b, t, reload) }, `${eventIcon(t)} ${eventName(t)}`)))),
-      h("div", { class: "grid cols-2" },
-        h("div", { class: "card" }, h("h2", null, "🕘 History"), timeline(d.events)),
-        h("div", { class: "stack" }, familyCard("batch", b, d.family), fish ? null : vaccineChart(d.vaccines, "batch", b.id), moneyBlock(d.money, "batch", b)))));
+      fish ? fishTargets(sp, lastSample) : null),
+    sections([
+      ["overview", "Overview", h("div", { class: "stack", "data-growth": "" }),
+        types.length ? h("div", { class: "card" }, h("h2", null, "⚡ Record"), h("div", { class: "actions" },
+          types.map((t) => h("button", { class: "btn small", onclick: () => eventModal("batch", b, t, reload) }, `${eventIcon(t)} ${eventName(t)}`)))) : null,
+        photosCard("batch", b.id), b.status === "active" && isManager() ? sellCard("batch", b.id) : null],
+      ["health", "Health", b.status === "active" ? helpCard("batch", b.id, nameAndCode(b)) : null, fish ? null : vaccineChart(d.vaccines, "batch", b.id)],
+      ["family", "Family", familyCard("batch", b, d.family)],
+      ["money", "Money", moneyBlock(d.money, "batch", b)],
+      ["history", "History", h("div", { class: "card" }, h("h2", null, "🕘 History"), timeline(d.events))],
+      ["notes", "Notes", b.status === "active" ? notesCard({ type: "batch", id: b.id, label: nameAndCode(b) }) : null, writtenCard({ type: "batch", id: b.id, label: nameAndCode(b) })],
+    ]));
 }
 
 function fishTargets(sp, sample) {

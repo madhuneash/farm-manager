@@ -122,8 +122,9 @@ internal fun NoticeSheet(m: AppModel, close: () -> Unit) {
             Text(t("Notifications"), style = MaterialTheme.typography.headlineSmall)
             if (Notices.unread > 0) TextButton({ Notices.markAllRead() }, contentPadding = PaddingValues(0.dp)) { ButtonText(t("Mark all read")) }
         }
-        if (Notices.all.isEmpty()) EmptyState("🔔", t("All quiet. Urgent tasks and syncs show up here."))
-        else LazyColumn(Modifier.heightIn(max = 520.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.heightIn(max = 600.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+            item(key = "alerts") { AlertsPanel(m, close) }
+            if (Notices.all.isEmpty()) item(key = "quiet") { Text(t("All quiet. Urgent tasks and syncs show up here."), Modifier.padding(16.dp), color = Muted) }
             val (urgent, rest) = Notices.all.partition { it.key != null }
             for ((head, list) in listOf(t("Needs attention") to urgent, t("Recent") to rest)) if (list.isNotEmpty()) {
                 item(key = head) { SectionHead(head) }

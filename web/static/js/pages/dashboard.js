@@ -1,13 +1,11 @@
-// Dashboard: head counts, today's tasks, money summary and recent activity.
+// Home: the farm in a few numbers, today's tasks, the year's money and shortcuts. Everything else has its own page.
 
 import { api } from "../api.js";
-import { h, money, countUp, countMoney, fmtDate, relDays, empty, label } from "../ui.js";
-import { state, farmPath, species, enabledSpecies, cur } from "../state.js";
-import { eventIcon, eventSummary } from "./events.js";
-import { cropsSummary } from "./crops.js";
-import { plantsSummary } from "./plants.js";
-import { tasksCard, alertsCard } from "./alerts.js";
-import { doingCard } from "./improve.js";
+import { h, money, countUp, countMoney, relDays, empty, tools } from "../ui.js";
+import { state, farmPath, enabledSpecies, isManager, cur } from "../state.js";
+import { rerender } from "../app.js";
+import { tasksCard } from "./alerts.js";
+import { sayModal } from "./improve.js";
 
 const REM_ICON = {
   birth_due: "🍼", overdue: "⏰", preg_check: "🩺", heat: "💗", hatch_due: "🐣", vaccine_due: "💉", low_stock: "🌾", feed_running_out: "🛒", feed_switch: "🔁", feed_excess: "⚖️",
@@ -41,66 +39,41 @@ export async function dashboardPage(el) {
     h("div", null, h("h1", null, `${greeting()}, ${state.user.name.split(" ")[0]} 👋`),
       h("p", { class: "sub" }, `${state.farm.name} · ${new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}`))));
 
-  // Head counts per enabled species (plus any species with animals even if disabled later).
-  // Species with animals first, biggest herds first.
-  const ids = [...new Set([...enabledSpecies().map((s) => s.id), ...Object.keys(d.counts)])]
-    .sort((a, b) => (d.counts[b]?.total || 0) - (d.counts[a]?.total || 0));
-  const tiles = h("div", { class: "stats stagger" });
-  let total = 0;
-  for (const id of ids) {
-    const sp = species(id);
-    const n = d.counts[id] || { total: 0, females: 0, males: 0, batches: 0 };
-    total += n.total;
-    const num = h("div", { class: "num" }, "0");
-    const meta = [];
-    if (n.females || n.males) meta.push(`♀ ${n.females} · ♂ ${n.males}`);
-    if (n.batches) meta.push(`${n.batches} batch${n.batches > 1 ? "es" : ""}`);
-    tiles.append(h("a", { class: "stat", href: `#/animals?species=${id}` },
-      h("span", { class: "big-ico" }, sp.icon), num, h("div", { class: "lbl" }, sp.name), h("div", { class: "meta" }, meta.join(" · ") || "none yet")));
-    countUp(num, n.total);
-  }
-  // Bees are counted in hives, not heads: one tile for the apiary.
-  const ap = await api.get(farmPath("/apiary")).then((r) => r.apiary).catch(() => null);
-  if (ap && ap.kept > 0) {
-    const num = h("div", { class: "num" }, "0");
-    tiles.append(h("a", { class: "stat", href: "#/apiary" },
-      h("span", { class: "big-ico" }, "🐝"), num, h("div", { class: "lbl" }, "Hives"), h("div", { class: "meta" }, "apiary")));
-    countUp(num, ap.kept);
-  }
-  if (!ids.length && !(ap && ap.kept > 0)) tiles.append(h("div", { class: "card" }, empty("🌱", "No animals yet. Starting a new farm? Say how much land you have, and the app plans the sheds, the animals and their feed.", h("div", { class: "row" }, h("a", { class: "btn primary", href: "#/planner" }, "📐 Plan a new farm"), h("a", { class: "btn", href: "#/farm/species" }, "Choose species")))));
+  const [ap, plots, plants, feed] = await Promise.all([
+    api.get(farmPath("/apiary")).then((r) => r.apiary).catch(() => null), api.get(farmPath("/plots")).catch(() => []),
+    api.get(farmPath("/houseplants")).then((r) => r.plants || r).catch(() => []), home ? null : api.get(farmPath("/feed/track")).catch(() => null)]);
+  const animals = Object.values(d.counts).reduce((n, x) => n + x.total, 0), hives = ap?.kept || 0;
+  const growing = plots.filter((p) => p.status === "growing").length, alive = plants.filter((p) => p.status === "active").length;
+  const low = (feed?.feeds || []).filter((f) => f.low).length;
 
-  // The farmer's own tasks, and apart from them the way into the alerts.
-  const remCard = h("div", { class: "stack" }, tasksCard(d.reminders), home ? null : alertsCard(d.reminders), home ? null : doingCard());
+  // The farm in a few numbers, each leading to its own page.
+  const tile = (ico, n, name, meta, href) => {
+    const num = h("div", { class: "num" }, typeof n === "number" ? "0" : n);
+    if (typeof n === "number") countUp(num, n);
+    return h("a", { class: "stat", href }, h("span", { class: "big-ico" }, ico), num, h("div", { class: "lbl" }, name), h("div", { class: "meta" }, meta || "\u00a0"));
+  };
+  const farm = h("div", { class: "stats stagger" },
+    animals ? tile("🐄", animals, "Animals", d.pregnancies ? `${d.pregnancies} expecting` : "", "#/animals") : null,
+    hives ? tile("🐝", hives, "Hives", "", "#/apiary") : null,
+    !home || plots.length ? tile("🌱", plots.length, "Crop plots", growing ? `${growing} growing` : "", "#/crops") : null,
+    alive || home ? tile("🪴", alive, "House plants", "", "#/plants") : null,
+    feed?.feeds?.length ? tile("🌽", low ? `⚠️ ${low}` : "✅", low ? "Feeds low" : "Feed", low ? "" : "enough in store", "#/stock") : null);
+  const start = !home || alive ? null : h("div", { class: "card" }, empty("🌱", "No animals yet. Starting a new farm? Say how much land you have, and the app plans the sheds, the animals and their feed.",
+    h("div", { class: "row" }, h("a", { class: "btn primary", href: "#/planner" }, "📐 Plan a new farm"), h("a", { class: "btn", href: "#/farm/species" }, "Choose species"))));
 
-  const recent = h("div", { class: "card" }, h("h2", null, "🕘 Recent activity"),
-    d.recent.length ? h("div", { class: "timeline" }, d.recent.map((e) =>
-      h("div", { class: "tl" + (e.voided_at ? " voided" : ""), "data-ico": eventIcon(e.type) },
-        h("div", { class: "what" }, h("a", { href: `#/${e.subject_type === "location" ? "place" : e.subject_type}/${e.subject_id}` }, e.subject_tag), " · ", label(e.type)),
-        h("div", { class: "detail" }, eventSummary(e)),
-        h("div", { class: "by" }, `${fmtDate(e.date)} · ${e.created_by_name}`)))) : empty("📝", "Nothing recorded yet."));
-
-  if (home) {
-    const plants = await plantsSummary().catch(() => null);
-    el.append(h("div", { class: "stack" },
-      plants || h("div", { class: "card" }, empty("🪴", "Add the plants you keep at home to get watering and feeding reminders.", h("a", { class: "btn primary", href: "#/plants" }, "Go to house plants"))),
-      h("div", { class: "grid cols-2" }, remCard, d.money ? moneyCard(d.money, c) : h("div", { class: "card" }, h("h2", null, "📷 Identify a plant"), h("p", { class: "muted" }, "Not sure what a plant is? Take a photo to get its name and full care guide."), h("a", { class: "btn", href: "#/plants?tab=identify" }, "📷 Identify")))));
-    return;
-  }
-  el.append(h("div", { class: "stack" },
-    h("div", { class: "row between" }, h("h2", { style: { margin: 0 } }, `🐾 ${total.toLocaleString()} animals on the farm`),
-      d.pregnancies ? h("a", { class: "chip", href: "#/breeding" }, `🤰 ${d.pregnancies} expecting`) : null),
-    tiles,
-    h("div", { class: "grid cols-2" }, remCard, d.money ? moneyCard(d.money, c) : recent),
-    d.money ? recent : null));
-  const crops = await cropsSummary().catch(() => null);
-  if (crops) el.lastElementChild?.append(crops);
-  const plants = await plantsSummary().catch(() => null);
-  if (plants) el.lastElementChild?.append(plants);
+  const boss = isManager();
+  const ways = h("div", { class: "card" }, h("h2", null, "🧭 Shortcuts"), tools([
+    ["✍️", "Say what you did", () => sayModal(rerender)], ["💬", "Ask your farm", "#/ask"], ["🩺", "Ask for help", "#/help"], ["📷", "Identify a plant", "#/plants?tab=identify"],
+    home ? null : ["📊", "Weekly report", "#/weekly"], home ? null : ["🌦️", "Weather and animals", "#/animal-weather"],
+    boss && !home ? ["📦", "Orders & dues", "#/orders"] : null, boss && !home ? ["👷", "Workers", "#/workers"] : null,
+    state.farm.role === "owner" ? ["🕘", "Recent activity", "#/farm/activity"] : null]));
+  el.append(h("div", { class: "stack" }, start, farm, h("div", { class: "grid cols-2" }, h("div", { class: "stack" }, tasksCard(d.reminders), d.money ? ways : null), d.money ? moneyCard(d.money, c) : ways)));
 }
 
 function moneyCard(m, c) {
   const inc = h("div", { class: "num" }), cost = h("div", { class: "num" }), prof = h("div", { class: "num" });
   const fmt = (v) => money(v, c);
+  const to = (kind) => "#/money?part=entries&period=12m" + (kind ? "&kind=" + kind : ""); // each figure opens what it is made of
   countMoney(inc, m.totals.income, c);
   countMoney(cost, m.totals.running, c);
   countMoney(prof, m.totals.profit, c);
@@ -111,9 +84,9 @@ function moneyCard(m, c) {
   return h("div", { class: "card" },
     h("h2", null, "💰 Last 12 months", h("span", { class: "spacer" }), h("a", { class: "btn small", href: "#/money" }, "Details")),
     h("div", { class: "stats" },
-      h("div", { class: "stat money income" }, h("div", { class: "lbl" }, "Income"), inc),
-      h("div", { class: "stat money cost" }, h("div", { class: "lbl" }, "Running costs"), cost),
-      h("div", { class: "stat money " + (m.totals.profit >= 0 ? "income" : "cost") }, h("div", { class: "lbl" }, "Profit"), prof)),
+      h("a", { class: "stat money income", href: to("income") }, h("div", { class: "lbl" }, "Income"), inc),
+      h("a", { class: "stat money cost", href: to("running") }, h("div", { class: "lbl" }, "Running costs"), cost),
+      h("a", { class: "stat money " + (m.totals.profit >= 0 ? "income" : "cost"), href: to("") }, h("div", { class: "lbl" }, "Profit"), prof)),
     m.monthly.length ? h("div", null,
       h("div", { class: "bars" }, m.monthly.map((x) => h("div", { class: "col", title: `${x.month}: income ${fmt(x.income)}, costs ${fmt(x.running)}` },
         h("div", { class: "pair" },

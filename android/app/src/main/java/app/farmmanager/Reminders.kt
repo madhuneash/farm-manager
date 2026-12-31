@@ -79,13 +79,13 @@ fun noteWhen(n: JSONObject): String = listOf(
     if (n.s("assigned_name").isNotEmpty()) t("for %s").format(n.s("assigned_name")) else "",
 ).filter { it.isNotEmpty() }.joinToString(" · ")
 
-/** The reminders on one thing's page: the open ones, with done, snooze and edit, and a button to add one. */
+/** The reminders on one thing's page: the open ones, with done, snooze and edit, and a button to add one. [ifAny] leaves out an empty card. */
 @Composable
-fun NotesPanel(m: AppModel, s: NoteSubject) {
+fun NotesPanel(m: AppModel, s: NoteSubject, ifAny: Boolean = false) {
     var form by remember { mutableStateOf<JSONObject?>(null) }
     var adding by remember { mutableStateOf(false) }
     val open = m.detailNotes.filter { it.s("status") == "open" }
-    Panel {
+    if (!ifAny || open.isNotEmpty()) Panel {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("🔔 " + t("Reminders") + if (open.isNotEmpty()) " (${open.size})" else "", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             TextButton({ adding = true }) { ButtonText("＋ " + t("Add")) }

@@ -85,10 +85,7 @@ private fun groupIcon(p: Page.Help) = when { p.type == "crops" -> "🌾"; p.id =
 /** The way in on a record's own page. */
 @Composable
 fun HelpPanel(m: AppModel, type: String, id: String, label: String) = Panel {
-    Text("🩺 " + t("Something wrong, or a question?"), fontWeight = FontWeight.Bold)
-    Text(t("Describe it or add a photo to get the likely cause and the remedies."), fontSize = 13.sp, color = Muted)
-    Spacer(Modifier.height(8.dp))
-    GhostButton({ m.open(Page.Help(type, id, label)) }) { ButtonText("🩺 " + t("Ask for help")) }
+    OpenRow("🩺", t("Ask for help"), t("Describe it or add a photo to get the likely cause and the remedies.")) { m.open(Page.Help(type, id, label)) }
 }
 
 @Composable

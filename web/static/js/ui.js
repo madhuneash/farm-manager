@@ -292,3 +292,21 @@ export async function busy(btn, fn) {
   btn.append(h("span", { class: "spin" }, "⏳"), " Saving…");
   try { return await fn(); } finally { btn.disabled = false; btn.textContent = old; }
 }
+
+// sections splits a long page into parts, one shown at a time under a row of tabs. [parts] is [id, label, ...what it holds];
+// a part with nothing in it is left out. The part that was open stays open when the page is drawn again.
+const openPart = new Map();
+export function sections(parts) {
+  const list = parts.map(([id, name, ...body]) => [id, name, body.flat(Infinity).filter(Boolean)]).filter((p) => p[2].length);
+  const at = location.hash, asked = new URLSearchParams(location.hash.split("?")[1] || "").get("part");
+  const panes = list.map(([id, , body]) => h("div", { class: "stack part", role: "tabpanel", "data-part": id }, body));
+  const tabs = list.map(([id, name]) => h("button", { type: "button", role: "tab", onclick: () => { openPart.set(at, id); show(id); } }, name));
+  const show = (id) => list.forEach((p, i) => { const on = p[0] === id; panes[i].hidden = !on; tabs[i].classList.toggle("on", on); tabs[i].setAttribute("aria-selected", String(on)); });
+  const first = openPart.get(at) || asked;
+  if (list.length) show(list.some((p) => p[0] === first) ? first : list[0][0]);
+  return h("div", { class: "parts" }, h("div", { class: "tabs", role: "tablist" }, tabs), panes);
+}
+
+// tools is a row of small pictures with their names, each leading to its page. The same on every page.
+export const tools = (list) => h("div", { class: "tools" }, list.filter(Boolean).map(([ico, name, to]) =>
+  h("a", { class: "tool", href: typeof to === "string" ? to : "#", onclick: typeof to === "function" ? (e) => { e.preventDefault(); to(); } : null }, h("span", { class: "ico" }, ico), h("span", null, name))));

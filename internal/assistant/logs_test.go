@@ -218,3 +218,53 @@ func TestAssistantCannotDelete(t *testing.T) {
 		t.Errorf("%d entries were voided", n)
 	}
 }
+
+// A harvest's labour and transport belong to the plot, whether or not the assistant says so.
+func TestCostsGoToTheirPlot(t *testing.T) {
+	s, _ := setup(t)
+	ctx := context.Background()
+	p, err := s.Farms.CreatePlot(ctx, "f1", "u1", farm.Plot{Name: "East field", AreaM2: 100, CropID: "custom", CropName: "Coconut"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spent := func(typ, id string) (n int) {
+		list, err := s.Farms.ListMoney(ctx, "f1", farm.MoneyFilter{LinkType: typ, LinkID: id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(list)
+	}
+	whole := spent("farm", "")
+	add(t, s, map[string]any{"kind": "expense", "about": "coconut", "text": "Harvest labour", "money": 900.0})
+	add(t, s, map[string]any{"kind": "expense", "text": "Transport of the coconuts", "money": 200.0})
+	if n := spent("plot", p.ID); n != 2 {
+		t.Errorf("%d costs on the plot, want 2", n)
+	}
+	d, _ := call(t, s, "add_log", map[string]any{"kind": "expense", "text": "Diesel", "money": 300.0})
+	if on, _ := d["entry"].(map[string]any)["on"].(string); !strings.Contains(on, "whole farm") {
+		t.Errorf("the owner must hear that it is for the whole farm: %v", d)
+	}
+	id := add(t, s, map[string]any{"kind": "expense", "text": "Loading van", "money": 150.0})
+	if spent("farm", "") != whole+1 {
+		t.Error("a cost that names nothing is the whole farm's")
+	}
+	for _, about := range []string{"East field", "farm", "coconut"} {
+		d, msg := call(t, s, "edit_log", map[string]any{"id": id, "about": about})
+		if d == nil {
+			t.Fatal(msg)
+		}
+		if r, msg := call(t, s, "save_log", map[string]any{"draft_id": d["draft_id"]}); r == nil {
+			t.Fatal(msg)
+		}
+	}
+	if spent("plot", p.ID) != 3 || spent("farm", "") != whole {
+		t.Error("the cost was not moved to the plot")
+	}
+	if d, _ := call(t, s, "edit_log", map[string]any{"id": id, "about": "banana"}); d != nil {
+		t.Error("there is no banana plot")
+	}
+	milk := add(t, s, map[string]any{"kind": "milk", "about": "Lakshmi", "amount": 8.0})
+	if d, _ := call(t, s, "edit_log", map[string]any{"id": milk, "about": "coconut"}); d != nil {
+		t.Error("milk can't move to a plot")
+	}
+}

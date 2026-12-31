@@ -242,9 +242,10 @@ fun ShopScreen(m: AppModel) {
             }
         }
         m.shop.problem?.let { p -> item { Panel { Text("📡 $p", color = Warn) } } }
-        item { ShopState(m, d, manager) }
+        val front = m.shop.view == "products" // the shop's state and warnings are on its first page only
+        if (front) item { ShopState(m, d, manager) }
         val alerts = d.optJSONArray("alerts").list { getJSONObject(it) }
-        if (alerts.isNotEmpty()) item {
+        if (front && alerts.isNotEmpty()) item {
             Panel("👀 " + t("Needs a look")) {
                 alerts.forEach { a ->
                     OpenRow(if (a.s("level") == "alert") "🚨" else "⚠️", said(a.s("title")), said(a.s("detail"))) {
