@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -108,6 +109,21 @@ func TestNewCropsAreLookedUp(t *testing.T) {
 	if u := first(); u != "clusters" || len(asked) != 1 {
 		t.Fatalf("first unit %q, asked %d times", u, len(asked))
 	}
+	// One that was cut off by a restart a moment ago is asked again at once.
+	<-asked
+	if _, err := conn.Exec(`DELETE FROM crop_finds; UPDATE shop_produce SET status='looking', started_at=strftime('%Y-%m-%dT%H:%M:%SZ','now')`); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { s.KeepCropsLookedUp(ctx); close(done) }()
+	select {
+	case <-asked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a look-up cut off by a restart wasn't asked again")
+	}
+	cancel()
+	<-done
 }
 
 // Managers run the shop, workers only see it and move orders along, and other farms can't reach it.

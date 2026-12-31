@@ -230,9 +230,6 @@ func main() {
 		srv.SingleUser = true
 		*link, *assistantListen = "off", "off"
 	}
-	if !*phoneMode { // the phone gets what the laptop found by sync
-		go srv.KeepCropsLookedUp(ctx)
-	}
 	// Flocks and fish batches move on to their next growth stage by age (the laptop does it for a paired phone).
 	go srv.KeepGrowth(ctx)
 	if *link != "off" {
@@ -256,6 +253,9 @@ func main() {
 	}
 	stop := make(chan os.Signal, 1)
 	handler := srv.Handler()
+	if !*phoneMode { // the phone gets what the laptop found by sync
+		go srv.KeepCropsLookedUp(ctx) // after Handler, which makes the queue for agent calls
+	}
 	if desktop {
 		if handler, err = desktopHandler(handler, *addr, func() { stop <- os.Interrupt }); err != nil {
 			log.Error("desktop mode", "err", err)

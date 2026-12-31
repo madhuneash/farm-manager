@@ -48,7 +48,14 @@ func (s *Server) KeepCropsLookedUp(ctx context.Context) {
 	if s.Agent == nil {
 		return
 	}
+	if s.adviceSlots == nil { // a look-up would wait for its turn for ever
+		s.Log.Error("new crops: started before Handler, so nothing is looked up")
+		return
+	}
 	looks := shop.New(s.Farms) // its own, so harvests are looked up with the website shop off too
+	if err := looks.RestartLooks(ctx); err != nil {
+		s.Log.Warn("new crops: look-ups cut off by a restart", "err", err)
+	}
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
 	for {

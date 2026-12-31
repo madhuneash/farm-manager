@@ -203,6 +203,12 @@ func (s *Service) FinishLook(ctx context.Context, farmID, key string, found agen
 	return err
 }
 
+// RestartLooks lets look-ups that were running when the server stopped be done again now, not after lookFor.
+func (s *Service) RestartLooks(ctx context.Context) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE shop_produce SET started_at='' WHERE status='looking'`)
+	return err
+}
+
 // NewPlant is a crop on a farm that the agent hasn't looked up yet.
 type NewPlant struct{ FarmID, PlotID, Product string }
 
