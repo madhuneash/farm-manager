@@ -77,6 +77,10 @@ ploughing, sowing, trees and notes join them once used. Most show the last six m
 - **Harvests** are counted the way the crop is sold: coconuts in nuts, bananas in bunches, timber in tonnes.
 - **Labour** keeps the work done, how many people and what you paid. The cost also shows in Money.
 
+On the laptop:
+
+![The work log of a coconut grove on the laptop](images/laptop-work-log.png)
+
 <br clear="right">
 
 ## 6. Planning

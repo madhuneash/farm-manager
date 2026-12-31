@@ -22,6 +22,7 @@ internal object WordsMore {
         "On the way" to ("வழியில்" to "रास्ते में"),
         "Past hives" to ("பழைய பெட்டிகள்" to "पुराने छत्ते"),
         "Payments" to ("கொடுத்த பணம்" to "भुगतान"),
+        "Paid this month" to ("இந்த மாதம் கொடுத்தது" to "इस महीने दिया"),
         "Plots" to ("வயல்கள்" to "खेत"),
         "Pregnant" to ("சினை" to "गाभिन"),
         "Ready to use" to ("பயன்படுத்தலாம்" to "तैयार"),

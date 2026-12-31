@@ -35,6 +35,9 @@ Get these from the [latest release](https://github.com/madhuneash/farm-manager/r
 | **Windows, without installing** | `FarmManager-…-windows.zip` | Unzip it and open **Start Farm Manager** |
 | **Android 9 or later (64-bit)** | `FarmManager-….apk` | Open it on the phone and allow the install |
 
+Version 1.0.0 is older than this page: the website shop, the work log, the grouped tabs and the other changes under
+[Unreleased](CHANGELOG.md#unreleased) are in the source code, and will be in the next download.
+
 The files aren't signed with a paid certificate, so Windows may say "Windows protected your PC". [Installing](docs/INSTALL.md)
 explains that message, how to check a download, and how to pair the phone with the laptop. On Mac or Linux,
 [run it from source](docs/RUNNING.md): it is one command.

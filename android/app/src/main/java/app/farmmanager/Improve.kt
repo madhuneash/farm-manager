@@ -736,7 +736,7 @@ private fun WorkerCard(m: AppModel, w: JSONObject, cur: String, wages: Boolean) 
     }
     LedgerLine(t("Earned"), money(w.optLong("month_earned"), cur), strong = false)
     if (wages) {
-        LedgerLine(t("Paid"), money(w.optLong("month_paid"), cur), strong = false)
+        LedgerLine(t("Paid this month"), money(w.optLong("month_paid"), cur), strong = false)
         val owed = w.optLong("owed")
         LedgerLine(t(if (owed < 0) "Paid ahead, in all" else "You owe, in all"), money(kotlin.math.abs(owed), cur), if (owed > 0) Warn else Good)
         ButtonRow(Modifier.padding(top = 8.dp)) {

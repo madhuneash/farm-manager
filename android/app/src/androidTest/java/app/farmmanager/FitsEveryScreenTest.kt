@@ -239,16 +239,30 @@ class FitsEveryScreenTest {
                     val said = hasText(t(words), substring = true) or hasContentDescription(t(words), substring = true) // a short form keeps its full words there
                     if (compose.onAllNodes(said).fetchSemanticsNodes().isEmpty()) row(t(words)) // further down
                     val n = compose.onAllNodes(said)
-                    val i = n.fetchSemanticsNodes().indexOfLast { it.buttonAbove() || it.config.getOrNull(SemanticsActions.OnClick) != null }
+                    // The last one that can be tapped; on the same page, one in view goes before one hidden behind the bottom bar.
+                    fun which(): Int {
+                        val all = n.fetchSemanticsNodes()
+                        fun SemanticsNode.root() = generateSequence(this) { it.parent }.last().id
+                        val can = all.indices.filter { all[it].buttonAbove() || all[it].config.getOrNull(SemanticsActions.OnClick) != null }
+                        val end = can.lastOrNull() ?: return -1
+                        return can.lastOrNull { all[it].boundsInRoot.height > 0f && all[it].root() == all[end].root() } ?: end
+                    }
+                    val i = which()
                     assertTrue("no button \"$words\"", i >= 0)
                     runCatching { n[i].performScrollTo() }
                     // The round + button floats over the bottom of a page: what is under it is scrolled clear first, as a farmer would.
-                    val x = n.fetchSemanticsNodes()[i]
-                    if (generateSequence(x) { it.parent }.any { it.config.getOrNull(SemanticsProperties.TestTag) == "page" } && x.positionInRoot.y > 0.6f * generateSequence(x) { it.parent }.last().size.height) {
+                    fun last() = n.fetchSemanticsNodes().getOrNull(which())
+                    var moved = false
+                    for (go in 1..4) {
+                        val x = last() ?: break
+                        if (generateSequence(x) { it.parent }.none { it.config.getOrNull(SemanticsProperties.TestTag) == "page" } || x.positionInRoot.y <= 0.6f * generateSequence(x) { it.parent }.last().size.height) break
+                        val was = x.positionInRoot.y; moved = true
                         compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and hasAnyAncestor(hasTestTag("page"))).onFirst().performTouchInput { swipe(Offset(centerX, height * 0.6f), Offset(centerX, height * 0.4f), 300) }
                         compose.waitForIdle()
+                        if (last()?.positionInRoot?.y == was) break // the end of the page
                     }
-                    n[n.fetchSemanticsNodes().indexOfLast { it.buttonAbove() || it.config.getOrNull(SemanticsActions.OnClick) != null }].performClick(); compose.waitForIdle(); Thread.sleep(500)
+                    if (moved) Thread.sleep(900) // Android ignores a tap while a page is still springing back
+                    n[which()].performClick(); compose.waitForIdle(); Thread.sleep(500)
                 }
                 /** Answers the [n]th drop-down: with one of its answers, or with "Other" and typing. */
                 fun say(n: Int, words: String, other: Boolean = false, look: String = "") {
@@ -285,7 +299,11 @@ class FitsEveryScreenTest {
                         compose.waitForIdle(); i = find()
                     }
                     assertTrue("no tab \"$words\"", i >= 0)
-                    runCatching { tabs[i].performScrollTo() }; tabs[i].performClick(); compose.waitForIdle()
+                    runCatching { tabs[i].performScrollTo() }; compose.waitForIdle(); Thread.sleep(250) // a tap on a row that is still sliding only stops it
+                    tabs[i].performClick(); compose.waitForIdle()
+                    // Android ignores a tap while the page is still springing back from top(): tap once more when it is still.
+                    if (find().let { n -> n >= 0 && tabs.fetchSemanticsNodes()[n].config.getOrNull(SemanticsProperties.Selected) == false }) { Thread.sleep(1200); tabs[find()].performClick(); compose.waitForIdle() }
+                    find().takeIf { it >= 0 }?.let { n -> assertTrue("tab \"$words\" did not open", tabs.fetchSemanticsNodes()[n].config.getOrNull(SemanticsProperties.Selected) != false) }
                 }
                 fun add(words: String, name: String, scroll: Int = 2) {
                     on { Ui.quickAdd = true }; compose.waitUntil(10_000) { m.quick != null }; compose.waitForIdle(); Thread.sleep(400)
