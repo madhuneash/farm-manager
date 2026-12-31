@@ -25,16 +25,16 @@ func TestPlantSales(t *testing.T) {
 	for _, c := range got.Choices {
 		by[c.Name] = c
 	}
-	if c := by["Coconut"]; got.Choices[0].Name != "Coconut" || c.ByHand || c.Sold[0] != (SoldUnit{"each", "g", 600}) || c.Title != "Coconut" || c.Usual == nil || c.Usual.Days != 60 {
+	if c := by["Coconut"]; got.Choices[0].Name != "Coconut" || c.ByHand || c.Sold[0] != (SoldUnit{Label: "each", Unit: "g", Qty: 600}) || c.Title != "Coconut" || c.Usual == nil || c.Usual.Days != 60 {
 		t.Errorf("nuts come from the logged harvest: %+v", c)
 	}
-	if c := by["Coir pith"]; !c.ByHand || c.Category != "compost" || c.Needs == "" || c.Sold[0] != (SoldUnit{"5 kg", "g", 5000}) || c.Sold[2] != (SoldUnit{"block", "piece", 1}) || c.Usual != nil || c.Title != "Coconut, coir pith" {
+	if c := by["Coir pith"]; !c.ByHand || c.Category != "compost" || c.Needs == "" || c.Sold[0] != (SoldUnit{Label: "5 kg", Unit: "g", Qty: 5000}) || c.Sold[2] != (SoldUnit{Label: "block", Unit: "piece", Qty: 1}) || c.Usual != nil || c.Title != "Coconut, coir pith" {
 		t.Errorf("coir is counted by hand: %+v", c)
 	}
 	if got.Status != "" {
 		t.Errorf("never asked: %q", got.Status)
 	}
-	if o, _ := r.s.PlantSales(r.ctx, "f1", r.plot("Orchid", "flower").ID, ""); !o.Choices[0].ByHand || o.Choices[0].Sold[0] != (SoldUnit{"stem", "piece", 1}) || o.Choices[0].Usual == nil {
+	if o, _ := r.s.PlantSales(r.ctx, "f1", r.plot("Orchid", "flower").ID, ""); !o.Choices[0].ByHand || o.Choices[0].Sold[0] != (SoldUnit{Label: "stem", Unit: "piece", Qty: 1}) || o.Choices[0].Usual == nil {
 		t.Errorf("stems are counted: %+v", o.Choices[0])
 	}
 	if o, _ := r.s.PlantSales(r.ctx, "f1", r.plot("Spinach", "vegetable").ID, ""); o.Choices[0].Title != "Spinach, whole plants" || o.Choices[0].ByHand {
@@ -70,7 +70,7 @@ func TestPlantIsLookedUpOnce(t *testing.T) {
 	}
 	r.must(r.s.FinishLook(r.ctx, "f1", key, agent.ProduceResult{Found: true, Items: catalog.CleanProduce([]catalog.Produce{{Name: "Coir mats", Category: "other", Units: []catalog.SoldAs{{Label: "each"}}}}), Sources: []agent.Source{{Title: "a", URL: "https://example.org"}}}, ""))
 	v := status()
-	if v.Status != "done" || v.Choices[0].Name != "Coir mats" || !v.Choices[0].Found || v.Choices[1].Found || len(v.Sources) != 1 {
+	if v.Status != "done" || v.Choices[0].Name != "Coconut" || v.Choices[1].Name != "Coir mats" || !v.Choices[1].Found || v.Choices[0].Found || len(v.Sources) != 1 {
 		t.Fatalf("the answer isn't kept: %+v", v)
 	}
 	if _, start := look(p.ID, false); start {
@@ -80,7 +80,7 @@ func TestPlantIsLookedUpOnce(t *testing.T) {
 		t.Error("couldn't look again")
 	}
 	r.must(r.s.FinishLook(r.ctx, "f1", key, agent.ProduceResult{}, "no answer"))
-	if v = status(); v.Status != "failed" || v.Error != "no answer" || v.Choices[0].Name != "Coir mats" {
+	if v = status(); v.Status != "failed" || v.Error != "no answer" || v.Choices[1].Name != "Coir mats" {
 		t.Errorf("a failure lost the earlier answer: %+v", v)
 	}
 	look(p.ID, true)

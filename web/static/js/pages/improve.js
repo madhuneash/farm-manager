@@ -217,7 +217,11 @@ function orderModal(o = null) {
 }
 
 // "60 eggs", not "60 eggs Eggs".
-const orderText = (o) => !o.qty ? o.item : o.unit.toLowerCase() === o.item.toLowerCase() ? `${fmt(o.qty)} ${o.unit}` : `${fmt(o.qty)} ${o.unit} ${o.item}`.replace("  ", " ");
+const orderText = (o) => !o.qty ? o.item : fromWebsite(o) && o.unit ? `${fmt(o.qty)} × ${o.unit} ${o.item}` : o.unit.toLowerCase() === o.item.toLowerCase() ? `${fmt(o.qty)} ${o.unit}` : `${fmt(o.qty)} ${o.unit} ${o.item}`.replace("  ", " ");
+
+// A website order is also in this list. It is opened and delivered here as well, by the shop's own pop-ups.
+const fromWebsite = (o) => o.id.startsWith("web-");
+const website = (o, deliver) => async () => (await import("./shop.js")).orderModal(o.id, deliver);
 
 export async function ordersPage(el) {
   const d = await api.get(farmPath("/orders")), c = d.currency, all = d.orders || [];
@@ -229,8 +233,9 @@ export async function ordersPage(el) {
   for (const [title, list] of [["To deliver", open], ["Delivered, not fully paid", owing], ["Finished", rest]]) if (list.length) el.append(h("h2", { class: "part" }, title), h("div", { class: "grid cols-3" }, list.map((o) => h("div", { class: "card" },
     line(o.customer, o.amount_minor ? money(o.amount_minor, c) : ""), h("div", null, orderText(o)),
     h("div", { class: "small " + (o.status === "open" && o.due_on < today() ? "bad-text" : "faint") }, o.status === "open" ? `Due ${day(o.due_on)}` : o.status === "delivered" ? `✅ Delivered ${day(o.delivered_on)}` : "Cancelled"),
-    o.notes ? h("div", { class: "faint small" }, o.notes) : null, payments(o.payments, "order-payments", c), o.paid && o.owed > 0 ? line("Still to pay", money(o.owed, c), "warn-text") : null,
-    h("div", { class: "row", style: { marginTop: "10px", flexWrap: "wrap" } },
+    o.notes ? h("div", { class: fromWebsite(o) ? "small" : "faint small", style: { overflowWrap: "anywhere" } }, o.notes) : null, fromWebsite(o) ? o.payments?.map((p) => line(`Paid ${day(p.date)}`, money(p.amount_minor, c))) : payments(o.payments, "order-payments", c), o.paid && o.owed > 0 ? line("Still to pay", money(o.owed, c), "warn-text") : null,
+    fromWebsite(o) ? h("div", { class: "row", style: { marginTop: "10px", flexWrap: "wrap" } }, o.status === "open" && o.qty ? h("button", { class: "btn small primary", onclick: website(o, true) }, "🚚 Mark as delivered") : null, h("button", { class: "btn small", onclick: website(o) }, "📦 Open the order"))
+    : h("div", { class: "row", style: { marginTop: "10px", flexWrap: "wrap" } },
       o.status === "open" ? act("🚚 Delivered", status(o, "delivered"), "🚚 Marked delivered", "primary") : null,
       o.status !== "cancelled" && o.owed > 0 ? h("button", { class: "btn small", onclick: () => payModal(`Paid by ${o.customer}`, o.owed, `/orders/${o.id}/payments`, "Saved as income too.") }, "💵 Paid") : null,
       h("button", { class: "btn small", onclick: () => orderModal(o) }, "✏️ Edit"),

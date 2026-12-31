@@ -163,17 +163,9 @@ fun NoteForm(m: AppModel, s: NoteSubject, n: JSONObject?, close: () -> Unit) {
                 if (n == null) ChipRow {
                     noteSuggestions(s).forEach { sug -> PickChip(title == t(sug), { title = t(sug) }, label = { ChipText(t(sug)) }) }
                 }
-                Text(t("When") + " · " + t("the time is optional"), fontWeight = FontWeight.Bold)
-                ChipRow {
-                    listOf(t("Today") to 0L, t("Tomorrow") to 1L, t("In 3 days").replace("%d", "3") to 3L, t("Next week") to 7L, t("In a month") to 30L).forEach { (label, d) ->
-                        val v = today.plusDays(d).toString()
-                        PickChip(day == v, { day = v }, label = { ChipText(label) })
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Column(Modifier.weight(1.4f)) { DateField(t("Day"), day, { day = it }, future = true) }
-                    InputField(time, { time = it.take(5) }, label = { Text(t("Time"), maxLines = 1) }, placeholder = { Text("07:00") }, singleLine = true, isError = !timeOk, modifier = Modifier.weight(1f), picks = "clock")
-                }
+                DateField(t("When"), day, { day = it }, future = true, days = listOf(t("Today") to 0L, t("Tomorrow") to 1L, t("In 3 days").replace("%d", "3") to 3L, t("Next week") to 7L, t("In a month") to 30L)
+                    .map { (label, d) -> today.plusDays(d) to label })
+                InputField(time, { time = it.take(5) }, label = { Text(t("Time (optional)"), maxLines = 1) }, placeholder = { Text("07:00") }, singleLine = true, isError = !timeOk, modifier = Modifier.fillMaxWidth(), picks = "clock")
                 Text(t("Repeat"), fontWeight = FontWeight.Bold)
                 ChipRow {
                     repeatChoices.forEach { (k, l) -> PickChip(repeats == k, { repeats = k }, label = { ChipText(t(l)) }) }
@@ -209,7 +201,6 @@ fun NoteForm(m: AppModel, s: NoteSubject, n: JSONObject?, close: () -> Unit) {
 fun RemindersScreen(m: AppModel) {
     var history by rememberSaveable { mutableStateOf(false) }
     var form by remember { mutableStateOf<JSONObject?>(null) }
-    var adding by remember { mutableStateOf(false) }
     val list = m.detailNotes.filter { if (history) it.s("status") != "open" else it.s("status") == "open" }.filter { it.s("id") !in Ui.hidden }
     val ctx = LocalContext.current
     val ids = list.map { it.s("id") }
@@ -225,16 +216,14 @@ fun RemindersScreen(m: AppModel) {
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Text(t("Notes for yourself and the team, with a day and time."), color = Muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-            // Add goes under the choices where all three have no room side by side.
             EdgeRow(Modifier.padding(horizontal = 16.dp)) {
                 ChipRow {
                     PickChip(!history, { history = false }, label = { ChipText(t("Open")) })
                     PickChip(history, { history = true }, label = { ChipText(t("Done and cancelled")) })
                 }
-                PopButton({ adding = true }) { ButtonText("＋ " + t("Add")) }
             }
             Spacer(Modifier.height(6.dp))
-            if (list.isEmpty()) { if (history) Empty(t("Nothing finished yet."), "🗓️") else Empty(t("No reminders. Add one here or on any animal, hive, plot or plant."), "🔔", "＋ " + t("Add a reminder")) { adding = true } }
+            if (list.isEmpty()) { if (history) Empty(t("Nothing finished yet."), "🗓️") else Empty(t("No reminders. Add one here or on any animal, hive, plot or plant."), "🔔") }
         }
         items(list, key = { it.s("id") }) { n ->
             val open = n.s("status") == "open"
@@ -256,6 +245,5 @@ fun RemindersScreen(m: AppModel) {
             }
         }
     }
-    if (adding) NoteForm(m, NoteSubject("farm", "", t("The farm")), null) { adding = false }
     form?.let { n -> NoteForm(m, NoteSubject(n.s("subject_type"), n.s("subject_id"), n.s("subject_label")), n) { form = null } }
 }

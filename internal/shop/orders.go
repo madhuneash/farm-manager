@@ -27,6 +27,7 @@ type Order struct {
 	Email         string      `json:"email"`
 	Phone         string      `json:"phone"`
 	Address       Address     `json:"address"`
+	Billing       *Address    `json:"billing"` // null: the same as the address
 	SlotOn        string      `json:"slot_on"`
 	Slot          string      `json:"slot"`
 	Note          string      `json:"note"`
@@ -40,6 +41,8 @@ type Order struct {
 	Owed          int64       `json:"owed_minor"`
 	Courier       string      `json:"courier"`
 	Tracking      string      `json:"tracking"`
+	BillNo        string      `json:"bill_no"`
+	TrackURL      string      `json:"track_url"`
 	CheckedBy     string      `json:"checked_by"`
 	FeeOrderID    string      `json:"-"`
 	Test          bool        `json:"test"`
@@ -56,6 +59,7 @@ type Order struct {
 	ToWeigh       bool        `json:"to_weigh"`   // something sold by weight isn't weighed yet, so the total is about right
 	Over          int64       `json:"over_minor"` // paid too much, as it weighed less than expected
 	overBack      int64       // of that, already refunded
+	say           string      // a note for the customer, in the next email
 }
 
 // OrderItem is one line, as it was when ordered.
@@ -143,17 +147,18 @@ func statusLabel(o *Order) string {
 	return o.Status
 }
 
+// nextStatuses are the steps staff may take: the next one, or straight to delivered.
 func nextStatuses(o *Order) []string {
 	switch o.Status {
 	case "paid":
-		return []string{"preparing"}
+		return []string{"preparing", "delivered"}
 	case "preparing":
-		return []string{"packed"}
+		return []string{"packed", "delivered"}
 	case "packed":
 		if o.Mode == "pickup" {
 			return []string{"delivered"}
 		}
-		return []string{"out_for_delivery"}
+		return []string{"out_for_delivery", "delivered"}
 	case "out_for_delivery":
 		return []string{"delivered"}
 	}
@@ -190,7 +195,7 @@ func (o *Order) expect() {
 }
 
 const orderCols = `o.id,o.farm_id,o.number,o.trace_code,o.customer_id,o.cart_id,o.status,o.mode,o.name,o.email,o.phone,o.address,o.slot_on,o.slot,o.note,o.currency,o.goods_minor,o.fee_minor,o.total_minor,o.due_now_minor,
-	o.paid_minor,o.refunded_minor,o.over_refunded_minor,o.courier,o.tracking,o.checked_by,o.fee_order_id,o.test,o.created_ms,o.status_ms,COALESCE((SELECT number FROM shop_invoices WHERE order_id=o.id),''),
+	o.paid_minor,o.refunded_minor,o.over_refunded_minor,o.courier,o.tracking,o.billing,o.bill_no,o.checked_by,o.fee_order_id,o.test,o.created_ms,o.status_ms,COALESCE((SELECT number FROM shop_invoices WHERE order_id=o.id),''),
 	COALESCE((SELECT method FROM shop_payments WHERE order_id=o.id AND status IN ('paid','refunded') ORDER BY created_ms LIMIT 1),''),COALESCE((SELECT payment_ref FROM shop_payments WHERE order_id=o.id AND status IN ('paid','refunded') ORDER BY created_ms LIMIT 1),'')`
 
 // orders reads orders with their items; events too when full.
@@ -198,16 +203,22 @@ func (s *Service) orders(ctx context.Context, q queryer, full bool, where string
 	list := []*Order{}
 	err := each(ctx, q, func(scan func(...any) error) error {
 		o := &Order{Items: []OrderItem{}, Events: []Event{}, Notes: []string{}}
-		var addr string
+		var addr, bill string
 		if err := scan(&o.ID, &o.FarmID, &o.Number, &o.TraceCode, &o.CustomerID, &o.CartID, &o.Status, &o.Mode, &o.Name, &o.Email, &o.Phone, &addr, &o.SlotOn, &o.Slot, &o.Note, &o.Currency, &o.Goods, &o.Fee, &o.Total, &o.DueNow,
-			&o.Paid, &o.Refunded, &o.overBack, &o.Courier, &o.Tracking, &o.CheckedBy, &o.FeeOrderID, &o.Test, &o.CreatedMS, &o.StatusMS, &o.Invoice, &o.PaymentMethod, &o.PaymentRef); err != nil {
+			&o.Paid, &o.Refunded, &o.overBack, &o.Courier, &o.Tracking, &bill, &o.BillNo, &o.CheckedBy, &o.FeeOrderID, &o.Test, &o.CreatedMS, &o.StatusMS, &o.Invoice, &o.PaymentMethod, &o.PaymentRef); err != nil {
 			return err
 		}
 		if o.Status != "cancelled" && o.Status != "refunded" && o.Status != "awaiting_payment" {
 			o.Owed = max(0, o.Total-o.Paid+o.overBack)
 			o.Over = max(0, min(o.Paid-o.overBack-o.Total, o.Paid-o.Refunded))
 		}
+		o.TrackURL = trackURL(o.Courier, o.Tracking)
 		list = append(list, o)
+		if bill != "" {
+			if err := json.Unmarshal([]byte(bill), &o.Billing); err != nil {
+				return err
+			}
+		}
 		return json.Unmarshal([]byte(addr), &o.Address)
 	}, `SELECT `+orderCols+` FROM shop_orders o WHERE `+where, args...)
 	if err != nil {
@@ -298,7 +309,17 @@ func (s *Service) FarmOrders(ctx context.Context, farmID, status string) ([]*Ord
 }
 
 // FarmOrder is one of them with its whole history.
+// The farm's order book knows it by the id of one of its lines, so that works too.
 func (s *Service) FarmOrder(ctx context.Context, farmID, id string) (*Order, error) {
+	if strings.HasPrefix(id, farm.ShopOrderPrefix) {
+		err := s.DB.QueryRowContext(ctx, `SELECT o.id FROM shop_orders o LEFT JOIN shop_order_items i ON i.order_id=o.id WHERE o.farm_id=?1 AND (i.farm_order_id=?2 OR o.fee_order_id=?2) LIMIT 1`, farmID, id).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, farm.ErrNotFound
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
 	o, err := s.order(ctx, s.DB, id)
 	if err == nil && o.FarmID != farmID {
 		return nil, farm.ErrNotFound
@@ -315,15 +336,24 @@ func (s *Service) event(ctx context.Context, q queryer, orderID, actor, kind, st
 
 // Details are what a customer must give before paying.
 type Details struct {
-	Name       string  `json:"name"`
-	Email      string  `json:"email"`
-	Phone      string  `json:"phone"`
-	Address    Address `json:"address"`
-	Mode       string  `json:"mode"` // delivery | pickup
-	SlotID     string  `json:"slot_id"`
-	SlotOn     string  `json:"slot_on"`
-	Note       string  `json:"note"`
-	AcceptLive bool    `json:"accept_live"`
+	Name       string   `json:"name"`
+	Email      string   `json:"email"`
+	Phone      string   `json:"phone"`
+	Address    Address  `json:"address"`
+	Billing    *Address `json:"billing"` // nil: the same as the address
+	Mode       string   `json:"mode"`    // delivery | pickup
+	SlotID     string   `json:"slot_id"`
+	SlotOn     string   `json:"slot_on"`
+	Note       string   `json:"note"`
+	AcceptLive bool     `json:"accept_live"`
+}
+
+func (d Details) billing() string {
+	if d.Billing == nil {
+		return ""
+	}
+	b, _ := json.Marshal(d.Billing)
+	return string(b)
 }
 
 // ErrExpired lists the items whose time ran out: the customer removes them or adds them again first.
@@ -512,6 +542,14 @@ func (s *Service) Checkout(ctx context.Context, sh Shop, c Customer, cartID stri
 	if err = d.Address.check(sh.Country); err != nil {
 		return nil, nil, err
 	}
+	if d.Mode == "pickup" { // one address, for the invoice
+		d.Billing, d.Address.Name, d.Address.Phone = nil, "", ""
+	}
+	if d.Billing != nil {
+		if err = d.Billing.check(sh.Country); err != nil {
+			return nil, nil, farm.Invalid("billing address: %s", strings.TrimPrefix(err.Error(), farm.ErrInvalid.Error()+": "))
+		}
+	}
 	if d.Mode != "delivery" && d.Mode != "pickup" {
 		return nil, nil, farm.Invalid("choose delivery or pickup")
 	}
@@ -588,6 +626,7 @@ func (s *Service) Checkout(ctx context.Context, sh Shop, c Customer, cartID stri
 		o.DueNow += OrderItem{Price: i.Listing.Price, Deposit: i.Listing.DepositMinor, Qty: i.Qty}.dueNow()
 	}
 	addr, _ := json.Marshal(d.Address)
+	bill := d.billing()
 	err = s.tx(ctx, sh.FarmID, func(tx *sql.Tx) error {
 		var late, n int
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(expires_ms<=?),0) FROM shop_cart_items WHERE cart_id=?`, s.ms(), cartID).Scan(&n, &late); err != nil {
@@ -605,7 +644,7 @@ func (s *Service) Checkout(ctx context.Context, sh Shop, c Customer, cartID stri
 				return farm.Invalid("that time has just filled up: choose another")
 			}
 		}
-		if err := s.saveDetails(ctx, tx, c, d.Name, d.Email, d.Phone, d.Address); err != nil {
+		if err := s.saveDetails(ctx, tx, c, d.Name, d.Email, d.Phone, d.Address, bill); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE shop_orders SET status='cancelled', status_ms=? WHERE cart_id=? AND status='awaiting_payment'`, s.ms(), cartID); err != nil {
@@ -616,8 +655,8 @@ func (s *Service) Checkout(ctx context.Context, sh Shop, c Customer, cartID stri
 			return err
 		}
 		o.Number = "W" + itoa(no)
-		if _, err := tx.ExecContext(ctx, `INSERT INTO shop_orders(id,farm_id,number,trace_code,customer_id,cart_id,status,mode,name,email,phone,address,slot_on,slot,note,currency,goods_minor,fee_minor,total_minor,due_now_minor,test,created_ms,status_ms)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, o.ID, sh.FarmID, o.Number, newToken()[:20], c.ID, cartID, o.Status, o.Mode, d.Name, d.Email, d.Phone, string(addr), o.SlotOn, o.Slot, clip(d.Note, 500),
+		if _, err := tx.ExecContext(ctx, `INSERT INTO shop_orders(id,farm_id,number,trace_code,customer_id,cart_id,status,mode,name,email,phone,address,billing,slot_on,slot,note,currency,goods_minor,fee_minor,total_minor,due_now_minor,test,created_ms,status_ms)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, o.ID, sh.FarmID, o.Number, newToken()[:20], c.ID, cartID, o.Status, o.Mode, d.Name, d.Email, d.Phone, string(addr), bill, o.SlotOn, o.Slot, clip(d.Note, 500),
 			o.Currency, o.Goods, o.Fee, o.Total, o.DueNow, o.Test, s.ms(), s.ms()); err != nil {
 			return err
 		}
@@ -837,7 +876,7 @@ func (s *Service) confirm(ctx context.Context, tx *sql.Tx, sh Shop, paymentID, o
 			unit = ""
 		}
 		if err := s.Farms.BookShopLine(ctx, tx, sh.FarmID, sh.OwnerID, sh.Currency, farm.ShopLine{OrderID: o.Items[n].FarmOrderID, PaymentID: farm.NewID(), Customer: o.Name, Phone: o.Phone, Item: i.Title,
-			Notes: "Website order " + o.Number, Category: c.Income, Qty: float64(i.Qty), Unit: unit, AmountMinor: i.line(), PaidMinor: pay, DueOn: due, LinkType: link, LinkID: linkID}); err != nil {
+			Notes: o.bookNote(), Category: c.Income, Qty: float64(i.Qty), Unit: unit, AmountMinor: i.line(), PaidMinor: pay, DueOn: due, LinkType: link, LinkID: linkID}); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE shop_order_items SET farm_order_id=? WHERE id=?`, o.Items[n].FarmOrderID, i.ID); err != nil {
@@ -847,7 +886,7 @@ func (s *Service) confirm(ctx context.Context, tx *sql.Tx, sh Shop, paymentID, o
 	if o.Fee > 0 {
 		o.FeeOrderID = farm.ShopOrderPrefix + farm.NewID()
 		if err := s.Farms.BookShopLine(ctx, tx, sh.FarmID, sh.OwnerID, sh.Currency, farm.ShopLine{OrderID: o.FeeOrderID, PaymentID: farm.NewID(), Customer: o.Name, Phone: o.Phone, Item: "Delivery",
-			Notes: "Website order " + o.Number, Category: "other", AmountMinor: o.Fee, PaidMinor: min(o.Fee, paid), DueOn: max(o.SlotOn, s.Farms.Today())}); err != nil {
+			Notes: o.bookNote(), Category: "other", AmountMinor: o.Fee, PaidMinor: min(o.Fee, paid), DueOn: max(o.SlotOn, s.Farms.Today())}); err != nil {
 			return err
 		}
 	}
@@ -934,10 +973,13 @@ func (s *Service) setStatus(ctx context.Context, tx *sql.Tx, o *Order, actor, st
 	if o.SlotOn != "" && (status == "paid" || status == "packed") {
 		body += "\n" + map[string]string{"delivery": "Delivery", "pickup": "Pickup"}[o.Mode] + ": " + niceDate(o.SlotOn) + ", " + o.Slot + "\n"
 	}
-	if status == "out_for_delivery" && (o.Courier != "" || o.Tracking != "") {
-		body += "\nCourier: " + strings.TrimSpace(o.Courier+" "+o.Tracking) + "\n"
+	if text := o.shipText(); text != "" && (status == "out_for_delivery" || status == "delivered") {
+		body += "\n" + text
 	}
 	if status == "paid" {
+		if o.Mode == "delivery" {
+			body += "\nWe'll deliver to:\n" + strings.Join(o.sendTo(), "\n") + "\n"
+		}
 		body += "\n"
 		for _, i := range o.Items {
 			body += o.text(i) + "\n"
@@ -956,6 +998,9 @@ func (s *Service) setStatus(ctx context.Context, tx *sql.Tx, o *Order, actor, st
 			body += "\n" + n + "\n"
 		}
 	}
+	if o.say != "" {
+		body += "\nFrom the farm: " + o.say + "\n"
+	}
 	body += "\nFollow your order: " + s.BaseURL + "/order/" + o.ID + "\n\n" + sh
 	return s.email(ctx, tx, o.FarmID, o.ID, o.Email, "Order "+o.Number+": "+strings.ToLower(o.StatusLabel), body, status == "paid")
 }
@@ -973,11 +1018,12 @@ type Step struct {
 	Status   string `json:"status"`
 	Courier  string `json:"courier"`
 	Tracking string `json:"tracking"`
+	BillNo   string `json:"bill_no"`
 	Note     string `json:"note"`
 	Healthy  bool   `json:"healthy"` // the animals passed their check
 }
 
-// Advance moves an order one step on.
+// Advance moves an order one step on, or straight to delivered. What must be true before it leaves is checked either way.
 func (s *Service) Advance(ctx context.Context, sh Shop, userID, userName, id string, st Step) (*Order, error) {
 	err := s.tx(ctx, sh.FarmID, func(tx *sql.Tx) error {
 		o, err := s.order(ctx, tx, id)
@@ -994,7 +1040,7 @@ func (s *Service) Advance(ctx context.Context, sh Shop, userID, userName, id str
 		if !ok {
 			return farm.Invalid("this order can't go from %q to that step", o.StatusLabel)
 		}
-		if st.Status == "packed" && o.Live {
+		if o.Live && o.CheckedBy == "" && st.Status != "preparing" {
 			if !st.Healthy {
 				return farm.Invalid("confirm that the animals passed their health check first")
 			}
@@ -1029,12 +1075,13 @@ func (s *Service) Advance(ctx context.Context, sh Shop, userID, userName, id str
 		if st.Status == "delivered" && o.Owed > 0 {
 			return farm.Invalid("%s is still to pay: record it first", farm.FormatMoney(o.Owed, o.Currency))
 		}
-		if st.Courier != "" || st.Tracking != "" {
-			o.Courier, o.Tracking = clip(st.Courier, 80), clip(st.Tracking, 80)
-			if _, err := tx.ExecContext(ctx, `UPDATE shop_orders SET courier=?, tracking=? WHERE id=?`, o.Courier, o.Tracking, id); err != nil {
+		if p := (Shipment{st.Courier, st.Tracking, st.BillNo}); o.Mode == "delivery" && p != (Shipment{}) {
+			p.clean()
+			if err := s.saveShipment(ctx, tx, o, p); err != nil {
 				return err
 			}
 		}
+		o.say = clip(st.Note, 500)
 		if err := s.setStatus(ctx, tx, o, userName, st.Status, st.Note); err != nil {
 			return err
 		}

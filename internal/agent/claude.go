@@ -45,7 +45,7 @@ func NewClaudeLimited(key, model, baseURL string, timeout time.Duration, usageFi
 		opts = append(opts, option.WithBaseURL(baseURL))
 	}
 	cl := anthropic.NewClient(opts...)
-	c := &chat{base: "https://api.anthropic.com", model: model, timeout: timeout, http: hc, fetch: publicFetcher(), claude: &cl, usage: &usage{path: usageFile, limit: limit}}
+	c := &chat{base: "https://api.anthropic.com", cloud: &Providers[0], key: key, model: model, timeout: timeout, http: hc, fetch: publicFetcher(), claude: &cl, usage: &usage{path: usageFile, limit: limit}}
 	return &Client{URL: "claude:" + model, HTTP: hc, chat: c}, nil
 }
 
@@ -143,8 +143,8 @@ func splitDataURL(s string) (mime, data string, ok bool) {
 
 // label names where an answer came from, shown beside it in the app.
 func (c *chat) label() string {
-	if c.claude != nil {
-		return "Claude: "
+	if c.cloud != nil {
+		return c.cloud.Name + ": "
 	}
 	return "local: "
 }
@@ -164,18 +164,18 @@ const headPrompt = "You find animals' heads in farm photos. Reply with one JSON 
 	"(0 to 1) of the picture's width and height from its top-left corner. If no animal is visible, reply " + `{"found":false}` + "."
 
 // Head asks the model where the animal's head is, so the slideshow can show the face rather than a slice of
-// the whole body. Only a local model or Claude can do this.
+// the whole body. Only a cloud or local model can do this.
 func (c *Client) Head(ctx context.Context, mime, imageBase64, animal string) (HeadBox, error) {
 	var box HeadBox
 	if c.chat == nil {
-		return box, errors.New("framing needs Claude or a local model in Settings → AI")
+		return box, errors.New("framing needs a cloud or local model in Settings → AI")
 	}
 	img := "data:" + mime + ";base64," + imageBase64
 	user := "The photo shows: " + clip(animal, 80) + "."
 	var text string
 	var err error
-	if c.chat.claude != nil {
-		text, _, err = c.chat.claudeSend(ctx, headPrompt, user, false, img)
+	if c.chat.cloud != nil {
+		text, _, err = c.chat.ask(ctx, headPrompt, user, false, img)
 	} else {
 		text, _, err = c.chat.complete(ctx, headPrompt, user, img)
 	}
@@ -201,13 +201,13 @@ func (c *Client) Head(ctx context.Context, mime, imageBase64, animal string) (He
 // Test sends a tiny question to check the key or local model works. It doesn't search the web.
 func (c *Client) Test(ctx context.Context) (string, error) {
 	if c.chat == nil {
-		return "", errors.New("only Claude or a local model can be tested here")
+		return "", errors.New("only a cloud or local model can be tested here")
 	}
 	const sys = "Reply with the single word OK."
 	var text, model string
 	var err error
-	if c.chat.claude != nil {
-		text, model, err = c.chat.claudeSend(ctx, sys, "Connection test.", false)
+	if c.chat.cloud != nil {
+		text, model, err = c.chat.ask(ctx, sys, "Connection test.", false)
 	} else {
 		text, model, err = c.chat.complete(ctx, sys, "Connection test.", "")
 	}
@@ -255,7 +255,7 @@ func (u *usage) take(now time.Time) error {
 	defer u.mu.Unlock()
 	f := u.read(now)
 	if u.limit > 0 && f.Requests >= u.limit {
-		return fmt.Errorf("this month's limit of %d Claude requests is reached; raise it in Settings → AI", u.limit)
+		return fmt.Errorf("this month's limit of %d AI requests is reached; raise it in Settings → AI", u.limit)
 	}
 	f.Requests++
 	if u.path != "" {
@@ -268,7 +268,7 @@ func (u *usage) take(now time.Time) error {
 // Usage reports how many paid requests were made this month and the cap (0 = none). ok is false when this
 // client isn't using Claude.
 func (c *Client) Usage() (requests, limit int, ok bool) {
-	if c == nil || c.chat == nil || c.chat.claude == nil {
+	if c == nil || c.chat == nil || c.chat.cloud == nil {
 		return 0, 0, false
 	}
 	u := c.chat.usage

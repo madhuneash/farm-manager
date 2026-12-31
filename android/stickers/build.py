@@ -1,7 +1,7 @@
 # /// script
 # dependencies = ["shapely", "fonttools", "pillow"]
 # ///
-"""Packs the colour stickers in colour.py as a font, so the app's text shows them in place of the device's own animal and crop
+"""Packs the colour stickers in colour.py and large.py as a font, so the app's text shows them in place of the device's own animal and crop
 emoji, on the phone and in the laptop's web app.
 A device that can't draw colour fonts gets the one-colour shapes in draw.py. Run after changing a drawing:  uv run android/stickers/build.py
 """
@@ -12,6 +12,9 @@ from fontTools.pens.ttGlyphPen import TTGlyphPen
 from shapely.ops import unary_union
 from colour import C
 from draw import G, polys
+import large
+
+G.update(large.G); C.update(large.C)
 
 EM, SIZE, DROP = 2048, 2360, 440  # a sticker is a little larger than a capital letter and sits on the text's middle
 f = SIZE / 24
@@ -59,5 +62,6 @@ fb.setupCOLR({base: [(n, i) for n, i, _ in l] for base, l in layers.items()}, ve
 fb.setupCPAL([[tuple(int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)) + (1,) for c in shades]])
 out = os.path.join(here, "..", "app", "src", "main", "res", "font", "stickers.ttf")
 fb.save(out)
+shutil.copyfile(out, os.path.join(here, "..", "shop", "src", "main", "res", "font", "stickers.ttf"))  # and the customers' shop app
 shutil.copyfile(out, os.path.join(here, "..", "..", "web", "static", "stickers.ttf"))  # the laptop's web app shows the same ones
 print(len(G), "stickers,", os.path.getsize(out) // 1024, "KB")

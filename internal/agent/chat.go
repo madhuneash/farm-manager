@@ -35,6 +35,8 @@ type chat struct {
 	http             *http.Client      // to the model: long timeout, local addresses allowed
 	fetch            *http.Client      // to the cited pages: public addresses only
 	claude           *anthropic.Client // set when the farmer uses their own Claude API key instead of a local model
+	cloud            *Provider         // set for every cloud service, Claude included
+	quick            bool              // tests don't wait between tries
 	usage            *usage
 	mu               sync.Mutex
 }
@@ -125,8 +127,8 @@ func (c *chat) modelName(ctx context.Context) (string, error) {
 // complete sends one system and user message (with any images; empty ones are skipped) and returns the reply text.
 func (c *chat) complete(ctx context.Context, system, user string, imageDataURLs ...string) (string, string, error) {
 	images := slices.DeleteFunc(slices.Clone(imageDataURLs), func(s string) bool { return s == "" })
-	if c.claude != nil {
-		return c.claudeSend(ctx, system, user, true, images...)
+	if c.cloud != nil {
+		return c.ask(ctx, system, user, true, images...)
 	}
 	model, err := c.modelName(ctx)
 	if err != nil {
@@ -192,16 +194,29 @@ func (c *chat) complete(ctx context.Context, system, user string, imageDataURLs 
 
 var thinkRe = regexp.MustCompile(`(?s)<think>.*?</think>`)
 
+// answerOf leaves out what a model thought to itself. Some local models leave the opening mark out, and say the whole answer
+// once as thinking and again after it, so only what follows the last closing mark counts, unless nothing does.
+func answerOf(text string) string {
+	text = thinkRe.ReplaceAllString(text, "")
+	if i := strings.LastIndex(text, "</think>"); i >= 0 {
+		if after := strings.TrimSpace(text[i+len("</think>"):]); after != "" {
+			return after
+		}
+		text = strings.ReplaceAll(text, "</think>", "")
+	}
+	return strings.TrimSpace(text)
+}
+
 // jsonObject pulls the JSON object out of a reply that may carry reasoning or a code fence around it.
 func jsonObject(text string, v any) error {
-	text = thinkRe.ReplaceAllString(text, "")
+	text = answerOf(text)
 	start, end := strings.Index(text, "{"), strings.LastIndex(text, "}")
 	if start < 0 || end <= start {
-		return errors.New("the local model didn't answer in the expected format")
+		return errors.New("the AI model didn't answer in the expected format")
 	}
 	err := json.Unmarshal([]byte(text[start:end+1]), v)
 	if err != nil && json.Unmarshal([]byte(closeBrackets(text[start:])), v) != nil {
-		return fmt.Errorf("the local model's answer wasn't valid JSON: %w", err)
+		return fmt.Errorf("the AI model's answer wasn't valid JSON: %w", err)
 	}
 	return nil
 }
@@ -516,7 +531,7 @@ func (c *chat) plant(ctx context.Context, req PlantRequest) (PlantResult, error)
 	}
 	text, model, err := c.complete(ctx, localPlantPrompt, info, image)
 	if err != nil {
-		if image != "" && c.claude == nil {
+		if image != "" && c.cloud == nil {
 			return PlantResult{}, fmt.Errorf("%w (the local model may not read pictures: try typing the plant's name)", err)
 		}
 		return PlantResult{}, err
@@ -526,7 +541,7 @@ func (c *chat) plant(ctx context.Context, req PlantRequest) (PlantResult, error)
 		return PlantResult{}, err
 	}
 	if out.IsPlant && len(out.Matches) == 0 {
-		return PlantResult{}, errors.New("the local model couldn't name the plant; try a clearer photo or type its name")
+		return PlantResult{}, errors.New("the AI model couldn't name the plant; try a clearer photo or type its name")
 	}
 	out = cleanPlant(out)
 	var words []string

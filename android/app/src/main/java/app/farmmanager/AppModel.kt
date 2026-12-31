@@ -58,6 +58,8 @@ sealed class Page {
 
     /** Questions about an animal, a flock, a kind of animal, a plot, the crops, a hive or a plant; with an empty [type], all of them. */
     data class Help(val type: String, val id: String, val label: String) : Page()
+    /** Questions about the farm's own records. */
+    data object Ask : Page()
 }
 
 /** What the quick-add forms choose from. */
@@ -152,9 +154,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** The eye: hides or shows every amount in the app at once. */
 
-    // ---------------------------------------------------------------- AI (the farmer's own Claude key)
+    // ---------------------------------------------------------------- AI (the farmer's own key)
 
-    /** Who answers checks and advice: "Claude", "local model", "agent" or "" for none; and Claude requests this month. */
+    /** Who answers checks and advice: "Claude", "OpenAI", "Gemini", "local model", "agent" or "" for none; and paid requests this month. */
     var aiName by mutableStateOf("")
     var aiUsage by mutableStateOf<Pair<Int, Int>?>(null)
     var aiTest by mutableStateOf<String?>(null)
@@ -166,13 +168,60 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         aiUsage = meta.optJSONObject("agent_usage")?.let { it.optInt("requests") to it.optInt("limit") }
     }
 
-    /** Saves (or with "" removes) the Claude key, then restarts the engine so it uses it. */
-    fun setClaudeKey(key: String) = work { _ ->
+    /** Which service the phone uses, and the models its key can use (asked for when a key is saved, or by hand). */
+    var aiService by mutableStateOf(AiKey.service(app))
+    var aiHasKey by mutableStateOf(AiKey.has(app))
+    var aiModel by mutableStateOf(AiKey.model(app))
+    var aiModels by mutableStateOf<List<String>>(emptyList())
+
+    private fun showAi() {
         val ctx = getApplication<Application>()
-        if (key.isBlank()) AiKey.clear(ctx) else AiKey.save(ctx, key)
-        restartEngine()
+        aiService = AiKey.service(ctx)
+        aiHasKey = AiKey.has(ctx)
+        aiModel = AiKey.model(ctx)
         aiTest = null
-        message = if (key.isBlank()) t("Claude key removed") else saved("🤖 " + t("Claude key saved"))
+    }
+
+    fun pickAiService(s: AiService) = work { _ ->
+        val ctx = getApplication<Application>()
+        if (s == AiKey.service(ctx)) return@work
+        val had = AiKey.has(ctx)
+        AiKey.setService(ctx, s)
+        aiModels = emptyList()
+        showAi()
+        if (had || aiHasKey) restartEngine()
+    }
+
+    private suspend fun modelsOf(a: Api, s: AiService, key: String) =
+        a.post("/api/agent/models", JSONObject().put("provider", s.id).put("key", key.trim())).optJSONArray("models").list { getString(it) }
+
+    /** Checks a key with its service, which costs nothing, then saves it encrypted and restarts the engine so it is used. */
+    fun setAiKey(key: String, done: () -> Unit) = work { a ->
+        val ctx = getApplication<Application>()
+        val s = aiService
+        aiModels = modelsOf(a, s, key)
+        AiKey.save(ctx, s, key)
+        showAi()
+        restartEngine()
+        message = saved("🤖 " + t("Key saved"))
+        done()
+    }
+
+    fun removeAiKey() = work { _ ->
+        AiKey.clear(getApplication(), aiService)
+        aiModels = emptyList()
+        showAi()
+        restartEngine()
+        message = t("Key removed")
+    }
+
+    fun findAiModels() = work { a -> aiModels = modelsOf(a, aiService, AiKey.read(getApplication(), aiService).orEmpty()) }
+
+    fun pickAiModel(model: String) = work { _ ->
+        if (model == aiModel) return@work
+        AiKey.setModel(getApplication(), aiService, model)
+        showAi()
+        restartEngine()
     }
 
     fun setAiOptions(nightly: Boolean, limit: Int) = work { _ ->
@@ -411,6 +460,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun pickFarm(f: Farm) {
+        farmTalk = emptyList()
+        farmTalkError = null
         farm = f
         session.farmId = f.id
         dashboard = null; landInfo = null; planning = null; animals = null; batches = null; plants = null; plots = null; stack = emptyList(); detail = null; species = null; past = false; shop.forget()
@@ -1163,6 +1214,41 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         JSONObject().put("error", e.message)
     } catch (e: java.io.IOException) {
         JSONObject().put("error", t("No answer. Check the connection and try again."))
+    }
+
+    // ---------------------------------------------------------------- questions about the farm's own records
+
+    /** The conversation of "Ask your farm": kept while the app is open, and nowhere else. */
+    var farmTalk by mutableStateOf<List<JSONObject>>(emptyList())
+    var farmTalkBusy by mutableStateOf(false)
+    var farmTalkError by mutableStateOf<String?>(null)
+
+    fun askFarm(question: String, failed: (String) -> Unit) {
+        val a = api ?: return
+        val f = farm?.id ?: return
+        val q = question.trim()
+        if (q.isEmpty() || farmTalkBusy) return
+        farmTalk = farmTalk + JSONObject().put("role", "user").put("text", q)
+        farmTalkBusy = true
+        farmTalkError = null
+        viewModelScope.launch {
+            var answer: JSONObject? = null
+            try {
+                val turns = JSONArray(farmTalk.takeLast(11).map { JSONObject().put("role", it.s("role")).put("text", it.s("text")) })
+                answer = a.postAndWait("/api/farms/$f/ask", JSONObject().put("turns", turns))
+            } catch (e: ApiError) {
+                farmTalkError = e.message
+            } catch (e: java.io.IOException) {
+                farmTalkError = t("No answer. Check the connection and try again.")
+            } catch (e: org.json.JSONException) {
+                farmTalkError = t("No answer came. Ask again.")
+            } finally {
+                farmTalkBusy = false
+            }
+            if (farm?.id != f) return@launch
+            if (answer != null) farmTalk = farmTalk + answer.put("role", "assistant") else { farmTalk = farmTalk.dropLast(1); failed(q) }
+            if (answer?.optBoolean("added") == true) runCatching { planNotes(a) }
+        }
     }
 
     // ---------------------------------------------------------------- help with a disease or pest

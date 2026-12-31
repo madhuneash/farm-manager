@@ -32,8 +32,9 @@ type Choice struct {
 // SoldUnit is one unit it is sold in.
 type SoldUnit struct {
 	Label string `json:"label"`
-	Unit  string `json:"unit"` // piece | g
-	Qty   int64  `json:"qty"`  // pieces or grams in one
+	Unit  string `json:"unit"`            // piece | g
+	Qty   int64  `json:"qty"`             // pieces or grams in one
+	Guess bool   `json:"guess,omitempty"` // the agent guessed what one weighs: the farmer says before it counts
 }
 
 // PlantSales is what a crop can be sold as, and how the agent's look-up stands.
@@ -91,9 +92,8 @@ func (s *Service) PlantSales(ctx context.Context, farmID, plotID, product string
 	if err != nil {
 		return PlantSales{}, err
 	}
-	out := PlantSales{Crop: p.name, Sources: []agent.Source{}, Units: []SoldUnit{{"1 kg", "g", 1000}, {"500 g", "g", 500}, {"250 g", "g", 250}, {"100 g", "g", 100}, {"5 kg", "g", 5000}, {"25 kg", "g", 25000},
-		{"each", "piece", 1}, {"bunch", "piece", 1}, {"bundle", "piece", 1}, {"dozen", "piece", 1}, {"1 litre", "piece", 1}, {"500 ml", "piece", 1}, {"pack", "piece", 1}, {"bag", "piece", 1}}}
-	usual := catalog.UsualProduce(p.id, p.name, p.category)
+	out := PlantSales{Crop: p.name, Sources: []agent.Source{}, Units: []SoldUnit{{Label: "1 kg", Unit: "g", Qty: 1000}, {Label: "500 g", Unit: "g", Qty: 500}, {Label: "250 g", Unit: "g", Qty: 250}, {Label: "100 g", Unit: "g", Qty: 100}, {Label: "5 kg", Unit: "g", Qty: 5000}, {Label: "25 kg", Unit: "g", Qty: 25000},
+		{Label: "each", Unit: "piece", Qty: 1}, {Label: "bunch", Unit: "piece", Qty: 1}, {Label: "bundle", Unit: "piece", Qty: 1}, {Label: "dozen", Unit: "piece", Qty: 1}, {Label: "1 litre", Unit: "piece", Qty: 1}, {Label: "500 ml", Unit: "piece", Qty: 1}, {Label: "pack", Unit: "piece", Qty: 1}, {Label: "bag", Unit: "piece", Qty: 1}}}
 	var raw, started string
 	err = s.DB.QueryRowContext(ctx, `SELECT status,result,error,started_at,finished_at FROM shop_produce WHERE farm_id=? AND crop_key=?`, farmID, p.key).Scan(&out.Status, &raw, &out.Error, &started, &out.FoundOn)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -109,8 +109,8 @@ func (s *Service) PlantSales(ctx context.Context, farmID, plotID, product string
 		}
 		out.Sources = append(out.Sources, found.Sources...)
 	}
-	for i, x := range catalog.MoreProduce(found.Items, usual) {
-		out.Choices = append(out.Choices, choice(p, x, i < len(found.Items)))
+	for _, x := range catalog.MoreProduce(p.id, p.name, p.category, found.Items) {
+		out.Choices = append(out.Choices, choice(p, x))
 	}
 	return out, nil
 }
@@ -120,19 +120,19 @@ func (s *Service) brokenOff(started string) bool {
 	return err != nil || s.Now().Sub(t) > lookFor
 }
 
-func choice(p plant, x catalog.Produce, found bool) Choice {
-	c := Choice{Name: x.Name, Title: titleOf(p.name, x.Name), Category: x.Category, Made: x.Made, Needs: x.Needs, Found: found}
+func choice(p plant, x catalog.Produce) Choice {
+	c := Choice{Name: x.Name, Title: titleOf(p.name, x.Name), Category: x.Category, Made: x.Made, Needs: x.Needs, Found: x.Found}
 	// The logged harvest is in kg, so only what is weighed, or whose weight is known, can be taken from it.
 	c.ByHand = !x.Main || x.Units[0].Grams == 0
 	for _, u := range x.Units {
 		weighed := u.Grams > 0
 		switch {
 		case !c.ByHand && weighed:
-			c.Sold = append(c.Sold, SoldUnit{u.Label, "g", u.Grams})
+			c.Sold = append(c.Sold, SoldUnit{Label: u.Label, Unit: "g", Qty: u.Grams, Guess: u.Guess})
 		case c.ByHand && catalog.LabelGrams(u.Label) > 0:
-			c.Sold = append(c.Sold, SoldUnit{u.Label, "g", u.Grams})
+			c.Sold = append(c.Sold, SoldUnit{Label: u.Label, Unit: "g", Qty: u.Grams})
 		case c.ByHand:
-			c.Sold = append(c.Sold, SoldUnit{u.Label, "piece", 1})
+			c.Sold = append(c.Sold, SoldUnit{Label: u.Label, Unit: "piece", Qty: 1})
 		}
 	}
 	if !c.ByHand {

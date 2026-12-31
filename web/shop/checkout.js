@@ -75,27 +75,52 @@ async function details() {
     where.textContent = no.length ? `We can't deliver ${no.join(", ")} there. Choose pickup, or take ${no.length > 1 ? "them" : "it"} out of the cart.` : "✓ We deliver there.";
     where.className = no.length ? "err" : "small stock-ok";
   };
-  const way = (v, text) => h("label", { class: "tick" }, h("input", { type: "radio", name: "mode", value: v, checked: v === mode, onchange: () => { mode = v; where.hidden = v === "pickup"; pickSlot(); } }), text);
+  // One address is enough for most people. Unticking a box opens boxes for the other one: "ship" when it goes
+  // somewhere else, "bill" when the invoice does. Only one can be off, or the first address would have no use.
+  let other = !me.billing ? "" : a.name ? "ship" : "bill";
+  const first = (other === "ship" ? me.billing : me.address) || {}, second = (other === "ship" ? me.address : me.billing) || {};
+  const pinBox = (name, v, group) => input(name, inIndia ? "PIN code" : "Postcode", { required: true, inputmode: inIndia ? "numeric" : null, pattern: inIndia ? "\\s*[1-9][0-9]{2}\\s?[0-9]{3}\\s*" : null, maxlength: 10, autocomplete: group + "postal-code", value: v || "", "data-say": inIndia ? "Enter a 6-digit PIN code" : "Enter your postcode", onchange: () => recheck() });
+  const boxes = (x, v, group) => [input(x + "line1", "House number and street", { required: true, maxlength: 120, autocomplete: group + "address-line1", value: v.line1 || "", "data-say": "Enter the house number and street" }), input(x + "line2", "Area or landmark (optional)", { maxlength: 120, autocomplete: group + "address-line2", value: v.line2 || "" }),
+    h("div", { class: "two" }, input(x + "city", "Town or city", { required: true, maxlength: 60, autocomplete: group + "address-level2", value: v.city || "", "data-say": "Enter the town or city" }), input(x + "region", "State", { maxlength: 60, autocomplete: group + "address-level1", value: v.region || "" }), pinBox(x + "postcode", v.postcode, group))];
+  const tick = (what, text) => h("label", { class: "tick" }, h("input", { type: "checkbox", checked: other !== what, onchange: (e) => { other = e.target.checked ? "" : what; layout(); if (other) extra.querySelector("input").focus(); } }), text);
+  const shipTick = tick("ship", "Deliver to this address"), billTick = tick("bill", "My billing address is the same");
+  const head = h("h3"), xHead = h("h3"), xName = input("x_name", "Full name", { required: true, maxlength: 80, "data-say": "Enter the name for this address" }), xPhone = input("x_phone", "Their mobile number (optional)", { type: "tel", maxlength: 20, value: second.phone || "" });
+  xName.querySelector("input").value = second.name || "";
+  const extra = h("fieldset", { class: "stack plainset" }, xHead, xName, xPhone, boxes("x_", second, "section-other "));
+  const pin = () => f.elements[other === "ship" ? "x_postcode" : "postcode"].value;
+  const recheck = () => mode === "delivery" ? check(pin()) : null;
+  const layout = () => {
+    const away = mode === "delivery" && other;
+    head.textContent = mode === "pickup" ? "Your address, for the invoice" : other === "ship" ? "Billing address" : other === "bill" ? "Delivery address" : "Address";
+    xHead.textContent = other === "ship" ? "Deliver to" : "Billing address";
+    shipTick.hidden = billTick.hidden = mode === "pickup";
+    shipTick.querySelector("input").checked = other !== "ship"; billTick.querySelector("input").checked = other !== "bill";
+    extra.hidden = extra.disabled = !away;
+    xPhone.hidden = other !== "ship";
+    where.hidden = mode === "pickup";
+    recheck();
+  };
+  const way = (v, text) => h("label", { class: "tick" }, h("input", { type: "radio", name: "mode", value: v, checked: v === mode, onchange: () => { mode = v; layout(); pickSlot(); } }), text);
   const f = form([
     input("name", "Full name", { required: true, maxlength: 80, autocomplete: "name", value: me.name || "", "data-say": "Enter your full name" }),
     h("div", { class: "two" }, input("email", "Email, for your invoice", { type: "email", required: true, autocomplete: "email", value: me.email || "", "data-say": "Enter a valid email address" }), input("phone", "Mobile number", { type: "tel", required: true, autocomplete: "tel", value: me.phone || "", "data-say": "Enter a phone number we can call" })),
-    input("line1", "Address", { required: true, maxlength: 120, autocomplete: "address-line1", value: a.line1 || "", "data-say": "Enter your address" }), input("line2", "Area or landmark (optional)", { maxlength: 120, autocomplete: "address-line2", value: a.line2 || "" }),
-    h("div", { class: "two" }, input("city", "Town or city", { required: true, maxlength: 60, autocomplete: "address-level2", value: a.city || "", "data-say": "Enter your town or city" }), input("region", "State", { maxlength: 60, autocomplete: "address-level1", value: a.region || "" }),
-      input("postcode", inIndia ? "PIN code" : "Postcode", { required: true, inputmode: inIndia ? "numeric" : null, pattern: inIndia ? "\\s*[1-9][0-9]{2}\\s?[0-9]{3}\\s*" : null, maxlength: 10, autocomplete: "postal-code", value: a.postcode || "", "data-say": inIndia ? "Enter a 6-digit PIN code" : "Enter your postcode", onchange: (e) => check(e.target.value) })),
-    h("div", { class: "stack", role: "radiogroup", "aria-label": "How you get it" }, way("delivery", "Deliver to this address"), way("pickup", "I'll collect it from the farm")), where, when,
+    h("div", { class: "stack", role: "radiogroup", "aria-label": "How you get it" }, way("delivery", "Have it delivered"), way("pickup", "I'll collect it from the farm")),
+    head, boxes("", first, ""), shipTick, billTick, extra, where, when,
     input("note", "Note for the farm (optional)", { maxlength: 300 }),
     fish ? h("label", { class: "tick" }, h("input", { type: "checkbox", name: "ok_fish", required: true, "data-say": "Please accept the live fish terms" }), h("span", null, h("b", null, "Live fish: "), S.shop.live_fish_policy)) : null,
     live ? h("label", { class: "tick" }, h("input", { type: "checkbox", name: "ok_live", required: true, "data-say": "Please accept the live animal terms" }), h("span", null, h("b", null, "Animals and birds: "), S.shop.live_animal_policy)) : null,
   ], "Continue to payment", async (v) => {
     const [slot_id = "", slot_on = ""] = (v.slot || "").split("|");
-    const r = await api("POST", "/checkout", { name: v.name, email: v.email, phone: v.phone, address: { line1: v.line1, line2: v.line2, city: v.city, region: v.region, postcode: v.postcode }, mode: v.mode, slot_id, slot_on, note: v.note, accept_live: fish || live });
+    const at = (x) => ({ line1: v[x + "line1"], line2: v[x + "line2"], city: v[x + "city"], region: v[x + "region"], postcode: v[x + "postcode"] });
+    const more = v.mode === "delivery" && other ? { ...at("x_"), name: v.x_name, phone: other === "ship" ? v.x_phone : "" } : null;
+    const r = await api("POST", "/checkout", { name: v.name, email: v.email, phone: v.phone, address: more && other === "ship" ? more : at(""), billing: !more ? null : other === "ship" ? at("") : more, mode: v.mode, slot_id, slot_on, note: v.note, accept_live: fish || live });
     S.me = (await api("GET", "/me")).customer;
     d.close();
     pay(r.order, r.payment);
   });
-  const d = dialog("Delivery details", f);
+  const d = dialog("Your details", f);
   pickSlot();
-  if (a.postcode) check(a.postcode);
+  layout();
 }
 
 // ---------- Paying ----------

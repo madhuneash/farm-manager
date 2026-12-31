@@ -18,8 +18,8 @@ const REPEATS = [["none", "Once"], ["daily", "Every day"], ["weekly", "Every wee
 const ROUTE = { animal: "animal", batch: "batch", hive: "hive", plot: "plot", houseplant: "houseplant", store: "store" };
 
 function plusDays(n) {
-  const d = new Date(today() + "T00:00:00");
-  d.setDate(d.getDate() + n);
+  const d = new Date(today() + "T00:00:00Z"); // in UTC throughout, so India's evening doesn't make tomorrow today
+  d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 }
 
@@ -107,7 +107,7 @@ export function notesCard(subject) {
   const card = h("div", { class: "card" },
     h("div", { class: "row", style: { justifyContent: "space-between" } },
       h("h2", null, "🔔 Reminders"),
-      h("button", { class: "btn small", onclick: () => noteModal(subject, null, load) }, "＋ Add")),
+      h("button", { class: "btn small", onclick: () => noteModal(subject, null, load) }, "＋ Add a reminder")),
     list);
   async function load() {
     const notes = await api.get(farmPath(`/notes?subject_type=${subject.type}&subject_id=${subject.id}`));
@@ -142,11 +142,9 @@ export async function remindersPage(el) {
             n.note ? h("div", { class: "faint" }, n.note) : null))
       : noteRow(n, load, true))));
   };
-  el.append(h("div", { class: "card" },
-    h("div", { class: "row", style: { justifyContent: "space-between" } },
-      h("h1", null, "🔔 Reminders"),
-      h("button", { class: "btn primary", onclick: () => noteModal({ type: "farm", id: "", label: "" }, null, load) }, "＋ New reminder")),
-    h("p", { class: "faint" }, "Notes for yourself and the team, with a day and time. They show on the dashboard when they are near, and on the phone as a notice at their time."),
-    tabs, body));
+  el.append(h("div", { class: "page-head" },
+    h("div", null, h("h1", null, "🔔 Reminders"), h("p", { class: "sub" }, "Jobs for you and the team, with a day and time. The phone tells you when it is time.")),
+    h("button", { class: "btn primary", onclick: () => noteModal({ type: "farm", id: "", label: "" }, null, load) }, "＋ Add a reminder")),
+    h("div", { class: "card" }, tabs, body));
   await load();
 }

@@ -8,9 +8,12 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/madhuneash/farm-manager/internal/agent"
 	"github.com/madhuneash/farm-manager/internal/api"
 	"github.com/madhuneash/farm-manager/internal/shop"
 	"github.com/madhuneash/farm-manager/web"
@@ -18,7 +21,7 @@ import (
 
 // startShop runs the customers' website on an address of its own, and the agent that follows its orders.
 // The shop shows nothing until the farmer opens it in Farm Manager. A port in use only turns the website off.
-func startShop(ctx context.Context, srv *api.Server, addr string, log *slog.Logger) error {
+func startShop(ctx context.Context, srv *api.Server, dbPath, addr string, log *slog.Logger) error {
 	s := shop.New(srv.Farms)
 	s.Log = log
 	base := strings.TrimRight(envOr("FARM_SHOP_URL", "http://"+addr), "/")
@@ -42,6 +45,23 @@ func startShop(ctx context.Context, srv *api.Server, addr string, log *slog.Logg
 	s.Instagram = shop.InstagramOAuth(os.Getenv("FARM_INSTAGRAM_CLIENT_ID"), readSecret("FARM_INSTAGRAM_CLIENT_SECRET"))
 	if h := os.Getenv("FARM_SMTP_HOST"); h != "" {
 		s.Mail = shop.SMTP{Host: h, Port: envOr("FARM_SMTP_PORT", "587"), User: os.Getenv("FARM_SMTP_USER"), Password: readSecret("FARM_SMTP_PASSWORD"), From: envOr("FARM_SMTP_FROM", os.Getenv("FARM_SMTP_USER"))}
+	}
+	s.Foods = shop.FoodData{Key: readSecret("FARM_USDA_KEY")}
+	if s.Chat, err = agent.NewBare(os.Getenv("FARM_SHOP_CHAT_URL"), readSecret("FARM_SHOP_CHAT_KEY"), os.Getenv("FARM_SHOP_CHAT_MODEL"), 40*time.Second); err != nil {
+		return errors.New("FARM_SHOP_CHAT_URL must look like http://127.0.0.1:8000/v1")
+	}
+	if s.Chat == nil && os.Getenv("FARM_SHOP_CHAT_CLOUD") == "1" {
+		// Anyone can write to the shop and every answer is paid for, so it is asked for by name and has a limit of its own.
+		limit := 500
+		if n, err := strconv.Atoi(os.Getenv("FARM_SHOP_CHAT_MONTHLY_LIMIT")); err == nil && n >= 0 {
+			limit = n
+		}
+		if s.Chat = srv.Agent.Bare(filepath.Join(filepath.Dir(dbPath), "ai-shop-usage.json"), limit); s.Chat == nil {
+			log.Warn("shop: FARM_SHOP_CHAT_CLOUD needs FARM_AI_KEY; the assistant answers by fixed rules")
+		}
+	}
+	if own := strings.TrimRight(os.Getenv("FARM_LOCAL_MODEL_URL"), "/"); s.Chat != nil && own != "" && own == strings.TrimRight(os.Getenv("FARM_SHOP_CHAT_URL"), "/") {
+		log.Warn("shop: customers chat with the same address as your own assistant. If that is an agent with tools or memories, give the shop a bare model instead")
 	}
 	srv.Shop, srv.ShopLocal = s, local
 	go s.Run(ctx)

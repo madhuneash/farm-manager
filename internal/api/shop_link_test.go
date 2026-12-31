@@ -3,12 +3,14 @@ package api
 import (
 	"context"
 	"crypto/tls"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
 
 	"github.com/madhuneash/farm-manager/internal/account"
+	"github.com/madhuneash/farm-manager/internal/agent"
 	"github.com/madhuneash/farm-manager/internal/db"
 	"github.com/madhuneash/farm-manager/internal/farm"
 	"github.com/madhuneash/farm-manager/internal/farmsync"
@@ -96,6 +98,27 @@ func TestPhoneRunsTheShop(t *testing.T) {
 	do("GET", "/shop/orders?status=open", nil, 200)
 	do("PUT", "/shop/listings/"+id+"/shelf", map[string]any{"days": 20}, 200)
 
+	// A question about the farm: the laptop's AI answers it, and a reminder it adds comes back to the phone.
+	ask := map[string]any{"turns": []any{map[string]any{"role": "user", "text": "Remind me to check the pump tomorrow"}}}
+	do("POST", "/ask", ask, 409) // the laptop has no AI yet
+	replies := []string{`{"role":"assistant","tool_calls":[{"id":"c","type":"function","function":{"name":"add_reminder","arguments":"{\"title\":\"Check the pump\",\"day\":\"tomorrow\"}"}}]}`, `{"role":"assistant","content":"Done."}`}
+	ai := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"choices":[{"message":`+replies[0]+`}]}`)
+		replies = replies[1:]
+	}))
+	defer ai.Close()
+	cloud, err := agent.NewCloud(agent.CloudConfig{Provider: "gemini", Key: "secret-test-key-123", BaseURL: ai.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	laptop.Talker = cloud.Bare("", 0)
+	if out := do("POST", "/ask", ask, 200); out["text"] != "Done." || len(out["reminders"].([]any)) != 1 {
+		t.Fatal(out)
+	}
+	if notes, err := phone.Farms.ListNotes(ctx, f.ID, farm.NoteFilter{}); err != nil || len(notes) != 1 || notes[0].Title != "Check the pump" {
+		t.Fatal("the reminder isn't on the phone:", notes, err)
+	}
+
 	// The link reaches the shop and nothing else, and only for someone who may.
 	for _, p := range []string{"/../money", "/../../../auth/logout"} {
 		if code, _ := laptop.LinkAsk(ctx, u.ID, "shop", []byte(`{"farm_id":"`+f.ID+`","method":"GET","path":"`+p+`"}`)); code < 300 {
@@ -105,6 +128,9 @@ func TestPhoneRunsTheShop(t *testing.T) {
 	x, err := laptop.Accounts.Register(ctx, "x@example.test", "X", "correct horse battery")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if code, _ := laptop.LinkAsk(ctx, x.ID, "farm-ask", []byte(`{"farm_id":"`+f.ID+`","turns":[{"role":"user","text":"hi"}]}`)); code != 404 {
+		t.Fatal("a stranger's phone asked about the farm:", code)
 	}
 	if code, _ := laptop.LinkAsk(ctx, x.ID, "shop", []byte(`{"farm_id":"`+f.ID+`","method":"GET","path":""}`)); code != 404 {
 		t.Fatal("a stranger's phone saw the shop:", code)

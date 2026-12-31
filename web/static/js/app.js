@@ -15,9 +15,13 @@ const page = (file, name) => async (...args) => (await load(file))[name](...args
 
 const app = document.getElementById("app");
 
+// On the public demo there are no accounts and nothing is kept for offline use: its own start page takes over.
+const DEMO = !!document.querySelector("meta[name=farm-demo]");
+
 // The menu, group by group. [short] is the label in the narrow bottom bar.
 const NAV = [
   { path: "dashboard", label: "Today", ico: "🏡", group: "" },
+  { path: "ask", label: "Ask your farm", ico: "💬", group: "" },
   { path: "weekly", label: "Weekly report", ico: "📊", group: "" },
   { path: "planning", label: "Coming up", ico: "🗓️", group: "Planning", short: "Planning" },
   { path: "planner", label: "Plan a farm", ico: "📐", group: "Planning" },
@@ -63,6 +67,7 @@ const ROUTES = {
   fish: ["fish", "fishPage"],
   crops: ["crops", "cropsPage"], plot: ["crops", "$plotProfile"], "past-trees": ["trees", "pastTreesPage"],
   help: ["help", "helpPage"],
+  ask: ["ask", "askPage"],
   plants: ["plants", "plantsPage"], houseplant: ["plants", "$houseplantProfile"], "plant-guide": ["plants", "$guidePage"],
   apiary: ["apiary", "apiaryPage"], hive: ["apiary", "$hiveProfile"],
   reminders: ["notes", "remindersPage"],
@@ -153,6 +158,7 @@ async function render(asked = false) {
   if (!state.user) {
     if (!asked) await loadMe();
     if (!state.user) {
+      if (DEMO) { location.replace("/demo?ended"); return; }
       if (route === "find") sessionStorage.setItem("fm.after", location.hash);
       const { authPage } = await load("auth");
       return authPage(clear(app), async () => { await loadMe(); afterLogin(); });
@@ -174,6 +180,9 @@ async function render(asked = false) {
   if (MONEY_PAGES.includes(route) && !isManager()) { go("dashboard"); return; }
   try {
     await openPage(route, main, args, () => ticket === rendering);
+    // A page with its own add button doesn't need the floating one beside it.
+    const own = [...main.querySelectorAll(".page-head .btn.primary")].some((b) => b.textContent.startsWith("＋"));
+    if (ticket === rendering) document.querySelector(".fab")?.toggleAttribute("hidden", own);
   } catch (err) {
     console.error(err);
     if (err instanceof ApiError && err.status === 401) { state.user = null; return render(); }
@@ -365,7 +374,7 @@ function fab() {
 }
 
 function registerServiceWorker() {
-  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+  if (!DEMO && "serviceWorker" in navigator && location.protocol !== "file:") {
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
 }

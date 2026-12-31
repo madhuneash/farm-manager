@@ -87,7 +87,7 @@ private fun FarmSection(m: AppModel) {
         if (!canSetUp(m)) AskManager("land, places and stock")
         else GhostButton({ landForm = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText(if (placed) t("Change location") else t("Set the farm's location")) }
     }
-    Panel("🗺️ " + t("Land, places and stock")) {
+    Panel("🗺️ " + t("Your land")) {
         val land = m.landInfo
         val unit = land?.optString("area_unit").orEmpty().ifEmpty { "acre" }
         val total = land?.optDouble("total_area_m2", 0.0) ?: 0.0
@@ -97,21 +97,9 @@ private fun FarmSection(m: AppModel) {
         var form by remember { mutableStateOf("") }
         Spacer(Modifier.height(6.dp))
         GhostButton({ form = "land" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText("🗺️ " + if (total > 0) t("Change your land") else t("Set your land")) }
-        GhostButton({ form = "plot" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText("🌱 " + t("Add a plot")) }
-        GhostButton({ form = "place" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText("📍 " + t("Add a shed, pen, pond or tank")) }
-        GhostButton({ m.open(Page.Places()) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText("🏠 " + t("Sheds and ponds")) }
-        GhostButton({ form = "stock" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText("🌾 " + t("Add feed, medicine or other stock"), "🌾 " + t("Add stock")) }
         when (form) {
             "land" -> LandDialog(m) { form = "" }
-            "plot" -> PlotDialog(m) { form = "" }
-            "place" -> PlaceDialog(m) { form = "" }
-            "stock" -> StockDialog(m) { form = "" }
         }
-    }
-    Panel("🗂️ " + t("Past animals")) {
-        Text(t("Animals and flocks that were sold, died, given away or removed, with their full history: breeding, vaccinations, treatments and money."), fontSize = 13.sp, color = Muted)
-        Spacer(Modifier.height(6.dp))
-        GhostButton({ m.openPast() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText(t("Open past animals")) }
     }
     Panel(t("🧰 All features")) {
         Text(t("Add animals, record breeding, health, money, feed and stock, fish and water tests, crops and your team: the full Farm Manager, running on this phone."), fontSize = 13.sp, color = Muted)
@@ -124,40 +112,46 @@ private fun FarmSection(m: AppModel) {
 private fun AiSection(m: AppModel) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { m.loadAi() }
-    var hasKey by remember { mutableStateOf(AiKey.has(ctx)) }
-    var key by remember { mutableStateOf("") }
+    val service = m.aiService
+    var key by remember(service) { mutableStateOf("") }
     var nightly by remember { mutableStateOf(AiKey.nightly(ctx)) }
     var limit by remember { mutableStateOf(AiKey.limit(ctx).toString()) }
     Panel("🤖 " + t("Who does the checks")) {
         Field(t("Now"), when (m.aiName) {
-            "Claude" -> "Claude (" + t("your API key") + ")"
             "" -> if (m.link != null) t("Your laptop, through sync") else t("Nobody yet")
+            in AiService.entries.map { it.label } -> m.aiName + " (" + t("your API key") + ")"
             else -> m.aiName
         })
-        m.aiUsage?.let { (n, cap) -> Field(t("Claude requests this month"), if (cap > 0) "$n / $cap" else "$n") }
+        m.aiUsage?.let { (n, cap) -> Field(t("Paid requests this month"), if (cap > 0) "$n / $cap" else "$n") }
         Spacer(Modifier.height(4.dp))
-        Text(t("Disease alerts, free camps and schemes, crop advice, plant photos and finding animals' heads in photos need an AI. Use your laptop's local agent through sync, or your own Claude API key so the phone does it alone."), fontSize = 13.sp, color = Muted)
+        Text(t("Disease alerts, camps and schemes, prices, crop advice, photos and questions need an AI. Use your laptop's through sync, or a key of your own so the phone does it alone."), fontSize = 13.sp, color = Muted)
     }
-    Panel("🔑 " + t("Claude API key")) {
-        if (hasKey) {
+    Panel("🔑 " + t("Your own AI key")) {
+        Segments(AiService.entries.toList(), service, listOf({ it.label }), { if (!m.busy) m.pickAiService(it) })
+        Spacer(Modifier.height(10.dp))
+        if (m.aiHasKey) {
             Text("✅ " + t("A key is saved on this phone."), fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
+            val names = (listOf(m.aiModel) + m.aiModels).filter { it.isNotEmpty() }.distinct()
+            PickField(t("Model"), m.aiModel.ifEmpty { "-" }, listOf(Choice("-", t("Recommended"))) + names.map { Choice(it, it) }) { m.pickAiModel(if (it == "-") "" else it) }
+            Spacer(Modifier.height(8.dp))
             ButtonRow {
                 PopButton({ m.testAi() }, enabled = !m.busy) { ButtonText(t("Test connection")) }
-                GhostButton({ m.setClaudeKey(""); hasKey = false }, enabled = !m.busy) { ButtonText(t("Remove key")) }
+                if (m.aiModels.isEmpty()) GhostButton({ m.findAiModels() }, enabled = !m.busy) { ButtonText(t("Show models")) }
+                GhostButton({ m.removeAiKey() }, enabled = !m.busy) { ButtonText(t("Remove key")) }
             }
             m.aiTest?.let { Text(it, fontSize = 13.sp, color = Look.primary, modifier = Modifier.padding(top = 6.dp)) }
         } else {
-            InputField(key, { key = it }, label = { Text(t("Key from console.anthropic.com")) }, singleLine = true,
+            InputField(key, { key = it }, label = { Text(t("Key from %s").format(service.keys)) }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-            if (key.isNotBlank() && !AiKey.looksValid(key)) Text(t("Claude keys start with sk-ant-"), fontSize = 12.sp, color = Bad)
-            Spacer(Modifier.height(6.dp))
-            PopButton({ m.setClaudeKey(key); key = ""; hasKey = true }, enabled = AiKey.looksValid(key) && !m.busy, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText(t("Save key")) }
+            if (key.isNotBlank() && !service.looksValid(key)) Text(t("This doesn't look like a %s key").format(service.label), fontSize = 12.sp, color = Bad)
+            PopButton({ m.setAiKey(key) { key = "" } }, enabled = service.looksValid(key) && !m.busy, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText(t("Check and save")) }
         }
         Spacer(Modifier.height(6.dp))
-        Text(t("The key is encrypted on this phone, never synced or backed up, and only sent to Anthropic. Requests are billed to your Anthropic account: a night's check is two or three requests."), fontSize = 12.sp, color = Muted)
+        Text(t("The key is encrypted on this phone, never synced or backed up, and only sent to %s, which bills you for the requests. A night's check is two or three.").format(service.label), fontSize = 12.sp, color = Muted)
+        if (service == AiService.Gemini) Text(t("On Gemini's free plan, Google may use what is sent to improve its products."), fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
     }
-    if (hasKey) Panel("🌙 " + t("Overnight check")) {
+    if (m.aiHasKey) Panel("🌙 " + t("Overnight check")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(t("Check every night"), fontWeight = FontWeight.Bold)

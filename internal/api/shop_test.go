@@ -57,7 +57,7 @@ func TestPlantSalesAskTheAgent(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if v["status"] != "done" || v["choices"].([]any)[0].(map[string]any)["name"] != "Coir mats" {
+	if v["status"] != "done" || v["choices"].([]any)[1].(map[string]any)["name"] != "Coir mats" {
 		t.Fatal(v)
 	}
 	c.do("POST", path, map[string]any{"again": false}, true)

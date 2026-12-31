@@ -43,6 +43,7 @@ class FormsTest {
     @Test fun thePlusFitsItsPlace() {
         assertEquals(Quick.NewPlot, quickOptions(QuickContext(crops = true)).first())
         assertTrue(Quick.NewPlant in quickOptions(QuickContext(plants = true)))
+        assertEquals("+ goes straight to the reminder form", listOf(Quick.Reminder), quickOptions(QuickContext(planning = true)))
         val home = quickOptions(QuickContext())
         for (q in listOf(Quick.NewPlot, Quick.NewHive, Quick.NewPlace, Quick.Treatment, Quick.Weigh, Quick.Water, Quick.Income, Quick.NewCompost)) assertTrue("$q on the home +", q in home)
         assertEquals(home.distinct().size, quickGroups(home).sumOf { it.second.size })

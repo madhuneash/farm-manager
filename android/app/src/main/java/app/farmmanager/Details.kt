@@ -193,6 +193,7 @@ fun AnimalDetail(m: AppModel) {
             val left = a.s("status") in gone
             if (left) PastBanner(m, a.s("status"), events, callName(a))
             if (wd.isNotEmpty() && !left) Panel(t("⚠️ Withdrawal periods")) { wd.forEach { Text("No ${it.s("product")} until ${shortDay(it.s("until"))} (${it.s("reason")})") } }
+            if (!left) SoldWaiting(m, "animal", a.s("id"))
             if (!left) NotesPanel(m, NoteSubject("animal", a.s("id"), listOf(a.s("nickname"), a.s("tag")).filter { it.isNotEmpty() }.joinToString(" · "), a.s("species_id")))
             if (!left) HelpPanel(m, "animal", a.s("id"), listOf(a.s("nickname"), a.s("tag")).filter { it.isNotEmpty() }.joinToString(" · "))
             val names = listOf("Overview", notesTab(m), "Family", "Vaccines", "Money", "Offspring (${kids.size})", "History (${events.size})", "Health", "Photos (${m.detailPhotos.size})")
@@ -280,6 +281,7 @@ fun BatchDetail(m: AppModel) {
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Header(speciesIcon(b.s("species_id")), callName(b), listOf(b.s("tag").takeIf { b.s("name").isNotEmpty() }.orEmpty(), t("%d alive").format(b.optInt("live_count")) + " · " + t(b.s("stage").replace('_', ' '))), { edit = true }, m, "batch" to b.s("id"), unnamed = b.s("name").isEmpty())
+            if (b.s("status") == "active") SoldWaiting(m, "batch", b.s("id"))
             if (b.s("status") != "active") PastBanner(m, b.s("status"), events, callName(b)) else NotesPanel(m, NoteSubject("batch", b.s("id"), listOf(b.s("name"), b.s("tag")).filter { it.isNotEmpty() }.joinToString(" · "), b.s("species_id")))
             if (b.s("status") == "active") HelpPanel(m, "batch", b.s("id"), listOf(b.s("name"), b.s("tag")).filter { it.isNotEmpty() }.joinToString(" · "))
             val names = listOf("Overview", notesTab(m), "Family", "Vaccines", "Money", "History (${events.size})", "Health", "Photos (${m.detailPhotos.size})").filter { it != "Vaccines" || !isFish(b.s("species_id")) }
@@ -344,6 +346,7 @@ fun PlantDetail(m: AppModel) {
         item {
             Header(p.s("icon").ifEmpty { "🪴" }, name, listOf(if (p.s("nickname").isNotEmpty()) p.s("name") else "", p.s("scientific"), listOf(p.s("code"), p.s("room")).filter { it.isNotEmpty() }.joinToString(" · ")),
                 if (manager) ({ edit = true }) else null, m, unnamed = p.s("nickname").isEmpty())
+            SoldWaiting(m, "houseplant", p.s("id"))
             NotesPanel(m, NoteSubject("houseplant", p.s("id"), name))
             HelpPanel(m, "houseplant", p.s("id"), name)
             Panel {

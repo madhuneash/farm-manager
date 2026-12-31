@@ -182,7 +182,7 @@ sync between the phone and the laptop like everything else.
 were written. The Tamil and Hindi are a first version: corrections from native speakers are welcome
 (`Words.kt` and `WordsMore.kt` in `android/app/src/main/java/app/farmmanager/`).
 
-**Animal and crop stickers** are the app's own, in colour, drawn in `android/stickers/colour.py` and packed as a small font by `build.py`
+**Animal and crop stickers** are the app's own, in colour, drawn in `android/stickers/colour.py` (the large animals in `large.py`) and packed as a small font by `build.py`
 in the same folder. `draw.py` has the one-colour shapes a very old device falls back to. `logo.py` there draws the logo for the phone and the web app.
 
 Plant identification needs the laptop: the phone sends the photo (shrunk, with its location data removed)
@@ -197,20 +197,21 @@ and remedy**. The answer lists how fast to act, the likely causes and how to tel
 medicines and chemicals with amounts and waiting times, and the pages it comes from. It is in the app's language and stays on
 that page; a manager can delete it. Medicines that need a vet are marked.
 
-The phone's own Claude key answers if there is one, and otherwise the paired laptop's AI helper, which can take a few minutes.
+The phone's own AI key answers if there is one, and otherwise the paired laptop's AI helper, which can take a few minutes.
 Pl@ntNet looks at crop photos first. A local model without picture support can't see photos: the answer says so. Laptop and phone need the same app version to sync.
 
 ### Photo slideshow and framing the head
 
 In the **My photos** look, the background is a slow slideshow of the farm's own animal photos, each zooming in on the
 animal's head and fading into the next (it stays still if the phone's animations are turned off). After adding a
-photo, a **🎯 Frame the head** box opens: drag it over the head and pinch to resize. With Claude or a local model,
+photo, a **🎯 Frame the head** box opens: drag it over the head and pinch to resize. With a cloud or local model,
 **✨ Find the head for me** places it. Photos without a frame show their middle. With no photos the page stays plain.
 
 ### Your own AI on the phone
 
-Settings, under Assistant, takes your own Claude API key, so the phone does the disease and scheme checks, crop advice
-and plant photos without a laptop. See [AGENT.md](AGENT.md#option-2-your-own-claude-api-key-built-in-paid-per-request).
+Settings, under Assistant, takes your own key for Claude, OpenAI or Gemini, so the phone does every AI job without a laptop. See
+[AGENT.md](AGENT.md#option-2-your-own-claude-openai-or-gemini-key-built-in-paid-per-request). **Ask your farm**, on Today and in All pages,
+answers questions from your records with that key, or through the paired laptop.
 The overnight check runs while the phone is online after 2 am; Android may delay it, and a check that runs longer
 than about 9 minutes finishes on a later turn.
 
@@ -300,13 +301,15 @@ the address `127.0.0.1`. Nothing is opened on the network; the tunnel ends when 
 
 ## Build
 
+The customers' app, Farm Shop, is built separately: see [Website shop](SHOP.md#the-customers-phone-app).
+
 You need Android Studio (it brings the SDK and Java) and Go. Open the `android` folder once so it writes
 `android\local.properties`, then:
 
 ```powershell
 $env:JAVA_HOME = "$env:ProgramFiles\Android\Android Studio\jbr"
 cd android
-.\gradlew.bat testDebugUnitTest assembleRelease
+.\gradlew.bat :app:testDebugUnitTest :app:assembleRelease
 ```
 
 The build first compiles the engine for Android (`GOOS=android GOARCH=arm64`) into
@@ -317,7 +320,7 @@ The on-screen tests do run on an emulator, because they use saved replies of a m
 
 ```powershell
 $env:ANDROID_SERIAL = "emulator-5554"
-.\gradlew.bat connectedDebugAndroidTest
+.\gradlew.bat :app:connectedDebugAndroidTest
 ```
 
 They cover the gestures, and walk every page at small, narrow, large, sideways and tablet sizes, with large text, and in

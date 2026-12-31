@@ -47,14 +47,14 @@ fun dayText(iso: String, today: LocalDate = LocalDate.now()): String = runCatchi
 /**
  * When something happened: Today, Yesterday, or any day from a calendar, so a week's entries can be made in one
  * sitting. With [optional] nothing is chosen at first, and tapping the chosen day clears it. Days still to come
- * can be picked only with [future].
+ * can be picked only with [future]. [days] replaces the two usual days, for a form that offers more of them.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DateField(label: String, value: String, change: (String) -> Unit, optional: Boolean = false, future: Boolean = false) {
+fun DateField(label: String, value: String, change: (String) -> Unit, optional: Boolean = false, future: Boolean = false, days: List<Pair<LocalDate, String>>? = null) {
     var open by remember { mutableStateOf(false) }
     val today = LocalDate.now()
-    val quick = if (optional) emptyList() else listOf(today to t("Today"), if (future) today.plusDays(1) to t("Tomorrow") else today.minusDays(1) to t("Yesterday"))
+    val quick = days ?: if (optional) emptyList() else listOf(today to t("Today"), if (future) today.plusDays(1) to t("Tomorrow") else today.minusDays(1) to t("Yesterday"))
     val other = value.isNotEmpty() && quick.none { it.first.toString() == value }
     Column {
         Text(label, fontSize = 13.sp, color = Muted)

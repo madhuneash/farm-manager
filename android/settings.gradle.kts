@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "FarmManager"
 include(":app")
+include(":shop") // the customers' app for the farm's shop

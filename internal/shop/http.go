@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/madhuneash/farm-manager/internal/agent"
 	"github.com/madhuneash/farm-manager/internal/farm"
 )
 
@@ -23,8 +24,10 @@ import (
 type Web struct {
 	S          *Service
 	Pages      fs.FS
-	Shared     fs.FS // the farm app's stickers and icons, which the website uses too
-	TrustProxy bool  // take the visitor's address from X-Forwarded-For
+	Shared     fs.FS  // the farm app's stickers and icons, which the website uses too
+	TrustProxy bool   // take the visitor's address from X-Forwarded-For
+	Prefix     string // "/shop" when the website shares its address with something else; "" at its own
+	Notice     string // HTML shown above every page
 	limits     limits
 }
 
@@ -200,6 +203,7 @@ func (h *Web) Handler() http.Handler {
 		p, err := h.product(c, l)
 		if err == nil {
 			p.Facts, err = h.S.Facts(c.r.Context(), c.sh, l)
+			p.Nutrition = foodFacts(h.S.Nutrition(c.r.Context(), l, false))
 		}
 		return p, err
 	})
@@ -293,6 +297,34 @@ func (h *Web) Handler() http.Handler {
 			return nil, err
 		}
 		return ok, h.S.Unwait(c.r.Context(), in.Token)
+	})
+
+	// The assistant.
+	on("POST /api/chat", func(c call) (any, error) {
+		var in struct {
+			Turns []agent.Turn `json:"turns"`
+		}
+		if err := read(c, &in); err != nil {
+			return nil, err
+		}
+		if err := slow(c, "chat", 25, 10*time.Minute); err != nil {
+			return nil, err
+		}
+		if !h.limits.ok("chat|all", 400, time.Hour) { // one model answers everyone, and the farmer needs it too
+			return nil, farm.Invalid("the assistant is very busy: please try again later")
+		}
+		var who *Customer
+		me, err := h.me(c)
+		if err == nil {
+			who = &me
+		} else if !errors.Is(err, ErrSignIn) {
+			return nil, err
+		}
+		v, err := h.S.Ask(c.r.Context(), c.sh, who, in.Turns)
+		if errors.Is(err, ErrChatOff) {
+			return nil, farm.ErrNotFound
+		}
+		return v, err
 	})
 
 	// Accounts.
@@ -500,7 +532,8 @@ func (h *Web) page(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
-	_, _ = w.Write(raw)
+	page := strings.ReplaceAll(string(raw), `="/`, `="`+h.Prefix+"/")
+	_, _ = io.WriteString(w, strings.Replace(page, "<body>", "<body>"+h.Notice, 1))
 }
 
 func (h *Web) me(c call) (Customer, error) {
@@ -585,7 +618,9 @@ func (h *Web) oauthEnd(w http.ResponseWriter, r *http.Request) {
 	}
 	state, verifier, _ := strings.Cut(readCookie(r, oauthCookie), ".")
 	h.cookie(w, oauthCookie, "", 0)
-	back := func(result string) { http.Redirect(w, r, "/cart?signin="+url.QueryEscape(result), http.StatusSeeOther) }
+	back := func(result string) {
+		http.Redirect(w, r, h.Prefix+"/cart?signin="+url.QueryEscape(result), http.StatusSeeOther)
+	}
 	q := r.URL.Query()
 	if q.Get("error") != "" {
 		back("cancelled")
@@ -622,34 +657,35 @@ func (h *Web) shop(c call) (any, error) {
 	st := c.sh.Settings
 	return map[string]any{"name": c.sh.Name, "country": c.sh.Country, "currency": c.sh.Currency, "tagline": st.Tagline, "about": st.About, "phone": st.Phone, "email": st.Email, "address": st.Address,
 		"food_licence": st.FoodLicence, "dog_breeder_reg": st.DogBreederReg, "live_fish_policy": st.LiveFish, "live_animal_policy": st.LiveAnimals, "refund_policy": st.Refunds, "categories": Categories,
-		"google": h.S.Google != nil, "instagram": h.S.Instagram != nil, "test": h.S.Pay.Name() == "sandbox", "hold_minutes": int(HoldFor.Minutes())}, nil
+		"google": h.S.Google != nil, "instagram": h.S.Instagram != nil, "test": h.S.Pay.Name() == "sandbox", "hold_minutes": int(HoldFor.Minutes()), "chat": !st.ChatOff}, nil
 }
 
 // Product is a listing as customers see it: nothing about pools, limits or who reserved it.
 type Product struct {
-	ID          string   `json:"id"`
-	Slug        string   `json:"slug"`
-	Title       string   `json:"title"`
-	Description string   `json:"description"`
-	Care        string   `json:"care"`
-	Category    string   `json:"category"`
-	UnitLabel   string   `json:"unit_label"`
-	Price       int64    `json:"price"`
-	Rate        int64    `json:"rate,omitempty"`   // sold by weight: the price of a kg, and price is about what one comes to
-	UnitG       int64    `json:"unit_g,omitempty"` // about what one weighs
-	Purpose     string   `json:"purpose,omitempty"`
-	Stage       string   `json:"stage,omitempty"` // chicks, kids, adults ...
-	GrowOut     bool     `json:"grow_out,omitempty"`
-	Deposit     int64    `json:"deposit"`
-	MaxPerCart  int64    `json:"max_per_cart"`
-	PreorderOn  string   `json:"preorder_on"`
-	Available   int64    `json:"available"`
-	Reserved    bool     `json:"reserved"`
-	Awaiting    int64    `json:"awaiting_payment"` // only when none is left
-	Photos      []string `json:"photos"`
-	Icon        string   `json:"icon"`             // the sticker shown when there is no photo
-	UseBy       string   `json:"use_by,omitempty"` // best before, of the oldest in stock
-	Facts       []Fact   `json:"facts,omitempty"`
+	ID          string     `json:"id"`
+	Slug        string     `json:"slug"`
+	Title       string     `json:"title"`
+	Description string     `json:"description"`
+	Care        string     `json:"care"`
+	Category    string     `json:"category"`
+	UnitLabel   string     `json:"unit_label"`
+	Price       int64      `json:"price"`
+	Rate        int64      `json:"rate,omitempty"`   // sold by weight: the price of a kg, and price is about what one comes to
+	UnitG       int64      `json:"unit_g,omitempty"` // about what one weighs
+	Purpose     string     `json:"purpose,omitempty"`
+	Stage       string     `json:"stage,omitempty"` // chicks, kids, adults ...
+	GrowOut     bool       `json:"grow_out,omitempty"`
+	Deposit     int64      `json:"deposit"`
+	MaxPerCart  int64      `json:"max_per_cart"`
+	PreorderOn  string     `json:"preorder_on"`
+	Available   int64      `json:"available"`
+	Reserved    bool       `json:"reserved"`
+	Awaiting    int64      `json:"awaiting_payment"` // only when none is left
+	Photos      []string   `json:"photos"`
+	Icon        string     `json:"icon"`             // the sticker shown when there is no photo
+	UseBy       string     `json:"use_by,omitempty"` // best before, of the oldest in stock
+	Facts       []Fact     `json:"facts,omitempty"`
+	Nutrition   *FoodFacts `json:"nutrition,omitempty"`
 }
 
 func asProduct(l *Listing) Product {

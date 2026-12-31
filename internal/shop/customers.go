@@ -38,11 +38,14 @@ type Customer struct {
 	Name     string   `json:"name"`
 	Phone    string   `json:"phone"`
 	Address  *Address `json:"address"`
+	Billing  *Address `json:"billing"` // null: the same
 	verified bool
 }
 
 // Address is where an order goes, and what its invoice shows.
 type Address struct {
+	Name     string `json:"name,omitempty"` // who is there, when not the customer
+	Phone    string `json:"phone,omitempty"`
 	Line1    string `json:"line1"`
 	Line2    string `json:"line2"`
 	City     string `json:"city"`
@@ -54,14 +57,18 @@ func (s *Service) customer(ctx context.Context, q queryer, where string, args ..
 	var c Customer
 	var pw string
 	var a Address
-	err := q.QueryRowContext(ctx, `SELECT c.id,c.farm_id,c.email,c.name,c.phone,c.email_verified,c.password_hash,COALESCE(a.line1,''),COALESCE(a.line2,''),COALESCE(a.city,''),COALESCE(a.region,''),COALESCE(a.postcode,'')
+	var bill string
+	err := q.QueryRowContext(ctx, `SELECT c.id,c.farm_id,c.email,c.name,c.phone,c.email_verified,c.password_hash,COALESCE(a.line1,''),COALESCE(a.line2,''),COALESCE(a.city,''),COALESCE(a.region,''),COALESCE(a.postcode,''),COALESCE(a.name,''),COALESCE(a.phone,''),COALESCE(a.billing,'')
 		FROM shop_customers c LEFT JOIN shop_addresses a ON a.customer_id=c.id WHERE `+where, args...).
-		Scan(&c.ID, &c.FarmID, &c.Email, &c.Name, &c.Phone, &c.verified, &pw, &a.Line1, &a.Line2, &a.City, &a.Region, &a.Postcode)
+		Scan(&c.ID, &c.FarmID, &c.Email, &c.Name, &c.Phone, &c.verified, &pw, &a.Line1, &a.Line2, &a.City, &a.Region, &a.Postcode, &a.Name, &a.Phone, &bill)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = farm.ErrNotFound
 	}
 	if a.Line1 != "" {
 		c.Address = &a
+	}
+	if err == nil && bill != "" {
+		err = json.Unmarshal([]byte(bill), &c.Billing)
 	}
 	return c, pw, err
 }
@@ -254,12 +261,17 @@ func (a *Address) check(country string) error {
 		return farm.Invalid("enter your town or city")
 	}
 	var err error
+	if a.Name = clip(a.Name, 80); a.Phone != "" {
+		if a.Phone, err = cleanContact(country, a.Phone); err != nil {
+			return err
+		}
+	}
 	a.Postcode, err = CleanPostcode(country, a.Postcode)
 	return err
 }
 
 // saveDetails keeps what was entered at checkout for next time.
-func (s *Service) saveDetails(ctx context.Context, tx *sql.Tx, c Customer, name, email, phone string, a Address) error {
+func (s *Service) saveDetails(ctx context.Context, tx *sql.Tx, c Customer, name, email, phone string, a Address, billing string) error {
 	if c.Email == "" { // signed in with Instagram, which gives none
 		if _, err := tx.ExecContext(ctx, `UPDATE shop_customers SET email=? WHERE id=?`, email, c.ID); err != nil {
 			if strings.Contains(err.Error(), "UNIQUE") {
@@ -271,8 +283,8 @@ func (s *Service) saveDetails(ctx context.Context, tx *sql.Tx, c Customer, name,
 	if _, err := tx.ExecContext(ctx, `UPDATE shop_customers SET name=?, phone=? WHERE id=?`, name, phone, c.ID); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO shop_addresses(customer_id,line1,line2,city,region,postcode) VALUES (?,?,?,?,?,?)
-		ON CONFLICT(customer_id) DO UPDATE SET line1=excluded.line1,line2=excluded.line2,city=excluded.city,region=excluded.region,postcode=excluded.postcode`, c.ID, a.Line1, a.Line2, a.City, a.Region, a.Postcode)
+	_, err := tx.ExecContext(ctx, `INSERT INTO shop_addresses(customer_id,line1,line2,city,region,postcode,name,phone,billing) VALUES (?,?,?,?,?,?,?,?,?)
+		ON CONFLICT(customer_id) DO UPDATE SET line1=excluded.line1,line2=excluded.line2,city=excluded.city,region=excluded.region,postcode=excluded.postcode,name=excluded.name,phone=excluded.phone,billing=excluded.billing`, c.ID, a.Line1, a.Line2, a.City, a.Region, a.Postcode, a.Name, a.Phone, billing)
 	return err
 }
 

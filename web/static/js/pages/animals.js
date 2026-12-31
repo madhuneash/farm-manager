@@ -7,6 +7,7 @@ import { go, query, rerender } from "../app.js";
 import { notesCard } from "./notes.js";
 import { writtenCard } from "./written.js";
 import { helpCard, sellCard, helpLink } from "./help.js";
+import { soldWaiting } from "../waiting.js";
 import { eventModal, animalEvents, batchEvents, eventIcon, eventName, eventSummary } from "./events.js";
 import { growthCard } from "./growth.js";
 import { correctable, holdHint } from "./correct.js";
@@ -72,10 +73,7 @@ export async function animalsPage(el) {
     const pic = (key, icon) => pics[key] ? h("img", { class: "list-pic", src: farmPath(`/photos/${pics[key]}`), alt: "", loading: "lazy" }) : icon;
     clear(body);
     if (!animals.length && !batches.length) {
-      body.append(h("div", { class: "card" }, empty(sp ? species(sp).icon : "🌱", "No animals here yet.",
-        h("div", { class: "row", style: { justifyContent: "center" } },
-          h("button", { class: "btn primary", onclick: () => addAnimalModal(sp) }, "＋ Add animal"),
-          h("button", { class: "btn", onclick: () => addBatchModal(sp) }, "👥 Add batch")))));
+      body.append(h("div", { class: "card" }, empty(sp ? species(sp).icon : "🌱", "No animals here yet.")));
       return;
     }
     if (batches.length) {
@@ -84,7 +82,7 @@ export async function animalsPage(el) {
           const s = species(b.species_id);
           return h("a", { class: "item", href: `#/batch/${b.id}` }, h("span", { class: "ico" }, pic(`batch|${b.id}`, s.icon)),
             h("div", { class: "main-text" }, h("div", { class: "title" }, nameAndCode(b)),
-              h("div", { class: "meta" }, [s.name, b.stage && label(b.stage), b.location_code, `since ${fmtDate(b.start_date)}`].filter(Boolean).join(" · "))),
+              h("div", { class: "meta" }, [s.name, b.stage && label(b.stage), b.location_code, `since ${fmtDate(b.start_date)}`].filter(Boolean).join(" · ")), b.status === "active" ? soldWaiting("batch", b.id, true) : null),
             h("div", { class: "center" }, h("div", { style: { fontWeight: 800, fontSize: "1.3rem" } }, b.live_count.toLocaleString()), h("div", { class: "faint" }, b.stage === "incubating" ? "eggs" : "head")),
             b.status !== "active" ? h("span", { class: "pill closed" }, b.status) : null);
         }))));
@@ -103,7 +101,7 @@ export async function animalsPage(el) {
               h("td", null, a.sex === "female" ? "♀" : a.sex === "male" ? "♂" : "?"),
               h("td", null, age(a.dob)),
               h("td", null, a.location_code || "—"),
-              h("td", null, h("span", { class: "pill " + a.status }, label(a.status))));
+              h("td", null, h("span", { class: "pill " + a.status }, label(a.status)), soldWaiting("animal", a.id, true)));
           }))))));
     }
   }
@@ -347,7 +345,7 @@ function treeNode(n, self) {
 function familyTree(tree, kids) {
   const p = [tree.dam, tree.sire];
   const gp = [tree.dam?.dam, tree.dam?.sire, tree.sire?.dam, tree.sire?.sire];
-  return h("div", { class: "card" }, h("h2", null, "🌳 Family"),
+  return h("div", { class: "card" }, h("h2", null, "🌳 Family tree"),
     h("div", { class: "tree" },
       h("div", { class: "tree-col" }, treeNode(tree, true)),
       h("div", { class: "tree-col" }, p.map((x) => treeNode(x))),
@@ -419,6 +417,7 @@ async function animalProfileBody(el, id) {
         fact("Father", a.sire_id ? h("a", { href: `#/animal/${a.sire_id}` }, a.sire_tag) : a.sire_note || "—"),
         fact("Came", label(a.source)),
         fact("Last weight", lastWeigh ? `${conv.kgOut(lastWeigh.data.weight_kg).toFixed(1)} ${conv.kgUnit()} (${fmtDate(lastWeigh.date)})` : "—")),
+      onFarm ? soldWaiting("animal", a.id) : null,
       a.notes ? h("p", { class: "muted", style: { marginTop: "10px" } }, "📝 ", a.notes) : null),
     h("div", { class: "stack", style: { marginTop: "16px" } },
       withdrawalBanner(d.withdrawals),
@@ -521,6 +520,7 @@ async function batchProfileBody(el, id) {
         lastSample ? fact(fish ? "Avg weight" : "Avg weight", `${lastSample.data.avg_weight_g} g`) : null,
         lastSample?.data.est_biomass_kg ? fact("Est. total weight", `${lastSample.data.est_biomass_kg} kg`) : null,
         eggs.length ? fact("Eggs this week", eggsWeek.toLocaleString()) : null),
+      b.status === "active" ? soldWaiting("batch", b.id) : null,
       stageBar ? h("div", { style: { marginTop: "14px" } }, stageBar) : null),
     h("div", { class: "stack", style: { marginTop: "16px" } },
       incub,

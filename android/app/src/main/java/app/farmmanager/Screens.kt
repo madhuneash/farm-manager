@@ -253,6 +253,7 @@ fun MainScreen(m: AppModel) {
                                     is Page.Vaccines -> VaccinesScreen(m, page)
                                     is Page.PastTrees -> PastTreesScreen(m, page)
                                     is Page.Help -> HelpScreen(m, page)
+                                    is Page.Ask -> AskScreen(m)
                                     is Page.Alerts -> AlertsScreen(m, page.part)
                                 }
                             }
@@ -311,6 +312,7 @@ fun quickContext(m: AppModel): QuickContext? = when (val p = m.page) {
         Tab.Today -> QuickContext()
         Tab.Feed -> if (m.feedView == "fodder") QuickContext(storeGroup = "fodder") else QuickContext(feed = true)
     }
+    is Page.Reminders -> QuickContext(planning = true) // + opens the reminder form
     is Page.Animal -> m.detail?.optJSONObject("animal")?.takeIf { it.s("id") == p.id && it.s("status") !in gone }?.let {
         QuickContext(it.s("species_id"), "animal", p.id, listOf(it.s("nickname"), it.s("tag")).filter { s -> s.isNotEmpty() }.joinToString(" · "), female = it.s("sex") == "female", status = it.s("status"))
     }
@@ -398,6 +400,7 @@ private fun PageTitle(m: AppModel) {
         is Page.Vaccines -> t("Vaccines") + (p.label.takeIf { p.subject != null && it.isNotEmpty() } ?: p.species?.let { t(speciesName(it)) })?.let { " · $it" }.orEmpty()
         is Page.PastTrees -> t("Past trees") + (if (p.label.isEmpty()) "" else " · " + p.label)
         is Page.Help -> t("Ask for help")
+        is Page.Ask -> t("Ask your farm")
         is Page.Alerts -> t("Alerts")
         is Page.Place -> t("Sheds and ponds")
         is Page.Places -> p.species?.let { t("Housing") + " · " + t(speciesName(it)) } ?: t("Sheds and ponds")
@@ -530,6 +533,7 @@ fun TodayScreen(m: AppModel) {
         item {
             Panel(t("Quick actions")) {
                 ButtonRow {
+                    GhostButton({ m.open(Page.Ask) }) { ButtonText("💬 " + t("Ask your farm")) }
                     GhostButton({ m.openSpecies(null) }) { ButtonText("🔎 " + t("Find an animal")) }
                     ScanButton(m, "🏷️ " + t("Scan a tag"))
                     GhostButton({ m.open(Page.Identify) }) { ButtonText("📷 " + t("Identify a plant")) }
@@ -592,7 +596,7 @@ private fun CropTiles(m: AppModel) {
     }
 }
 
-/** Today's house plants, each one tap from its care page, and a tile to identify a new one. */
+/** Today's house plants, each one tap from its care page. Identifying one is under Quick actions. */
 @Composable
 private fun PlantTiles(m: AppModel) {
     val plants = m.plants?.optJSONArray("plants").list { getJSONObject(it) }.filter { it.s("status") == "active" }
@@ -605,7 +609,6 @@ private fun PlantTiles(m: AppModel) {
                 Tile(p.s("icon").ifEmpty { "🪴" }, due + name, p.s("room").ifEmpty { p.s("code") }) { m.open(Page.Plant(p.getString("id"))) }
             }
             if (plants.size > MOST_TILES) Tile("🪴", "${plants.size}", t("See all")) { m.openCrops("plants") }
-            Tile("📷", t("Identify"), t("a new plant")) { m.open(Page.Identify) }
         }
     }
 }
@@ -691,7 +694,7 @@ fun AnimalsScreen(m: AppModel) {
                 when {
                     m.query.isNotBlank() -> Empty(t("Nothing matches \"%s\".").format(m.query), "🔍")
                     m.past -> Empty(t("No animals have left the farm yet."), "🗂️")
-                    else -> Empty(t("No animals here yet."), sel?.let { speciesIcon(it) } ?: "🐄", "＋ " + t("Add an animal")) { Ui.quickAdd = true }
+                    else -> Empty(t("No animals here yet."), sel?.let { speciesIcon(it) } ?: "🐄")
                 }
             }
             items(animals, key = { "a" + it.s("id") }) { a ->
@@ -704,6 +707,7 @@ fun AnimalsScreen(m: AppModel) {
                         Column(Modifier.weight(1f)) {
                             RowName(a.s("tag"), a.s("nickname"))
                             Text(listOf(a.s("breed"), sexWord(a.s("species_id"), a.s("sex")), t(a.s("status").replace('_', ' ')), a.s("location_code")).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 13.sp, color = Muted)
+                            if (!m.past) SoldWaiting(m, "animal", a.s("id"), inList = true)
                         }
                         Chevron()
                     }
@@ -721,6 +725,7 @@ fun AnimalsScreen(m: AppModel) {
                             RowName(b.s("tag"), b.s("name"))
                             Text(if (b.s("status") != "active") t(b.s("status").replace('_', ' ')) + " · " + t("started %s").format(shortDay(b.s("start_date")))
                                 else t("%d alive").format(b.optInt("live_count")) + " · " + t(b.s("stage").replace('_', ' ')), fontSize = 13.sp, color = Muted)
+                            if (b.s("status") == "active") SoldWaiting(m, "batch", b.s("id"), inList = true)
                         }
                         if (!m.past && b.s("species_id") in setOf("chicken", "duck", "quail")) FilledTonalIconButton({ eggsFor = b }) { Text("🥚", fontSize = 18.sp) }
                         Chevron()
@@ -815,10 +820,9 @@ private fun LazyListScope.plantsList(m: AppModel, ctx: android.content.Context) 
             Text(t("Take a photo of any plant to find out what it is and how to care for it, then add it to your list."), fontSize = 13.sp, color = Muted)
             Spacer(Modifier.height(6.dp))
             PopButton({ m.open(Page.Identify) }, modifier = Modifier.fillMaxWidth()) { ButtonText("📷 " + t("Identify a plant from a photo"), "📷 " + t("Identify a plant")) }
-            if (canSetUp(m)) GhostButton({ Ui.sheet = { close -> NewPlantForm(m, close) } }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText("＋ " + t("Add a plant by name")) }
         }
     }
-    if (plants.isEmpty()) item { Empty(t("No house plants yet. Identify one from a photo, or tap + to add it."), "🪴", "📷 " + t("Identify a plant")) { m.open(Page.Identify) } }
+    if (plants.isEmpty()) item { Empty(t("No house plants yet. Identify one from a photo, or tap + to add it."), "🪴") }
     if (m.idList.isNotEmpty()) item {
         // Open the Identify page on that request, so results are always one tap away.
         RecentIdsLink(m)
@@ -838,6 +842,7 @@ private fun LazyListScope.plantsList(m: AppModel, ctx: android.content.Context) 
                     Text(name, style = MaterialTheme.typography.titleMedium)
                     Text(listOf(p.s("code"), p.s("room")).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 12.sp, color = Muted)
                     Text(waterStatus(s), fontSize = 13.sp)
+                    SoldWaiting(m, "houseplant", p.s("id"), inList = true)
                     if (s?.s("feed_status") == "due") Text("🧪 " + t("Feed due"), fontSize = 13.sp)
                     if (s?.s("light_match") == "too_dark") Text("🌥️ " + t("Wants more light"), fontSize = 13.sp)
                 }
@@ -851,6 +856,7 @@ private fun LazyListScope.plantsList(m: AppModel, ctx: android.content.Context) 
         Panel(t("Propagation batches")) {
             props.forEach { pr ->
                 Text("${pr.s("code")} · ${pr.s("name")}: " + t("%d of %d rooted, %d ready to sell").format(pr.optInt("rooted"), pr.optInt("started"), pr.optInt("sellable")))
+                SoldWaiting(m, "propagation", pr.s("id"), inList = true)
             }
         }
     }

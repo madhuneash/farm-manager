@@ -58,7 +58,6 @@ private val AlertRed: Color @Composable @ReadOnlyComposable get() = Bad
 @Composable
 fun FeedTabScreen(m: AppModel) {
     val feeds = m.feedTracks
-    var adding by remember { mutableStateOf(false) }
     var move by remember { mutableStateOf<Pair<JSONObject, String>?>(null) }
     LazyColumn(Modifier.fillMaxSize()) {
         item {
@@ -82,7 +81,6 @@ fun FeedTabScreen(m: AppModel) {
                     fontSize = 13.sp, color = Muted)
                 Spacer(Modifier.height(8.dp))
                 ButtonRow {
-                    if (canSetUp(m)) GhostButton({ adding = true }) { ButtonText("＋ " + t("Add a feed")) }
                     GhostButton({ m.open(Page.Feed) }) { ButtonText("🏷️ " + t("Feed prices")) }
                 }
             }
@@ -94,7 +92,6 @@ fun FeedTabScreen(m: AppModel) {
         item { DiyFeedsPanel(m) }
         item { Spacer(Modifier.height(90.dp)) }
     }
-    if (adding) StockDialog(m, "feed") { adding = false }
     move?.let { (f, dir) -> FeedMoveDialog(m, f, dir) { move = null } }
 }
 

@@ -8,6 +8,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ShopTest {
+    @Test fun soldAndNotHandedOver() {
+        val w = waitingMap(JSONArray("""[{"kind":"batch","id":"b1","qty":300,"orders":["W1003","W1004"]},{"kind":"store","id":"s1","qty":2500,"orders":["W1005"]}]"""))
+        assertEquals(300L to listOf("W1003", "W1004"), w["batch|b1"])
+        assertEquals("🛒 300 sold on the website, waiting for handover", waitingText("batch", 300))
+        assertEquals("🛒 2.5 kg sold on the website, waiting for handover", waitingText("store", 2500))
+        assertEquals("🛒 Sold on the website, waiting for handover", waitingText("animal", 1))
+    }
+
     @Test fun neverMoreThanLogged() {
         assertEquals(7L, mostUnits(42, 6)) // 42 eggs make 7 packs of 6
         assertEquals(7L, mostUnits(47, 6))
@@ -50,6 +58,7 @@ class ShopTest {
         assertEquals(2, a.getJSONArray("ways").length()); assertEquals(9000, a.optInt("on_farm")); assertEquals("", a.s("listing_id"))
         val b = produceCandidate(crop, JSONObject("""{"title":"Coir pith","category":"compost","by_hand":true}"""), u("5 kg", "g", 5000), emptyList(), "")
         assertEquals("manual", b.getJSONObject("source").s("kind")); assertEquals("g", b.getJSONObject("source").s("unit")); assertEquals(5000, b.getJSONObject("source").optInt("qty"))
+        assertEquals("a guessed weight isn't offered", 1, produceCandidate(crop, JSONObject("""{"title":"Coconut","by_hand":false}"""), nuts[0], listOf(nuts[0], u("each", "g", 1800).put("guess", true)), "").getJSONArray("ways").length())
         assertEquals("p1", b.s("subject_id")); assertEquals(0, b.optInt("on_farm")); assertTrue(!b.has("market_minor") && !b.has("ways"))
         assertEquals("Broom sticks", produceCandidate(crop, null, u("bundle", "piece", 1), emptyList(), "Broom sticks").s("title"))
     }

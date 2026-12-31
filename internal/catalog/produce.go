@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -20,12 +21,14 @@ type Produce struct {
 	Made     bool     `json:"made,omitempty"`  // dried, pressed, ground ... after the harvest
 	Needs    string   `json:"needs,omitempty"` // the machine it takes, if any
 	Units    []SoldAs `json:"units"`           // the commonest first
+	Found    bool     `json:"-"`               // by the agent, not from the built-in list
 }
 
 // SoldAs is a unit the market sells it in. Grams is about what one weighs, 0 when that isn't known or doesn't matter.
 type SoldAs struct {
 	Label string `json:"label"`
 	Grams int64  `json:"grams,omitempty"`
+	Guess bool   `json:"-"` // the weight is the agent's, and nothing confirms it
 }
 
 var produceBook struct {
@@ -137,7 +140,7 @@ func CleanProduce(in []Produce) []Produce {
 			units = append(units, u)
 		}
 		if len(units) == 0 {
-			units = []SoldAs{{"1 kg", 1000}}
+			units = []SoldAs{{Label: "1 kg", Grams: 1000}}
 		}
 		p.Units = units
 		out = append(out, p)
@@ -145,25 +148,103 @@ func CleanProduce(in []Produce) []Produce {
 	return out
 }
 
-// MoreProduce adds to found what the built-in list has besides.
-func MoreProduce(found, usual []Produce) []Produce {
-	out := append([]Produce{}, found...)
-	for _, u := range usual {
-		same := false
-		for _, f := range found {
-			if same = sameProduce(f.Name, u.Name) || f.Main && u.Main; same {
-				break
+// MoreProduce puts what the agent found together with the plant's built-in list. Where the list knows better it wins: its
+// weights replace the agent's, and only its harvest is the harvest. Weights that only the agent gives are marked as guesses.
+// What is harvested comes first.
+func MoreProduce(id, name, category string, found []Produce) []Produce {
+	usual := UsualProduce(id, name, category)
+	var crop *Produce
+	for i := range usual {
+		if usual[i].Main {
+			crop = &usual[i]
+		}
+	}
+	own := crop != nil && !anyPlant(crop.Name) // the list names this very crop, not just "Fruit"
+	out, had, harvest := []Produce{}, map[string]bool{}, false
+	for _, f := range found {
+		var like *Produce
+		for i := range usual {
+			if u := &usual[i]; sameProduce(f.Name, u.Name) && (like == nil || len(u.Name) > len(like.Name)) {
+				like = u
 			}
 		}
-		if !same {
+		if like == nil && own && sameCrop(f.Name, crop.Name) {
+			like = crop
+		}
+		if own {
+			f.Main = like == crop
+		} else {
+			f.Main = f.Main && !harvest // leaves or seeds beside the crop aren't logged as its harvest
+		}
+		harvest = harvest || f.Main
+		units := []SoldAs{}
+		for _, u := range f.Units {
+			u.Guess = u.Grams > 0 && LabelGrams(u.Label) == 0
+			if like != nil {
+				for _, k := range like.Units {
+					if k.Grams > 0 && strings.EqualFold(k.Label, u.Label) {
+						u.Grams, u.Guess = k.Grams, false
+					}
+				}
+			}
+			units = append(units, u)
+		}
+		if like != nil {
+			had[like.Name] = true
+			if like == crop {
+				units = append(units, like.Units...) // doubles go when it is cleaned
+			}
+		}
+		f.Units, f.Found = units, true
+		out = append(out, f)
+	}
+	for _, u := range usual {
+		if !had[u.Name] && !(u.Main && harvest) {
 			out = append(out, u)
 		}
 	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Main && !out[j].Main })
 	return CleanProduce(out)
+}
+
+// anyPlant says whether a harvest's name is one the list uses for a whole kind of plant, such as "Fruit".
+func anyPlant(name string) bool {
+	for _, list := range produceBook.Kinds {
+		for _, p := range list {
+			if p.Main && p.Name == name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// plainWords describe a crop without making it something else.
+var plainWords = map[string]bool{"mature": true, "ripe": true, "raw": true, "fresh": true, "whole": true, "dry": true, "brown": true, "green": true, "husked": true, "dehusked": true,
+	"large": true, "medium": true, "small": true, "organic": true, "loose": true, "with": true, "without": true, "husk": true, "nut": true}
+
+// sameCrop says whether a found name is the crop itself, only described: "Mature dry coconut", but not "Coconut leaf bundle".
+func sameCrop(found, crop string) bool {
+	left := map[string]bool{}
+	for _, w := range plantWords(crop) {
+		left[w] = true
+	}
+	for _, w := range plantWords(found) {
+		if left[w] {
+			delete(left, w)
+		} else if !plainWords[w] {
+			return false
+		}
+	}
+	return len(left) == 0
 }
 
 // sameProduce says whether all the words of one name are in the other: "Fresh coir pith" and "Coir pith".
 func sameProduce(a, b string) bool {
+	plain := func(s string) string { s, _, _ = strings.Cut(s, "("); return strings.Join(plantWords(s), " ") }
+	if p := plain(a); p != "" && p == plain(b) { // "Copra (dried kernel)"
+		return true
+	}
 	x, y := plantWords(a), plantWords(b)
 	if len(x) > len(y) {
 		x, y = y, x

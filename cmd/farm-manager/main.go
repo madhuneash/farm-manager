@@ -71,6 +71,7 @@ func main() {
 	phoneMode := flag.Bool("phone", false, "run inside the phone app: one account, sync with a paired laptop, no phone link or assistant tools")
 	localTokenFile := flag.String("local-token-file", "", "phone mode: file holding the token the app sends to its own engine")
 	deviceName := flag.String("device-name", "Phone", "phone mode: the name the laptop shows for this phone")
+	demoMode := flag.Bool("demo", os.Getenv("FARM_DEMO") == "1", "run a public showcase: every visitor gets a throwaway copy of a made-up farm (see docs/DEMO.md)")
 	flag.Bool("desktop", false, "run as an installed app: data in the user's own folder, this computer only, opens the browser")
 	flag.Bool("stop", false, "stop the copy that -desktop started")
 	showVersion := flag.Bool("version", false, "print the version")
@@ -91,6 +92,13 @@ func main() {
 	}
 	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
 	_ = mime.AddExtensionType(".js", "text/javascript; charset=utf-8") // Windows registry can map .js wrongly
+	if *demoMode {
+		if err := runDemo(log); err != nil {
+			log.Error("demo", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
 	conn, err := db.Open(*dbPath)
 	if err != nil {
 		log.Error("open database", "err", err)
@@ -110,15 +118,15 @@ func main() {
 		farms.Weather = weather.New()
 	}
 	var advisorAgent *agent.Client
-	if key := readSecret("FARM_CLAUDE_KEY"); key != "" {
-		// The farmer's own Claude API key: Claude does the checks and advice, billed to their Anthropic account.
+	if provider, key, model := cloudChoice(); key != "" {
+		// The farmer's own key for Claude, OpenAI or Gemini, billed to their account there.
 		if *modelURL != "" || *agentURL != "" {
-			log.Error("set one of a Claude key, a local model or an agent URL")
+			log.Error("set one of a cloud AI key, a local model or an agent URL")
 			os.Exit(1)
 		}
-		limit, _ := strconv.Atoi(os.Getenv("FARM_CLAUDE_MONTHLY_LIMIT"))
-		advisorAgent, err = agent.NewClaudeLimited(key, os.Getenv("FARM_CLAUDE_MODEL"), "", envDuration("FARM_CLAUDE_TIMEOUT", 20*time.Minute),
-			filepath.Join(filepath.Dir(*dbPath), "claude-usage.json"), limit)
+		limit, _ := strconv.Atoi(envOr("FARM_AI_MONTHLY_LIMIT", os.Getenv("FARM_CLAUDE_MONTHLY_LIMIT")))
+		advisorAgent, err = agent.NewCloud(agent.CloudConfig{Provider: provider, Key: key, Model: model, Timeout: envDuration("FARM_AI_TIMEOUT", envDuration("FARM_CLAUDE_TIMEOUT", 20*time.Minute)),
+			UsageFile: usageFile(filepath.Dir(*dbPath)), Limit: limit})
 	} else if *modelURL != "" {
 		if *agentURL != "" {
 			log.Error("set either a local model or an agent URL, not both")
@@ -203,7 +211,7 @@ func main() {
 	}
 	defer stopTools()
 	if *phoneMode && os.Getenv("FARM_NIGHTLY_CHECK") == "" {
-		// On the phone the overnight check runs only when the app asks for it (with the farmer's own Claude key).
+		// On the phone the overnight check runs only when the app asks for it (with the farmer's own AI key).
 		srv.WatchAt = ""
 	}
 	if advisorAgent != nil && srv.WatchAt != "" {
@@ -231,8 +239,15 @@ func main() {
 		}
 	}
 	if shopAddr := envOr("FARM_SHOP_ADDR", "127.0.0.1:8090"); shopAddr != "off" && !*phoneMode {
-		if err := startShop(ctx, srv, shopAddr, log); err != nil {
+		if err := startShop(ctx, srv, *dbPath, shopAddr, log); err != nil {
 			log.Error("website shop", "err", err)
+			os.Exit(1)
+		}
+	}
+	// "Ask your farm" is answered by the cloud model, or by the bare local model the shop's assistant uses.
+	if srv.Talker = srv.Agent.Bare("", 0); srv.Talker == nil {
+		if srv.Talker, err = agent.NewBare(os.Getenv("FARM_SHOP_CHAT_URL"), readSecret("FARM_SHOP_CHAT_KEY"), os.Getenv("FARM_SHOP_CHAT_MODEL"), 2*time.Minute); err != nil {
+			log.Error("farm questions", "err", err)
 			os.Exit(1)
 		}
 	}
@@ -279,6 +294,23 @@ func main() {
 	if desktop {
 		_ = os.Remove(runningFile)
 	}
+}
+
+// cloudChoice is the farmer's service, key and model. The names from when Claude was the only one still work.
+func cloudChoice() (provider, key, model string) {
+	if key = readSecret("FARM_AI_KEY"); key != "" {
+		return envOr("FARM_AI_PROVIDER", "claude"), key, os.Getenv("FARM_AI_MODEL")
+	}
+	return "claude", readSecret("FARM_CLAUDE_KEY"), os.Getenv("FARM_CLAUDE_MODEL")
+}
+
+// usageFile counts the month's paid requests. It had another name when Claude was the only service.
+func usageFile(dir string) string {
+	file, old := filepath.Join(dir, "ai-usage.json"), filepath.Join(dir, "claude-usage.json")
+	if _, err := os.Stat(file); errors.Is(err, os.ErrNotExist) {
+		_ = os.Rename(old, file)
+	}
+	return file
 }
 
 // startAssistant serves the read-only assistant tools when a token file sits next to the database

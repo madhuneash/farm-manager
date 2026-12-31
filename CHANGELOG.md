@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Delivering website orders:** mark an order delivered in one step, from Website shop or Orders and dues, after a pop-up that shows the
+  address. Add the courier, tracking number and bill number if you have them; customers see them in My orders, with a tracking link.
+- **Farm Shop, an app for customers:** an Android app for your website shop. Customers can search, order, pay, follow orders and ask the
+  assistant. See [docs/SHOP.md](docs/SHOP.md#the-customers-phone-app).
+- **Choose your cloud AI:** use your own key for Claude, OpenAI or Gemini, and pick the model. Each does every AI job in the app.
+- **Ask your farm:** ask about your own records, on the laptop or phone. It can also add reminders.
+- **Shop assistant:** customers can ask about products, nutrients, delivery and their own orders. Product pages show typical nutrition.
+- **Address label:** print a label for the parcel from any order that is delivered, on A4 or a 4 × 6 inch label printer.
+- **Two addresses:** customers can have an order delivered to one address and billed to another. Both show on the order and invoice.
+- **Sold, but still here:** animals, flocks, plants and compost sold on the website show "sold, waiting for handover" until you hand the
+  order over, because the farm's own count goes down only then.
+- **Public demo:** `farm-manager -demo` lets anyone try the farm and its shop from a link. Each visitor gets a made-up farm of their own,
+  and nothing is sent to other services. See [docs/DEMO.md](docs/DEMO.md).
 - **Website shop:** sell from the farm's own records on a website for customers. Stock follows what you log, each item in a cart is
   held for 20 minutes, and paid orders fill in Orders, Buyers and Money. See [docs/SHOP.md](docs/SHOP.md).
 - **Shop on the phone:** a Shop tab with the products, orders, order agent and setup, working live through the laptop. It tells you
@@ -11,6 +24,12 @@
   paid or refunded. Choose chicks, young ones or adults, and whether adults are for meat or breeding.
 - **What a crop is sold as:** choose from what the plant really gives, such as coconuts, copra or coir pith, and the unit it is usually
   sold in. The AI agent looks each plant up once; without it there is a built-in list. See [docs/SHOP.md](docs/SHOP.md#how-crops-are-sold).
+- **Crop weights you can trust:** the built-in weight of one coconut, bunch and so on wins over the agent's. A weight only the agent
+  gives is marked as not checked, and you enter your own before going on. Only the main crop counts as the harvest, never its leaves.
+- **New large animals:** the cow, buffalo, goat, sheep, pig, horse, rabbit and dog are drawn from the side, without cartoon faces.
+- **One add button on each page:** repeated add buttons are gone from both apps, and links that Settings and Today repeated on the
+  phone. On Planning and Reminders, the phone's + opens the reminder form at once.
+- **Tomorrow is tomorrow:** on the laptop, a new reminder's Tomorrow could be set to today in time zones ahead of UTC, such as India's.
 - **Drop-downs instead of typing:** forms offer the usual answers and your own earlier ones, with **Other** to type anything else.
 - **Evals:** the assistant's tools, and how well a model uses them, are scored on an invented farm. See [docs/AI.md](docs/AI.md#evals).
 - **Easier to read:** titles and labels have strong contrast in the day, dusk and night themes, and birds, clouds and the moon no longer hide them.

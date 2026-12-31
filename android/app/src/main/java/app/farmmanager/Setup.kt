@@ -124,12 +124,10 @@ fun LandCard(m: AppModel) {
         Spacer(Modifier.height(8.dp))
         if (!canSetUp(m)) return@Panel AskManager("land and plots")
         ButtonRow {
-            PopButton({ form = "plot" }) { ButtonText("＋ " + t("Add a plot")) }
             GhostButton({ form = "land" }) { ButtonText("🗺️ " + t(if (left == null) "Set your land" else "Change your land")) }
         }
     }
     if (form == "land") LandDialog(m) { form = "" }
-    if (form == "plot") PlotDialog(m) { form = "" }
 }
 
 /** In place of the new-plot form once plots cover all the land. */

@@ -124,7 +124,7 @@ func (s *Server) cropDetails(w http.ResponseWriter, r *http.Request, u account.U
 		body, _ := json.Marshal(in)
 		code, reply, err := s.LinkClient.Ask(r.Context(), "crop-details", body)
 		if errors.Is(err, farmsync.ErrNotPaired) {
-			writeErr(w, http.StatusConflict, "growing details come from the AI helper: add a Claude key in Settings, or pair this phone with your laptop")
+			writeErr(w, http.StatusConflict, "growing details come from the AI helper: add an AI key in Settings, or pair this phone with your laptop")
 			return
 		}
 		if err != nil {

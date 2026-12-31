@@ -8,6 +8,7 @@ import { state, farmPath, isManager, cur, enabledSpecies } from "../state.js";
 import { notesCard } from "./notes.js";
 import { writtenCard } from "./written.js";
 import { helpCard, sellCard } from "./help.js";
+import { soldWaiting } from "../waiting.js";
 import { rerender, go, query } from "../app.js";
 import { correctable, holdHint } from "./correct.js";
 
@@ -55,11 +56,7 @@ export async function plantsPage(el) {
 
 function mineTab(el, book, data, active, thirsty) {
   if (!data.plants.length) {
-    el.append(h("div", { class: "card" }, empty("🪴", "No plants yet. Add the plants you have, or browse the guide before you buy one.",
-      h("div", { class: "row", style: { justifyContent: "center" } },
-        isManager() ? h("button", { class: "btn primary", onclick: () => plantModal(null, book) }, "＋ Add my first plant") : null,
-        h("a", { class: "btn", href: "#/plants?tab=guide" }, "📖 Browse the guide"),
-        h("a", { class: "btn", href: "#/plants?tab=identify" }, "📷 Identify a plant")))));
+    el.append(h("div", { class: "card" }, empty("🪴", "No plants yet. Add the plants you have, or browse the guide before you buy one.")));
     return;
   }
   const feedDue = active.filter((p) => p.schedule?.feed_status === "due").length;
@@ -169,6 +166,7 @@ export async function houseplantProfile(el, id) {
       p.status === "active" ? h("button", { class: "btn", onclick: () => logModal(p) }, "📝 Log care") : null,
       isManager() && p.status === "active" ? h("button", { class: "btn", onclick: () => propModal(null, book, p) }, "🌱 Take cuttings") : null,
       isManager() ? h("button", { class: "btn", onclick: () => plantModal(p, book) }, "✏️ Edit") : null)));
+  if (p.status === "active") el.append(soldWaiting("houseplant", p.id));
   el.append(writtenCard({ type: "houseplant", id: p.id, label: p.nickname || p.name }));
   if (p.status === "active") el.append(helpCard("houseplant", p.id, p.nickname || p.name));
   if (p.status === "active" && isManager()) el.append(sellCard("houseplant", p.id));
@@ -346,7 +344,7 @@ function propItem(p, book) {
     h("div", { class: "main-text" },
       h("div", { class: "title" }, `${p.code} · ${p.name}`, p.method ? h("span", { class: "faint" }, ` · ${p.method}`) : null),
       h("div", { class: "meta" }, [`started ${fmtDate(p.started_on)}`, `${p.started} started`, `${p.rooted} rooted (${pct}%)`, p.sold ? `${p.sold} sold` : null, p.lost ? `${p.lost} lost` : null, p.kept ? `${p.kept} kept` : null,
-        p.parent_code ? `from ${p.parent_code}` : null].filter(Boolean).join(" · ")),
+        p.parent_code ? `from ${p.parent_code}` : null].filter(Boolean).join(" · ")), soldWaiting("propagation", p.id, true),
       p.stage !== "closed" && p.ready_around ? h("div", { class: "faint small" }, `🏷️ usually saleable around ${fmtDate(p.ready_around)} (${relDays(p.ready_around)})`) : null,
       h("div", { class: "progress", style: { marginTop: "6px", height: "6px" } }, h("span", { style: { width: `${pct}%` } }))),
     h("span", { class: "pill plain" + (p.stage === "ready" ? " active" : p.stage === "closed" ? " closed" : "") }, stage),

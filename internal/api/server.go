@@ -38,6 +38,8 @@ type Server struct {
 	Log           *slog.Logger
 	// Agent is the optional local advice agent (nil when none is configured).
 	Agent *agent.Client
+	// Talker holds conversations about the farm: a cloud model, or a bare one of the farmer's own (nil when there is neither).
+	Talker *agent.Bare
 	// PlantNet names plants from photos when the farmer has a Pl@ntNet key (nil otherwise).
 	PlantNet *plantnet.Client
 	// Recogniser names diseases from photos on this computer when it is set up (nil otherwise).
@@ -96,6 +98,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/me", s.auth(s.me))
 	mux.Handle("GET /api/farms", s.auth(s.listFarms))
 	mux.Handle("POST /api/farms", s.auth(s.createFarm))
+	mux.Handle("POST /api/agent/models", s.auth(s.agentModels))
 	mux.Handle("GET /api/geocode", s.auth(s.geocode))
 	mux.Handle("GET /api/geocode/suggest", s.auth(s.geocodeSuggest))
 	mux.Handle("GET /api/geocode/place", s.auth(s.geocodePlace))
@@ -293,6 +296,7 @@ func (s *Server) Handler() http.Handler {
 	f("GET /api/farms/{farm}/help/{id}", "worker", s.getHelp)
 	f("DELETE /api/farms/{farm}/help/{id}", "manager", s.deleteHelp)
 	f("POST /api/farms/{farm}/agent/test", "manager", s.testAgent)
+	f("POST /api/farms/{farm}/ask", "worker", s.farmAsk)
 	f("POST /api/farms/{farm}/plant-id", "worker", s.identifyPlant)
 	f("GET /api/farms/{farm}/plant-id", "worker", s.listPlantIDs)
 	f("GET /api/farms/{farm}/plant-id/{id}", "worker", s.getPlantID)

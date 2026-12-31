@@ -1,0 +1,9 @@
+# The public demo on Render's free plan (docs/DEMO.md). It holds only a made-up farm, so it needs no database, disk or keys.
+services:
+  - type: web
+    name: farm-manager-demo
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /healthz
+    autoDeployTrigger: "off" # deploy by hand, so a push never changes what visitors see

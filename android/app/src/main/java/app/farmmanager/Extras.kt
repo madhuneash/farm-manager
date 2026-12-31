@@ -157,8 +157,8 @@ private fun baseOptions(c: QuickContext): List<Quick> {
         c.subjectType == "plot" -> listOfNotNull(Quick.Work, Quick.Note, Quick.Trees.takeIf { c.trees }, Quick.Expense, Quick.Income, Quick.Website)
         c.subjectType == "houseplant" -> listOf(Quick.Note, Quick.Expense, Quick.Income, Quick.Website)
         c.subjectType == "location" -> listOf(Quick.Expense, Quick.Note)
-        c.plants -> listOf(Quick.Identify, Quick.NewPlant, Quick.Expense)
-        c.planning -> listOf(Quick.PlanFarm, Quick.PlanBreeding)
+        c.plants -> listOf(Quick.NewPlant, Quick.Expense) // the page has the button for identifying one
+        c.planning -> emptyList() // the planners are on the page, so + opens the reminder form
         c.feed -> listOf(Quick.Feed, Quick.FeedBought, Quick.NewStock)
         c.crops -> listOf(Quick.NewPlot, Quick.Expense, Quick.Income)
         c.subjectType == "animal" -> listOfNotNull(

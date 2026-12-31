@@ -35,7 +35,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     }
 
     /**
-     * With the farmer's own Claude key the engine starts the overnight check by itself after 2 am. Keep this job
+     * With the farmer's own AI key the engine starts the overnight check by itself after 2 am. Keep this job
      * (and so the engine) alive while it runs, for up to 9 minutes; a longer check finishes on a later turn.
      */
     private suspend fun waitForNightCheck(api: Api) {

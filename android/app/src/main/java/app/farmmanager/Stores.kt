@@ -117,6 +117,7 @@ fun StoreDetail(m: AppModel) {
                 if (compost && x.s("stage") == "making") GhostButton({ log = "turn" }, contentPadding = pad) { ButtonText("🔄 " + t("Turned")) }
                 GhostButton({ log = if (compost) "use" else "add" }, contentPadding = pad) { ButtonText("📝 " + t("Log")) }
             }
+            SoldWaiting(m, "store", x.s("id"))
             if (open) NotesPanel(m, NoteSubject("store", x.s("id"), listOf(x.s("name"), x.s("code")).filter { it.isNotEmpty() }.joinToString(" · ")))
             val names = listOf("Overview", notesTab(m))
             Sections(names, names.first { it.startsWith(section) }) { section = it.substringBefore(" (") }

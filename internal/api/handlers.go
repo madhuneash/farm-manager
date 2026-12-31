@@ -11,6 +11,7 @@ import (
 	qrcode "github.com/skip2/go-qrcode"
 
 	"github.com/madhuneash/farm-manager/internal/account"
+	"github.com/madhuneash/farm-manager/internal/agent"
 	"github.com/madhuneash/farm-manager/internal/catalog"
 	"github.com/madhuneash/farm-manager/internal/farm"
 	"github.com/madhuneash/farm-manager/internal/geo"
@@ -116,6 +117,8 @@ func (s *Server) meta(w http.ResponseWriter, r *http.Request) {
 		"agent_frames":         s.Agent != nil && s.Agent.Local(),
 		"agent_name":           agentName(s.Agent),
 		"agent_usage":          agentUsage(s.Agent),
+		"agent_chat":           s.Talker != nil,
+		"agent_providers":      agent.Providers,
 		"weather_enabled":      s.Farms.Weather != nil,
 	})
 }

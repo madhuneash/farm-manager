@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -66,9 +67,12 @@ internal class ShopDesk {
     var orders by mutableStateOf<List<JSONObject>?>(null)
     var log by mutableStateOf<JSONObject?>(null)
     val pictures = mutableMapOf<String, ImageBitmap>()
+    /** Sold on the website and not handed over yet: "batch|id" to how many, and the orders' numbers. */
+    var waiting by mutableStateOf<Map<String, Pair<Long, List<String>>>>(emptyMap())
+    var waitingAsked = 0L
     val openOrders get() = data?.optInt("open_orders") ?: 0
     val listings get() = data?.optJSONArray("listings").list { getJSONObject(it) }
-    fun forget() { data = null; problem = null; unpaired = false; orders = null; log = null; pictures.clear() }
+    fun forget() { data = null; problem = null; unpaired = false; orders = null; log = null; pictures.clear(); waiting = emptyMap(); waitingAsked = 0L }
 }
 
 /** Asks the laptop for the shop, and for the orders or the log when that is what is shown. */
@@ -88,6 +92,43 @@ internal suspend fun AppModel.loadShop() {
         shop.problem = shopError(e.code, e.message)
     } catch (e: IOException) {
         shop.problem = t("No answer. Check the connection and try again.")
+    }
+}
+
+/** Asks the laptop what is sold and not handed over yet. Out of reach, the line keeps what was last known. */
+internal suspend fun AppModel.loadWaiting() {
+    val a = api ?: return
+    val f = farm ?: return
+    val now = System.currentTimeMillis()
+    if (now - shop.waitingAsked < 15_000) return
+    shop.waitingAsked = now
+    val list = try { JSONArray(a.shop("GET", f.id, "/waiting")) } catch (_: ApiError) { return } catch (_: IOException) { return } catch (_: org.json.JSONException) { return }
+    if (farm?.id == f.id) shop.waiting = waitingMap(list)
+}
+
+internal fun waitingMap(list: JSONArray): Map<String, Pair<Long, List<String>>> = list.list { getJSONObject(it) }.associate { w ->
+    val orders = w.optJSONArray("orders")
+    w.s("kind") + "|" + w.s("id") to (w.optLong("qty") to (0 until (orders?.length() ?: 0)).map { orders!!.getString(it) })
+}
+
+internal fun waitingText(kind: String, qty: Long): String = "🛒 " + when (kind) {
+    "animal", "houseplant" -> t("Sold on the website, waiting for handover")
+    "store" -> t("%s kg sold on the website, waiting for handover").format(if (qty % 1000 == 0L) (qty / 1000).toString() else (qty / 1000.0).toString())
+    else -> t("%d sold on the website, waiting for handover").format(qty)
+}
+
+/** Beside the farm's own count, which goes down only when the order is handed over. Nothing is shown when none wait. */
+@Composable
+internal fun SoldWaiting(m: AppModel, kind: String, id: String, modifier: Modifier = Modifier, inList: Boolean = false) {
+    LaunchedEffect(id) { m.viewModelScope.launch { m.loadWaiting() } } // goes on when the farmer turns to another page
+    val (qty, orders) = m.shop.waiting["$kind|$id"] ?: return
+    val text = waitingText(kind, qty)
+    if (inList) Text(text, modifier, fontSize = 13.sp, color = Warn)
+    else Panel {
+        Text(text, fontWeight = FontWeight.Bold)
+        Text(t("They leave the farm's count when the order is handed over.") + " " + orders.joinToString(", "), fontSize = 13.sp, color = Muted)
+        Spacer(Modifier.height(8.dp))
+        GhostButton({ m.shop.view = "orders"; m.openTab(Tab.Shop) }) { ButtonText("📦 " + t("Orders")) }
     }
 }
 
@@ -175,7 +216,7 @@ internal fun ShopPhoto(m: AppModel, id: String, modifier: Modifier) {
     if (b != null) Image(b, t("Photo"), contentScale = ContentScale.Crop, modifier = modifier) else Box(modifier.background(Palette.CardHigh))
 }
 
-private fun openLink(ctx: Context, url: String) { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+internal fun openLink(ctx: Context, url: String) { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
 
 // ---------------------------------------------------------------- the tab
 
@@ -330,6 +371,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.shopOrders(m: AppMode
             }
             Text(o.optJSONArray("items").list { getJSONObject(it) }.joinToString(", ") { "${it.optLong("qty")} × ${it.s("title")}" }, color = Muted, fontSize = 13.sp)
             LedgerLine(t(o.s("status_label")), money(o.optLong("total_minor"), o.s("currency")))
+            Text(if (o.s("mode") == "pickup") "🏠 " + t("Collects from the farm") else "📍 " + addressOf(o).joinToString(", "), color = Muted, fontSize = 13.sp)
             Text(at(o.optLong("created_ms")), color = Muted, fontSize = 12.sp)
         }
     }
@@ -338,7 +380,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.shopOrders(m: AppMode
 private val stepNames = mapOf("awaiting_payment" to "Waiting for payment", "paid" to "Payment confirmed", "preparing" to "Preparing", "packed" to "Packed", "out_for_delivery" to "Out for delivery",
     "delivered" to "Delivered", "cancelled" to "Cancelled", "refunded" to "Refunded")
 
-private val steps = mapOf("preparing" to ("🧑‍🌾" to "Start preparing"), "packed" to ("📦" to "Packed"), "out_for_delivery" to ("🚚" to "Out for delivery"), "delivered" to ("✅" to "Handed over"), "cancelled" to ("✖️" to "Cancel the order"))
+private val steps = mapOf("preparing" to ("🧑‍🌾" to "Start preparing"), "packed" to ("📦" to "Packed"), "out_for_delivery" to ("🚚" to "Out for delivery"), "delivered" to ("✅" to "Mark as delivered"), "cancelled" to ("✖️" to "Cancel the order"))
 
 /** One website order: move it on, call the customer, take the balance, refund, and what happened so far. */
 @Composable
@@ -366,13 +408,14 @@ fun ShopOrderScreen(m: AppModel) {
                         if (o.optBoolean("to_weigh")) PopButton(go) { ButtonText("⚖️ " + t("Weigh")) } else GhostButton(go) { ButtonText("⚖️ " + t("Weigh again")) }
                     }
                     o.optJSONArray("next").list { getString(it) }.forEach { s ->
-                        val (icon, word) = steps[s] ?: ("" to s)
+                        val (icon, word) = if (s == "delivered" && o.s("mode") == "pickup") "✅" to "Handed over" else steps[s] ?: ("" to s)
                         val check = o.optBoolean("live") && o.s("checked_by").isEmpty() && s in setOf("packed", "out_for_delivery", "delivered")
                         val go = {
-                            if (s == "out_for_delivery" || s == "cancelled" || check) Ui.sheet = { StepForm(m, o, s, check, it) }
+                            if (s == "delivered") m.deliver(o)
+                            else if (s == "out_for_delivery" || s == "cancelled" || check) Ui.sheet = { StepForm(m, o, s, check, it) }
                             else m.shopDo("POST", "/orders/$id/step", stepBody(s), t("The customer is told"))
                         }
-                        if (s == "cancelled") GhostButton(go) { ButtonText("$icon ${t(word)}") } else PopButton(go) { ButtonText("$icon ${t(word)}") }
+                        if (s != "delivered") GhostButton(go) { ButtonText("$icon ${t(word)}") } else PopButton(go) { ButtonText("$icon ${t(word)}") }
                     }
                     if (manager && o.optLong("owed_minor") > 0 && left > 0) GhostButton({ Ui.sheet = { BalanceForm(m, o, it) } }) { ButtonText("💵 " + t("Take %s").format(money(o.optLong("owed_minor"), cur))) }
                     if (manager && left > 0) GhostButton({ Ui.sheet = { RefundForm(m, o, left, it) } }) { ButtonText("↩️ " + t("Refund")) }
@@ -381,26 +424,50 @@ fun ShopOrderScreen(m: AppModel) {
             }
         }
         item {
-            Panel(t("Customer")) {
-                Text(o.s("name"), fontWeight = FontWeight.SemiBold)
-                val a = o.optJSONObject("address") ?: JSONObject()
-                val place = listOf("line1", "line2", "city", "region", "postcode").map { a.s(it) }.filter { it.isNotEmpty() }.joinToString(", ")
-                Text(place)
-                Text("${o.s("phone")} · ${o.s("email")}", color = Muted, fontSize = 13.sp)
+            val pickup = o.s("mode") == "pickup"
+            Panel(t(if (pickup) "Collects from the farm" else "Deliver to")) {
+                if (!pickup) {
+                    val lines = addressOf(o)
+                    lines.forEachIndexed { i, l -> Text(l, fontWeight = if (i == 0) FontWeight.SemiBold else null) }
+                    val phone = o.optJSONObject("address")?.s("phone").orEmpty().ifEmpty { o.s("phone") }
+                    Text(phone, color = Muted)
+                    Spacer(Modifier.size(8.dp))
+                    ButtonRow {
+                        GhostButton({ openLink(ctx, "geo:0,0?q=" + Uri.encode(lines.drop(1).joinToString(", "))) }) { ButtonText("🗺️ " + t("Map")) }
+                        if (o.s("status") in setOf("paid", "preparing", "packed", "out_for_delivery", "delivered")) GhostButton({ Ui.sheet = { LabelForm(m, id, o.s("number"), it) } }) { ButtonText("🖨️ " + t("Print address label"), t("Label")) }
+                        GhostButton({ shareText(ctx, o.s("number"), lines + phone) }) { ButtonText("📤 " + t("Share the address"), t("Share")) }
+                    }
+                    Spacer(Modifier.size(8.dp))
+                }
+                Text(if (o.s("slot_on").isNotEmpty()) dayText(o.s("slot_on")) + ", " + o.s("slot") else t("Arrange a time with them"))
                 if (o.s("note").isNotEmpty()) Text("📝 " + o.s("note"), Modifier.padding(top = 4.dp))
+                if (o.s("checked_by").isNotEmpty()) Text("🩺 " + t("Health check: %s").format(o.s("checked_by")), color = Good)
+            }
+        }
+        if (o.s("mode") != "pickup" && o.s("status") in setOf("paid", "preparing", "packed", "out_for_delivery", "delivered")) item {
+            Panel(t("Shipping")) {
+                val known = listOf("Sent with" to o.s("courier"), "Tracking number" to o.s("tracking"), "Bill number" to o.s("bill_no")).filter { it.second.isNotEmpty() }
+                known.forEach { (k, v) -> Text(t(k), color = Muted, fontSize = 13.sp); Text(v, fontWeight = FontWeight.SemiBold) }
+                if (known.isEmpty()) Text(t("Add the company and number if you send it by courier. The customer sees them in My orders."), color = Muted, fontSize = 13.sp)
                 Spacer(Modifier.size(8.dp))
                 ButtonRow {
-                    val phone = o.s("phone").filter { it.isDigit() || it == '+' }
-                    GhostButton({ runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null))) } }) { ButtonText("📞 " + t("Call")) }
-                    if (o.s("mode") != "pickup" && place.isNotEmpty()) GhostButton({ openLink(ctx, "geo:0,0?q=" + Uri.encode(place)) }) { ButtonText("🗺️ " + t("Map")) }
+                    GhostButton({ Ui.sheet = { ShippingForm(m, o, it) } }) { ButtonText("🚚 " + t(if (known.isEmpty()) "Add shipping details" else "Change shipping details"), t("Shipping")) }
+                    if (o.s("track_url").isNotEmpty()) GhostButton({ openLink(ctx, o.s("track_url")) }) { ButtonText("🔎 " + t("Track it")) }
                 }
             }
         }
         item {
-            Panel(t(if (o.s("mode") == "pickup") "Collects from the farm" else "Delivery")) {
-                Text(if (o.s("slot_on").isNotEmpty()) dayText(o.s("slot_on")) + ", " + o.s("slot") else t("Arrange a time with them"))
-                listOf(o.s("courier"), o.s("tracking")).filter { it.isNotEmpty() }.joinToString(" · ").takeIf { it.isNotEmpty() }?.let { Text("🚚 $it") }
-                if (o.s("checked_by").isNotEmpty()) Text("🩺 " + t("Health check: %s").format(o.s("checked_by")), color = Good)
+            Panel(t("Customer")) {
+                Text(o.s("name"), fontWeight = FontWeight.SemiBold)
+                Text("${o.s("phone")} · ${o.s("email")}", color = Muted, fontSize = 13.sp)
+                Text(t("Billing address"), Modifier.padding(top = 8.dp), color = Muted, fontSize = 13.sp)
+                val bill = o.optJSONObject("billing")
+                Text(if (bill == null && o.s("mode") != "pickup") t("Same as delivery") else addressOf(o, bill ?: o.optJSONObject("address")).joinToString(", "))
+                Spacer(Modifier.size(8.dp))
+                ButtonRow {
+                    val phone = o.s("phone").filter { it.isDigit() || it == '+' }
+                    GhostButton({ runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null))) } }) { ButtonText("📞 " + t("Call")) }
+                }
             }
         }
         item {
@@ -417,8 +484,33 @@ fun ShopOrderScreen(m: AppModel) {
     }
 }
 
-internal fun stepBody(status: String, courier: String = "", tracking: String = "", note: String = "", healthy: Boolean = false): JSONObject =
-    JSONObject().put("status", status).put("courier", courier).put("tracking", tracking).put("note", note).put("healthy", healthy)
+internal fun stepBody(status: String, courier: String = "", tracking: String = "", note: String = "", healthy: Boolean = false, bill: String = ""): JSONObject =
+    shipBody(courier, tracking, bill).put("status", status).put("note", note).put("healthy", healthy)
+
+internal fun shipBody(courier: String, tracking: String, bill: String): JSONObject = JSONObject().put("courier", courier).put("tracking", tracking).put("bill_no", bill)
+
+/** Who an order goes to and where, a line for each part: the name first. */
+internal fun addressOf(o: JSONObject, a: JSONObject? = o.optJSONObject("address")): List<String> = listOf(a?.s("name").orEmpty().ifEmpty { o.s("name") }, a?.s("line1").orEmpty(), a?.s("line2").orEmpty(),
+    "${a?.s("city").orEmpty()} ${a?.s("postcode").orEmpty()}".trim(), a?.s("region").orEmpty()).filter { it.isNotEmpty() }
+
+/** Asks before an order is marked delivered, once nothing is left to weigh, refund or pay. */
+internal fun AppModel.deliver(o: JSONObject) {
+    val cur = o.s("currency")
+    when {
+        o.optBoolean("to_weigh") -> Ui.sheet = { WeighForm(this, o, it) }
+        o.optLong("over_minor") > 0 -> error = t("It weighed less than was paid for. Refund %s.").format(money(o.optLong("over_minor"), cur))
+        o.optLong("owed_minor") > 0 -> if (canSetUp(this)) Ui.sheet = { BalanceForm(this, o, it) } else error = t("%s still pays %s.").format(o.s("name"), money(o.optLong("owed_minor"), cur))
+        else -> Ui.sheet = { DeliverForm(this, o, it) }
+    }
+}
+
+/** The same, from the farm's own order list, which knows a website order only by the id of its line. */
+internal fun AppModel.deliverFromList(id: String) {
+    viewModelScope.launch {
+        val o = shopSend("GET", "/orders/$id")
+        if (o.has("error")) error = o.s("error") else deliver(o)
+    }
+}
 
 @Composable
 private fun Events(list: List<JSONObject>, open: (String) -> Unit) = Column {
@@ -443,6 +535,30 @@ private fun AppModel.shareInvoice(ctx: Context, order: String, number: String) {
             send.clipData = android.content.ClipData.newRawUri("", uri)
             ctx.startActivity(Intent.createChooser(send, number).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: ApiError) { error = shopError(e.code, e.message) } catch (e: Exception) { error = t("The invoice couldn't be opened.") }
+    }
+}
+
+private var labelPage: android.webkit.WebView? = null // kept until it has been handed to the printer
+
+/** Prints the parcel's address label through Android's own print screen, which can also save it as a PDF. */
+internal fun AppModel.printLabel(ctx: Context, order: String, number: String, small: Boolean) {
+    viewModelScope.launch {
+        try {
+            val page = String(api!!.bytes("/api/farms/${farm!!.id}/shop/orders/$order/label?size=" + if (small) "4x6" else "a4"), Charsets.UTF_8)
+            val print = ctx.getSystemService(Context.PRINT_SERVICE) as android.print.PrintManager
+            labelPage = android.webkit.WebView(ctx).apply {
+                settings.blockNetworkLoads = true
+                webViewClient = object : android.webkit.WebViewClient() {
+                    override fun onPageFinished(view: android.webkit.WebView, url: String?) {
+                        val paper = if (small) android.print.PrintAttributes.MediaSize.NA_INDEX_4X6 else android.print.PrintAttributes.MediaSize.ISO_A4
+                        val look = android.print.PrintAttributes.Builder().setMediaSize(paper).setMinMargins(android.print.PrintAttributes.Margins.NO_MARGINS).build()
+                        runCatching { print.print(number, view.createPrintDocumentAdapter(number), look) }.onFailure { error = t("The label couldn't be printed.") }
+                        labelPage = null
+                    }
+                }
+                loadDataWithBaseURL(null, page, "text/html", "utf-8", null)
+            }
+        } catch (e: ApiError) { error = shopError(e.code, e.message) } catch (e: Exception) { error = t("The label couldn't be printed.") }
     }
 }
 

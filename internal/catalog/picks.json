@@ -60,7 +60,7 @@
   "care:other": ["Keep in a cool, dry place"],
   "shop_unit": ["each", "1 kg", "500 g", "250 g", "1 litre", "500 ml", "6 eggs", "12 eggs", "Tray of 30", "a pair", "a bunch", "a box"],
   "reserved_for": ["Regular customer", "Neighbour", "Family", "Keep for breeding"],
-  "courier": ["My own vehicle", "Hired auto or van", "Parcel service", "Bus parcel", "India Post"],
+  "courier": ["My own vehicle", "India Post", "DTDC", "Delhivery", "Blue Dart", "ST Courier", "The Professional Couriers", "Ekart", "Xpressbees", "Trackon", "Hired auto or van", "Parcel service", "Bus parcel"],
   "customer_note": ["Please keep it in the fridge", "Please bring a cage or box", "Please call when you arrive", "It will arrive today"],
   "refund_reason": ["Weighed less than expected", "Customer cancelled", "Not in stock", "Damaged or not fresh", "Late delivery"],
   "box_name": ["Weekly vegetable box", "Family box", "Breakfast box", "Festival box"],

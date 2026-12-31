@@ -311,3 +311,18 @@ func TestOnlyPublicAddressesAreOpened(t *testing.T) {
 		}
 	}
 }
+
+func TestThinkingIsNotShown(t *testing.T) {
+	for in, want := range map[string]string{
+		"Paid.":                            "Paid.",
+		"<think>hm</think>Paid.":           "Paid.",
+		"Paid.\n</think>\n\nPaid.":         "Paid.", // no opening mark, and the answer said twice
+		"<think>a</think>b</think> Paid. ": "Paid.",
+		"Paid.\n</think>":                  "Paid.", // nothing after it: better than no answer
+		"<think>only thinking</think>":     "",
+	} {
+		if got := answerOf(in); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+}

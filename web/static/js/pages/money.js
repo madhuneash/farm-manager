@@ -82,6 +82,7 @@ export async function moneyPage(el) {
       h("p", { class: "hint" }, "Costs for the whole farm or a shed are split between species by head count. Profit = income − running costs − depreciation."));
 
     const cats = h("div", { class: "card" }, h("h2", null, "🗂️ By category"),
+      ["income", "running", "setup"].some((k) => Object.keys(rep.by_category[k] || {}).length) ? null : h("p", { class: "muted" }, "Nothing recorded in this period."),
       ["income", "running", "setup"].map((k) => {
         const entries = Object.entries(rep.by_category[k] || {}).sort((a, b) => b[1] - a[1]);
         if (!entries.length) return null;

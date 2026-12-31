@@ -113,6 +113,7 @@ fun AllPagesPanel(m: AppModel) {
             "Website shop" to listOfNotNull("🧺 " + t("Products") to { m.shop.view = "products"; m.openTab(Tab.Shop) }, "📦 " + t("Orders") to { m.shop.view = "orders"; m.openTab(Tab.Shop) },
                 "🤖 " + t("Order agent") to { m.shop.view = "log"; m.openTab(Tab.Shop) }, ("⚙️ " + t("Shop setup") to { m.shop.view = "setup"; m.openTab(Tab.Shop) }).takeIf { canSetUp(m) }),
             "Money and people" to pages(m, Improve.Earners, Improve.Prices, Improve.Orders, Improve.Workers),
+            "Questions" to listOf("💬 " + t("Ask your farm") to { m.open(Page.Ask) }),
             "Health and alerts" to AlertPart.entries.map { p -> p.icon + " " + t(p.short) to { m.open(Page.Alerts(p)) } } + ("🩺 " + t("Ask for help") to { m.open(Page.Help("", "", "")) }),
         )
         groups.filter { it.second.isNotEmpty() }.forEach { (head, list) ->

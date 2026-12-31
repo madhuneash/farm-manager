@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
@@ -287,6 +288,7 @@ class FitsEveryScreenTest {
                         form("sell crop", 0) { SellSheet(m, null, it) }; compose.waitUntil(10_000) { compose.onAllNodesWithText("Well side", substring = true).fetchSemanticsNodes().isNotEmpty() }
                         compose.onAllNodesWithText("Well side", substring = true).onFirst().performScrollTo().performClick()
                         compose.waitUntil(10_000) { compose.onAllNodesWithText(t("What do you sell?"), substring = true).fetchSemanticsNodes().isNotEmpty() }; compose.waitForIdle(); at("what from a crop"); down("what from a crop", 2)
+                        say(1, wayName("bunch of 5")); assertTrue("asks for the weight", compose.onAllNodesWithText(t("What does one weigh? (kg)"), substring = true).fetchSemanticsNodes().isNotEmpty()); at("weight of one"); down("weight of one", 2)
                         say(0, t("Coir pith"), look = "what from a crop list"); assertTrue("coir is counted by hand", compose.onAllNodesWithText(t("a coir fibre machine"), substring = true).fetchSemanticsNodes().isNotEmpty()); at("coir pith")
                         tap("Next"); assertTrue("the form opened for coir", compose.onAllNodesWithText(t("How many you have"), substring = true).fetchSemanticsNodes().isNotEmpty()); at("new coir product"); shut()
                         form("new flock", 0) { SellSheet(m, null, it) }; compose.waitUntil(10_000) { compose.onAllNodesWithText("Hill flock", substring = true).fetchSemanticsNodes().isNotEmpty() }
@@ -307,6 +309,13 @@ class FitsEveryScreenTest {
                         form("balance", 0) { BalanceForm(m, o, it) }; shut()
                         form("weigh", 0) { WeighForm(m, o, it) }; say(0, "3.4", other = true); at("weigh typed"); shut()
                         form("refund", 1) { RefundForm(m, o, 341000, it) }; shut()
+                        on { m.back() }
+                        on { m.open(Page.ShopOrder("web-1")) }; compose.waitUntil(10_000) { m.detail?.optString("id") == "order-home" }; at("order to send"); down("order to send", 4)
+                        val home = m.detail!!
+                        form("delivered", 2) { DeliverForm(m, home, it) }; shut()
+                        form("collected", 1) { DeliverForm(m, o, it) }; shut()
+                        form("shipping", 1) { ShippingForm(m, home, it) }; shut()
+                        form("label", 0) { LabelForm(m, "order-home", "W1003", it) }; shut()
                         on { m.back() }
                         on { m.shopView("log") }; compose.waitUntil(10_000) { m.shop.log != null }; at("agent"); down("agent", 3)
                         on { m.shopView("setup") }; at("setup"); down("setup", 5)
@@ -376,7 +385,7 @@ class FitsEveryScreenTest {
                     top(); row(t("Delete this question")); tap("Delete this question"); at("delete question"); shut()
                     row("White spots on the ear").performClick(); compose.waitForIdle(); at("help unread"); down("help unread", 4); on { m.back() }
                     on { m.openCrops("plots") }; at("land card")
-                    tap("Add a plot"); compose.waitUntil(5_000) { compose.onAllNodesWithText(t("Use all of it")).fetchSemanticsNodes().isNotEmpty() }
+                    on { Ui.sheet = { c -> PlotDialog(m, c) } }; compose.waitUntil(5_000) { compose.onAllNodesWithText(t("Use all of it")).fetchSemanticsNodes().isNotEmpty() }
                     tap("Use all of it"); at("new plot"); down("new plot", 2); shut()
                     on { m.open(Page.Plot(ids.s("plot"))) }; tap("Edit"); at("edit plot"); down("edit plot", 1); shut(); on { m.back() }
                     on { m.open(Page.Animal(ids.s("animal"))) }; tab("Health"); at("health"); tab("Money"); at("money"); on { m.back() }
@@ -386,7 +395,7 @@ class FitsEveryScreenTest {
                     engine.replies.getJSONObject("/api/farms/${ids.s("farm")}/land").let { l -> l.put("used_area_m2", l.getDouble("total_area_m2")).put("free_area_m2", 0).put("full", true) }
                     on { m.openTab(Tab.Today) }; on { m.openCrops("plots") }; on { m.refresh() }; compose.waitUntil(10_000) { landFull(m.landInfo) }
                     top(); at("land full")
-                    tap("Add a plot"); compose.waitUntil(5_000) { compose.onAllNodesWithText(t("Total land area is exhausted"), substring = true).fetchSemanticsNodes().isNotEmpty() }
+                    on { Ui.sheet = { c -> PlotDialog(m, c) } }; compose.waitUntil(5_000) { compose.onAllNodesWithText(t("Total land area is exhausted"), substring = true).fetchSemanticsNodes().isNotEmpty() }
                     at("exhausted"); shut()
                     return
                 }
@@ -485,6 +494,15 @@ class FitsEveryScreenTest {
                 on { m.back() }
             }
             on { m.open(Page.Settings) }; at("settings"); down("settings", 8)
+            // The AI card once a key is saved, then a conversation with a reminder in it.
+            tools.runOnMainSync { m.aiHasKey = true; m.aiModels = listOf("gpt-6-luna", "gpt-6.3-astra"); m.aiService = AiService.OpenAI; m.aiUsage = 12 to 100; m.aiName = "OpenAI" }
+            on { m.back() }; on { m.open(Page.Settings) } // from the top again: row() only looks further down
+            row(t("Test connection")).assertIsDisplayed(); at("ai key"); tools.runOnMainSync { m.aiHasKey = false; m.aiService = AiService.Gemini }
+            on { m.back() }; on { m.open(Page.Settings) }; row(t("Check and save")).assertIsDisplayed(); at("ai no key")
+            on { m.open(Page.Ask) }; at("ask")
+            on { m.farmTalk = listOf(JSONObject().put("role", "user").put("text", t("Remind me to clean the shed tomorrow")),
+                JSONObject().put("role", "assistant").put("text", t("Reminder added")).put("reminders", org.json.JSONArray().put(JSONObject().put("title", "Clean the shed").put("due_on", "2026-12-31").put("due_time", "07:00").put("about", "")))) }
+            at("ask answered"); down("ask answered", 3); on { m.farmTalk = emptyList() }
         } catch (e: Throwable) {
             runCatching { at("stopped here") }
             throw AssertionError("On ${s.name}: ${e.message}\nFound so far:\n" + problems.distinct().joinToString("\n"), e)

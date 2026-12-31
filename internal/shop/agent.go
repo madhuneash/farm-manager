@@ -33,6 +33,7 @@ type Alert struct {
 
 // Run is the agent's loop: every 15 seconds until ctx ends.
 func (s *Service) Run(ctx context.Context) {
+	go s.learnFoods(ctx)
 	t := time.NewTicker(15 * time.Second)
 	defer t.Stop()
 	for {

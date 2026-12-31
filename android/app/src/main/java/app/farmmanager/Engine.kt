@@ -59,9 +59,11 @@ object Engine {
             pb.environment()["SSL_CERT_DIR"] = "/apex/com.android.conscrypt/cacerts:/system/etc/security/cacerts"
             dnsServers(app).takeIf { it.isNotEmpty() }?.let { pb.environment()["FARM_DNS"] = it }
             AiKey.read(app)?.let { key ->
-                // The farmer's own Claude key: only this app's engine can read its environment.
-                pb.environment()["FARM_CLAUDE_KEY"] = key
-                pb.environment()["FARM_CLAUDE_MONTHLY_LIMIT"] = AiKey.limit(app).toString()
+                // The farmer's own key: only this app's engine can read its environment.
+                pb.environment()["FARM_AI_PROVIDER"] = AiKey.service(app).id
+                pb.environment()["FARM_AI_KEY"] = key
+                AiKey.model(app).takeIf { it.isNotEmpty() }?.let { pb.environment()["FARM_AI_MODEL"] = it }
+                pb.environment()["FARM_AI_MONTHLY_LIMIT"] = AiKey.limit(app).toString()
                 if (AiKey.nightly(app)) pb.environment()["FARM_NIGHTLY_CHECK"] = "02:00"
             }
             process = pb.start()
@@ -91,7 +93,7 @@ object Engine {
         process = null
     }
 
-    /** Restarts the engine, e.g. after the Claude key changes. */
+    /** Restarts the engine, e.g. after the AI key changes. */
     suspend fun restart(context: Context): String {
         lock.withLock { stop() }
         return start(context)

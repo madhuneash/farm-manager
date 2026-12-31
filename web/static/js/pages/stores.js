@@ -6,6 +6,7 @@ import { h, modal, field, formData, busy, toast, today, fmtDate, relDays, empty,
 import { farmPath, isManager, cur } from "../state.js";
 import { notesCard } from "./notes.js";
 import { writtenCard } from "./written.js";
+import { soldWaiting } from "../waiting.js";
 import { rerender, go, markNav } from "../app.js";
 import { correctable, holdHint } from "./correct.js";
 
@@ -38,8 +39,7 @@ export async function storesPage(el, only = "") {
     const items = s.stores.filter((x) => x.group === group);
     el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, `${ico} ${title}`),
       items.length ? h("div", { class: "list" }, items.map(storeRow))
-        : empty(ico, group === "compost" ? "No beds yet. Turn dung and crop waste into compost for your plots." : "No fodder recorded yet. Add silage pits, hay or green fodder to see how long it lasts.",
-          isManager() ? h("button", { class: "btn", onclick: () => storeModal(null, s, group) }, "＋ Add") : null)));
+        : empty(ico, group === "compost" ? "No beds yet. Turn dung and crop waste into compost for your plots." : "No fodder recorded yet. Add silage pits, hay or green fodder to see how long it lasts.")));
   }
 
   if (only !== "compost") el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, "🐄 What the animals eat"),
@@ -70,7 +70,7 @@ function storeRow(x) {
   const todo = [x.next_water && x.next_water <= today() ? "💧 check moisture" : null, x.next_turn && x.next_turn <= today() ? "🔄 turn it" : null].filter(Boolean).join(" · ");
   return h("a", { class: "item" + (x.stage === "closed" || x.stage === "empty" ? " faint" : ""), href: `#/store/${x.id}` },
     h("span", { class: "ico" }, x.icon),
-    h("div", { class: "main-text" }, h("div", { class: "title" }, `${nameAndCode(x)}`), h("div", { class: "meta" }, bits),
+    h("div", { class: "main-text" }, h("div", { class: "title" }, `${nameAndCode(x)}`), h("div", { class: "meta" }, bits), soldWaiting("store", x.id, true),
       todo ? h("div", { class: "small warn-text" }, todo) : null),
     h("div", { class: "right small" }, STAGE[x.stage] || x.stage, next ? h("div", { class: "faint" }, next) : null));
 }
@@ -114,7 +114,7 @@ export async function storeProfile(el, id) {
     h("div", { class: "card" }, h("h2", null, compost ? "🧺 Compost" : "⚖️ Stock"),
       h("div", { class: "facts" },
         fact(compost ? "Harvested" : "Made, bought or added", kg(x.made_kg)), fact("Used", kg(x.used_kg)), fact("Sold", kg(x.sold_kg)),
-        fact("Spoilt", kg(x.spoilt_kg)), fact("Left", kg(x.left_kg)), !compost ? fact("Used a day (last 2 weeks)", kg(x.use_per_day_kg)) : null))));
+        fact("Spoilt", kg(x.spoilt_kg)), fact("Left", kg(x.left_kg)), !compost ? fact("Used a day (last 2 weeks)", kg(x.use_per_day_kg)) : null), soldWaiting("store", x.id))));
   el.append(historyCard(data.logs));
 }
 

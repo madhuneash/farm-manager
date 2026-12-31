@@ -17,7 +17,7 @@ export async function stockPage(el) {
     isManager() ? h("button", { class: "btn primary", onclick: () => itemModal() }, "＋ Add item") : null));
 
   if (!items.length) {
-    el.append(h("div", { class: "card" }, empty("🌾", "Add your feeds and medicines to track stock.", isManager() ? h("button", { class: "btn primary", onclick: () => itemModal() }, "＋ Add item") : null)));
+    el.append(h("div", { class: "card" }, empty("🌾", "Add your feeds and medicines to track stock.")));
     await upcomingSwitches(el);
     await feedSuggestions(el);
     await diyFeeds(el);

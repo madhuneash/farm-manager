@@ -21,7 +21,7 @@ When a manager presses **Ask the agent**, the server sends:
 - the app's built-in plan;
 - the question typed in, if any.
 
-No names, emails or farm names are sent. Only whoever runs the server can choose which agent is used (`FARM_LOCAL_MODEL_URL` or `FARM_AGENT_URL`), so users can't make the server call other addresses.
+No names, emails or farm names are sent for advice. ("Ask your farm" below is different: it sends the records it looks up.) Only whoever runs the server can choose which agent is used (`FARM_LOCAL_MODEL_URL` or `FARM_AGENT_URL`), so users can't make the server call other addresses.
 
 ## Option 1: your own model (free, nothing leaves your computer but the searches)
 
@@ -48,23 +48,44 @@ FARM_LOCAL_MODEL_KEY_FILE=data/model-key.txt \
 
 **Speed.** A local model is slower: an outbreak check can take 15–40 minutes on a home computer, longer when memory is short. The model is asked to keep to 5 searches and 4 pages. Requests may run for up to 45 minutes (`FARM_LOCAL_MODEL_TIMEOUT`). The nightly check runs at `FARM_NIGHTLY_CHECK` (default `02:00`, this computer's time; `off` for only when someone presses **Check now**), so a slow model has the whole night. A computer that slept through it runs the check when it wakes.
 
-## Option 2: your own Claude API key, built in (paid per request)
+## Option 2: your own Claude, OpenAI or Gemini key, built in (paid per request)
 
-Farm Manager can ask Claude directly, with no separate agent program. Claude searches the web and reads pages for
-the disease and scheme checks, crop advice and plant photos, and can find an animal's head in a photo for the
-slideshow. The same prompts and source checks are used as for a local model. Each request is billed to the key's
-Anthropic account; a night's check is two or three requests.
+Farm Manager can ask a cloud AI directly, with no separate agent program. It searches the web, reads pages and looks at
+photos, so it does everything a local model does: disease and scheme checks, crop advice and details, what a crop is sold
+as, feed and selling prices, "Ask for help" with photos, naming plants, finding an animal's head in a photo, and "Ask your
+farm". The prompts and source checks are the same as for a local model. Each request is billed to your account at the service
+you choose; a night's check is two or three requests.
 
-- **On the phone:** Settings, under Assistant: paste the key → **Test connection**. The key is encrypted with the phone's
-  keystore, never synced or backed up, and only sent to Anthropic. The same tab turns the overnight check on or off
-  and sets a monthly limit on requests.
-- **On a laptop:** set `FARM_CLAUDE_KEY` (or `FARM_CLAUDE_KEY_FILE` with the path to a file holding it). Optional:
-  `FARM_CLAUDE_MONTHLY_LIMIT` (requests a month, counted in `claude-usage.json` next to the database) and
-  `FARM_CLAUDE_MODEL`. Get a key at console.anthropic.com.
-- If Anthropic's safety checks decline a request, it is automatically retried on a suitable fallback model
-  (server-side fallbacks are turned on).
+| Service | `FARM_AI_PROVIDER` | Where to get a key |
+|---|---|---|
+| Claude | `claude` | console.anthropic.com |
+| OpenAI | `openai` | platform.openai.com |
+| Gemini | `gemini` | aistudio.google.com |
 
-Use one of a Claude key, a local model or an agent URL, not more than one.
+- **On the phone:** Settings, under Assistant: choose the service, paste the key and press **Check and save**. Then pick a
+  model, or leave it on Recommended. Keys are encrypted with the phone's keystore, never synced or backed up, and each is
+  only sent to its own service. The same page turns the overnight check on or off and sets a monthly limit on requests.
+- **On a laptop:** in `.env`, set `FARM_AI_PROVIDER` and `FARM_AI_KEY` (or `FARM_AI_KEY_FILE` with the path to a file holding
+  it). Optional: `FARM_AI_MODEL`, and `FARM_AI_MONTHLY_LIMIT` (requests a month, counted in `ai-usage.json` next to the
+  database). The older names `FARM_CLAUDE_KEY`, `FARM_CLAUDE_MODEL` and `FARM_CLAUDE_MONTHLY_LIMIT` still work.
+- **Choosing a model:** it must be able to search the web and see photos. Small, cheap models may refuse one or the other.
+- **Claude:** if Anthropic's safety checks decline a request, it is retried on a suitable fallback model.
+- **Gemini:** on the free plan Google may use what you send to improve its products. Google's terms for answers based on its
+  search also ask apps to show Google's search suggestions beside them, and limit storing those answers. Farm Manager doesn't
+  show the suggestions and does keep answers, so read the terms before you choose Gemini.
+
+Use one of a cloud key, a local model or an agent URL, not more than one.
+
+## Ask your farm
+
+**Ask your farm** answers questions from the farm's own records, such as "how much feed is left?", in the language you ask in.
+It uses the same read-only tools as [the assistant connection](ASSISTANT.md), as the person who is signed in, so a worker's
+questions never bring up money. The one thing it can do is add reminders, up to three for one question, and the app shows each
+from what was saved. The conversation isn't stored.
+
+It is answered by your cloud key, or by the bare model in `FARM_SHOP_CHAT_URL`. An agent set as the local model isn't used,
+because it has tools and memories of its own. A phone without a key asks the paired laptop. One question can take several
+paid requests, one for each round of look-ups. What it looks up, including names and notes, is sent to the model you use.
 
 For a free option on the phone that is only an idea so far, see [BONSAI.md](BONSAI.md).
 
@@ -196,7 +217,7 @@ The reference agent sends the photo to Claude as an image, asks for up to 3 like
 
 The app knows 88 crops and trees. For any other plant, typing its name searches Wikipedia, Wikidata and GBIF, which need no
 key and give its scientific name and family but no growing details. **Look up how it grows** then asks the agent. A paired
-phone without its own Claude key asks the laptop (`crop-details` over the paired link).
+phone without its own AI key asks the laptop (`crop-details` over the paired link).
 
 **What is sent:** the plant's name, its scientific name when known, the country and today's date.
 
@@ -241,7 +262,7 @@ Answer `200` with:
 ```
 
 `main` is what the harvest is weighed as, `made` is what is made from it afterwards, and `needs` is the machine it takes. `grams` is what
-one unit weighs, or 0 when it isn't sold by weight. Items that don't fit this shape are dropped.
+one unit weighs, or 0 when it isn't sold by weight; the farmer confirms it unless the built-in list knows it. Items that don't fit this shape are dropped.
 
 ## What is wrong with this animal or crop: `POST /v1/help`
 
@@ -249,7 +270,7 @@ one unit weighs, or 0 when it isn't sold by weight. Items that don't fit this sh
 a question and up to 3 photos. A crop or house plant photo goes to Pl@ntNet's disease service first when there is a key: it
 knows a limited list of crop problems, gives no remedies and doesn't cover animals. The agent then looks at the photos,
 searches the web, and answers with the likely causes and both organic and inorganic remedies. A paired phone without its own
-Claude key asks the laptop (`help` over the paired link).
+AI key asks the laptop (`help` over the paired link).
 
 **What is sent:** the question and photos, the language to answer in, the country and region, today's date, and about the
 animal or crop: its kind, breed, sex, age, stage and number, the field's crops, soil and irrigation, and up to 15 recent
@@ -262,7 +283,7 @@ but whatever is typed in the question or in a note is sent as it is.
   "plantnet": [], "images": [{ "media_type": "image/jpeg", "base64": "…" }] }
 ```
 
-The answer's shape is `HelpResult` in `internal/agent/help.go`. The app opens the sources of a local model or Claude and
+The answer's shape is `HelpResult` in `internal/agent/help.go`. The app opens the sources of a local or cloud model and
 drops those that don't load or don't mention the cause. When none is left, the amounts of medicines and pesticides are left
 out and the answer is marked as unchecked. A model says with `photo_seen` whether it could look at the photos. Many local
 models can't read pictures (llama.cpp needs the model's `mmproj` file): the answer is then marked `photo_unread` and the app

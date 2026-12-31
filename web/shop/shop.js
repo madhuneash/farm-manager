@@ -1,7 +1,8 @@
 // The farm's shop: products, cart with 20-minute holds, orders and origin pages.
 
-import { h, api, Problem, setCurrency, money, day, when, toast, dialog, busy, form, input } from "./lib.js";
+import { BASE, h, api, Problem, setCurrency, money, day, when, toast, dialog, busy, form, input } from "./lib.js";
 import { checkout, signIn, askPassword } from "./checkout.js";
+import { chatButton, forgetChat } from "./chat.js";
 
 export const S = { shop: null, me: null, cart: { items: [], total: 0, due_now: 0 }, skew: 0 };
 const main = document.getElementById("main");
@@ -14,18 +15,20 @@ const now = () => Date.now() + S.skew;
 
 // ---------- Moving between pages ----------
 
-export function go(path) { history.pushState(null, "", path); draw(true); }
+export function go(path) { history.pushState(null, "", BASE + path); draw(true); }
 document.addEventListener("click", (e) => {
   const a = e.target.closest("a[href^='/']");
-  if (!a || a.target || a.hasAttribute("download") || e.ctrlKey || e.metaKey || e.shiftKey || /^\/(api|auth)\//.test(a.getAttribute("href"))) return;
+  if (!a || a.target || a.hasAttribute("download") || e.ctrlKey || e.metaKey || e.shiftKey || !a.getAttribute("href").startsWith(BASE + "/")) return;
+  const to = a.getAttribute("href").slice(BASE.length);
+  if (/^\/(api|auth)\//.test(to)) return;
   e.preventDefault();
-  go(a.getAttribute("href"));
+  go(to);
 });
 addEventListener("popstate", () => draw(true));
 
 let turn = 0, live = null;
 export async function draw(moved) {
-  const mine = ++turn, [, page = "", arg = ""] = location.pathname.split("/"), q = new URLSearchParams(location.search);
+  const mine = ++turn, [, page = "", arg = ""] = location.pathname.slice(BASE.length).split("/"), q = new URLSearchParams(location.search);
   live = null;
   const view = { "": home, p: product, cart, orders, order, trace, about, reset, unsubscribe }[page] || missing;
   let out;
@@ -56,7 +59,7 @@ function header() {
 
 function account() {
   const d = dialog("Your account", h("div", { class: "stack" }, h("p", null, S.me.name, h("br"), h("span", { class: "soft" }, S.me.email)), h("a", { class: "btn", href: "/orders", onclick: () => d.close() }, "📦 My orders"),
-    h("button", { class: "btn", onclick: (e) => busy(e.target, async () => { await api("POST", "/logout"); d.close(); await setMe(null); toast("Signed out"); go("/"); }) }, "Sign out")));
+    h("button", { class: "btn", onclick: (e) => busy(e.target, async () => { await api("POST", "/logout"); forgetChat(); d.close(); await setMe(null); toast("Signed out"); go("/"); }) }, "Sign out")));
 }
 
 function footer() {
@@ -69,7 +72,7 @@ function footer() {
 
 // ---------- Products ----------
 
-const pic = (p, small) => h("div", { class: "pic" }, p.photos.length ? h("img", { src: "/api/photos/" + p.photos[0], alt: small ? "" : p.title, loading: "lazy" }) : h("span", { "aria-hidden": "true" }, p.icon || ICONS[p.category] || "🌾"));
+export const pic = (p, small) => h("div", { class: "pic" }, p.photos.length ? h("img", { src: "/api/photos/" + p.photos[0], alt: small ? "" : p.title, loading: "lazy" }) : h("span", { "aria-hidden": "true" }, p.icon || ICONS[p.category] || "🌾"));
 
 function stockLine(p) {
   if (p.available > 0) return h("p", { class: "small stock-ok" }, p.preorder_on ? `Pre-order: ${p.available} places` : `${p.available} in stock`);
@@ -81,14 +84,14 @@ export const kg = (g) => g < 1000 ? g + " g" : +(g / 1000).toFixed(2) + " kg";
 export const liveItem = (p) => isLive(p.category) || p.category === "fish" && p.purpose === "breeding";
 const perKg = (p) => isLive(p.category) || p.category === "fish" ? " / kg live weight" : " / kg";
 const one = (p) => p.unit_label === "each" ? "each" : p.unit_label;
-const priceLine = (p, small) => [h("p", null, h("span", { class: "price num" }, money(p.rate || p.price)), h("span", { class: "soft" + (small ? " small" : "") }, p.rate ? perKg(p) : " / " + p.unit_label)),
+export const priceLine = (p, small) => [h("p", null, h("span", { class: "price num" }, money(p.rate || p.price)), h("span", { class: "soft" + (small ? " small" : "") }, p.rate ? perKg(p) : " / " + p.unit_label)),
   p.rate ? h("p", { class: "small soft" }, `About ${kg(p.unit_g)}, ${money(p.price)} ${one(p)}`) : null];
 const FOR = { meat: "For meat", breeding: "For breeding", grow: "To grow out" };
 const forWhat = (p) => p.purpose ? (p.category === "eggs" ? "For hatching" : FOR[p.purpose]) : p.grow_out ? FOR.grow : "";
 const tags = (p) => [p.stage, forWhat(p)].filter(Boolean).map((x) => h("span", { class: "badge" }, x));
 export const weighed = (i) => i.rate_minor ? `${i.weighed_g ? kg(i.weighed_g) + " weighed" : "about " + kg(i.unit_g * i.qty)} at ${money(i.rate_minor)} a kg` : "";
 
-async function add(p, qty, btn) {
+export async function add(p, qty, btn) {
   await busy(btn, async () => {
     try {
       setCart(await api("POST", "/cart", { listing_id: p.id, qty }));
@@ -121,7 +124,7 @@ async function home(_, q) {
     chips.replaceChildren(...[{ id: "", name: "Everything" }, ...kinds].map((c) => h("button", { class: "chip", "aria-pressed": String(c.id === cat), onclick: () => { cat = c.id; keep(); } }, c.id ? ICONS[c.id] + " " : "", c.name)),
       ...Object.entries(FOR).filter(([k]) => list.some((p) => useOf(p) === k)).map(([k, n]) => h("button", { class: "chip", "aria-pressed": String(k === use), onclick: () => { use = use === k ? "" : k; keep(); } }, n)));
   };
-  const keep = () => { const p = new URLSearchParams(); if (cat) p.set("c", cat); if (use) p.set("for", use); if (find) p.set("q", find); history.replaceState(null, "", "/" + (p.size ? "?" + p : "")); show(); };
+  const keep = () => { const p = new URLSearchParams(); if (cat) p.set("c", cat); if (use) p.set("for", use); if (find) p.set("q", find); history.replaceState(null, "", BASE + "/" + (p.size ? "?" + p : "")); show(); };
   show();
   live = async () => { const fresh = await api("GET", "/products"); if (JSON.stringify(fresh) !== JSON.stringify(list)) { list = fresh; show(); } };
   return [h("section", { class: "hero" }, h("div", null, h("h1", null, S.shop.tagline || "Fresh from our farm to your home"), S.shop.about ? h("p", { class: "pre" }, S.shop.about) : null,
@@ -135,7 +138,7 @@ async function product(slug) {
   let n = 1;
   const out = h("output", null, 1), less = h("button", { type: "button", "aria-label": "One fewer", disabled: true, onclick: () => set(n - 1) }, "−"), more = h("button", { type: "button", "aria-label": "One more", disabled: most < 2, onclick: () => set(n + 1) }, "+");
   const set = (v) => { n = Math.max(1, Math.min(most, v)); out.textContent = n; less.disabled = n <= 1; more.disabled = n >= most; };
-  const thumbs = p.photos.length > 1 ? h("div", { class: "thumbs" }, p.photos.map((id, i) => h("button", { "aria-label": `Photo ${i + 1}`, "aria-pressed": String(!i), onclick: (e) => { big.firstChild.src = "/api/photos/" + id; for (const b of thumbs.children) b.setAttribute("aria-pressed", String(b === e.currentTarget)); } }, h("img", { src: "/api/photos/" + id, alt: "" })))) : null;
+  const thumbs = p.photos.length > 1 ? h("div", { class: "thumbs" }, p.photos.map((id, i) => h("button", { "aria-label": `Photo ${i + 1}`, "aria-pressed": String(!i), onclick: (e) => { big.firstChild.src = BASE + "/api/photos/" + id; for (const b of thumbs.children) b.setAttribute("aria-pressed", String(b === e.currentTarget)); } }, h("img", { src: "/api/photos/" + id, alt: "" })))) : null;
   const seen = JSON.stringify([p.available, p.awaiting_payment, p.price]);
   live = async () => { const f = await api("GET", "/products/" + encodeURIComponent(slug)); if (JSON.stringify([f.available, f.awaiting_payment, f.price]) !== seen && !main.contains(document.activeElement?.closest("form"))) draw(); };
   const policy = p.category === "ornamental" ? S.shop.live_fish_policy : liveItem(p) ? S.shop.live_animal_policy : "";
@@ -151,6 +154,8 @@ async function product(slug) {
         })),
       p.description ? h("p", { class: "pre" }, p.description) : null,
       p.facts?.length ? h("section", null, h("h2", { style: "margin-bottom:8px" }, "From our farm records"), h("dl", { class: "facts" }, p.facts.map((f) => h("div", null, h("dt", null, f.label), h("dd", null, f.value))))) : null,
+      p.nutrition ? h("section", null, h("h2", { style: "margin-bottom:8px" }, "Nutrition in 100 g"), h("dl", { class: "facts" }, p.nutrition.facts.map((f) => h("div", null, h("dt", null, f.label), h("dd", null, f.value)))),
+        h("p", { class: "small soft", style: "margin-top:8px" }, `Typical figures for "${p.nutrition.food}" from USDA FoodData Central. This farm's food was not tested.`)) : null,
       p.care ? h("section", null, h("h2", null, "Care"), h("p", { class: "pre" }, p.care)) : null, policy ? h("section", null, h("h2", null, "Good to know"), h("p", { class: "pre soft" }, policy)) : null))];
 }
 
@@ -180,7 +185,7 @@ async function cart(_, q) {
   setCart(await api("GET", "/cart"));
   const c = S.cart, came = q.get("signin");
   if (came) {
-    history.replaceState(null, "", "/cart");
+    history.replaceState(null, "", BASE + "/cart");
     if (came === "ok") { if (c.items.length) setTimeout(checkout); else toast("You're signed in"); } else toast(came === "cancelled" ? "Sign-in was cancelled" : "That sign-in didn't work. Please try again.", true);
   }
   if (!c.items.length) return h("div", { class: "wait stack" }, h("h1", null, "Your cart is empty"), h("p", null, h("a", { class: "btn go", href: "/" }, "See what's fresh")));
@@ -199,7 +204,7 @@ function tick() {
   }
   if (S.cart.items.some((i) => !i.expired && left(i) <= 0) && Date.now() - asked > 1500) {
     asked = Date.now();
-    api("GET", "/cart").then((c) => { setCart(c); if (location.pathname === "/cart") draw(); if (c.items.some((i) => i.expired)) toast("An item in your cart ran out of time. You can add it again.", true); }, () => {});
+    api("GET", "/cart").then((c) => { setCart(c); if (location.pathname === BASE + "/cart") draw(); if (c.items.some((i) => i.expired)) toast("An item in your cart ran out of time. You can add it again.", true); }, () => {});
   }
 }
 
@@ -208,10 +213,17 @@ function tick() {
 const FLOW = { delivery: ["paid", "preparing", "packed", "out_for_delivery", "delivered"], pickup: ["paid", "preparing", "packed", "delivered"] };
 const stepName = (o, s) => ({ awaiting_payment: "Order placed", paid: "Payment confirmed", preparing: o.live ? "Preparing and health check" : "Preparing", packed: o.mode === "pickup" ? "Packed, ready for pickup" : "Packed", out_for_delivery: "Out for delivery", delivered: o.mode === "pickup" ? "Collected" : "Delivered", cancelled: "Cancelled", refunded: "Refunded" }[s]);
 
+// sent shows how an order travels: the company, its number to copy, and its own tracking page.
+const sent = (o) => !(o.courier || o.tracking || o.bill_no) ? null : h("div", { class: "sent" }, o.courier ? h("div", null, "Sent with ", h("b", null, o.courier)) : null,
+  o.tracking ? h("div", { class: "row" }, h("span", null, "Tracking number ", h("b", { class: "num" }, o.tracking)), h("button", { class: "btn small", type: "button", onclick: async () => { try { await navigator.clipboard.writeText(o.tracking); toast("Number copied"); } catch { toast("Press and hold the number to copy it", true); } } }, "Copy")) : null,
+  o.bill_no ? h("div", null, "Bill number ", h("b", { class: "num" }, o.bill_no)) : null,
+  o.track_url ? h("div", null, h("a", { class: "btn go", href: o.track_url, target: "_blank", rel: "noopener noreferrer" }, "Track with " + o.courier), o.track_url.includes(encodeURIComponent(o.tracking)) ? null : h("p", { class: "soft small" }, "Enter the tracking number on their page.")) : null);
+const placed = (a) => [a.line1, a.line2, `${a.city} ${a.postcode}`, a.region].filter(Boolean).flatMap((x) => [x, h("br")]);
+
 async function orders() {
   const list = await api("GET", "/orders");
   if (!list.length) return h("div", { class: "wait stack" }, h("h1", null, "No orders yet"), h("p", null, h("a", { class: "btn go", href: "/" }, "See what's fresh")));
-  return [h("h1", { style: "margin-bottom:16px" }, "My orders"), h("div", { class: "stack" }, list.map((o) => h("article", { class: "card row between" }, h("div", null, h("h3", null, h("a", { href: "/order/" + o.id }, "Order " + o.number)), h("p", { class: "soft small" }, `${when(o.created_ms)} · ${o.items.map((i) => i.title).join(", ")}`)),
+  return [h("h1", { style: "margin-bottom:16px" }, "My orders"), h("div", { class: "stack" }, list.map((o) => h("article", { class: "card row between" }, h("div", null, h("h3", null, h("a", { href: "/order/" + o.id }, "Order " + o.number)), h("p", { class: "soft small" }, `${when(o.created_ms)} · ${o.items.map((i) => i.title).join(", ")}`), sent(o)),
     h("div", { class: "row" }, h("span", { class: "badge" + (["cancelled", "refunded"].includes(o.status) ? " bad" : "") }, o.status_label), h("b", { class: "num" }, money(o.total_minor)), o.invoice ? h("a", { class: "btn", href: `/api/orders/${o.id}/invoice?pdf=1`, download: true }, "Invoice") : null))))];
 }
 
@@ -222,11 +234,12 @@ async function order(id) {
   const steps = ["awaiting_payment", ...(ended ? FLOW[o.mode].filter((s) => at[s]) : FLOW[o.mode]), ...(ended ? [o.status] : [])];
   return [h("div", { class: "row between", style: "margin-bottom:16px" }, h("h1", null, "Order " + o.number), o.invoice ? h("div", { class: "row" }, h("a", { class: "btn", href: `/api/orders/${o.id}/invoice`, target: "_blank" }, "View invoice"), h("a", { class: "btn", href: `/api/orders/${o.id}/invoice?pdf=1`, download: true }, "Download PDF")) : null),
     o.test ? h("p", { class: "note", style: "border-radius:12px;margin-bottom:14px" }, "Test order. No money was taken.") : null,
-    h("div", { class: "cart" }, h("div", { class: "stack" }, h("section", { class: "card" }, h("h2", { style: "margin-bottom:14px" }, "Progress"), h("ol", { class: "steps" }, steps.map((s) => h("li", { class: (at[s] ? "done" : "") + (ended && s === o.status ? " stop" : ""), "aria-current": s === o.status ? "step" : null }, stepName(o, s), at[s] ? h("small", null, when(at[s])) : null)))),
+    h("div", { class: "cart" }, h("div", { class: "stack" }, h("section", { class: "card" }, h("h2", { style: "margin-bottom:14px" }, "Progress"), h("ol", { class: "steps" }, steps.map((s, n) => h("li", { class: (at[s] || !ended && n < steps.indexOf(o.status) ? "done" : "") + (ended && s === o.status ? " stop" : ""), "aria-current": s === o.status ? "step" : null }, stepName(o, s), at[s] ? h("small", null, when(at[s])) : null)))),
       o.notes.length ? h("section", { class: "card stack" }, h("h2", null, "What to expect"), o.notes.map((n) => h("p", null, n))) : null,
       h("section", { class: "card" }, h("h2", null, "Items"), o.items.map((i) => h("div", { class: "row between", style: "padding:10px 0;border-top:1px solid var(--edge);margin-top:8px" }, h("span", null, `${i.qty} × ${i.title} `, h("span", { class: "soft small" }, [i.unit_label, weighed(i)].filter(Boolean).join(", "))), h("b", { class: "num" }, money(i.line_minor)))), h("p", { class: "small", style: "margin-top:8px" }, h("a", { href: "/trace/" + o.trace_code }, "See where these came from")))),
-    h("aside", { class: "card stack" }, h("div", null, h("h2", null, o.mode === "pickup" ? "Pickup" : "Delivery"), h("p", null, o.slot_on ? `${day(o.slot_on)}, ${o.slot}` : "We'll contact you to arrange a time."), o.courier || o.tracking ? h("p", null, "Courier: " + [o.courier, o.tracking].filter(Boolean).join(" ")) : null),
-      h("div", null, h("h3", null, o.name), h("p", { class: "small" }, [o.address.line1, o.address.line2, `${o.address.city} ${o.address.postcode}`, o.address.region, o.phone].filter(Boolean).flatMap((x) => [x, h("br")]))),
+    h("aside", { class: "card stack" }, h("div", null, h("h2", null, o.mode === "pickup" ? "Pickup" : "Delivery"), h("p", null, o.slot_on ? `${day(o.slot_on)}, ${o.slot}` : "We'll contact you to arrange a time."), sent(o)),
+      h("div", null, h("h3", null, o.mode === "pickup" ? "Your details" : "Delivery address"), h("p", { class: "small" }, o.address.name || o.name, h("br"), placed(o.address), o.address.phone || o.phone)),
+      o.mode === "pickup" ? null : h("div", null, h("h3", null, "Billing address"), h("p", { class: "small" }, o.billing ? [o.billing.name || o.name, h("br"), placed(o.billing)] : "Same as delivery")),
       h("div", { class: "sum" }, [["Items", o.goods_minor], o.fee_minor && ["Delivery", o.fee_minor]].filter(Boolean).map(([a, b]) => h("div", null, h("span", null, a), h("span", { class: "num" }, money(b)))), h("div", { class: "total" }, h("span", null, "Total"), h("span", { class: "num" }, money(o.total_minor))),
         [["Paid", o.paid_minor], o.owed_minor && ["Still to pay", o.owed_minor], o.over_minor && ["To be refunded", o.over_minor], o.refunded_minor && ["Refunded", o.refunded_minor]].filter(Boolean).map(([a, b]) => h("div", null, h("span", null, a), h("span", { class: "num" }, money(b)))))))];
 }
@@ -262,9 +275,10 @@ const unsubscribe = (_, q) => { const box = h("div", { class: "card stack", styl
     S.me = me.customer;
     setCart(c);
     footer();
+    chatButton();
     await draw();
     setInterval(tick, 1000);
-    setInterval(() => { if (!document.hidden && live && !document.querySelector("dialog")) live().catch(() => {}); }, 10000);
+    setInterval(() => { if (!document.hidden && live && !document.querySelector("dialog:modal")) live().catch(() => {}); }, 10000);
   } catch (ex) {
     if (!(ex instanceof Problem)) throw ex;
     main.replaceChildren(h("div", { class: "wait stack" }, h("h1", null, ex.code === "closed" ? "The shop is closed" : "We can't open the shop"), h("p", null, ex.code === "closed" ? "Please come back soon." : ex.message)));

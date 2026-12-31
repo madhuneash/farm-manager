@@ -98,7 +98,7 @@ func (s *Server) setPhotoFocus(w http.ResponseWriter, r *http.Request, u account
 // the box for the person to adjust and save.
 func (s *Server) findHead(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
 	if s.Agent == nil || !s.Agent.Local() {
-		writeErr(w, http.StatusConflict, "finding the head needs Claude or a local model: see Settings → AI")
+		writeErr(w, http.StatusConflict, "finding the head needs a cloud or local AI: see Settings → AI")
 		return
 	}
 	id := r.PathValue("id")
@@ -135,18 +135,18 @@ func agentName(a *agent.Client) string {
 	switch {
 	case a == nil:
 		return ""
-	case strings.HasPrefix(a.URL, "claude:"):
-		return "Claude"
+	case a.Cloud() != "":
+		return a.Cloud()
 	case a.Local():
 		return "local model"
 	}
 	return "agent"
 }
 
-// testAgent: POST /agent/test sends a tiny question to check the Claude key or local model works.
+// testAgent: POST /agent/test sends a tiny question to check the key or local model works.
 func (s *Server) testAgent(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
 	if s.Agent == nil {
-		writeErr(w, http.StatusConflict, "no AI is set up: add a Claude key in Settings → AI")
+		writeErr(w, http.StatusConflict, "no AI is set up: add a key in Settings → AI")
 		return
 	}
 	model, err := s.Agent.Test(r.Context())
@@ -155,6 +155,27 @@ func (s *Server) testAgent(w http.ResponseWriter, r *http.Request, u account.Use
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "model": model, "usage": agentUsage(s.Agent)})
+}
+
+// agentModels: POST /api/agent/models lists what a key can use, which also shows that it works. The key goes only to its own service.
+func (s *Server) agentModels(w http.ResponseWriter, r *http.Request, u account.User) {
+	var in struct {
+		Provider string `json:"provider"`
+		Key      string `json:"key"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if k := strings.TrimSpace(in.Key); len(k) < 16 || len(k) > 300 || strings.ContainsAny(k, " \t\r\n") {
+		writeErr(w, http.StatusBadRequest, "that doesn't look like an API key")
+		return
+	}
+	list, err := agent.CloudModels(r.Context(), in.Provider, in.Key, "")
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"models": list})
 }
 
 func agentUsage(a *agent.Client) map[string]int {

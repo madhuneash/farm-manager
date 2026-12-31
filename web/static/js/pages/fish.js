@@ -1,5 +1,6 @@
 // Fish & water: edible and ornamental lots kept apart, water tests with alerts, and the species guide.
 
+import { soldWaiting } from "../waiting.js";
 import { api } from "../api.js";
 import { h, modal, field, formData, busy, toast, today, fmtDate, empty, label, nameAndCode } from "../ui.js";
 import { state, farmPath, species, enabledSpecies, conv } from "../state.js";
@@ -20,7 +21,7 @@ export async function fishPage(el) {
     list.length ? h("div", { class: "list" }, list.map((b) => {
       const sp = species(b.species_id);
       return h("a", { class: "item", href: `#/batch/${b.id}` }, h("span", { class: "ico" }, sp.icon),
-        h("div", { class: "main-text" }, h("div", { class: "title" }, `${b.tag} · ${sp.name}`), h("div", { class: "meta" }, [label(b.stage), b.location_code, `day ${Math.max(0, Math.round((Date.now() - new Date(b.start_date)) / 864e5))}`].filter(Boolean).join(" · "))),
+        h("div", { class: "main-text" }, h("div", { class: "title" }, `${b.tag} · ${sp.name}`), h("div", { class: "meta" }, [label(b.stage), b.location_code, `day ${Math.max(0, Math.round((Date.now() - new Date(b.start_date)) / 864e5))}`].filter(Boolean).join(" · ")), soldWaiting("batch", b.id, true)),
         h("b", null, b.live_count.toLocaleString()));
     })) : empty(ico, `No ${title.toLowerCase()} stocked.`));
 

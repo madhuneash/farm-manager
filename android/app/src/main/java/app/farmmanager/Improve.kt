@@ -604,17 +604,21 @@ private fun LazyListScope.orders(m: AppModel, d: JSONObject) {
 @Composable
 private fun OrderCard(m: AppModel, o: JSONObject, cur: String) {
     val status = o.s("status")
+    val web = o.s("id").startsWith("web-") // bought on the website: the shop's own page changes it
     Panel {
-        Column(Modifier.fillMaxWidth().clickable { Ui.sheet = { c -> OrderForm(m, o, c) } }) {
+        Column(Modifier.fillMaxWidth().clickable { if (web) m.open(Page.ShopOrder(o.s("id"))) else Ui.sheet = { c -> OrderForm(m, o, c) } }) {
             LedgerLine(o.s("customer"), if (o.optLong("amount_minor") > 0) money(o.optLong("amount_minor"), cur) else "")
-            Text((if (o.optDouble("qty") > 0) fmtQty(o.optDouble("qty")) + " " + (if (o.s("unit").equals(o.s("item"), true)) "" else o.s("unit") + " ") else "") + o.s("item"))
+            Text((if (o.optDouble("qty") > 0) fmtQty(o.optDouble("qty")) + (if (web && o.s("unit").isNotEmpty()) " × " else " ") + (if (o.s("unit").equals(o.s("item"), true)) "" else o.s("unit") + " ") else "") + o.s("item"))
             Text(when (status) { "open" -> t("Due %s").format(dayText(o.s("due_on"))); "delivered" -> "✅ " + t("Delivered %s").format(dayText(o.s("delivered_on"))); else -> t("Cancelled") }, fontSize = 13.sp,
                 color = if (status == "open" && o.s("due_on") < LocalDate.now().toString()) Bad else Muted)
             if (o.s("notes").isNotEmpty()) Text(o.s("notes"), fontSize = 13.sp, color = Muted)
         }
-        o.rows("payments").forEach { p -> HoldRow(m, true, t("Remove this payment? Its money entry goes too."), "order-payments/" + p.s("id")) { LedgerLine(t("Paid %s").format(shortDay(p.s("date"))), "+" + money(p.optLong("amount_minor"), cur), Good, strong = false) } }
+        o.rows("payments").forEach { p -> HoldRow(m, !web, t("Remove this payment? Its money entry goes too."), "order-payments/" + p.s("id")) { LedgerLine(t("Paid %s").format(shortDay(p.s("date"))), "+" + money(p.optLong("amount_minor"), cur), Good, strong = false) } }
         if (o.optLong("paid") > 0 && o.optLong("owed") > 0) LedgerLine(t("Still to pay"), money(o.optLong("owed"), cur), Warn)
-        ButtonRow(Modifier.padding(top = 8.dp)) {
+        if (web) ButtonRow(Modifier.padding(top = 8.dp)) {
+            if (status == "open" && o.optDouble("qty") > 0) PopButton({ m.deliverFromList(o.s("id")) }) { ButtonText("🚚 " + t("Mark as delivered"), "🚚 " + t("Handed over")) }
+            GhostButton({ m.open(Page.ShopOrder(o.s("id"))) }) { ButtonText("📦 " + t("Open the order"), t("Open")) }
+        } else ButtonRow(Modifier.padding(top = 8.dp)) {
             val path = "orders/${o.s("id")}/status"
             if (status == "open") PopButton({ m.change(t("Marked delivered")) { a, f -> a.post("$f/$path", JSONObject().put("status", "delivered")) } }) { ButtonText("🚚 " + t("Delivered")) }
             if (status != "cancelled" && o.optLong("owed") > 0) GhostButton({ Ui.sheet = { c -> PayForm(m, t("Paid by %s").format(o.s("customer")), o.optLong("owed"), "orders/${o.s("id")}/payments", t("Saved as income too."), c) } }) { ButtonText("💵 " + t("Paid")) }

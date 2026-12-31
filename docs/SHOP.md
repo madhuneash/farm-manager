@@ -23,6 +23,9 @@ pages. Until you open it, visitors only see that the shop is closed.
 | Ghee, dressed birds and other things you make | A number you keep |
 | A box | Whatever is in it. It sells out when any part does |
 
+A paid order lowers the shop's stock at once. The farm's own count goes down when you mark the order handed over, since the animals or
+plants are still with you until then. Meanwhile their pages say how many are sold and waiting for handover.
+
 Choose how many to sell with **How many**. It can't be more than your records have: ask for more and a warning offers the most there is.
 What the family eats, breaks or is sold elsewhere isn't logged, so take it out with **Used or broken**. Every change is in the farm's
 activity log.
@@ -56,7 +59,42 @@ coconuts, copra and coir, an orchid gives flower stems or potted plants, and spi
 - **Other** lets you type a product or a unit that isn't there.
 - **Stock:** what you log as harvest is the stock of the main product. Anything made from it afterwards, such as oil or coir pith, is
   counted by you, and the form names the machine it takes.
-- **The weight of one** is a usual figure. Weigh a few of yours and correct it, because the stock is worked out from it.
+- **The weight of one** comes from the built-in list, even when the agent says otherwise. A weight only the agent gives is a guess, so you
+  enter what one of yours weighs before going on. The built-in weight is a usual figure too. Weigh a few of yours and correct it, because the stock is worked out from it.
+
+## Delivering an order
+
+At checkout the customer's address has two boxes, both ticked: **Deliver to this address** and **My billing address is the same**.
+Unticking one opens boxes for the other address, with a name for it. Customers who collect give one address, for the invoice.
+
+The farm sees where an order goes in **Website shop**, and also in **Orders and dues**. **Mark as delivered** works from both, on the
+laptop and the phone, and from any step: it asks first, because the customer is told and the farm's stock goes down. Steps can be
+skipped, but not the checks: weighing, the balance, the animals' health check, and 8 weeks for puppies.
+
+How it was sent is optional: the company, the tracking number and a bill number. They can be added or changed later too. Customers see
+them in **My orders** and by email. For the companies in the list there is a button to their own tracking page. Only Delhivery and Ekart
+take the number in the link, so on the others the customer types it in.
+
+**Print address label** on an order makes the sheet for the parcel: the customer's name, address, PIN code and phone, the farm's address
+for returns, the order and tracking numbers, and marks such as FRAGILE or LIVE PLANTS. It prints on half a sheet of A4, or on a
+4 × 6 inch label printer. It doesn't say what is inside beyond those marks, and it doesn't replace the courier's own barcode sticker.
+
+## The assistant
+
+**Ask us** on every page of the shop opens a chat. It finds products that are in stock, tells what a food contains, lists food with a
+nutrient such as iron, says whether you deliver to a postcode, and shows signed-in customers their own orders.
+
+- **Nutrients** are typical figures for 100 g from the US Department of Agriculture's FoodData Central (public domain). Common farm
+  foods come with the app; others are looked up online once, by name only. **Setup** lists what each product was matched to: hide a wrong one.
+  Figures aren't tests of your food, and the assistant is told never to say that a food cures anything.
+- **It can only look things up.** It can't order, cancel or change anything, and has no way to reach the farm's money, notes or other
+  customers. Names, addresses, phone numbers and emails are never given to the model. Conversations aren't stored.
+- **Numbers are checked:** an answer with a figure that no look-up gave is replaced by a plain one.
+- **A cloud model:** with your own Claude, OpenAI or Gemini key set up, `FARM_SHOP_CHAT_CLOUD=1` lets the shop use it. Every customer's
+  question then costs you money, so it stops at `FARM_SHOP_CHAT_MONTHLY_LIMIT` requests a month (500 unless you change it).
+- **The model:** set `FARM_SHOP_CHAT_URL` to a bare model. Never use the address of your own assistant: strangers would be writing to it.
+  With no model, or when it is busy, fixed rules answer the usual questions.
+- **Turn it off** in **Setup**, on the laptop or the phone.
 
 ## Expiry
 
@@ -96,6 +134,21 @@ The **Shop** tab does everything the laptop page does: choose what to sell and h
 agent and setup. The shop stays on the laptop, so that two buyers can never get the last one: the phone must be paired and able to reach
 the laptop. Customers' details are shown but not kept on the phone. It tells you about new orders and expiring food when it syncs in the
 background, about every 15 minutes at best.
+
+## The customers' phone app
+
+**Farm Shop** is an Android app for your customers. It has everything the website has: search, product pages, the cart with its
+20-minute countdown, checkout with two addresses, orders with tracking and invoices, the back-in-stock email and the assistant. It
+talks to the same address as the website, so there is nothing extra to run. An account, its cart and its orders are the same in both.
+It is separate from your own Farm Manager app, and can do nothing on your farm.
+
+- **Building it:** in `android`, run `gradlew :shop:assembleRelease -PshopUrl=https://shop.example.com` with your shop's address. The app
+  is `android/shop/build/outputs/apk/release/shop-release.apk`. Without `-PshopUrl`, it asks for the address the first time.
+- **The address** must start with https. Plain http works only for a computer on your own network, for trying it out.
+- **Trying it before you go live:** connect the phone by USB, run `adb reverse tcp:8090 tcp:8090`, and enter `localhost:8090` in the app.
+- **Paying** opens Razorpay inside the app, and UPI opens the customer's own UPI app. This has not been tried with real Razorpay keys.
+- **Google and Instagram sign-in** work only on the website. Those customers tap **Forgot password** to choose a password for the app.
+- **English only,** like the website. There are no notifications yet: customers get the same emails as from the website.
 
 ## Going live
 

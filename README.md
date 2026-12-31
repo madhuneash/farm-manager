@@ -58,7 +58,7 @@ flowchart LR
   K --> U
 ```
 
-- **Any model, one format.** A local model through any OpenAI-compatible API, Claude with web search, or your own agent.
+- **Any model, one format.** A local model through any OpenAI-compatible API, Claude, OpenAI or Gemini with web search, or your own agent.
 - **Sources are opened, not believed.** An outbreak, a scheme or a price whose page doesn't back it up is dropped.
 - **Photo models tested on other people's photos.** Nine small disease models, with the accuracy each one kept in a new place.
   Models that did badly there were left out or marked "unsure".
@@ -105,8 +105,9 @@ Money is kept in whole paise or pence, never in decimals. Entries are cancelled,
 | [Walkthrough](docs/WALKTHROUGH.md) | Every part of the app, with pictures |
 | [Everything it does](docs/FEATURES.md) | The full list |
 | [How the AI works](docs/AI.md) | Design, safeguards, measured accuracy, evals, limits |
-| [Website shop](docs/SHOP.md) | Selling online from the farm's records, and going live |
-| [Setting up the AI](docs/AGENT.md) | Your own model, a Claude key, or your own agent |
+| [Website shop](docs/SHOP.md) | Selling online from the farm's records, the customers' phone app, and going live |
+| [Public demo](docs/DEMO.md) | A showcase with a made-up farm, and hosting it for free |
+| [Setting up the AI](docs/AGENT.md) | Your own model, a cloud key, or your own agent |
 | [Your own assistant](docs/ASSISTANT.md) | The MCP tools |
 | [The photo models](recogniser/README.md) | Accuracy, setup and photo credits |
 | [Phone app](docs/PHONE-APP.md) · [Google Maps](docs/GOOGLE-MAPS.md) | Details |

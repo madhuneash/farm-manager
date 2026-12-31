@@ -208,6 +208,10 @@ func TestAnimalWithDeposit(t *testing.T) {
 	r.want("deposit paid", o.Paid, 100000)
 	r.want("still owed", o.Owed, 400000)
 	r.want("off the website", r.free(l), 0)
+	waits := func() []Waiting { w, err := r.s.Waiting(r.ctx, "f1"); r.must(err); return w }
+	if w := waits(); len(w) != 1 || w[0].Kind != "animal" || w[0].ID != pup.ID || w[0].Qty != 1 || len(w[0].Orders) != 1 || w[0].Orders[0] != o.Number {
+		t.Fatalf("sold, and waiting for handover: %+v", w)
+	}
 
 	step := func(st Step) error { _, err := r.s.Advance(r.ctx, r.sh, "u1", "Asha", o.ID, st); return err }
 	r.must(step(Step{Status: "preparing"}))
@@ -232,6 +236,9 @@ func TestAnimalWithDeposit(t *testing.T) {
 		t.Fatal("the farm's record should say sold, says", a.Status)
 	}
 	r.want("the sale added no second income", r.farmIncome(), 500000)
+	if w := waits(); len(w) != 0 {
+		t.Fatalf("handed over, so nothing waits: %+v", w)
+	}
 }
 
 func TestDeliveryAreas(t *testing.T) {

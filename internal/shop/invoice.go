@@ -31,7 +31,7 @@ type invoice struct {
 	Title, Number, Date, Order, Status string
 	Shop                               Shop
 	O                                  *Order
-	To                                 []string
+	To, Ship                           []string
 	Lines                              []invoiceLine
 	Sums                               [][2]string
 	Paid                               string
@@ -62,7 +62,23 @@ func (s *Service) invoice(ctx context.Context, sh Shop, o *Order) (invoice, erro
 	}
 	money := func(n int64) string { return farm.FormatMoney(n, o.Currency) }
 	v = invoice{Title: "Invoice", Number: o.Invoice, Date: niceDate(issued), Order: o.Number, Status: o.StatusLabel, Shop: sh, O: o, Trace: s.BaseURL + "/trace/" + o.TraceCode}
-	v.To = append([]string{o.Name}, append(o.Address.lines(), "Phone "+o.Phone, o.Email)...)
+	bill := o.Address
+	if o.Billing != nil {
+		bill = *o.Billing
+	}
+	name := o.Name
+	if o.Billing != nil && bill.Name != "" {
+		name = bill.Name
+	}
+	v.To = append([]string{name}, append(bill.lines(), "Phone "+o.Phone, o.Email)...)
+	if o.Mode == "delivery" {
+		v.Ship = o.sendTo()
+		for _, l := range strings.Split(strings.TrimSpace(o.shipText()), "\n") {
+			if l != "" && !strings.HasPrefix(l, "Track it") {
+				v.Ship = append(v.Ship, l)
+			}
+		}
+	}
 	var tax int64
 	for _, i := range o.Items {
 		l := invoiceLine{Title: i.Title, Unit: i.UnitLabel, HSN: i.HSN, Qty: i.Qty, Price: money(i.Price), Total: money(i.line())}
@@ -122,7 +138,7 @@ th.n,td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 {{with .Shop.Settings.TaxNumber}}<div>Tax number (GSTIN) {{.}}</div>{{end}}{{with .Shop.Settings.FoodLicence}}<div>FSSAI {{.}}</div>{{end}}</div>
 <div><h1>{{.Title}}</h1><div><b>{{.Number}}</b></div><div>{{.Date}}</div><div>Order {{.Order}}</div><div>{{.Status}}</div></div></div>
 <div class="two"><div><h2>Billed to</h2>{{range .To}}<div>{{.}}</div>{{end}}</div>
-<div><h2>{{if eq .O.Mode "pickup"}}Pickup{{else}}Delivery{{end}}</h2><div>{{if .O.SlotOn}}{{.O.SlotOn}}, {{.O.Slot}}{{else}}To be arranged{{end}}</div>{{with .Paid}}<h2 style="margin-top:12px">Payment</h2><div>{{.}}</div>{{end}}</div></div>
+<div><h2>{{if eq .O.Mode "pickup"}}Pickup{{else}}Delivery{{end}}</h2><div>{{if .O.SlotOn}}{{.O.SlotOn}}, {{.O.Slot}}{{else}}To be arranged{{end}}</div>{{range .Ship}}<div>{{.}}</div>{{end}}{{with .Paid}}<h2 style="margin-top:12px">Payment</h2><div>{{.}}</div>{{end}}</div></div>
 <table><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Price</th><th class="n">Amount</th></tr></thead><tbody>
 {{range .Lines}}<tr><td>{{.Title}}<small>{{.Unit}}{{with .HSN}} · HSN {{.}}{{end}}{{with .Tax}} · tax {{.}}{{end}}</small></td><td class="n">{{.Qty}}</td><td class="n">{{.Price}}</td><td class="n">{{.Total}}</td></tr>{{end}}
 </tbody></table>
@@ -207,6 +223,9 @@ func (s *Service) InvoicePDF(ctx context.Context, sh Shop, o *Order) ([]byte, er
 		right("", niceDate(o.SlotOn)+", "+o.Slot)
 	} else {
 		right("", "To be arranged")
+	}
+	for _, l := range v.Ship {
+		right("", l)
 	}
 	if v.Paid != "" {
 		right("B", "Payment")

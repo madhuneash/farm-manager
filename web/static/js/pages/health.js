@@ -96,7 +96,7 @@ function dueRow(g) {
   const batch = g.subjects[0].startsWith("batch");
   return h("div", { class: "rem " + (g.overdue ? "warn" : "info") },
     h("span", { class: "ico" }, sp?.icon || "💉"),
-    h("div", null,
+    h("div", { class: "words" },
       h("div", { style: { fontWeight: 700 } }, `${g.name}: ${g.tags.length === 1 ? g.tags[0] : `${g.tags.length} ${batch ? "groups" : "animals"}`}`),
       h("div", { class: "small" }, "Protects against ", h("b", null, g.disease), ". ", g.controls),
       g.tags.length > 1 ? h("div", { class: "faint small" }, g.tags.join(", ")) : null),

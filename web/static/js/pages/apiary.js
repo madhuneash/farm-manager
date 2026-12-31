@@ -35,8 +35,7 @@ export async function apiaryPage(el) {
     h("div", { class: "row" }, helpLink("species", "bees", "Bees"), isManager() ? h("button", { class: "btn primary", onclick: () => hiveModal(null, a) }, "＋ Add a hive") : null)));
 
   if (!a.hives.length) {
-    el.append(h("div", { class: "card" }, empty("🐝", "No hives yet. Add each box with its colony to track queens, inspections and honey.",
-      isManager() ? h("button", { class: "btn primary", onclick: () => hiveModal(null, a) }, "＋ Add my first hive") : null)));
+    el.append(h("div", { class: "card" }, empty("🐝", "No hives yet. Add each box with its colony to track queens, inspections and honey.")));
     el.append(beeGuide(a));
     return;
   }

@@ -1,0 +1,11 @@
+# Only what the demo is built from; never farm data, keys or build output.
+*
+!go.mod
+!go.sum
+!cmd
+!internal
+!web
+**/*.db
+**/*.db-*
+**/.env*
+**/*.syso

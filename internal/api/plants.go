@@ -261,6 +261,9 @@ func (s *Server) LinkAsk(ctx context.Context, userID, kind string, body []byte) 
 	if kind == "help" {
 		return s.linkHelp(ctx, userID, body)
 	}
+	if kind == "farm-ask" {
+		return s.linkFarmAsk(ctx, userID, body)
+	}
 	if kind == "geocode" {
 		return s.linkGeocode(ctx, body)
 	}

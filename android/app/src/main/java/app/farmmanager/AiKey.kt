@@ -11,14 +11,24 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+/** A cloud AI service the farmer can use with a key of their own. The engine knows the same ones (internal/agent/cloud.go). */
+enum class AiService(val id: String, val label: String, val keys: String, private val start: String) {
+    Claude("claude", "Claude", "console.anthropic.com", "sk-ant-"),
+    OpenAI("openai", "OpenAI", "platform.openai.com", "sk-"),
+    Gemini("gemini", "Gemini", "aistudio.google.com", "");
+
+    /** Catches a mistyped paste, or another service's key, before it is tried. */
+    fun looksValid(key: String) = key.trim().let { k -> k.startsWith(start) && k.length in 30..300 && k.none(Char::isWhitespace) && (this == Claude || !k.startsWith("sk-ant-")) && (this != Gemini || !k.startsWith("sk-")) }
+}
+
 /**
- * The farmer's own Claude API key, for the phone to do the overnight checks, advice and plant photos without a
- * laptop. It is encrypted with a key that never leaves the phone's keystore, kept out of backups, never synced,
- * and only sent to Anthropic. Requests are billed to the key's Anthropic account.
+ * The farmer's own AI keys, for the phone to do the overnight checks, advice, photos and questions without a laptop.
+ * Each is encrypted with a key that never leaves the phone's keystore, kept out of backups, never synced, and only
+ * sent to its own service, which bills the requests to the farmer's account there. One service is used at a time.
  */
 object AiKey {
     private const val ALIAS = "farm-claude-key"
-    private fun file(c: Context) = File(c.noBackupFilesDir, "claude-key.enc")
+    private fun file(c: Context, s: AiService) = File(c.noBackupFilesDir, "${s.id}-key.enc")
     private fun prefs(c: Context) = c.getSharedPreferences("ai", Context.MODE_PRIVATE)
 
     private fun secret(): SecretKey {
@@ -30,22 +40,29 @@ object AiKey {
         return gen.generateKey()
     }
 
-    fun save(c: Context, key: String) {
+    fun service(c: Context) = AiService.entries.firstOrNull { it.id == prefs(c).getString("service", "") } ?: AiService.Claude
+    fun setService(c: Context, s: AiService) = prefs(c).edit().putString("service", s.id).commit()
+
+    /** The model chosen for a service; empty = the one the app recommends. */
+    fun model(c: Context, s: AiService = service(c)) = prefs(c).getString("model_${s.id}", "").orEmpty()
+    fun setModel(c: Context, s: AiService, model: String) = prefs(c).edit().putString("model_${s.id}", model).commit()
+
+    fun save(c: Context, s: AiService, key: String) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, secret()) }
         val out = cipher.iv + cipher.doFinal(key.trim().toByteArray())
-        file(c).writeText(Base64.encodeToString(out, Base64.NO_WRAP))
+        file(c, s).writeText(Base64.encodeToString(out, Base64.NO_WRAP))
     }
 
-    fun read(c: Context): String? = runCatching {
-        val raw = Base64.decode(file(c).readText(), Base64.NO_WRAP)
+    fun read(c: Context, s: AiService = service(c)): String? = runCatching {
+        val raw = Base64.decode(file(c, s).readText(), Base64.NO_WRAP)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, secret(), GCMParameterSpec(128, raw, 0, 12)) }
         String(cipher.doFinal(raw, 12, raw.size - 12))
     }.getOrNull()?.takeIf { it.isNotBlank() }
 
-    fun has(c: Context) = file(c).exists()
+    fun has(c: Context, s: AiService = service(c)) = file(c, s).exists()
 
-    fun clear(c: Context) {
-        file(c).delete()
+    fun clear(c: Context, s: AiService) {
+        file(c, s).delete()
     }
 
     /** Whether the phone itself runs the check each night (off when a paired laptop does it). */
@@ -55,7 +72,4 @@ object AiKey {
     /** The most paid requests a month; 0 means no limit. Each night's check uses two or three. */
     fun limit(c: Context) = prefs(c).getInt("limit", 100)
     fun setLimit(c: Context, n: Int) = prefs(c).edit().putInt("limit", n).apply()
-
-    /** "sk-ant-…" keys only, so a mistyped paste is caught before it's tried. */
-    fun looksValid(key: String) = key.trim().let { it.startsWith("sk-ant-") && it.length in 40..300 && it.none(Char::isWhitespace) }
 }

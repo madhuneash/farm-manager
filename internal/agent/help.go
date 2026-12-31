@@ -169,7 +169,7 @@ func (c *Client) Help(ctx context.Context, req HelpRequest) (HelpResult, error) 
 	look := c.chat.look(ctx, req, images).weigh(req)
 	text, model, err := c.chat.complete(ctx, localHelpPrompt, "Answer in "+req.Language+". The question and the farm's records:\n"+string(body)+look.prompt(), images...)
 	if err != nil {
-		if len(images) > 0 && c.chat.claude == nil {
+		if len(images) > 0 && c.chat.cloud == nil {
 			return out, fmt.Errorf("%w (the local model may not read pictures: describe what you see instead)", err)
 		}
 		return out, err
@@ -189,7 +189,7 @@ func (c *Client) Help(ctx context.Context, req HelpRequest) (HelpResult, error) 
 	out = cleanHelp(out)
 	look.addTo(&out, req.Language)
 	// Many local models can't read pictures. One that doesn't say it saw them is taken not to have.
-	out.PhotoUnread = len(images) > 0 && (look == nil || look.Seen == "") && (out.PhotoSeen != nil && !*out.PhotoSeen || out.PhotoSeen == nil && c.chat.claude == nil)
+	out.PhotoUnread = len(images) > 0 && (look == nil || look.Seen == "") && (out.PhotoSeen != nil && !*out.PhotoSeen || out.PhotoSeen == nil && c.chat.cloud == nil)
 	out.PhotoSeen = nil
 	if out.Summary == "" && len(out.Causes) == 0 {
 		return out, errors.New("the AI helper sent an empty answer; ask again")

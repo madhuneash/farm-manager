@@ -185,6 +185,7 @@ internal fun ProduceSheet(m: AppModel, c: JSONObject, close: () -> Unit, change:
     var what by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var unit by remember { mutableStateOf("") }
+    var one by remember { mutableStateOf("") }
     var asks by remember { mutableStateOf(0) }
     LaunchedEffect(asks) {
         var r = if (asks > 0) m.shopSend("POST", path, JSONObject().put("again", true)) else m.shopSend("GET", path)
@@ -201,8 +202,11 @@ internal fun ProduceSheet(m: AppModel, c: JSONObject, close: () -> Unit, change:
     val x = choices.firstOrNull { it.s("name") == what } ?: if (what == NEW_PRODUCE) null else choices.firstOrNull()
     val units = (if (x != null) x.optJSONArray("sold") else d?.optJSONArray("units")).list { getJSONObject(it) }
     val u = units.firstOrNull { it.s("label") == unit } ?: units.firstOrNull()
+    // A weight the agent guessed isn't used until the farmer has said what one weighs.
+    val guess = u?.optBoolean("guess") == true
+    val grams = Math.round((one.replace(',', '.').toDoubleOrNull() ?: 0.0) * 1000)
     FormSheet(close, title = { Text(c.s("icon").ifEmpty { "🌾" } + " " + t("Sell from %s").format(t(c.s("title")))) },
-        confirmButton = { PopButton({ next(produceCandidate(c, x, u!!, units, name.trim())) }, enabled = u != null && (x != null || name.isNotBlank())) { ButtonText(t("Next")) } },
+        confirmButton = { PopButton({ next(produceCandidate(c, x, if (guess) JSONObject(u.toString()).put("qty", grams) else u!!, units, name.trim())) }, enabled = u != null && (!guess || grams > 0) && (x != null || name.isNotBlank())) { ButtonText(t("Next")) } },
         dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -214,11 +218,12 @@ internal fun ProduceSheet(m: AppModel, c: JSONObject, close: () -> Unit, change:
                     ButtonRow { had.forEach { l -> GhostButton({ change(l) }) { ButtonText("✏️ " + l.s("title")) } } }
                 }
                 if (d == null) { if (problem == null) Text(t("Loading…")); return@Column }
-                PickField(t("What do you sell?"), x?.s("name") ?: NEW_PRODUCE, choices.map { Choice(it.s("name"), produceName(it.s("name"))) } + Choice(NEW_PRODUCE, "✏️ " + t("Other…"))) { what = it }
+                PickField(t("What do you sell?"), x?.s("name") ?: NEW_PRODUCE, choices.map { Choice(it.s("name"), produceName(it.s("name"))) } + Choice(NEW_PRODUCE, "✏️ " + t("Other…"))) { what = it; one = "" }
                 if (x == null) WordsField(name, { name = it }, t("What is it?"), max = 50)
-                PickField(t("Sold by"), u?.s("label").orEmpty(), units.map { Choice(it.s("label"), wayName(it.s("label"))) }) { unit = it }
+                PickField(t("Sold by"), u?.s("label").orEmpty(), units.map { Choice(it.s("label"), wayName(it.s("label"))) }) { unit = it; one = "" }
+                if (guess) (u!!.optLong("qty") / 1000.0).let { g -> NumberField(one, { one = it }, t("What does one weigh? (kg)"), t("The agent guessed %s kg, which isn't checked. Weigh a few of yours.").format(fmtQty(g)), decimal = true, picks = "kg_day", first = listOf(fmtQty(g))) }
                 Text(when {
-                    x != null && !x.optBoolean("by_hand") -> t("Its stock comes from the harvest you log.") + if (u != null && !u.s("label").first().isDigit()) " " + t("The weight of one is a usual figure, which you can change next.") else ""
+                    x != null && !x.optBoolean("by_hand") -> t("Its stock comes from the harvest you log.") + if (u != null && !guess && !u.s("label").first().isDigit()) " " + t("The weight of one is a usual figure, which you can change next.") else ""
                     x != null && x.s("needs").isNotEmpty() -> t("You count this one yourself. It takes %s.").format(t(x.s("needs")))
                     x != null && x.optBoolean("made") -> t("You count this one yourself, because it is made after the harvest.")
                     else -> t("You count this one yourself.")
@@ -249,7 +254,7 @@ internal fun produceCandidate(c: JSONObject, x: JSONObject?, u: JSONObject, unit
         remove("ways"); remove("market_minor"); remove("why"); remove("usual")
         x?.optJSONObject("usual")?.let { put("usual", it) }
     }.put("on_farm", 0).put("subject_type", "plot").put("subject_id", src.s("id")).put("source", JSONObject().put("kind", "manual").put("unit", u.s("unit")).put("qty", u.optLong("qty")))
-    val first = listOf(u) + units.filter { it.s("label") != u.s("label") } // the one chosen opens the form
+    val first = listOf(u) + units.filter { it.s("label") != u.s("label") && !it.optBoolean("guess") } // the one chosen opens the form
     if (x.optJSONObject("usual") != null) out.put("usual", x.getJSONObject("usual")) else out.remove("usual")
     return out.put("source", JSONObject(src.toString()).put("qty", u.optLong("qty")))
         .put("ways", JSONArray(first.mapIndexed { i, w -> JSONObject().put("id", "u$i").put("name", w.s("label")).put("qty", w.optLong("qty")).put("unit_label", w.s("label")).put("purpose", "").put("per_kg", false) }))
@@ -607,21 +612,81 @@ private fun BoxForm(m: AppModel, close: () -> Unit) {
 internal fun StepForm(m: AppModel, o: JSONObject, status: String, check: Boolean, close: () -> Unit) {
     var courier by remember { mutableStateOf(o.s("courier")) }
     var tracking by remember { mutableStateOf(o.s("tracking")) }
+    var bill by remember { mutableStateOf(o.s("bill_no")) }
     var note by remember { mutableStateOf("") }
     var healthy by remember { mutableStateOf(false) }
-    val title = when (status) { "packed" -> "Packed"; "out_for_delivery" -> "Out for delivery"; "delivered" -> "Handed over"; else -> "Cancel the order" }
+    val title = when (status) { "packed" -> "Packed"; "out_for_delivery" -> "Out for delivery"; else -> "Cancel the order" }
     ShopForm(m, t(title), close, if (status == "cancelled") t("Cancel the order") else t("Save"), t("The customer is told"), danger = status == "cancelled",
-        send = { m.shopSend("POST", "/orders/${o.s("id")}/step", stepBody(status, courier.trim(), tracking.trim(), note.trim(), healthy)) }) {
+        send = { m.shopSend("POST", "/orders/${o.s("id")}/step", stepBody(status, courier.trim(), tracking.trim(), note.trim(), healthy, bill.trim())) }) {
         if (status == "cancelled") Text(t("This can't be undone. If the customer paid, refund them too."))
         if (status == "out_for_delivery") {
-            WordsField(courier, { courier = it }, t("Courier or driver"), picks = "courier")
-            WordsField(tracking, { tracking = it }, t("Tracking number"))
+            ShipFields(courier, { courier = it }, tracking, { tracking = it }, bill, { bill = it })
         }
         if (check) {
             Text(t("Look the animals over today before they leave."))
             YesChip(healthy, t("Healthy and fit to travel")) { healthy = it }
         }
         WordsField(note, { note = it }, t("Note for the customer (optional)"), picks = "customer_note")
+    }
+}
+
+/** How an order was sent. None of it has to be filled in. */
+@Composable
+private fun ShipFields(courier: String, setCourier: (String) -> Unit, tracking: String, setTracking: (String) -> Unit, bill: String, setBill: (String) -> Unit) {
+    WordsField(courier, setCourier, t("Sent with (optional)"), hint = t("For a company in the list, the customer gets a button to its tracking page."), max = 80, picks = "courier")
+    WordsField(tracking, setTracking, t("Tracking number (optional)"), max = 80)
+    WordsField(bill, setBill, t("Bill or invoice number (optional)"), max = 80)
+}
+
+/** Marking an order delivered can't be taken back, so it asks, with the address to check against. */
+@Composable
+internal fun DeliverForm(m: AppModel, o: JSONObject, close: () -> Unit) {
+    val pickup = o.s("mode") == "pickup"
+    val check = o.optBoolean("live") && o.s("checked_by").isEmpty()
+    var courier by remember { mutableStateOf(o.s("courier")) }
+    var tracking by remember { mutableStateOf(o.s("tracking")) }
+    var bill by remember { mutableStateOf(o.s("bill_no")) }
+    var note by remember { mutableStateOf("") }
+    var healthy by remember { mutableStateOf(false) }
+    ShopForm(m, "✅ " + t(if (pickup) "Has it been collected?" else "Has it been delivered?"), close, t(if (pickup) "Yes, collected" else "Yes, delivered"), t("The customer is told"), ready = !check || healthy,
+        send = { m.shopSend("POST", "/orders/${o.s("id")}/step", stepBody("delivered", courier.trim(), tracking.trim(), note.trim(), healthy, bill.trim())).also { if (!it.has("error")) m.syncNow(quiet = true) } }) {
+        Text("${o.s("number")}: " + o.optJSONArray("items").list { getJSONObject(it) }.joinToString(", ") { "${it.optLong("qty")} × ${it.s("title")}" }, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+        Text(if (pickup) o.s("name") else "📍 " + addressOf(o).joinToString(", "))
+        if (!pickup) ShipFields(courier, { courier = it }, tracking, { tracking = it }, bill, { bill = it })
+        if (check) {
+            Text(t("Look the animals over today before they leave."))
+            YesChip(healthy, t("Healthy and fit to travel")) { healthy = it }
+        }
+        WordsField(note, { note = it }, t("Note for the customer (optional)"), picks = "customer_note")
+        Text(t("What they bought comes off your farm's stock. This can't be undone."), color = Muted)
+    }
+}
+
+/** Which paper the address label goes on; then Android's print screen takes over. */
+@Composable
+internal fun LabelForm(m: AppModel, order: String, number: String, close: () -> Unit) {
+    var small by remember { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    FormSheet(close, title = { Text("🖨️ " + t("Print address label")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(t("Print it, and paste it on the parcel. It has the customer's address and yours."))
+                ChipRow { listOf(false to "Normal paper (A4)", true to "Label printer (4 × 6 inch)").forEach { (k, l) -> PickChip(small == k, { small = k }, label = { ChipText(t(l)) }) } }
+            }
+        },
+        confirmButton = { PopButton({ close(); m.printLabel(ctx, order, number, small) }) { ButtonText(t("Print")) } },
+        dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } })
+}
+
+/** The company and numbers, added or corrected at any time after payment. */
+@Composable
+internal fun ShippingForm(m: AppModel, o: JSONObject, close: () -> Unit) {
+    var courier by remember { mutableStateOf(o.s("courier")) }
+    var tracking by remember { mutableStateOf(o.s("tracking")) }
+    var bill by remember { mutableStateOf(o.s("bill_no")) }
+    ShopForm(m, "🚚 " + t("Shipping details"), close, t("Save"), t("Saved. The customer can see it"),
+        send = { m.shopSend("PUT", "/orders/${o.s("id")}/shipping", shipBody(courier.trim(), tracking.trim(), bill.trim())) }) {
+        ShipFields(courier, { courier = it }, tracking, { tracking = it }, bill, { bill = it })
     }
 }
 
@@ -698,10 +763,12 @@ internal fun ShopSettingsForm(m: AppModel, d: JSONObject, close: () -> Unit) {
     val words = remember { androidx.compose.runtime.mutableStateMapOf<String, String>().apply {
         for (k in listOf("tagline", "about", "phone", "email", "address", "tax_number", "food_licence", "dog_breeder_reg", "refund_policy", "live_fish_policy", "live_animal_policy", "pack_hours", "dispatch_hours")) put(k, s.s(k))
     } }
+    var chat by remember { mutableStateOf(!s.optBoolean("chat_off")) }
     @Composable fun words(key: String, label: String, hint: String = "", lines: Int = 1, type: KeyboardType = KeyboardType.Text, picks: String = "") = WordsField(words[key].orEmpty(), { words[key] = it }, label, hint, if (lines > 1) 2000 else 200, lines, type, picks = picks)
     ShopForm(m, "⚙️ " + t("Shop setup"), close, t("Save"), t("Saved"), ready = name.isNotBlank(),
-        send = { m.shopSend("PUT", "/settings", settingsBody(d, d.optBoolean("open"), name.trim(), words.mapValues { (k, v) -> if (k.endsWith("_hours")) v.toIntOrNull() ?: 0 else v.trim() })) }) {
+        send = { m.shopSend("PUT", "/settings", settingsBody(d, d.optBoolean("open"), name.trim(), words.mapValues { (k, v) -> if (k.endsWith("_hours")) v.toIntOrNull() ?: 0 else v.trim() } + ("chat_off" to !chat))) }) {
         WordsField(name, { name = it }, t("Shop name"), max = 80)
+        YesChip(chat, t("Assistant for customers")) { chat = it }
         words("tagline", t("Welcome line"))
         words("about", t("About the farm"), lines = 2)
         words("phone", t("Phone customers can call"), type = KeyboardType.Phone)

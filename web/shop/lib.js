@@ -1,9 +1,13 @@
 // Small helpers: elements, requests, money, pop-ups.
 
+// BASE is where the shop lives: "" at an address of its own, "/shop" when it shares one.
+export const BASE = new URL(".", import.meta.url).pathname.slice(0, -1);
+
 export function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v == null || v === false) continue;
+    if ((k === "href" || k === "src") && v[0] === "/") { el.setAttribute(k, BASE + v); continue; }
     if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
     else if (k === "class") el.className = v;
     else if (k in el && k !== "list" && typeof v !== "string") el[k] = v;
@@ -20,7 +24,7 @@ export class Problem extends Error {
 export async function api(method, path, body) {
   let res;
   try {
-    res = await fetch("/api" + path, { method, credentials: "same-origin", headers: { ...(method !== "GET" && { "X-Requested-With": "farm-shop" }), ...(body && { "Content-Type": "application/json" }) }, body: body && JSON.stringify(body) });
+    res = await fetch(BASE + "/api" + path, { method, credentials: "same-origin", headers: { ...(method !== "GET" && { "X-Requested-With": "farm-shop" }), ...(body && { "Content-Type": "application/json" }) }, body: body && JSON.stringify(body) });
   } catch { throw new Problem(0, { error: "No connection. Check the internet and try again." }); }
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new Problem(res.status, data);

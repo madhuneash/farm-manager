@@ -76,24 +76,25 @@ type Listing struct {
 	Parts        []Part `json:"parts"`
 
 	// Worked out.
-	Price     int64    `json:"price"` // 0 = no price yet, so not for sale; by weight, what one unit comes to at about its usual weight
-	Rate      int64    `json:"rate"`  // by weight: the price of a kg
-	Stock     int64    `json:"stock"` // before holds, in this listing's units
-	Available int64    `json:"available"`
-	Held      int64    `json:"held"` // units in carts now
-	Why       string   `json:"why,omitempty"`
-	Photos    []string `json:"photos"`
-	Waiting   int      `json:"waiting"` // people who asked to be told
-	OnShow    bool     `json:"on_show"` // customers can see it
-	Icon      string   `json:"icon"`    // the sticker shown when there is no photo
-	OnFarm    int64    `json:"on_farm"` // the most the farm's records allow, in this listing's units
-	UseBy     string   `json:"use_by,omitempty"`
-	Soon      int64    `json:"soon,omitempty"`
-	Expired   bool     `json:"expired,omitempty"`
-	Usual     *Shelf   `json:"usual,omitempty"`      // how long this kind of food usually keeps
-	StageName string   `json:"stage_name,omitempty"` // in the animal's own word: chicks, kids ...
-	Stages    []Stage  `json:"stages,omitempty"`     // the words to choose from, for live animals
-	species   string
+	Price       int64    `json:"price"` // 0 = no price yet, so not for sale; by weight, what one unit comes to at about its usual weight
+	Rate        int64    `json:"rate"`  // by weight: the price of a kg
+	Stock       int64    `json:"stock"` // before holds, in this listing's units
+	Available   int64    `json:"available"`
+	Held        int64    `json:"held"` // units in carts now
+	Why         string   `json:"why,omitempty"`
+	Photos      []string `json:"photos"`
+	Waiting     int      `json:"waiting"` // people who asked to be told
+	OnShow      bool     `json:"on_show"` // customers can see it
+	Icon        string   `json:"icon"`    // the sticker shown when there is no photo
+	OnFarm      int64    `json:"on_farm"` // the most the farm's records allow, in this listing's units
+	UseBy       string   `json:"use_by,omitempty"`
+	Soon        int64    `json:"soon,omitempty"`
+	Expired     bool     `json:"expired,omitempty"`
+	Usual       *Shelf   `json:"usual,omitempty"`        // how long this kind of food usually keeps
+	StageName   string   `json:"stage_name,omitempty"`   // in the animal's own word: chicks, kids ...
+	Stages      []Stage  `json:"stages,omitempty"`       // the words to choose from, for live animals
+	NoNutrition bool     `json:"no_nutrition,omitempty"` // the farmer hid what it contains
+	species     string
 }
 
 // Part is what one unit of a listing takes from a pool.
@@ -108,11 +109,11 @@ type Part struct {
 	Limit   *int64 `json:"limit"` // in pool units
 }
 
-const listingCols = `l.id,l.slug,l.title,l.description,l.care,l.category,l.unit_label,l.price_minor,l.deposit_minor,l.tax_bp,l.hsn,l.max_per_cart,l.status,l.preorder_on,l.subject_type,l.subject_id,l.reserved_note,l.purpose,l.stage,l.per_kg,l.unit_g`
+const listingCols = `l.id,l.slug,l.title,l.description,l.care,l.category,l.unit_label,l.price_minor,l.deposit_minor,l.tax_bp,l.hsn,l.max_per_cart,l.status,l.preorder_on,l.subject_type,l.subject_id,l.reserved_note,l.purpose,l.stage,l.per_kg,l.unit_g,l.no_nutrition`
 
 func scanListing(scan func(...any) error) (*Listing, error) {
 	l := &Listing{Parts: []Part{}, Photos: []string{}}
-	err := scan(&l.ID, &l.Slug, &l.Title, &l.Description, &l.Care, &l.Category, &l.UnitLabel, &l.PriceMinor, &l.DepositMinor, &l.TaxBP, &l.HSN, &l.MaxPerCart, &l.Status, &l.PreorderOn, &l.SubjectType, &l.SubjectID, &l.ReservedNote, &l.Purpose, &l.Stage, &l.PerKg, &l.UnitG)
+	err := scan(&l.ID, &l.Slug, &l.Title, &l.Description, &l.Care, &l.Category, &l.UnitLabel, &l.PriceMinor, &l.DepositMinor, &l.TaxBP, &l.HSN, &l.MaxPerCart, &l.Status, &l.PreorderOn, &l.SubjectType, &l.SubjectID, &l.ReservedNote, &l.Purpose, &l.Stage, &l.PerKg, &l.UnitG, &l.NoNutrition)
 	return l, err
 }
 

@@ -33,7 +33,7 @@ result every time and works with no signal.
 flowchart TB
   F[Farm Manager] -->|same prompts, same checks| C{Which model?}
   C --> L["Your own model<br>any OpenAI-compatible API"]
-  C --> D["Claude<br>web search and page reading"]
+  C --> D["Claude, OpenAI or Gemini<br>web search and page reading"]
   C --> X["Your own agent<br>one JSON endpoint per task"]
   L --> N[Clean, verify, store]
   D --> N
@@ -56,7 +56,7 @@ that shaped it: small models forget brackets, invent links, settle for the commo
 **Sources are opened.** For every link a model gives, the app loads the page and looks for the disease, crop, product or price on
 it. An outbreak or scheme with no working source is dropped. A selling price that isn't on its page is dropped. If a help answer has no source
 left, the amounts of medicines and pesticides are removed and it is marked as unchecked. PDFs only have to open, because their
-text isn't read. This applies to a local model and to Claude. An agent of your own has to check its own sources; the reference agent
+text isn't read. This applies to a local model and to the cloud ones. An agent of your own has to check its own sources; the reference agent
 keeps only links its searches returned.
 
 **Links can't be turned against the farmer.** A model chooses these addresses, so the app refuses `localhost`, home-network and

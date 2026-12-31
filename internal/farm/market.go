@@ -126,6 +126,9 @@ func (s *Store) marketItems(ctx context.Context, farmID string) ([]MarketItem, e
 				continue
 			}
 			seen[k], seen[CropKey(c.CropID, c.CropName)] = true, true
+			if i.Icon == "" {
+				i.Icon = "🌱"
+			}
 			out = append(out, MarketItem{Item: k, Name: i.Name, Icon: i.Icon, Unit: "kg", Group: "crops"})
 		}
 	}

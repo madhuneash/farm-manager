@@ -76,7 +76,7 @@ func (s *Server) shopRoutes(f func(pattern, role string, h farmHandler)) {
 			}
 			out["sales"] = sales
 		}
-		for k, v := range map[string]any{"name": sh.Name, "open": sh.Open, "settings": sh.Settings, "url": s.Shop.BaseURL, "listings": list, "alerts": alerts, "open_orders": len(orders), "zones": zones, "slots": slots,
+		for k, v := range map[string]any{"name": sh.Name, "open": sh.Open, "settings": sh.Settings, "url": s.Shop.BaseURL, "listings": list, "alerts": alerts, "open_orders": len(orders), "chat_model": s.Shop.Chat != nil, "zones": zones, "slots": slots,
 			"categories": shop.Categories, "stages": shop.AnyStages(), "payments": s.Shop.Pay.Name(), "email_ready": s.Shop.Mail != nil, "google": s.Shop.Google != nil, "instagram": s.Shop.Instagram != nil, "running": s.ShopRunning, "local": s.ShopLocal} {
 			out[k] = v
 		}
@@ -97,6 +97,18 @@ func (s *Server) shopRoutes(f func(pattern, role string, h farmHandler)) {
 		_, err := s.Shop.SaveSettings(r.Context(), sh.FarmID, u.ID, in.Name, in.Open, in.Settings)
 		return ok, err
 	})
+	on("GET"+at+"/nutrition", "worker", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
+		return s.Shop.NutritionList(r.Context(), sh)
+	})
+	on("PUT"+at+"/listings/{id}/nutrition", "manager", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
+		var in struct {
+			Hide bool `json:"hide"`
+		}
+		if !decode(w, r, &in) {
+			return nil, nil
+		}
+		return ok, s.Shop.SetNutrition(r.Context(), sh, u.ID, r.PathValue("id"), in.Hide)
+	})
 	on("PUT"+at+"/delivery", "manager", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
 		var in struct {
 			Zones []shop.Zone `json:"zones"`
@@ -106,6 +118,9 @@ func (s *Server) shopRoutes(f func(pattern, role string, h farmHandler)) {
 			return nil, nil
 		}
 		return ok, s.Shop.SaveDelivery(r.Context(), sh, u.ID, in.Zones, in.Slots)
+	})
+	on("GET"+at+"/waiting", "worker", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
+		return s.Shop.Waiting(r.Context(), sh.FarmID)
 	})
 	on("GET"+at+"/candidates", "manager", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
 		return s.Shop.Candidates(r.Context(), sh)
@@ -212,12 +227,26 @@ func (s *Server) shopRoutes(f func(pattern, role string, h farmHandler)) {
 		}
 		return nil, s.Shop.WriteInvoice(w, r, sh, o)
 	})
+	on("GET"+at+"/orders/{id}/label", "worker", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
+		o, err := s.Shop.FarmOrder(r.Context(), sh.FarmID, r.PathValue("id"))
+		if err != nil {
+			return nil, err
+		}
+		return nil, s.Shop.WriteLabel(w, r, sh, o)
+	})
 	on("POST"+at+"/orders/{id}/step", "worker", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
 		var in shop.Step
 		if !decode(w, r, &in) {
 			return nil, nil
 		}
 		return s.Shop.Advance(r.Context(), sh, u.ID, u.Name, r.PathValue("id"), in)
+	})
+	on("PUT"+at+"/orders/{id}/shipping", "worker", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
+		var in shop.Shipment
+		if !decode(w, r, &in) {
+			return nil, nil
+		}
+		return s.Shop.SetShipment(r.Context(), sh, u.ID, u.Name, r.PathValue("id"), in)
 	})
 	on("POST"+at+"/orders/{id}/weigh", "worker", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
 		var in struct {
