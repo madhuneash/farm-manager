@@ -35,7 +35,8 @@ With a local model, the AI's part stays on your computer except its web searches
 - **Web pages.** A strict Content Security Policy, a header check on every change, and text that is never inserted as HTML.
 - **AI answers are untrusted input.** They are cut to size and checked field by field. Links they give are opened only at public
   addresses, never at `localhost`, your home network or your Tailscale devices.
-- **Assistant tools.** Off until you make a token. They can read and add a reminder, nothing else. Each call is logged without its content.
+- **Assistant tools.** Off until you make a token. They can read, add reminders, add or correct log entries after
+  showing you what would be saved, and print address labels. They can't delete anything. Each call is logged without its content.
 - **Keys.** Kept in `.env` or, on the phone, encrypted with its keystore. They are never synced and never written to the log.
 
 ## Known limits

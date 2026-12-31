@@ -1,7 +1,8 @@
 # Ask your own AI assistant about the farm
 
 Farm Manager can offer **tools** to a personal AI assistant that supports MCP (Model Context
-Protocol). They read the farm's records, and one of them adds a reminder. You can then ask, for example:
+Protocol). They read the farm's records, add reminders, and add or correct log entries once you
+agree to what they show you. None can delete anything. You can then ask, for example:
 
 - "How many goats do I have, and which are pregnant?"
 - "Tell me about COW-26-0003."
@@ -14,7 +15,7 @@ Protocol). They read the farm's records, and one of them adds a reminder. You ca
 The figures come from Farm Manager itself, so the assistant never has to estimate or add anything up.
 
 This is separate from the **advice agent** in [AGENT.md](AGENT.md). That one is called *by* Farm Manager
-to research crops and identify plants. This one is called *by your assistant* to read your records.
+to research crops and identify plants. This one is called *by your assistant* to read your records and keep your logs.
 
 ## Tools
 

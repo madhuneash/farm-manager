@@ -18,6 +18,7 @@
   sideways, instead of rows of buttons.
 - **The work log is split by kind of work:** harvest, labour, fertilizer and irrigation, then spraying, weeding, pruning, ploughing and sowing
   once used. Each shows its last six months. Labour keeps the work done, how many people and what was paid, which goes to Money.
+- **Readable tabs in the evening:** on the laptop, the names in the row of pages at the top were white on white at dusk and at night.
 - **Speaking waits for you:** pauses no longer end an entry. Press **I have finished** when you are done; after 10 seconds without a word it
   goes on by itself with what you said. On the phone and the laptop.
 - **Speaking an entry shows the words as you say them.** The phone app listens itself, and says what went wrong if it can't: the internet, the

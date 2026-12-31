@@ -127,7 +127,7 @@ h1, h2, h3, h4 { line-height: 1.2; margin: 0 0 .5em; }
   --text: var(--scene-ink); --text-soft: var(--scene-ink-soft); --text-faint: var(--scene-ink-soft); --primary: var(--scene-link);
   color: var(--text);
 }
-:where(.main, .auth) :where(.card, .stat, .btn:not(.ghost), .chip, .pill, .item, .rem, .banner, .fact, .tabs, .tree-node, .species-opt, .tile-label,
+:where(.main, .auth) :where(.card, .stat, .btn:not(.ghost), .chip, .pill, .item, .rem, .banner, .fact, .tabs, .strip, .tree-node, .species-opt, .tile-label,
   .wx-day, .irr-day, .dose, .care-tile, .guide-card, .mode-card, .vax-subject, .place-card, .chart-tip, .combo-list, .search-results, .id-drop,
   .pot-card, .auth-foot, input, select, textarea) {
   --text: var(--ink); --text-soft: var(--ink-soft); --text-faint: var(--ink-faint); --primary: var(--ink-link);

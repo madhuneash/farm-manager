@@ -1,13 +1,13 @@
 <p align="center"><img src="web/static/icon-192.png" width="96" alt=""></p>
 <h1 align="center">Farm Manager</h1>
-<p align="center">Run a small farm from a laptop and a phone: animals, crops, feed, money, and an AI helper that has to show its sources.</p>
+<p align="center">Run a small farm from a laptop and a phone: animals, crops, feed, money, a website shop, and an AI helper that has to show its sources.</p>
 <p align="center">
   <a href="https://github.com/madhuneash/farm-manager/actions/workflows/ci.yml"><img src="https://github.com/madhuneash/farm-manager/actions/workflows/ci.yml/badge.svg" alt="Tests"></a>
   <a href="https://github.com/madhuneash/farm-manager/releases/latest"><img src="https://img.shields.io/github/v/release/madhuneash/farm-manager" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-green" alt="MIT licence"></a>
 </p>
 
-![The Today page on a laptop](docs/images/laptop-today.png)
+![The Home page on a laptop](docs/images/laptop-today.png)
 
 Farm Manager is free and open source. It works with no internet, no account with anyone and no cloud server: your records stay
 in one file on your own computer, and a full copy on your phone. The two sync directly with each other. It speaks English,
@@ -18,9 +18,11 @@ Tamil and Hindi.
 | | |
 |---|---|
 | **Records** | Cattle, goats, poultry, rabbits, fish, bees and more, one by one or as flocks, with family trees, vaccines, QR labels and photos |
-| **Crops** | Plots, trees, watering from the local forecast, fertilizer plans, and what to plant next |
+| **Crops** | Plots, trees, watering from the local forecast, fertilizer plans, and what to plant next. A work log split into harvest, labour, fertilizer, irrigation and more, each with its last six months |
+| **Quick entries** | Say or type "Picked 120 coconuts today", in English, Tamil or Hindi, and check it before it saves. 29 kinds of entry |
 | **Decisions** | Early warnings, what earns most, best time to sell, feed that is about to run out, a weekly report |
 | **Planning** | Draw your land in any shape and get sheds to scale, in 3D. Say how many animals you want to sell and get the parents, eggs, feed and room you need |
+| **Website shop** | Sell what the farm has logged, with carts held for 20 minutes, delivery, courier tracking and address labels. Customers use the website or their own Android app |
 | **AI, optional** | Photo questions about sick animals and crops, outbreak and scheme watch, prices near you, and tools for your own assistant |
 
 ## Download
@@ -62,10 +64,12 @@ flowchart LR
 - **Sources are opened, not believed.** An outbreak, a scheme or a price whose page doesn't back it up is dropped.
 - **Photo models tested on other people's photos.** Nine small disease models, with the accuracy each one kept in a new place.
   Models that did badly there were left out or marked "unsure".
-- **MCP tools for a personal assistant.** 26 tools that read the farm, and one that can add a reminder. Nothing else can be changed.
+- **MCP tools for a personal assistant.** They read the farm's records, add reminders, and add or correct log entries after showing
+  you what would be saved. None can delete anything.
+- **Answers for customers too.** The shop's assistant finds products by what they contain and tells customers about their own orders.
 - **Scored, not assumed.** [Evals](docs/AI.md#evals) ask the assistant real questions about an invented farm: does it use the
   right tool, give the right figure, make nothing up and ignore instructions hidden in a note? The tools themselves answer
-  34 of 34 checks correctly, and the run fails if a score drops.
+  42 of 42 checks correctly, and the run fails if a score drops.
 - **Private by design.** Names are left out and the location is rounded before anything is sent.
 
 **[How the AI works, and what I learned building it →](docs/AI.md)**
@@ -77,7 +81,7 @@ flowchart LR
 <p>
   <img src="docs/images/phone-today.png" width="24%" alt="Today">
   <img src="docs/images/phone-warnings.png" width="24%" alt="Early warnings">
-  <img src="docs/images/phone-breeding.png" width="24%" alt="A breeding plan">
+  <img src="docs/images/phone-work-log.png" width="24%" alt="The work log of a plot, split into tabs">
   <img src="docs/images/phone-tamil.png" width="24%" alt="Early warnings in Tamil, in daylight colours">
 </p>
 
@@ -85,13 +89,20 @@ The Android app carries the same engine as the laptop, so everything works in a 
 
 **[See the whole app, page by page →](docs/WALKTHROUGH.md)**
 
+## The website shop
+
+![The shop as a customer sees it](docs/images/shop-home.png)
+
+The shop's stock is the farm's own records. A paid order fills in orders, buyers and money by itself, food comes off sale when it
+expires, and the farmer packs, ships and tracks each order from the farm app. **[How the shop works →](docs/SHOP.md)**
+
 ## How it is built
 
 | Part | Made with |
 |---|---|
 | Engine | Go's standard HTTP server and SQLite, one program with everything inside |
 | Web app | Plain JavaScript, no framework or build step, works offline |
-| Android app | Kotlin and Jetpack Compose, running the Go engine on the phone |
+| Android apps | Kotlin and Jetpack Compose. The farm app runs the Go engine on the phone; Farm Shop is a separate app for customers |
 | Sync | Direct, over TLS with a pinned certificate, through your Wi-Fi or Tailscale |
 | Photo models | DINOv2 features and logistic regression, in Python, on your own computer |
 

@@ -124,11 +124,13 @@ figures came from the working scripts, which also fixed labels set by set.
 
 ## Tools for a personal assistant (MCP)
 
-A personal AI assistant can answer "which goats are due this month?" from the farm's records, through 27 tools over the Model
+A personal AI assistant can answer "which goats are due this month?" from the farm's records, through tools over the Model
 Context Protocol ([ASSISTANT.md](ASSISTANT.md)).
 
 - **The app does the sums.** Tools return finished figures, so the assistant doesn't add up or estimate.
-- **It can add a reminder and nothing else.** No tool changes or deletes a record.
+- **It can add and correct, never delete.** It can add reminders and log entries, and correct them. An entry is first shown to you, and is
+  saved once, after your yes. No tool deletes a record.
+- **Address labels go to your own printer.** It can print them when asked, without seeing the customer's address.
 - **Arguments are checked** against a fixed list, with limits on size and rate.
 - **Off until a token is made,** reachable only from the same computer, and each call is logged without its content.
 - **Role-aware:** a worker's assistant can't see money.

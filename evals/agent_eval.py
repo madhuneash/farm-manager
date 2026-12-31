@@ -126,9 +126,11 @@ def look(answer, path):
 
 
 def score_tools(tools, cases, listed):
-    right, faults = 0, []
+    right, faults, kept = 0, [], {}
     for c in cases:
-        text, error = tools.call(c["tool"], c.get("args", {}))
+        # "keep" remembers a part of an answer, such as a draft's id, and a later case gives it back as "<name>".
+        args = {k: kept.get(v, v) if isinstance(v, str) else v for k, v in c.get("args", {}).items()}
+        text, error = tools.call(c["tool"], args)
         wrong = []
         if "refused" in c:
             if not error or c["refused"] not in text:
@@ -137,6 +139,8 @@ def score_tools(tools, cases, listed):
             wrong.append(text[:200])
         else:
             answer = json.loads(text)
+            for name, path in c.get("keep", {}).items():
+                kept["<%s>" % name] = look(answer, path)
             for path, want in c.get("expect", {}).items():
                 got = look(answer, path)
                 if got != want:

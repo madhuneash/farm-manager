@@ -196,7 +196,7 @@ func (m *maker) farm() (farmID, goat string, listed map[string]string) {
 	grow := batch("chicken", "Young flock", "dual", "growing", 60, 48)
 	guppy := batch("guppy", "Red tail guppies", "", "", 80, 90)
 	batch("rohu", "Pond rohu", "", "", 300, 150)
-	batch("quail", "Quail", "layer", "laying", 40, 80)
+	quail := batch("quail", "Quail", "layer", "laying", 40, 80)
 
 	event := func(kind, id, what string, days int, data obj) {
 		m.send("POST", b+"/events", obj{"subject_type": kind, "subject_id": id, "type": what, "date": m.ago(days), "data": data}, nil)
@@ -206,6 +206,13 @@ func (m *maker) farm() (farmID, goat string, listed map[string]string) {
 		event("batch", hill, "production", n, obj{"product": "eggs", "qty": 30 + wave})
 		event("animal", lakshmi, "production", n, obj{"product": "milk", "qty": 9 + float64(wave)/2})
 		event("animal", gauri, "production", n, obj{"product": "milk", "qty": 7 + float64((n*3)%4)/2})
+	}
+	for n := 28; n >= 0; n-- { // fewer eggs this last week, so Early warnings has something to show
+		qty := 29 + (n*5)%4
+		if n < 7 {
+			qty = 17 + n%3
+		}
+		event("batch", quail, "production", n, obj{"product": "eggs", "qty": qty})
 	}
 	event("batch", grow, "weigh", 20, obj{"avg_weight_g": 420})
 	event("batch", grow, "weigh", 4, obj{"avg_weight_g": 680})
@@ -235,7 +242,21 @@ func (m *maker) farm() (farmID, goat string, listed map[string]string) {
 	}
 	well := plot("Well side", "tomato", 2000, 82, nil)
 	plot("North field", "rice", 6000, 55, obj{"irrigation": "flood"})
-	plot("Coconut grove", "custom", 4500, 3300, obj{"trees": 70, "crop_name": "Coconut", "crop_info": obj{"name": "Coconut", "category": "plantation", "kind": "perennial"}})
+	grove := plot("Coconut grove", "custom", 4500, 3300, obj{"trees": 70, "crop_name": "Coconut", "crop_info": obj{"name": "Coconut", "category": "plantation", "kind": "perennial"}})
+	work := func(what string, days int, data obj) {
+		m.send("POST", b+"/plots/"+grove+"/logs", obj{"type": what, "date": m.ago(days), "data": data}, nil)
+	}
+	for i, nuts := range []int{310, 280, 340, 365, 330, 390} { // a harvest a month, with the people who picked it
+		days := 154 - 30*i
+		work("harvest", days, obj{"qty": nuts, "unit": "nuts"})
+		work("labour", days, obj{"people": 2 + i%2, "work": "Picking coconuts", "cost_minor": 60000 * (2 + i%2)})
+	}
+	work("fertilizer", 95, obj{"product": "Compost", "kg": 350})
+	work("fertilizer", 20, obj{"product": "Compost", "kg": 300})
+	for _, days := range []int{37, 23, 9, 2} {
+		work("watering", days, obj{"litres": 2800})
+	}
+	work("weeding", 48, obj{})
 	m.add(b+"/plots/"+well+"/crops", obj{"crop_id": "onion", "status": "growing", "planted_on": m.ago(30)})
 	for i, kg := range []float64{14, 22, 18} {
 		m.send("POST", b+"/plots/"+well+"/logs", obj{"type": "harvest", "date": m.ago(8 - 4*i), "data": obj{"qty_kg": kg}}, nil)
