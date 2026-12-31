@@ -2,7 +2,6 @@ package farm
 
 import (
 	"context"
-	"fmt"
 	"math"
 	"sort"
 	"strconv"
@@ -19,28 +18,32 @@ import (
 // Said is what one sentence was understood to mean.
 type Said struct {
 	Text        string     `json:"text"`
-	Kind        string     `json:"kind"` // feed | eggs | milk | weight | death | expense | income | reminder | ""
+	Kind        string     `json:"kind"` // one of SaidKinds, or ""
 	SubjectType string     `json:"subject_type"`
 	SubjectID   string     `json:"subject_id"`
 	SubjectName string     `json:"subject_name"`
+	CropID      string     `json:"crop_id"` // one of the further crops in a plot
 	ItemID      string     `json:"item_id"` // the feed
 	ItemName    string     `json:"item_name"`
 	Qty         float64    `json:"qty"`
 	Unit        string     `json:"unit"`
+	UnitG       float64    `json:"unit_g"`  // about what one weighs, for a harvest that is counted
+	Product     string     `json:"product"` // medicine, vaccine, fertilizer or spray
 	AmountMinor int64      `json:"amount_minor"`
 	Category    string     `json:"category"`
 	Title       string     `json:"title"` // of a reminder
 	Date        string     `json:"date"`
-	Needs       []string   `json:"needs"` // kind | qty | amount | subject | item
+	Needs       []string   `json:"needs"` // kind | qty | amount | subject | item | product | title
 	Subjects    []SaidPick `json:"subjects"`
 	Items       []SaidPick `json:"items"`
 }
 
-// SaidPick is one animal, flock or feed it could be.
+// SaidPick is one animal, flock, crop or feed it could be.
 type SaidPick struct {
-	Type string `json:"type"`
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	Type   string `json:"type"`
+	ID     string `json:"id"`
+	CropID string `json:"crop_id,omitempty"`
+	Name   string `json:"name"`
 }
 
 // Words are matched by how they begin, because Tamil and Hindi add endings.
@@ -55,6 +58,26 @@ var saidWords = map[string][]string{
 	// "Gave" is money given only when the sentence is about nothing else: a cow gives milk too.
 	"gave": {"gave", "கொடுத்த", "குடுத்த", "दिया", "दिए", "दिये"},
 	"sold": {"sold", "sale", "sell", "earned", "income", "received", "விற்ற", "வித்த", "விற்பனை", "வருமான", "बेच", "बिक", "आमदनी"},
+
+	"note":        {"note", "குறிப்பு", "नोट"},
+	"harvest":     {"harvest", "picked", "plucked", "cut", "அறுவட", "பறிச்ச", "பறித்த", "அறுத்த", "வெட்டின", "तोड़", "काटा", "काटी", "काटे", "कटाई"},
+	"honey":       {"honey", "தேன்", "शहद"},
+	"compost":     {"compost", "vermi", "மண்புழு", "கம்போஸ்ட்", "केंचुआ", "कम्पोस्ट", "कंपोस्ट"},
+	"turning":     {"turned", "turn", "கிளறி", "புரட்டி", "पलट"},
+	"watering":    {"water", "irrigat", "தண்ணீ", "தண்ணி", "பாசன", "पानी", "सिंचाई", "सींच"},
+	"fertilizer":  {"fertili", "manure", "urea", "dap", "potash", "npk", "உரம்", "உரத்த", "யூரியா", "खाद", "यूरिया", "उर्वरक"},
+	"spray":       {"spray", "pesticide", "தெளி", "அடிச்ச", "அடித்த", "छिड़क"},
+	"weeding":     {"weed", "களை", "निराई", "खरपतवार"},
+	"sowing":      {"sowed", "sown", "sowing", "planted", "transplant", "விதைச்ச", "விதைத்த", "நட்ட", "நடவு", "बोया", "बोई", "बोए", "बुवाई", "बुआई", "रोपा"},
+	"inspection":  {"inspect", "ஆய்வு", "निरीक्षण"},
+	"vaccination": {"vaccin", "தடுப்பூசி", "टीका", "टीके"},
+	"deworming":   {"deworm", "குடற்புழு", "கிருமி", "कृमि"},
+	"treatment":   {"medicine", "treat", "tablet", "injection", "injected", "antibiotic", "மருந்து", "மாத்திர", "ஊசி", "दवा", "गोली", "इंजेक्शन"},
+	"sick":        {"sick", "unwell", "நோய்", "சரியில்ல", "बीमार"},
+	"heat":        {"heat", "சினைப்பருவ", "हीट"},
+	"mating":      {"mated", "mating", "inseminat", "சினைஊசி", "இணைசேர்", "गर्भाधान", "गाभिन"},
+	"birth":       {"birth", "calved", "kidded", "lambed", "farrowed", "kindled", "ஈன்ற", "பிரசவ", "ब्याई", "ब्याही", "जन्म"},
+	"hatch":       {"hatch", "பொரிச்ச", "பொரித்த", "குஞ்சுபொரி", "अंडों से"},
 }
 
 var saidSpecies = map[string][]string{
@@ -67,6 +90,16 @@ var saidSpecies = map[string][]string{
 	"sheep":   {"sheep", "செம்மறி", "भेड़"},
 	"rabbit":  {"rabbit", "முயல்", "खरगोश"},
 	"pig":     {"pig", "பன்றி", "सूअर"},
+}
+
+// expenseCategory is the kind of cost the words are about.
+func expenseCategory(toks []string) string {
+	for _, c := range saidCategories {
+		if saidHas(toks, c.words) {
+			return c.category
+		}
+	}
+	return "other"
 }
 
 var saidCategories = []struct {
@@ -119,7 +152,7 @@ var saidUnits = []struct {
 	words []string
 }{
 	{"kg", []string{"kg", "kilo", "கிலோ", "किलो"}},
-	{"g", []string{"gram", "கிராம்", "ग्राम"}},
+	{"g", []string{"g", "gram", "கிராம்", "ग्राम"}},
 	{"litre", []string{"lit", "ltr", "லிட்ட", "लीटर", "लिटर"}},
 	{"bag", []string{"bag", "sack", "மூட்டை", "மூட்ட", "பேக்", "बोरी", "बोरा", "बैग"}},
 	{"money", []string{"rs", "rupee", "₹", "ரூபாய்", "ரூபா", "ரூ", "रुपए", "रुपये", "रुपय", "रुपया", "रू"}},
@@ -328,29 +361,118 @@ func (s *Store) Understand(ctx context.Context, farmID, text string) (Said, erro
 			money = i
 		}
 	}
+	// Everything it could be about, by name, by its crop, or by the kind of animal.
+	all, err := s.SaidSubjects(ctx, farmID)
+	if err != nil {
+		return d, err
+	}
+	kind := ""
+	for sp, words := range saidSpecies {
+		if saidHas(toks, words) {
+			kind = sp
+			break
+		}
+	}
+	score := make([]int, len(all))
+	named := map[string]int{}
+	for i, x := range all {
+		for _, n := range x.names {
+			score[i] = max(score[i], namedIn(n, toks))
+		}
+		score[i] = max(score[i]*2, cropIn(x.crop, toks))
+		if x.CropID != "" && cropIn(x.crop, toks) == 0 { // the plot's name alone means its main crop
+			score[i] = 0
+		}
+		named[x.Type] = max(named[x.Type], score[i])
+	}
+	animal := kind != "" || named["animal"] > 0 || named["batch"] > 0
+	bees := false // தேனீ is a bee, தேன் its honey
+	for _, t := range toks {
+		bees = bees || strings.HasPrefix(t, "தேனீ")
+	}
+	var feed []SaidPick // the feeds it names
+	stock, err := s.ListStock(ctx, farmID)
+	if err != nil {
+		return d, err
+	}
+	for _, it := range stock {
+		if it.Kind == "feed" && namedIn(it.Name, toks) > 1 {
+			feed = append(feed, SaidPick{Type: "stock", ID: it.ID, Name: it.Name})
+		}
+	}
+	weighed := false
+	for _, n := range nums {
+		weighed = weighed || n.unit == "kg" || n.unit == "bag"
+	}
 	switch {
 	case has("remind"):
 		d.Kind = "reminder"
+	case has("note") && toks[0] != "" && saidHas(toks[:1], saidWords["note"]):
+		d.Kind = "note"
 	case has("sold"):
 		d.Kind = "income"
+		if animal && !has("eggs") && !has("milk") && named["plot"] == 0 {
+			d.Kind = "sale"
+		}
+	case has("bought") && len(feed) > 0 && weighed:
+		d.Kind = "feed_bought"
 	case has("bought") || money >= 0:
 		d.Kind = "expense"
 	case has("death"):
 		d.Kind = "death"
+	case has("hatch"):
+		d.Kind = "hatch"
+	case has("birth"):
+		d.Kind = "birth"
+	case has("mating"):
+		d.Kind = "mating"
+	case has("vaccination"):
+		d.Kind = "vaccination"
+	case has("deworming"):
+		d.Kind = "deworming"
+	case has("spray"):
+		d.Kind = "spray"
+	case has("treatment"):
+		d.Kind = "treatment"
+	case has("sick"):
+		d.Kind = "sick"
+	case has("heat"):
+		d.Kind = "heat"
+	case has("honey") && !bees:
+		d.Kind = "honey"
+	case has("inspection"):
+		d.Kind = "inspection"
+	case has("compost") && has("turning"):
+		d.Kind = "turning"
+	case has("compost") && has("harvest"):
+		d.Kind = "compost"
 	case has("eggs"):
 		d.Kind = "eggs"
 	case has("milk"):
 		d.Kind = "milk"
 	case has("weight"):
 		d.Kind = "weight"
+	case has("weeding"):
+		d.Kind = "weeding"
+	case has("fertilizer") || has("compost"):
+		d.Kind = "fertilizer"
+	case has("harvest"):
+		d.Kind = "harvest"
+	case has("sowing"):
+		d.Kind = "sowing"
 	case has("feed"):
 		d.Kind = "feed"
+	case has("watering"):
+		d.Kind = "watering"
+	case named["plot"] > 0 && !animal && len(nums) > 0: // "100 coconuts"
+		d.Kind = "harvest"
 	case has("gave"):
 		d.Kind = "expense"
 	default:
 		// "15 kg Hill flock" alone could be feed or a weight: ask.
 		d.Needs = append(d.Needs, "kind")
 	}
+	about, _ := GetSaidKind(d.Kind)
 
 	today := s.today()
 	d.Date = today
@@ -377,87 +499,48 @@ func (s *Store) Understand(ctx context.Context, farmID, text string) (Said, erro
 		}
 	}
 
+	if d.Kind == "note" {
+		d.Title = strings.TrimLeft(strings.TrimSpace(strings.TrimPrefix(text, strings.Fields(text)[0])), ":-, ")
+		if low := strings.ToLower(d.Title); strings.HasPrefix(low, "that ") {
+			d.Title = d.Title[5:]
+		}
+		if d.Title == "" {
+			d.Needs = append(d.Needs, "title")
+		}
+	}
+
 	// Who it is about: by name, else by kind, else the only one it can be.
-	type cand struct {
-		SaidPick
-		species string
-		score   int
-	}
-	var all []cand
-	batches, err := s.ListBatches(ctx, farmID, "", "active", "")
-	if err != nil {
-		return d, err
-	}
-	for _, b := range batches {
-		if b.LiveCount <= 0 || (b.Stage == "incubating" && d.Kind != "reminder") {
-			continue
-		}
-		all = append(all, cand{SaidPick{"batch", b.ID, called(b.Name, b.Tag)}, b.SpeciesID, max(namedIn(b.Name, toks), namedIn(b.Tag, toks))})
-	}
-	animals, err := s.ListAnimals(ctx, farmID, AnimalFilter{})
-	if err != nil {
-		return d, err
-	}
-	for _, a := range animals {
-		if !isActiveStatus(a.Status) || d.Kind == "milk" && a.Sex != "female" {
-			continue
-		}
-		all = append(all, cand{SaidPick{"animal", a.ID, called(a.Nickname, a.Tag)}, a.SpeciesID, max(namedIn(a.Nickname, toks), namedIn(a.Tag, toks), namedIn(a.OwnTag, toks))})
-	}
-	kind := ""
-	for sp, words := range saidSpecies {
-		if saidHas(toks, words) {
-			kind = sp
-			break
-		}
-	}
-	fits := func(c cand) bool {
-		sp, ok := catalog.Get(c.species)
-		if !ok {
-			return false
-		}
-		gives := func(p string) bool {
-			for _, x := range sp.Products {
-				if x == p {
-					return true
-				}
-			}
-			return false
-		}
-		switch d.Kind {
-		case "eggs":
-			return c.Type == "batch" && gives("eggs")
-		case "milk":
-			return c.Type == "animal" && gives("milk")
-		}
-		return true
-	}
 	best := 0
-	var picks []cand
-	for _, c := range all {
-		if !fits(c) {
+	var picks []SaidSubject
+	for i, x := range all {
+		if d.Kind == "" {
+			if x.Type != "batch" && x.Type != "animal" || x.fits("hatch") {
+				continue
+			}
+		} else if !x.fits(d.Kind) {
 			continue
 		}
-		if c.score == 0 && kind != "" && c.species != kind {
+		if score[i] == 0 && (kind != "" && x.Species != kind || kind == "" && !about.Who && x.Type != "batch" && x.Type != "animal") {
 			continue
 		}
 		switch {
-		case c.score > best:
-			best, picks = c.score, []cand{c}
-		case c.score == best:
-			picks = append(picks, c)
+		case score[i] > best:
+			best, picks = score[i], []SaidSubject{x}
+		case score[i] == best:
+			picks = append(picks, x)
 		}
 	}
-	sort.SliceStable(picks, func(i, j int) bool { return picks[i].Type > picks[j].Type }) // flocks first
-	named := best > 0 || kind != ""
-	needsWho := d.Kind == "eggs" || d.Kind == "milk" || d.Kind == "weight" || d.Kind == "death"
+	order := map[string]int{"batch": 0, "animal": 1, "plot": 2}
+	sort.SliceStable(picks, func(i, j int) bool { return order[picks[i].Type] < order[picks[j].Type] }) // flocks first
 	switch {
-	case len(picks) == 1 && (named || needsWho || d.Kind == "feed"):
-		d.SubjectType, d.SubjectID, d.SubjectName = picks[0].Type, picks[0].ID, picks[0].Name
-	case needsWho:
+	case d.Kind == "feed_bought":
+		picks = nil
+	case len(picks) == 1 && (best > 0 || kind != "" || about.Who || d.Kind == "feed"):
+		d.SubjectType, d.SubjectID, d.SubjectName, d.CropID = picks[0].Type, picks[0].ID, picks[0].Name, picks[0].CropID
+	case about.Who:
 		d.Needs = append(d.Needs, "subject")
 	}
-	if len(picks) != 1 || d.SubjectID == "" {
+	if d.SubjectID == "" {
 		for _, p := range picks {
 			if len(d.Subjects) < 40 {
 				d.Subjects = append(d.Subjects, p.SaidPick)
@@ -470,7 +553,8 @@ func (s *Store) Understand(ctx context.Context, farmID, text string) (Said, erro
 	for _, t := range saidTokens(d.SubjectName) {
 		inName[t] = true
 	}
-	want := map[string][]string{"feed": {"kg", "bag", "g"}, "eggs": {}, "milk": {"litre"}, "weight": {"kg", "g"}}[d.Kind]
+	want := map[string][]string{"feed": {"kg", "bag", "g"}, "feed_bought": {"kg", "bag", "g"}, "milk": {"litre"}, "weight": {"kg", "g"}, "honey": {"kg", "g"}, "compost": {"kg", "g"},
+		"watering": {"litre"}, "fertilizer": {"kg", "g", "litre"}, "spray": {"kg", "g", "litre"}, "harvest": {"kg", "g", "bag"}}[d.Kind]
 	pick := func(units []string) *saidNumber {
 		for _, u := range units {
 			for i := range nums {
@@ -487,24 +571,41 @@ func (s *Store) Understand(ctx context.Context, farmID, text string) (Said, erro
 		return nil
 	}
 	switch d.Kind {
-	case "feed", "eggs", "milk", "weight", "death":
+	case "feed", "eggs", "milk", "weight", "death", "feed_bought", "honey", "compost", "watering", "fertilizer", "spray", "harvest", "birth", "hatch", "sale":
 		n := pick(want)
-		if n == nil && d.Kind == "death" && d.SubjectType == "animal" {
-			n = &saidNumber{v: 1}
+		if (d.Kind == "death" || d.Kind == "sale") && d.SubjectType == "animal" {
+			if d.Kind == "death" && n != nil && n.v != 1 {
+				n = nil
+			}
+			if n == nil || d.Kind == "sale" {
+				n = &saidNumber{v: 1}
+			}
+		}
+		if d.Kind == "watering" && n != nil && n.unit != "litre" { // "watered 2 rows" isn't litres
+			n = nil
 		}
 		if n == nil || n.v <= 0 {
-			d.Needs = append(d.Needs, "qty")
+			if about.Qty == "need" {
+				d.Needs = append(d.Needs, "qty")
+			}
 			break
 		}
-		d.Qty, d.Unit = n.v, map[string]string{"feed": "kg", "eggs": "eggs", "milk": "litre", "weight": "kg", "death": ""}[d.Kind]
+		d.Qty, d.Unit = n.v, map[string]string{"feed": "kg", "eggs": "eggs", "milk": "litre", "weight": "kg", "feed_bought": "kg", "honey": "kg", "compost": "kg", "watering": "litre", "fertilizer": "kg", "spray": "kg"}[d.Kind]
+		if d.Kind == "harvest" {
+			var units []catalog.HarvestUnit
+			if len(picks) > 0 {
+				units = picks[0].Units
+			}
+			d.Unit, d.UnitG = harvestUnit(toks, *n, units)
+		}
 		if n.unit == "g" {
 			d.Qty /= 1000
 		}
-		if n.unit == "bag" && d.Kind == "feed" {
+		if n.unit == "bag" && about.Item {
 			d.Unit = "bag"
 		}
 	case "expense", "income":
-		n := &saidNumber{}
+		n := &saidNumber{} // the money
 		if money >= 0 {
 			n = &nums[money]
 		} else if len(nums) > 0 {
@@ -530,6 +631,10 @@ func (s *Store) Understand(ctx context.Context, farmID, text string) (Said, erro
 				d.Category = "eggs"
 			case has("milk"):
 				d.Category = "milk"
+			case has("honey"):
+				d.Category = "honey"
+			case named["plot"] > 0:
+				d.Category = "crop_sale"
 			case kind != "":
 				if sp, ok := catalog.Get(kind); ok && sp.Category == "poultry" {
 					d.Category = "bird_sale"
@@ -539,23 +644,54 @@ func (s *Store) Understand(ctx context.Context, farmID, text string) (Said, erro
 			}
 			break
 		}
-		for _, c := range saidCategories {
-			if saidHas(toks, c.words) {
-				d.Category = c.category
-				break
+		d.Category = expenseCategory(toks)
+	}
+
+	if about.Money == "may" { // "sold 5 hens for 2000": the money is the number with a unit, or the larger one after "for"
+		v := 0.0
+		if money >= 0 {
+			v = nums[money].v
+		} else {
+			for _, n := range nums {
+				if n.unit == "" && n.v > v && (n.v != d.Qty || d.SubjectType == "animal" && d.Kind == "sale") && d.Kind != "harvest" {
+					v = n.v
+				}
 			}
+		}
+		if v > 0 {
+			currency, err := s.FarmCurrency(ctx, farmID)
+			if err != nil {
+				return d, err
+			}
+			d.AmountMinor = int64(math.Round(v * math.Pow10(geo.MinorDigits(currency))))
+		}
+	}
+	if about.Product != "" {
+		species := kind
+		if d.SubjectID != "" {
+			species = picks[0].Species
+		}
+		if d.Product, err = s.saidProduct(ctx, farmID, d.Kind, species, toks); err != nil {
+			return d, err
+		}
+		if d.Product == "" && about.Product == "need" {
+			d.Needs = append(d.Needs, "product")
+		}
+	}
+	if d.Kind == "feed_bought" {
+		if len(feed) == 1 {
+			d.ItemID, d.ItemName = feed[0].ID, feed[0].Name
+		} else {
+			d.Items = append(d.Items, feed...)
+			d.Needs = append(d.Needs, "item")
 		}
 	}
 
 	if d.Kind == "feed" {
-		stock, err := s.ListStock(ctx, farmID)
-		if err != nil {
-			return d, err
-		}
 		species := kind
 		for _, c := range picks {
 			if c.ID == d.SubjectID {
-				species = c.species
+				species = c.Species
 			}
 		}
 		var hits []SaidPick
@@ -570,7 +706,7 @@ func (s *Store) Understand(ctx context.Context, farmID, text string) (Said, erro
 			} else if species != "" && it.SpeciesID != "" && score == 0 {
 				continue
 			}
-			p := SaidPick{"stock", it.ID, it.Name}
+			p := SaidPick{Type: "stock", ID: it.ID, Name: it.Name}
 			if score > top {
 				top, hits = score, nil
 			}
@@ -623,6 +759,9 @@ func reminderTitle(text string) string {
 
 // SaveSaid saves a draft the farmer looked at, through the same rules as the forms.
 func (s *Store) SaveSaid(ctx context.Context, farmID, userID, currency string, d Said) error {
+	if err := s.checkSaidDay(&d); err != nil {
+		return err
+	}
 	who := func() error {
 		if d.SubjectID == "" {
 			return Invalid("choose which animal or flock")
@@ -633,7 +772,9 @@ func (s *Store) SaveSaid(ctx context.Context, farmID, userID, currency string, d
 		if err := who(); err != nil {
 			return err
 		}
-		data["note"] = "Said: " + clipRunes(d.Text, 200)
+		if d.Text != "" {
+			data["note"] = "Said: " + clipRunes(d.Text, 200)
+		}
 		_, err := s.RecordEvent(ctx, farmID, userID, currency, Event{SubjectType: d.SubjectType, SubjectID: d.SubjectID, Type: typ, Date: d.Date, Data: data})
 		return err
 	}
@@ -685,5 +826,5 @@ func (s *Store) SaveSaid(ctx context.Context, farmID, userID, currency string, d
 		_, err := s.CreateNote(ctx, farmID, userID, n)
 		return err
 	}
-	return fmt.Errorf("%w", Invalid("choose what to record"))
+	return s.saveSaidMore(ctx, farmID, userID, currency, d, event)
 }

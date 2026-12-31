@@ -385,6 +385,7 @@ internal object WordsShop {
         "Check with the courier, then mark it delivered." to ("கூரியரிடம் கேட்டு, சேர்ந்தது என்று குறியுங்கள்." to "कूरियर से पूछें, फिर पहुँचा हुआ लगाएँ।"),
         "An email to a customer could not be sent" to ("ஒரு வாடிக்கையாளருக்கு மின்னஞ்சல் அனுப்ப முடியவில்லை" to "एक ग्राहक को ईमेल नहीं भेजा जा सका"),
         "Order placed" to ("ஆர்டர் செய்யப்பட்டது" to "ऑर्डर किया गया"), "Health check passed" to ("உடல்நலச் சோதனை முடிந்தது" to "सेहत की जाँच ठीक"),
+        "Address label sent to the printer" to ("முகவரிச் சீட்டு பிரிண்டருக்கு அனுப்பப்பட்டது" to "पते का लेबल प्रिंटर को भेजा गया"),
         "Follow-up email queued" to ("பின்தொடர் மின்னஞ்சல் வரிசையில்" to "बाद का ईमेल क़तार में"), "Stock put back on sale" to ("இருப்பு மீண்டும் விற்பனைக்கு வந்தது" to "स्टॉक फिर बिक्री पर"),
     )
 
@@ -392,6 +393,11 @@ internal object WordsShop {
     val sentences: List<Pair<String, Pair<String, String>>> = listOf(
         "{}: {} weighed, {}" to ("{1}: எடை {2}, {3}" to "{1}: वज़न {2}, {3}"),
         "it weighed less than was paid for: refund {} first" to ("கட்டிய பணத்தை விட எடை குறைவு: முதலில் {1} திருப்பிக் கொடுங்கள்" to "चुकाए से वज़न कम निकला: पहले {1} लौटाएँ"),
+        "Send out website order {}" to ("இணைய ஆர்டர் {1} ஐ அனுப்புங்கள்" to "वेबसाइट ऑर्डर {1} भेजें"),
+        "Last day to send website order {}" to ("இணைய ஆர்டர் {1} ஐ அனுப்ப இன்றே கடைசி நாள்" to "वेबसाइट ऑर्डर {1} भेजने का आख़िरी दिन"),
+        "Website order {} is late: send it today" to ("இணைய ஆர்டர் {1} தாமதம்: இன்றே அனுப்புங்கள்" to "वेबसाइट ऑर्डर {1} में देरी: आज ही भेजें"),
+        "It must leave by {}." to ("{1} க்குள் அனுப்ப வேண்டும்." to "{1} तक निकल जाना चाहिए।"),
+        "It should have left by {}." to ("{1} க்குள் அனுப்பியிருக்க வேண்டும்." to "{1} तक निकल जाना चाहिए था।"),
         "Website order {} is paid but not packed" to ("இணைய ஆர்டர் {1}: பணம் வந்தது, இன்னும் பேக் ஆகவில்லை" to "वेबसाइट ऑर्डर {1}: भुगतान हो गया, पर पैक नहीं हुआ"),
         "Website order {} wasn't collected" to ("இணைய ஆர்டர் {1} எடுத்துச் செல்லப்படவில்லை" to "वेबसाइट ऑर्डर {1} लिया नहीं गया"),
         "Website order {} is packed but hasn't left" to ("இணைய ஆர்டர் {1}: பேக் ஆனது, இன்னும் புறப்படவில்லை" to "वेबसाइट ऑर्डर {1}: पैक है, पर निकला नहीं"),

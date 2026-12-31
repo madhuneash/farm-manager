@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **"Say what you did" knows 29 kinds of entry:** harvests in the crop's own unit, medicines, vaccines, sickness, matings, births, sales, watering,
+  fertilizer, spraying, honey, compost, feed bought, notes and more, besides feed, eggs, milk, weights, deaths, money and reminders.
+- **Your own assistant can keep the logs:** over MCP it can add entries and correct them, after showing you what it would save. It can't delete.
+- **Send orders within 5 days:** two days after a delivery order is placed the order agent sends a high-priority alert, again on the last day, and
+  once more if it is late.
+- **Ask for address labels:** your assistant and Ask your farm can send them to the printer connected to the laptop, or tell you none is connected.
+- **Tap an alert, see that alert:** each pop-up on the phone is its own, and opens the disease report, feed, vaccine, plot, reminder or order it is about.
 - **Harvests in the crop's own unit:** coconuts are logged in nuts, bananas in bunches, timber in tonnes or cubic feet, paddy in bags. The app works
   out the kg from about what one weighs, which you can correct. See [docs/HARVEST-UNITS.md](docs/HARVEST-UNITS.md).
 - **New crops look after themselves:** when you add a crop, the AI agent finds how its harvest is counted and what it is sold as, and the forms

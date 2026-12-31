@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"math"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -41,11 +42,18 @@ type Service struct {
 	Foods    FoodFinder
 	foodWait atomic.Int64 // no look-ups before this moment
 	talking  chan struct{}
+
+	printMu sync.Mutex
+	printed map[string]int64 // when each order's label last went to the printer
+	// printer finds the connected printer and print sends it a page; tests put their own here.
+	printer func(context.Context) (printer, error)
+	print   func(ctx context.Context, printer, html, job string, small bool, toFile string) error
 }
 
 // New returns a shop on the farm's database with the test payment page and no email.
 func New(farms *farm.Store) *Service {
-	return &Service{DB: farms.DB, Farms: farms, Now: farms.Now, Log: slog.Default(), BaseURL: "http://127.0.0.1:8090", Pay: Sandbox{}, talking: make(chan struct{}, 1)}
+	return &Service{DB: farms.DB, Farms: farms, Now: farms.Now, Log: slog.Default(), BaseURL: "http://127.0.0.1:8090", Pay: Sandbox{}, talking: make(chan struct{}, 1),
+		printer: findPrinter, print: printPage}
 }
 
 func (s *Service) ms() int64 { return s.Now().UnixMilli() }

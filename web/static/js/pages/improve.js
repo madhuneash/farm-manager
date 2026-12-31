@@ -279,7 +279,12 @@ export async function workersPage(el) {
 
 // ---- say what you did
 
-const SAY = [["feed", "🌾 Feed used"], ["eggs", "🥚 Eggs"], ["milk", "🥛 Milk"], ["weight", "⚖️ Weight"], ["death", "🕊️ A death"], ["expense", "💸 An expense"], ["income", "💵 Money received"], ["reminder", "🔔 A reminder"]];
+const SAY = [
+  ["Animals", [["feed", "🌾 Feed used"], ["eggs", "🥚 Eggs"], ["milk", "🥛 Milk"], ["weight", "⚖️ Weight"], ["treatment", "💊 Medicine given"], ["vaccination", "💉 Vaccine given"], ["deworming", "🪱 Deworming"], ["sick", "🤒 Fell sick"], ["heat", "🌡️ In heat"], ["mating", "💞 Mating"], ["birth", "🍼 A birth"], ["hatch", "🐣 Chicks hatched"], ["death", "🕊️ A death"], ["sale", "🤝 Animals sold"]]],
+  ["Crops and plants", [["harvest", "🧺 Harvest"], ["watering", "💧 Watering"], ["fertilizer", "🌱 Fertilizer"], ["spray", "🧴 Spraying"], ["weeding", "🌿 Weeding"], ["sowing", "🌰 Sowing or planting"], ["compost", "🟤 Compost taken out"], ["turning", "🔄 Compost turned"]]],
+  ["Bees", [["honey", "🍯 Honey"], ["inspection", "🔍 Hive checked"]]],
+  ["Money and the rest", [["feed_bought", "🛍️ Feed bought"], ["expense", "💸 An expense"], ["income", "💵 Money received"], ["note", "📝 A note"], ["reminder", "🔔 A reminder"]]]];
+const SAY_WHO = { batch: "Flocks and batches", animal: "Animals", plot: "Crops", hive: "Beehives", houseplant: "House plants", store: "Compost and fodder" };
 const TONGUES = [["en-IN", "English"], ["ta-IN", "தமிழ்"], ["hi-IN", "हिन्दी"]];
 
 // sayModal turns a spoken or typed sentence into an entry. Nothing is saved until it has been looked at.
@@ -288,7 +293,7 @@ export function sayModal() {
   let tongue = localStorage.getItem("fm-say") || "en-IN";
   const mic = h("button", { class: "btn", type: "button" }, "🎤 Speak"), langs = h("select", { "aria-label": "Language", onchange: (e) => { tongue = e.target.value; localStorage.setItem("fm-say", tongue); } }, TONGUES.map(([v, n]) => h("option", { value: v, selected: v === tongue }, n)));
   const form = formModal("Say what you did", "🎤", [field("text", "What happened", { required: true, placeholder: "The chickens ate 5 kg today" }), Speech ? h("div", { class: "row" }, langs, mic) : null,
-    h("p", { class: "faint small" }, "In English, Tamil or Hindi. For example: “12 eggs yesterday”, “கோழி இன்று 5 கிலோ தீவனம் சாப்பிட்டது”, “दवा खरीदी 350 रुपये”.")], "Next",
+    h("p", { class: "faint small" }, "In English, Tamil or Hindi. For example: “12 eggs yesterday”, “கோழி இன்று 5 கிலோ தீவனம் சாப்பிட்டது”, “दवा खरीदी 350 रुपये”. Harvests, medicines, watering, honey, sales and notes work too.")], "Next",
   async (f) => { draftModal(await api.post(farmPath("/say"), { text: f.text })); }, "Check it, then save", () => {});
   mic.onclick = () => {
     const ear = new Speech(); ear.lang = tongue; mic.textContent = "👂 Listening…"; mic.disabled = true;
@@ -299,32 +304,66 @@ export function sayModal() {
   };
 }
 
+// groupedSelect is a drop-down with headings: groups are [heading, [[value, words]…]].
+const groupedSelect = (name, value, groups) => h("select", { name }, groups.filter(([, l]) => l.length).map(([g, l]) => {
+  const list = l.map(([v, w]) => h("option", { value: v, selected: v === value }, w));
+  return g ? h("optgroup", { label: g }, list) : list;
+}));
+
 async function draftModal(d) {
-  const [animals, batches, stock] = await Promise.all([api.get(farmPath("/animals")), api.get(farmPath("/batches")), api.get(farmPath("/stock"))].map((p) => p.catch(() => null)));
-  const rows = (x, key) => Array.isArray(x) ? x : x?.[key] || [];
-  const gone = ["sold", "died", "dead", "slaughtered", "given_away", "culled", "removed"];
-  const everyone = [...rows(batches, "batches").filter((b) => !b.closed_on).map((b) => ["batch|" + b.id, `${icon(b.species_id)} ${callName(b)}`]), ...rows(animals, "animals").filter((a) => !gone.includes(a.status)).map((a) => ["animal|" + a.id, `${icon(a.species_id)} ${callName(a)}`, a])];
-  const feeds = rows(stock, "items").concat(rows(stock, "stock")).filter((s) => s.kind === "feed").map((s) => [s.id, s.name]);
-  const box = h("div", { class: "form" });
-  const kept = { kind: d.kind || "feed", who: d.subject_id ? `${d.subject_type}|${d.subject_id}` : "", item: d.item_id || feeds[0]?.[0] || "", unit: d.unit === "bag" ? "bag" : "kg", qty: d.qty || "", amount: plain(d.amount_minor), title: d.title || d.text, date: d.date || today() };
+  const o = await api.get(farmPath("/say/options"));
+  const rules = Object.fromEntries(o.kinds.map((k) => [k.kind, k]));
+  const key = (s) => [s.type, s.id, s.crop_id || ""].join("|");
+  const guessed = new Set((d.subjects || []).map(key));
+  const box = h("div", { class: "form" }), OTHER = "~other";
+  const kept = { kind: d.kind || "feed", who: d.subject_id ? key({ type: d.subject_type, id: d.subject_id, crop_id: d.crop_id }) : "", item: d.item_id || o.items[0]?.id || "", bag: d.unit === "bag" ? "bag" : "kg", qty: d.qty || "", product: d.product || "",
+    unit: d.kind === "harvest" ? d.unit || "" : "", own: "", one_kg: "", amount: plain(d.amount_minor), category: d.category || "other", title: d.title || (d.kind === "note" || d.kind === "reminder" ? d.text : ""), date: d.date || today() };
+  let now = {}; // what the form asks for the chosen kind
   const draw = () => {
-    const k = kept.kind, cash = k === "expense" || k === "income";
-    // Milk comes from one female animal, eggs from a flock.
-    const who = everyone.filter(([id, , a]) => k === "milk" ? a && a.sex === "female" : k === "eggs" ? id.startsWith("batch") : true).map(([id, name]) => [id, name]);
-    clear(box).append(...[field("kind", "What it is", { value: k, options: SAY }),
-      k === "feed" ? h("div", { class: "two" }, field("item", "Feed", { value: kept.item, options: feeds }), field("unit", "Unit", { value: kept.unit, options: [["kg", "kg"], ["bag", "bags"]] })) : null,
-      !cash && k !== "reminder" ? field("qty", { milk: "Litres", eggs: "Number of eggs", death: "How many", weight: "Weight in kg" }[k] || "How much", { picks: { milk: "litres", eggs: "eggs", death: "count", weight: "kg_one" }[k] || "kg_day", value: kept.qty, inputmode: "decimal", required: true }) : null,
-      cash ? field("amount", `Amount (${cur()})`, { picks: "money", value: kept.amount, inputmode: "decimal", required: true }) : null,
+    const k = kept.kind, rule = rules[k] || {}, fits = o.subjects.filter((s) => s.kinds.includes(k));
+    if (!fits.some((s) => key(s) === kept.who)) kept.who = rule.who && fits.length === 1 ? key(fits[0]) : "";
+    const subject = fits.find((s) => key(s) === kept.who);
+    const one = subject?.type === "animal" && (k === "death" || k === "sale"); // it is that animal
+    const counted = rule.qty && !one && !(k === "watering" && subject && subject.type !== "plot") && !(["fertilizer", "spray"].includes(k) && subject?.type === "houseplant");
+    const cash = rule.money && (rule.money === "need" || isManager());
+    // A harvest is counted the way its crop is; the unit said is kept even when the crop isn't usually counted in it.
+    const units = [...(subject?.units || [])];
+    if (k === "harvest" && d.kind === "harvest" && d.unit && !units.some((u) => u.label === d.unit)) units.push({ label: d.unit, grams: d.unit_g || 0 });
+    const unit = kept.unit === OTHER ? null : units.find((u) => u.label === kept.unit) || units[0];
+    if (k === "harvest" && unit) { if (now.unit !== unit.label || now.who !== kept.who) kept.one_kg = unit.grams ? String(unit.grams / 1000) : ""; kept.unit = unit.label; }
+    now = { rule, one, counted, cash, harvest: k === "harvest", unit: unit?.label, who: kept.who, weight: unit?.weight ? unit.grams : 0 };
+    const subjects = Object.entries(SAY_WHO).map(([type, words]) => [words, fits.filter((s) => s.type === type).sort((a, b) => guessed.has(key(b)) - guessed.has(key(a))).map((s) => [key(s), (s.species ? icon(s.species) + " " : "") + s.name])]);
+    const could = new Set(o.subjects.flatMap((s) => s.kinds));
+    const kinds = SAY.map(([g, l]) => [g, l.filter(([v]) => v === d.kind || (!rules[v]?.who || could.has(v)) && (v !== "income" || isManager()))]);
+    clear(box).append(...[h("label", null, "What it is", groupedSelect("kind", k, kinds)),
+      k !== "feed_bought" && fits.length ? h("label", null, k === "feed" ? "Who ate it" : "Which one", groupedSelect("who", kept.who, [["", [["", rule.who ? "Choose" : k === "feed" ? "All of them" : "The farm"]]], ...subjects])) : null,
+      rule.item ? h("div", { class: "two" }, field("item", "Feed", { value: kept.item, options: o.items.map((i) => [i.id, i.name]) }), field("bag", "Unit", { value: kept.bag, options: [["kg", "kg"], ["bag", "bags"]] })) : null,
+      rule.product ? field("product", { vaccination: "Vaccine", treatment: "Medicine", deworming: "Medicine" }[k] || "What was used (optional)", { value: kept.product, required: rule.product === "need" }) : null,
+      counted ? field("qty", { milk: "Litres", eggs: "Number of eggs", death: "How many", sale: "How many", harvest: "How many", birth: "How many", hatch: "How many", watering: "Litres (optional)", fertilizer: "Kg used (optional)", spray: "Kg used (optional)", honey: "How many kg", compost: "How many kg", weight: subject?.type === "batch" ? "Weight of one in kg" : "Weight in kg" }[k] || "How much",
+        { picks: { milk: "litres", eggs: "eggs", death: "count", sale: "count", hatch: "count", birth: "young", weight: "kg_one", watering: "litres" }[k] || "kg_day", value: kept.qty, inputmode: "decimal", required: rule.qty === "need" }) : null,
+      k === "harvest" && units.length ? field("unit", "Counted in", { value: kept.unit, options: [...units.map((u) => [u.label, u.label[0].toUpperCase() + u.label.slice(1)]), [OTHER, "✏️ Other…"]] }) : null,
+      k === "harvest" && kept.unit === OTHER ? field("own", "Name of the unit", { value: kept.own, placeholder: "e.g. baskets", required: true }) : null,
+      k === "harvest" && units.length && !unit?.weight ? field("one_kg", "About what one weighs (kg)", { value: kept.one_kg, inputmode: "decimal" }) : null,
+      cash ? field("amount", rule.money === "need" ? `Amount (${cur()})` : `${k === "feed_bought" ? "Price paid" : "Sold for"} (${cur()}, optional)`, { picks: "money", value: kept.amount, inputmode: "decimal", required: rule.money === "need" }) : null,
       k === "reminder" ? field("title", "What to do", { picks: "title", value: kept.title, required: true }) : null,
-      field("who", k === "feed" ? "Who ate it" : "Which one", { value: kept.who, options: [["", k === "feed" ? "All of them" : cash || k === "reminder" ? "The farm" : "Choose"], ...who] }),
-      field("date", "Day", { type: "date", value: kept.date, required: true })].filter(Boolean));
+      k === "note" ? field("title", "Note", { type: "textarea", value: kept.title }) : null,
+      k !== "note" ? field("date", "Day", { type: "date", value: kept.date, max: k === "reminder" ? undefined : today(), required: true }) : null].filter(Boolean));
   };
   draw();
-  box.addEventListener("input", (e) => { if (e.target.name in kept) kept[e.target.name] = e.target.value; if (e.target.name === "kind") draw(); });
+  box.addEventListener("input", (e) => { if (e.target.name in kept) kept[e.target.name] = e.target.value; });
+  box.addEventListener("change", (e) => {
+    if (!["kind", "who", "unit"].includes(e.target.name)) return;
+    const name = e.target.name;
+    kept[name] = e.target.value; draw();
+    box.querySelector(`[name=${name}]`)?.focus();
+  });
   formModal("Is this right?", "✅", [h("p", { class: "muted" }, `“${d.text}”`), box], "Save", () => {
-    const [type, id] = kept.who.split("|"), cash = ["expense", "income"].includes(kept.kind);
-    if (["eggs", "milk", "weight", "death"].includes(kept.kind) && !id) throw new Error("Choose which animal or flock it was.");
-    return api.post(farmPath("/say/save"), { ...d, kind: kept.kind, subject_type: type || "", subject_id: id || "", item_id: kept.item, unit: kept.kind === "feed" ? kept.unit : d.unit || "", qty: number(kept.qty), amount_minor: cash ? amount(kept.amount) : 0, category: d.category || "other", title: kept.title, date: kept.date });
+    const [type, id, crop] = kept.who.split("|"), k = kept.kind;
+    if (now.rule.who && !id) throw new Error("Choose which one it was.");
+    if (k === "note" && !kept.title.trim()) throw new Error("Write the note.");
+    return api.post(farmPath("/say/save"), { ...d, kind: k, subject_type: type || "", subject_id: id || "", crop_id: crop || "", item_id: kept.item, product: now.rule.product ? kept.product.trim() : "", qty: now.one ? 1 : now.counted ? number(kept.qty) || 0 : 0,
+      unit: now.harvest ? (kept.unit === OTHER ? kept.own.trim() : kept.unit) : now.rule.item ? kept.bag : "kg", unit_g: now.harvest ? now.weight || (number(kept.one_kg) || 0) * 1000 : 0,
+      amount_minor: now.cash && kept.amount ? amount(kept.amount) : 0, category: kept.category, title: kept.title || d.text, date: k === "note" ? "" : kept.date });
   }, "✅ Saved");
 }
 

@@ -47,8 +47,10 @@ sealed class Page {
     /** What the records say about doing better, or the farm's business. [arg] keeps it to a kind of animal, a plot, a week or a month. */
     data class Improve(val what: app.farmmanager.Improve, val arg: String = "", val label: String = "") : Page()
     data object Identify : Page()
-    data object Reminders : Page()
-    data class Alerts(val part: AlertPart) : Page()
+    /** Every reminder; opened from a notice, the one it was about comes first. */
+    data class Reminders(val first: String = "") : Page()
+    /** One part of the alerts; opened from a notice, the one it was about comes first, with its details. */
+    data class Alerts(val part: AlertPart, val first: String = "") : Page()
     data object Feed : Page()
     data class FeedItem(val id: String) : Page()
     /** The farm's vaccines; opened from a kind of animal, only that kind's, and from one animal or flock ("batch|id"), its own schedule. */
@@ -271,6 +273,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     a.newSession()
                     loadFarmsNow()
                     phase = Phase.Main
+                    followAlert()
                     if (link != null) syncNow(quiet = true)
                 } else {
                     phase = Phase.Setup
@@ -466,6 +469,27 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         session.farmId = f.id
         dashboard = null; landInfo = null; planning = null; animals = null; batches = null; plants = null; plots = null; stack = emptyList(); detail = null; species = null; past = false; shop.forget()
         refresh()
+    }
+
+    /** What a tapped notice is about, kept until the farm is loaded. */
+    var alert: AlertLink? = null
+
+    /** Opens the page a tapped notice is about. */
+    fun followAlert() {
+        val l = alert ?: return
+        if (phase != Phase.Main) return
+        alert = null
+        farms.firstOrNull { it.id == l.farm && it.id != farm?.id }?.let { pickFarm(it) }
+        showFullApp = false
+        when (l.kind) {
+            "shop" -> { shop.view = l.id.ifEmpty { "orders" }; openTab(Tab.Shop) }
+            "plots" -> openCrops("plots")
+            else -> {
+                val p = l.page() ?: return
+                stack = emptyList() // back goes to the main page, not to whatever was open before
+                open(p)
+            }
+        }
     }
 
     fun openTab(t: Tab) {

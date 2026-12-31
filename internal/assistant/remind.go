@@ -20,7 +20,7 @@ func inGroup(all []farm.Reminder, group string) []farm.Reminder {
 	return out
 }
 
-// addReminder adds one reminder for the owner. It is the only tool that writes: it can't change or remove anything.
+// addReminder adds one reminder for the owner. It can't change or remove anything.
 func (s *Server) addReminder(ctx context.Context, f account.Farm, args map[string]any, out map[string]any) error {
 	u, err := s.owner(ctx)
 	if err != nil {

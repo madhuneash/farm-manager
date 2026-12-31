@@ -236,7 +236,7 @@ fun MainScreen(m: AppModel) {
                                     is Page.Settings -> SettingsScreen(m)
                                     is Page.ShopOrder -> ShopOrderScreen(m)
                                     is Page.Identify -> IdentifyScreen(m)
-                                    is Page.Reminders -> RemindersScreen(m)
+                                    is Page.Reminders -> RemindersScreen(m, page.first)
                                     is Page.Feed -> FeedScreen(m)
                                     is Page.Animal -> AnimalDetail(m)
                                     is Page.Batch -> BatchDetail(m)
@@ -254,7 +254,7 @@ fun MainScreen(m: AppModel) {
                                     is Page.PastTrees -> PastTreesScreen(m, page)
                                     is Page.Help -> HelpScreen(m, page)
                                     is Page.Ask -> AskScreen(m)
-                                    is Page.Alerts -> AlertsScreen(m, page.part)
+                                    is Page.Alerts -> key(page) { AlertsScreen(m, page.part, page.first) }
                                 }
                             }
                         }

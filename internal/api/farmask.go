@@ -50,7 +50,7 @@ func (s *Server) answerFarm(ctx context.Context, u account.User, f account.Farm,
 		return http.StatusTooManyRequests, map[string]string{"error": "your last question is still being answered"}
 	}
 	defer asking.Delete(u.ID)
-	tools := &assistant.Server{Accounts: s.Accounts, Farms: s.Farms, User: u.Email}
+	tools := &assistant.Server{Accounts: s.Accounts, Farms: s.Farms, Shop: s.Shop, User: u.Email}
 	out, err := tools.Ask(ctx, s.Talker, f, turns)
 	if err != nil {
 		s.Log.Warn("ask your farm", "err", err)

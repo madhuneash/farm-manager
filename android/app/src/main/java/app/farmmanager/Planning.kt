@@ -51,7 +51,7 @@ fun PlanningScreen(m: AppModel) {
             Panel(t("Make a plan")) {
                 OpenRow("📐", t("Plan a farm"), t("Your land and animals in. Sheds, room, feed and first steps out.")) { m.newPlan(); m.open(Page.Planner()) }
                 OpenRow("🐣", t("Plan breeding"), t("Say what you want to sell each month. See the parents, eggs, room and feed you need.")) { m.open(Page.Breeding) }
-                OpenRow("🔔", t("Reminders"), t("Your own jobs for any day ahead.") + if (m.openNotes > 0) " (${m.openNotes})" else "") { m.open(Page.Reminders) }
+                OpenRow("🔔", t("Reminders"), t("Your own jobs for any day ahead.") + if (m.openNotes > 0) " (${m.openNotes})" else "") { m.open(Page.Reminders()) }
             }
         }
         item { Panel(t("Decide what is next")) { allowed(m, Improve.NextCrop, Improve.SellTime, Improve.Weekly).forEach { ImproveRow(m, it) } } }
@@ -79,7 +79,7 @@ fun PlanningScreen(m: AppModel) {
 @Composable
 private fun SoonRow(m: AppModel, r: JSONObject) {
     val (icon, name) = soonKinds[r.s("kind")] ?: ("🗓️" to "")
-    val target = taskPage(r) ?: when (r.s("kind")) { "vaccine_due" -> Page.Vaccines(); "note" -> Page.Reminders; else -> null }
+    val target = taskPage(r) ?: when (r.s("kind")) { "vaccine_due" -> Page.Vaccines(); "note" -> Page.Reminders(); else -> null }
     Row(Modifier.fillMaxWidth().then(if (target != null) Modifier.clickable { m.open(target) } else Modifier).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(icon, fontSize = 20.sp)
         Spacer(Modifier.width(12.dp))
@@ -109,7 +109,7 @@ fun AllPagesPanel(m: AppModel) {
             "Crops" to listOf("🌱 " + t("Crop plots") to { m.openCrops("plots") }, "🪴 " + t("House plants") to { m.openCrops("plants") }, "🪱 " + t("Compost") to { m.openCrops("compost") },
                 "🌳 " + t("Past trees") to { m.open(Page.PastTrees()) }, "📷 " + t("Identify a plant") to { m.open(Page.Identify) }) + pages(m, Improve.NextCrop),
             "Planning" to listOf("🗓️ " + t("Coming up") to { m.openTab(Tab.Planning) }, "📐 " + t("Plan a farm") to { m.newPlan(); m.open(Page.Planner()) }, "🐣 " + t("Plan breeding") to { m.open(Page.Breeding) },
-                "🔔 " + t("Reminders") to { m.open(Page.Reminders) }) + pages(m, Improve.Weekly, Improve.SellTime),
+                "🔔 " + t("Reminders") to { m.open(Page.Reminders()) }) + pages(m, Improve.Weekly, Improve.SellTime),
             "Website shop" to listOfNotNull("🧺 " + t("Products") to { m.shop.view = "products"; m.openTab(Tab.Shop) }, "📦 " + t("Orders") to { m.shop.view = "orders"; m.openTab(Tab.Shop) },
                 "🤖 " + t("Order agent") to { m.shop.view = "log"; m.openTab(Tab.Shop) }, ("⚙️ " + t("Shop setup") to { m.shop.view = "setup"; m.openTab(Tab.Shop) }).takeIf { canSetUp(m) }),
             "Money and people" to pages(m, Improve.Earners, Improve.Prices, Improve.Orders, Improve.Workers),

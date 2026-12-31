@@ -71,7 +71,7 @@ func (s *Server) Start(ctx context.Context, setting string, port int, log *slog.
 			host, _ := ListenAddress(setting)
 			if host != "" {
 				srv := &http.Server{Addr: net.JoinHostPort(host, fmt.Sprint(port)), Handler: s,
-					ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second}
+					ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 2 * time.Minute}
 				ln, err := net.Listen("tcp", srv.Addr)
 				if err == nil {
 					log.Info("assistant tools listening", "addr", srv.Addr)

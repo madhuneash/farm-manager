@@ -47,8 +47,16 @@ class MainActivity : ComponentActivity() {
         openTabFrom(intent)
     }
 
-    /** A notification can name the tab it is about. */
+    /** A notification names what it is about. */
     private fun openTabFrom(i: android.content.Intent?) {
+        // A tapped notice opens what it is about: at once, or when the farm has loaded. Coming back from the recent apps doesn't.
+        AlertLink.of(i?.data)?.let {
+            i?.data = null
+            if ((i?.flags ?: 0) and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+            model.alert = it
+            model.followAlert()
+            return
+        }
         val tab = Tab.entries.firstOrNull { it.name == i?.getStringExtra("tab") } ?: return
         i?.removeExtra("tab")
         if (model.phase == Phase.Main) model.openTab(tab) else model.tab = tab

@@ -45,7 +45,13 @@ to research crops and identify plants. This one is called *by your assistant* to
 | `buyers` | Everyone the farm sold to, from the sale entries: name, phone, email, what they bought, when and the total paid. Search by part of a name, phone or email. Owners and managers only |
 | `feed_prices` | Feed suggestions from the weekly check: for each kind of animal, feeds that suit it with the price per pack and per kg, seller, place, rating and what buyers say, the agent's pick and the farmer's choice, plus each animal's daily feed, a monthly cost, and the feeds that run out within 3 days with what to buy and where. Optional `species` filter |
 | `disease_alerts` | Outbreaks reported near the farm (with sources) and signs of spread on it, with advice and the animals not vaccinated; when the area was last checked |
-| `add_reminder` | Adds one reminder. The only tool that changes anything |
+| `add_reminder` | Adds one reminder |
+| `logs` | Past entries of any kind, with the id that `edit_log` needs |
+| `add_log` | Prepares one entry (feed, eggs, a harvest, a treatment, a sale…) and shows it. Saves nothing |
+| `edit_log` | Prepares a correction to an entry or a reminder and shows it. Saves nothing |
+| `save_log` | Saves what `add_log` or `edit_log` prepared, once, within 30 minutes, after your yes |
+| `orders_to_send` | Website orders that still have to leave, by when, and how urgent. No customers' names or addresses |
+| `print_labels` | Sends address labels to the printer connected to the laptop, or answers that no printer is connected |
 | `species_info` | The catalog's gestation, incubation, heat cycle and water ranges for a species |
 
 Money amounts are in the farm's own currency, as normal amounts (₹1,250.50, not 125050 paise).
@@ -58,8 +64,10 @@ Money amounts are in the farm's own currency, as normal amounts (₹1,250.50, no
 - **Only this computer can reach them.** They listen on the private network between Windows and WSL
   (`FARM_ASSISTANT_LISTEN=wsl`, the default on Windows), or on 127.0.0.1 only (`local`, the default elsewhere). Never on Wi-Fi or the internet.
   Port 8432, or `FARM_ASSISTANT_PORT`. `off` switches them off even with a token.
-- **Can only add reminders.** `add_reminder` adds a task with a day, and an optional time, repeat and subject. No tool
-  can change or delete anything, or add any other record.
+- **Can add and correct, never delete.** `add_reminder` adds a task. `add_log` and `edit_log` only prepare; `save_log` saves what was prepared, once. No tool
+  deletes, cancels or voids anything, and a correction keeps the old values in the history. The name of a medicine and the number born can only be
+  corrected in the app.
+- **Labels stay on the laptop.** `print_labels` prints an address without showing it to the assistant, and prints none twice within two minutes.
 - **One account's view.** The tools act for one account (`FARM_ASSISTANT_USER`, its email; not needed when
   there is only one account) and see only that account's farms. A worker's view has no money, as in the app.
 - **Checked and limited.** Unknown arguments, wrong types and bad dates are refused. At most 120 requests a
@@ -119,5 +127,5 @@ The bridge needs only Python's standard library. Test it with `python3 personal-
 ## Changing the tools
 
 The tools are in `internal/assistant/tools.go`: the `tools` table (descriptions and allowed arguments) and
-`answer()`. Keep them read-only, except `add_reminder` (`remind.go`). `internal/assistant/assistant_test.go` checks the token, the argument
+`answer()`. Keep them read-only, except `add_reminder` (`remind.go`), the log tools (`logs.go`) and `print_labels`. `internal/assistant/assistant_test.go` checks the token, the argument
 checks, the worker view and the audit log.

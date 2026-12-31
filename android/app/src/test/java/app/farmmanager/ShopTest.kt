@@ -91,8 +91,9 @@ class ShopTest {
         val d = JSONObject().put("new_orders", JSONArray().put(JSONObject().put("id", "o1").put("number", "FS-1").put("name", "Asha").put("total_minor", 12000).put("currency", "INR")))
             .put("alerts", JSONArray().put(JSONObject().put("key", "expired-p1").put("level", "warn").put("title", "Eggs expired and is off the website")))
         val n = ShopNotice.news(d)
-        assertEquals(listOf("order-o1", "expired-p1"), n.map { it.first })
-        assertFalse("a notification doesn't name the customer", n.any { "Asha" in it.second })
+        assertEquals(listOf("order-o1", "expired-p1"), n.map { it.key })
+        assertFalse("a notification doesn't name the customer", n.any { "Asha" in it.title || "Asha" in it.text })
+        assertEquals("a tap opens that order", Page.ShopOrder("o1"), n[0].link.page())
         assertTrue(ShopNotice.news(JSONObject()).isEmpty())
     }
 

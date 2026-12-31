@@ -41,7 +41,27 @@ import org.json.JSONObject
  * voice into words, the engine (on this phone) reads them, and nothing is saved until the farmer has looked at it.
  */
 
-private val sayKinds = listOf("feed" to "🌾 Feed used", "eggs" to "🥚 Eggs", "milk" to "🥛 Milk", "weight" to "⚖️ Weight", "death" to "🕊️ A death", "expense" to "💸 An expense", "income" to "💵 Money received", "reminder" to "🔔 A reminder")
+private val sayGroups = listOf(
+    "Animals" to listOf("feed" to "🌾 Feed used", "eggs" to "🥚 Eggs", "milk" to "🥛 Milk", "weight" to "⚖️ Weight", "treatment" to "💊 Medicine given", "vaccination" to "💉 Vaccine given",
+        "deworming" to "🪱 Deworming", "sick" to "🤒 Fell sick", "heat" to "🌡️ In heat", "mating" to "💞 Mating", "birth" to "🍼 A birth", "hatch" to "🐣 Chicks hatched", "death" to "🕊️ A death", "sale" to "🤝 Animals sold"),
+    "Crops and plants" to listOf("harvest" to "🧺 Harvest", "watering" to "💧 Watering", "fertilizer" to "🌱 Fertilizer", "spray" to "🧴 Spraying", "weeding" to "🌿 Weeding", "sowing" to "🌰 Sowing or planting",
+        "compost" to "🟤 Compost taken out", "turning" to "🔄 Compost turned"),
+    "Bees" to listOf("honey" to "🍯 Honey", "inspection" to "🔍 Hive checked"),
+    "Money and the rest" to listOf("feed_bought" to "🛍️ Feed bought", "expense" to "💸 An expense", "income" to "💵 Money received", "note" to "📝 A note", "reminder" to "🔔 A reminder"),
+)
+
+/** The kinds of entry this farm can have now: a farm without hives isn't offered honey. */
+internal fun sayChoices(options: JSONObject, worker: Boolean, keep: String = ""): List<Pair<String, List<Pair<String, String>>>> {
+    val fits = options.optJSONArray("subjects").list { getJSONObject(it) }.flatMap { it.optJSONArray("kinds").list { i -> getString(i) } }.toSet()
+    val who = options.optJSONArray("kinds").list { getJSONObject(it) }.filter { it.optBoolean("who") }.map { it.s("kind") }.toSet()
+    return sayGroups.map { (g, l) -> g to l.filter { (k, _) -> k == keep || (k !in who || k in fits) && !(worker && k == "income") } }.filter { it.second.isNotEmpty() }
+}
+
+/** The things an entry can be about, as type|id|crop. */
+internal fun saySubjects(options: JSONObject, kind: String): List<JSONObject> =
+    options.optJSONArray("subjects").list { getJSONObject(it) }.filter { x -> x.optJSONArray("kinds").list { getString(it) }.contains(kind) }
+
+internal fun sayKey(x: JSONObject) = listOf(x.s("type"), x.s("id"), x.s("crop_id")).joinToString("|")
 
 private fun examples() = when (L.lang) {
     "ta" -> listOf("கோழி இன்று 5 கிலோ தீவனம் சாப்பிட்டது", "நேற்று 12 முட்டை", "மருந்து வாங்கினேன் 350 ரூபாய்")
@@ -89,7 +109,7 @@ fun SayForm(m: AppModel, listen: Boolean, close: () -> Unit) {
         runCatching { hear.launch(ask) }.onFailure { problem = noSpeech }
     }
     var begun by rememberSaveable { mutableStateOf(!listen) }
-    LaunchedEffect(Unit) { if (m.quick == null) m.loadQuick(); if (!begun) { begun = true; speak() } }
+    LaunchedEffect(Unit) { if (!begun) { begun = true; speak() } }
     val d = draft
     if (d != null) return DraftForm(m, d, { draft = null }, close)
     FormSheet(close, title = { Text("🎤 " + t("Say what you did")) }, text = {
@@ -107,9 +127,23 @@ fun SayForm(m: AppModel, listen: Boolean, close: () -> Unit) {
 /** What was understood, as a small form: everything can be put right before it is saved. */
 @Composable
 private fun DraftForm(m: AppModel, d: JSONObject, again: () -> Unit, close: () -> Unit) {
+    var options by remember { mutableStateOf<JSONObject?>(null) }
+    var problem by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { val r = m.ask { a, f -> a.getObject("$f/say/options") }; if (r.has("error")) problem = r.s("error") else options = r }
+    val o = options
+    if (o == null) FormSheet(close, title = { Text(t("Is this right?")) }, text = { if (problem.isEmpty()) Loading() else Text(problem, color = Bad) }, confirmButton = {}, dismissButton = { TextButton(again) { ButtonText(t("Say it again"), t("Again")) } })
+    else DraftFields(m, d, o, again, close)
+}
+
+private const val OTHER_UNIT = "~other"
+
+@Composable
+private fun DraftFields(m: AppModel, d: JSONObject, o: JSONObject, again: () -> Unit, close: () -> Unit) {
     val cur = m.farm?.currency ?: "INR"
+    val worker = m.farm?.role == "worker"
+    val rules = o.optJSONArray("kinds").list { getJSONObject(it) }.associateBy { it.s("kind") }
     var kind by rememberSaveable { mutableStateOf(d.s("kind")) }
-    var who by rememberSaveable { mutableStateOf(if (d.s("subject_id").isEmpty()) "" else d.s("subject_type") + "|" + d.s("subject_id")) }
+    var who by rememberSaveable { mutableStateOf(if (d.s("subject_id").isEmpty()) "" else sayKey(JSONObject().put("type", d.s("subject_type")).put("id", d.s("subject_id")).put("crop_id", d.s("crop_id")))) }
     var item by rememberSaveable { mutableStateOf(d.s("item_id")) }
     var bag by rememberSaveable { mutableStateOf(d.s("unit") == "bag") }
     val was = d.optDouble("qty", 0.0)
@@ -117,43 +151,71 @@ private fun DraftForm(m: AppModel, d: JSONObject, again: () -> Unit, close: () -
     var amount by rememberSaveable { mutableStateOf(d.optLong("amount_minor").takeIf { it > 0 }?.let { plainNumber(it / Math.pow(10.0, java.util.Currency.getInstance(cur).defaultFractionDigits.coerceAtLeast(0).toDouble())) }.orEmpty()) }
     var category by rememberSaveable { mutableStateOf(d.s("category").ifEmpty { "other" }) }
     var title by rememberSaveable { mutableStateOf(d.s("title")) }
+    var product by rememberSaveable { mutableStateOf(d.s("product")) }
     var date by rememberSaveable { mutableStateOf(d.s("date")) }
-    val money = kind == "expense" || kind == "income"
-    val counted = kind in setOf("feed", "eggs", "milk", "weight", "death")
-    val q = m.quick
-    val batches = q?.batches.orEmpty().filter { kind != "eggs" || it.s("species_id") in poultry }
-    val animals = if (kind == "eggs") emptyList() else q?.animals.orEmpty().filter { it.s("status") !in gone && (kind != "milk" || it.s("species_id") in dairy && it.s("sex") == "female") }
-    val guessed = d.optJSONArray("subjects").list { getJSONObject(it).let { s -> s.s("type") + "|" + s.s("id") } }.toSet()
-    val subjects = (batches.map { Choice("batch|" + it.s("id"), batchLabel(it), t("Flocks and batches")) } + animals.map { Choice("animal|" + it.s("id"), animalLabel(it), t("Animals")) })
-        .let { l -> if (kind == "milk") l.filter { it.id.startsWith("animal") } else l }.sortedBy { if (it.id in guessed) 0 else 1 }.sortedBy { it.group == t("Animals") }
-    val feeds = q?.stock.orEmpty().filter { it.s("kind") == "feed" }.map { Choice(it.s("id"), it.s("name")) }
+    val rule = rules[kind] ?: JSONObject()
+    val fits = saySubjects(o, kind)
+    val subject = fits.firstOrNull { sayKey(it) == who } ?: fits.singleOrNull()?.takeIf { rule.optBoolean("who") }
+    val chosen = subject?.let { sayKey(it) }.orEmpty()
+    val money = rule.s("money").isNotEmpty() && !(worker && rule.s("money") == "may")
+    val one = subject?.s("type") == "animal" && kind in setOf("death", "sale") // it is that animal
+    val counted = rule.s("qty").isNotEmpty() && !one && !(kind == "watering" && subject != null && subject.s("type") != "plot") && !(kind in setOf("fertilizer", "spray") && subject?.s("type") == "houseplant")
+    // A harvest is counted the way its crop is; the unit said is kept even when the crop isn't usually counted in it.
+    val units = subject?.optJSONArray("units").list { getJSONObject(it) }.let { l ->
+        val said = d.s("unit")
+        if (d.s("kind") == "harvest" && said.isNotEmpty() && l.none { it.s("label") == said }) l + JSONObject().put("label", said).put("grams", d.optDouble("unit_g", 0.0)) else l
+    }
+    var unit by rememberSaveable { mutableStateOf(if (d.s("kind") == "harvest") d.s("unit") else "") }
+    var ownUnit by rememberSaveable { mutableStateOf("") }
+    val inUnit = units.firstOrNull { it.s("label") == unit } ?: units.firstOrNull().takeIf { unit != OTHER_UNIT }
+    var weight by rememberSaveable(inUnit?.s("label"), chosen) { mutableStateOf(inUnit?.optDouble("grams", 0.0)?.takeIf { it > 0 }?.let { plainNumber(it / 1000) }.orEmpty()) }
+    val guessed = d.optJSONArray("subjects").list { sayKey(getJSONObject(it)) }.toSet()
+    val groups = mapOf("batch" to t("Flocks and batches"), "animal" to t("Animals"), "plot" to t("Crops"), "hive" to t("Beehives"), "houseplant" to t("House plants"), "store" to t("Compost and fodder"))
+    val order = groups.keys.toList()
+    val subjects = fits.map { Choice(sayKey(it), (if (it.s("species").isNotEmpty()) speciesIcon(it.s("species")) + " " else "") + it.s("name"), groups[it.s("type")].orEmpty()) }
+        .sortedBy { if (it.id in guessed) 0 else 1 }.sortedBy { order.indexOf(it.id.substringBefore('|')) }
+    val feeds = o.optJSONArray("items").list { getJSONObject(it) }.map { Choice(it.s("id"), it.s("name")) }
     val n = qty.replace(',', '.').toDoubleOrNull()
     val minor = toMinor(amount, cur)
-    val ready = kind.isNotEmpty() && (!counted || (n ?: 0.0) > 0) && (!money || (minor ?: 0) > 0) && (kind !in setOf("eggs", "milk", "weight", "death") || who.isNotEmpty()) && (kind != "feed" || item.isNotEmpty()) && (kind != "reminder" || title.isNotBlank())
+    val ready = kind.isNotEmpty() && (rule.s("qty") != "need" || !counted || (n ?: 0.0) > 0) && (qty.isEmpty() || !counted || n != null) && (rule.s("money") != "need" || (minor ?: 0) > 0) && (amount.isEmpty() || !money || minor != null) &&
+        (!rule.optBoolean("who") || subject != null) && (!rule.optBoolean("item") || item.isNotEmpty()) && (!rule.optBoolean("title") || title.isNotBlank() || kind != "reminder" && kind != "note") &&
+        (rule.s("product") != "need" || product.isNotBlank()) && (kind != "harvest" || unit != OTHER_UNIT || ownUnit.isNotBlank())
     FormSheet(close, title = { Text(t("Is this right?")) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("“" + d.s("text") + "”", color = Muted, fontSize = 14.sp)
-            PickField(t("What it is"), kind, sayKinds.map { (k, w) -> Choice(k, t(w)) }) { kind = it }
-            if (kind == "feed") {
+            PickField(t("What it is"), kind, sayChoices(o, worker, d.s("kind")).flatMap { (g, l) -> l.map { (k, w) -> Choice(k, t(w), t(g)) } }) { kind = it }
+            if (kind.isNotEmpty() && kind != "feed_bought" && subjects.isNotEmpty()) PickField(t(if (kind == "feed") "Who ate it" else "Which one"), chosen,
+                (if (!rule.optBoolean("who")) listOf(Choice("", t(if (kind == "feed") "All of them" else "The farm"))) else emptyList()) + subjects) { who = it }
+            if (rule.optBoolean("item")) {
                 PickField(t("Feed"), item, feeds) { item = it }
                 Segments(listOf(false, true), bag, listOf { t(if (it) "bag" else "kg") }, { bag = it })
             }
-            if (counted) InputField(qty, { qty = it.take(9) }, label = { Text(t(when (kind) { "milk" -> "Litres"; "eggs" -> "Number of eggs"; "death" -> "How many"; "weight" -> "Weight in kg"; else -> "How much" })) }, singleLine = true,
+            if (rule.s("product").isNotEmpty()) InputField(product, { product = it.take(120) }, label = { Text(t(when (kind) { "vaccination" -> "Vaccine"; "treatment", "deworming" -> "Medicine"; else -> "What was used (optional)" })) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            if (counted) InputField(qty, { qty = it.take(9) }, label = { Text(t(when (kind) { "milk" -> "Litres"; "eggs" -> "Number of eggs"; "death", "sale", "harvest", "birth", "hatch" -> "How many"; "watering" -> "Litres (optional)"
+                "fertilizer", "spray" -> "Kg used (optional)"; "weight" -> if (subject?.s("type") == "batch") "Weight of one in kg" else "Weight in kg"; "honey", "compost" -> "How many kg"; else -> "How much" })) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = sayKeys[kind] ?: "kg_day")
-            if (money) {
-                InputField(amount, { amount = it.take(12) }, label = { Text(t("Amount") + " ($cur)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "price")
+            if (kind == "harvest" && units.isNotEmpty()) {
+                PickField(t("Counted in"), if (unit == OTHER_UNIT) unit else inUnit?.s("label").orEmpty(), units.map { Choice(it.s("label"), t(it.s("label")).replaceFirstChar { c -> c.uppercase() }) } + Choice(OTHER_UNIT, "✏️ " + t("Other…"))) { unit = it }
+                if (unit == OTHER_UNIT) InputField(ownUnit, { ownUnit = it.take(40) }, label = { Text(t("Name of the unit")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (inUnit?.optBoolean("weight") != true) InputField(weight, { weight = it.take(9) }, label = { Text(t("About what one weighs (kg)")) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+            }
+            if (money) InputField(amount, { amount = it.take(12) }, label = { Text(t(if (rule.s("money") == "need") "Amount" else if (kind == "feed_bought") "Price paid (optional)" else "Sold for (optional)") + " ($cur)") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "price")
+            if (rule.s("money") == "need") {
                 val kinds = moneyCategories(kind, QuickContext())
                 PickField(t("What for"), if (category in kinds) category else "other", kinds.map { Choice(it, t(it.replace('_', ' ').replaceFirstChar { c -> c.uppercase() })) }) { category = it }
             }
             if (kind == "reminder") InputField(title, { title = it.take(120) }, label = { Text(t("What to do")) }, modifier = Modifier.fillMaxWidth(), picks = "title")
-            if (kind.isNotEmpty() && subjects.isNotEmpty()) PickField(t(if (kind == "feed") "Who ate it" else "Which one"), who, (if (kind == "feed" || money || kind == "reminder") listOf(Choice("", t(if (kind == "feed") "All of them" else "The farm"))) else emptyList()) + subjects) { who = it }
-            DateField(t("Day"), date, { date = it }, future = kind == "reminder")
+            if (kind == "note") InputField(title, { title = it.take(500) }, label = { Text(t("Note")) }, modifier = Modifier.fillMaxWidth())
+            if (kind != "note") DateField(t("Day"), date, { date = it }, future = kind == "reminder")
         }
     }, confirmButton = {
         PopButton({
-            val b = JSONObject(d.toString()).put("kind", kind).put("qty", if (kind == "weight" && who.startsWith("batch") && n != null) n else n ?: 0.0).put("unit", if (kind == "feed" && bag) "bag" else "kg").put("item_id", item)
-                .put("amount_minor", if (money) minor else 0L).put("category", category).put("title", title.ifBlank { d.s("text") }).put("date", date)
-                .put("subject_type", who.substringBefore('|', "")).put("subject_id", who.substringAfter('|', ""))
+            val b = JSONObject(d.toString()).put("kind", kind).put("qty", if (one) 1.0 else if (counted) n ?: 0.0 else 0.0).put("item_id", item).put("product", if (rule.s("product").isEmpty()) "" else product.trim())
+                .put("unit", when { kind == "harvest" -> if (unit == OTHER_UNIT) ownUnit.trim() else inUnit?.s("label").orEmpty(); rule.optBoolean("item") && bag -> "bag"; else -> "kg" })
+                .put("unit_g", if (kind != "harvest") 0.0 else if (inUnit?.optBoolean("weight") == true) inUnit.optDouble("grams", 0.0) else (weight.replace(',', '.').toDoubleOrNull() ?: 0.0) * 1000)
+                .put("amount_minor", if (money) minor ?: 0L else 0L).put("category", category).put("title", title.ifBlank { d.s("text") }).put("date", if (kind == "note") "" else date)
+                .put("subject_type", chosen.substringBefore('|', "")).put("subject_id", chosen.split('|').getOrElse(1) { "" }).put("crop_id", chosen.split('|').getOrElse(2) { "" })
             m.change(t("Saved")) { a, f -> a.post("$f/say/save", b) }; close()
         }, enabled = ready) { ButtonText(t("Save")) }
     }, dismissButton = { TextButton(again) { ButtonText(t("Say it again"), t("Again")) } })

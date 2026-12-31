@@ -239,6 +239,7 @@ func (s *Server) Handler() http.Handler {
 	f("GET /api/farms/{farm}/market", "manager", s.market)
 	f("POST /api/farms/{farm}/market/prices", "manager", s.setPrice)
 	f("POST /api/farms/{farm}/market/check", "manager", s.checkMarket)
+	f("GET /api/farms/{farm}/say/options", "worker", s.sayOptions)
 	f("POST /api/farms/{farm}/say", "worker", s.say)
 	f("POST /api/farms/{farm}/say/save", "worker", s.saveSaid)
 	f("GET /api/farms/{farm}/qr", "worker", s.qr)

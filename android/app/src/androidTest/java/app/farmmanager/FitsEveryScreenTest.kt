@@ -345,7 +345,11 @@ class FitsEveryScreenTest {
                     tools.runOnMainSync { Ui.sheet = { c -> SayForm(m, false, c) } }; compose.waitForIdle(); Thread.sleep(400); at("say")
                     compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Hill flock ate 5 kg today"); compose.waitForIdle(); Thread.sleep(900); at("say typed"); closeKeyboard(); tap("Next")
                     compose.waitUntil(5_000) { compose.onAllNodesWithText(t("Is this right?")).fetchSemanticsNodes().isNotEmpty() }; at("say check"); down("say check", 3)
+                    tap("🌾"); at("say kinds"); down("say kinds", 3); tap("🧺"); at("say harvest"); down("say harvest", 2); tap("🧺"); tap("💉"); at("say vaccine")
                     tools.runOnMainSync { Ui.sheet = null }; compose.waitForIdle()
+                    // A tapped notice opens what it is about, and back goes to the main page.
+                    fun alert(kind: String, id: String, want: Page) { on { m.phase = Phase.Main; m.alert = AlertLink(kind, id, ids.s("farm")); m.followAlert() }; assertEquals(want, m.page); at("alert $kind"); on { m.back() }; assertEquals(null, m.page) }
+                    alert("plot", ids.s("plot"), Page.Plot(ids.s("plot"))); alert("disease", "none", Page.Alerts(AlertPart.Disease, "none")); alert("reminder", "none", Page.Reminders("none"))
                     on { m.openTab(Tab.Animals) }; row(t("Do better")); at("animals better")
                     return
                 }
@@ -483,7 +487,7 @@ class FitsEveryScreenTest {
             val feed = m.feedTracks.first().s("id")
             for ((name, page) in listOf("animal" to Page.Animal(ids.s("animal")), "batch" to Page.Batch(ids.s("batch")), "plant" to Page.Plant(ids.s("plant")),
                 "plot" to Page.Plot(ids.s("plot")), "hive" to Page.Hive(ids.s("hive")), "store" to Page.Store(ids.s("store")), "feed item" to Page.FeedItem(feed),
-                "reminders" to Page.Reminders, "feed prices" to Page.Feed, "identify" to Page.Identify, "vaccine list" to Page.Vaccines(), "past trees" to Page.PastTrees(), "help list" to Page.Help("crops", "", "Crops"), "disease alerts" to Page.Alerts(AlertPart.Disease),
+                "reminders" to Page.Reminders(), "feed prices" to Page.Feed, "identify" to Page.Identify, "vaccine list" to Page.Vaccines(), "past trees" to Page.PastTrees(), "help list" to Page.Help("crops", "", "Crops"), "disease alerts" to Page.Alerts(AlertPart.Disease),
                 "vaccination alerts" to Page.Alerts(AlertPart.Vaccination), "schemes" to Page.Alerts(AlertPart.Schemes), "farm care" to Page.Alerts(AlertPart.Care))) {
                 on { m.open(page) }; at(name)
                 val tabs = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasAnyAncestor(hasTestTag("page")))

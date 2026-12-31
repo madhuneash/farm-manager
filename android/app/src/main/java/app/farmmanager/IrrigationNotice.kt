@@ -31,6 +31,7 @@ object IrrigationNotice {
         if (api.session == null) api.newSession()
         val water = mutableListOf<String>()
         val skip = mutableListOf<String>()
+        val plotsTold = mutableListOf<AlertLink>()
         val farms = api.farms()
         for (i in 0 until farms.length()) {
             val farm = farms.getJSONObject(i).getString("id")
@@ -41,6 +42,7 @@ object IrrigationNotice {
                 // The plot page fetches fresh weather, so the decision follows today's forecast.
                 val w = api.plot(farm, p.getString("id")).getJSONObject("plan").getJSONObject("water")
                 val name = "${p.optString("code")} ${p.optString("crop_name")}"
+                if (w.optString("status") in setOf("water_today", "rain_skip")) plotsTold += AlertLink("plot", p.getString("id"), farm)
                 when (w.optString("status")) {
                     "water_today" -> water += "$name: ${w.optString("window")}, about ${"%,.0f".format(w.optDouble("per_watering_l"))} L"
                     "rain_skip" -> skip += name
@@ -55,24 +57,15 @@ object IrrigationNotice {
             else -> "🌧️ Rain is coming: skip watering today"
         }
         val lines = water + skip.map { "🌧️ Skip $it: rain expected" }
-        show(context, title, lines)
+        // One plot opens that plot; several open the list of plots.
+        show(context, title, lines, plotsTold.singleOrNull() ?: AlertLink("plots", "", plotsTold.first().farm))
     }
 
-    private fun show(context: Context, title: String, lines: List<String>) {
+    private fun show(context: Context, title: String, lines: List<String>, link: AlertLink) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Irrigation", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "Which plots to water each morning, and when rain means you can skip it"
         })
-        val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
-        val n = Notification.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_notice)
-            .setContentTitle(title)
-            .setContentText(lines.first())
-            .setStyle(Notification.BigTextStyle().bigText(lines.joinToString("\n")))
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build()
-        nm.notify(1, n)
+        Popups.show(context, CHANNEL, 1, title, link, listOf(News("today", title, lines.joinToString("\n"), link)))
     }
 }

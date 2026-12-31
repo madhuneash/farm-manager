@@ -142,7 +142,7 @@ def forward(message, token):
         endpoint(), data=data, method="POST",
         headers={"Content-Type": "application/json", "Authorization": "Bearer " + token, "X-Agent-Session": SESSION})
     try:
-        with urllib.request.urlopen(request, timeout=30) as r:
+        with urllib.request.urlopen(request, timeout=110) as r:
             body = r.read()
             return json.loads(body) if body else None
     except urllib.error.HTTPError as e:

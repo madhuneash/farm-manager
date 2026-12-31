@@ -145,6 +145,10 @@ func (s *Service) look(ctx context.Context, sh Shop) error {
 		add := func(what, detail string) {
 			found = append(found, Alert{Key: "order-" + o.Status + "-" + o.ID, OrderID: o.ID, Level: "warn", Title: "Website order " + o.Number + " " + what, Detail: detail})
 		}
+		if a, ok := sendAlert(o, now); ok { // says all that the slower warnings below would
+			found = append(found, a)
+			continue
+		}
 		slotGone := o.SlotOn != "" && o.SlotOn < today
 		hours := fmt.Sprintf("%s has waited %.0f hours.", o.Name, waited.Hours())
 		switch o.Status {

@@ -103,5 +103,5 @@ internal val keptKeys = mapOf("cause" to "death_cause", "buyer" to "buyer", "dos
     "kg" to "kg_day", "honey_kg" to "kg_day", "wax_kg" to "kg_day", "litres" to "litres", "weight_kg" to "kg_one", "avg_weight_g" to "weight_g", "sample_weight_g" to "weight_g", "sample_count" to "count", "count" to "count",
     "eggs_set" to "eggs", "fertile" to "eggs", "withdrawal_days" to "days0")
 internal val waterKeys = mapOf("temp_c" to "temp", "temp" to "temp", "ph" to "ph", "do_mg_l" to "oxygen", "ammonia" to "ammonia", "nitrite" to "nitrite")
-internal val sayKeys = mapOf("milk" to "litres", "eggs" to "eggs", "death" to "count", "weight" to "kg_one", "feed" to "kg_day")
+internal val sayKeys = mapOf("sale" to "count", "birth" to "young", "hatch" to "count", "watering" to "litres", "milk" to "litres", "eggs" to "eggs", "death" to "count", "weight" to "kg_one", "feed" to "kg_day")
 internal val ownKeys = mapOf("hatch_pct" to "percent", "young_born" to "young")

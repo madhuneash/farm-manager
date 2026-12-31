@@ -120,8 +120,8 @@ func TestInitializeAndList(t *testing.T) {
 	}
 	_, out = post(t, s, testToken, map[string]any{"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
 	list := out["result"].(map[string]any)["tools"].([]any)
-	if len(list) != len(tools) {
-		t.Fatalf("%d tools listed, want %d", len(list), len(tools))
+	if len(list) != len(tools)-2 {
+		t.Fatalf("%d tools listed, want %d (the shop's two need the shop)", len(list), len(tools)-2)
 	}
 	// Notifications get no answer.
 	code, _ := post(t, s, testToken, map[string]any{"jsonrpc": "2.0", "method": "notifications/initialized"})

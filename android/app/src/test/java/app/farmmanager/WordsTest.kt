@@ -23,6 +23,14 @@ class WordsTest {
         }
     }
 
+    /** The kinds of entry, and the labels that change with them, in "Say what you did". */
+    @Test fun sayingAnEntryIsTranslated() {
+        val code = File("src/main/java/app/farmmanager/Say.kt").readText()
+        val said = Regex("\"([A-Z][A-Za-z ,()]+|[^\"A-Za-z]+ [A-Z][a-z ]+)\"").findAll(code.substringAfter("private val sayGroups").substringBefore("/** The kinds of entry") + code.substringAfter("private fun DraftFields")).map { it.groupValues[1] }.filter { it != "INR" }.distinct().toList()
+        assertTrue("found the words", said.size > 45)
+        for (lang in listOf("ta", "hi")) { L.lang = lang; assertEquals("still in English in $lang", emptyList<String>(), said.filter { t(it) == it }.sorted()) }
+    }
+
     /** What the engine says about crops reaches the screens as it is: its names, tips and reasons need their words too. */
     @Test fun cropAdviceIsTranslated() {
         val facts = org.json.JSONObject(File("../../internal/catalog/cropfacts.json").readText())
@@ -120,7 +128,7 @@ class WordsTest {
             listOf("Cash", "UPI", "Bank transfer", "Paused", "Expired", "Reserved", "For sale", "Sold out", "Real payments (Razorpay)", "Email", "Sign in with Google", "Sign in with Instagram")
         assertTrue("found the words", said.size > 60)
         for (lang in listOf("ta", "hi")) { L.lang = lang; assertEquals("still in English in $lang", emptyList<String>(), said.filter { wayName(it) == it }.distinct().sorted()) }
-        for (s in listOf("Website order FS-26-0001 is paid but not packed", "Website order FS-26-0001 wasn't collected", "Hen eggs expired and is off the website", "Hen eggs expires soon", "42 must go by Fri 1 Jan.",
+        for (s in listOf("Send out website order W1001", "Last day to send website order W1001", "Website order W1001 is late: send it today", "It must leave by Tue 5 Jan.", "It should have left by Tue 5 Jan.", "Website order FS-26-0001 is paid but not packed", "Website order FS-26-0001 wasn't collected", "Hen eggs expired and is off the website", "Hen eggs expires soon", "42 must go by Fri 1 Jan.",
             "Past its 12 days, so it is off the website until you log fresh", "Hen eggs: fewer on the farm than you put on sale", "Your records have 42, so only that is sold."))
             assertTrue(s + " -> " + said(s), said(s) != s)
         for (s in listOf("25 at a time", "A breeding set: 1 male and 5 females", "About 1 kg at a time, 2 fish", "6 eggs", "Tray of 30", "500 ml", "1 kg", "For hatching, 12 fertile eggs"))

@@ -341,7 +341,7 @@ func startAssistant(ctx context.Context, srv *api.Server, dbPath, listen string,
 	if err != nil {
 		return err
 	}
-	tools := &assistant.Server{Accounts: srv.Accounts, Farms: srv.Farms, Token: token, User: os.Getenv("FARM_ASSISTANT_USER"), Audit: audit}
+	tools := &assistant.Server{Accounts: srv.Accounts, Farms: srv.Farms, Shop: srv.Shop, Token: token, User: os.Getenv("FARM_ASSISTANT_USER"), Audit: audit}
 	return tools.Start(ctx, listen, port, log)
 }
 

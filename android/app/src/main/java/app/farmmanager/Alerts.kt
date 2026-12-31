@@ -116,7 +116,7 @@ fun TasksPanel(m: AppModel) {
             }
             ButtonRow(Modifier.padding(top = 8.dp)) {
                 PopButton({ adding = true }) { ButtonText("＋ " + t("Add a task"), "＋ " + t("Add")) }
-                GhostButton({ m.open(Page.Reminders) }) { ButtonText(t("All reminders") + if (m.openNotes > 0) " (${m.openNotes})" else "") }
+                GhostButton({ m.open(Page.Reminders()) }) { ButtonText(t("All reminders") + if (m.openNotes > 0) " (${m.openNotes})" else "") }
             }
         }
     }
@@ -161,7 +161,7 @@ fun AlertsPanel(m: AppModel) = Panel(t("Alerts")) {
 
 /** The alerts, one part at a time. */
 @Composable
-fun AlertsScreen(m: AppModel, first: AlertPart) {
+fun AlertsScreen(m: AppModel, first: AlertPart, tapped: String = "") {
     val d = m.detail ?: return Loading()
     var part by rememberSaveable { mutableStateOf(first) }
     val news = d.optJSONArray("alerts").list { getJSONObject(it) }.filter { it.s("key") !in Ui.hidden }
@@ -183,11 +183,12 @@ fun AlertsScreen(m: AppModel, first: AlertPart) {
         when (part) {
             AlertPart.Disease -> {
                 if (news.isEmpty()) item { Empty(t("No disease reported near your farm."), "🦠") }
-                items(newestFirst(news), key = { it.s("key") }) { a -> NewsCard(m, a) }
+                items(newestFirst(news).sortedBy { it.s("key") != tapped }, key = { it.s("key") }) { a -> NewsCard(m, a, a.s("key") == tapped) }
             }
             AlertPart.Vaccination -> {
                 val camps = newestFirst(help.filter { partOf(it) == part })
                 if (due.isEmpty() && camps.isEmpty()) item { Empty(t("No vaccines due and no camps announced."), "💉") }
+                items(camps.filter { it.s("key") == tapped }, key = { it.s("key") }) { b -> HelpCard(m, b, true) }
                 if (due.isNotEmpty()) item {
                     Panel(t("Due for your animals")) {
                         due.forEach { r -> CareLine(m, r) }
@@ -196,12 +197,12 @@ fun AlertsScreen(m: AppModel, first: AlertPart) {
                     }
                 }
                 if (camps.isNotEmpty()) item { SectionHead(t("Free camps")) }
-                items(camps, key = { it.s("key") }) { b -> HelpCard(m, b) }
+                items(camps.filter { it.s("key") != tapped }, key = { it.s("key") }) { b -> HelpCard(m, b) }
             }
             AlertPart.Schemes -> {
                 val list = newestFirst(help.filter { partOf(it) == part })
                 if (list.isEmpty()) item { Empty(t("No subsidies or schemes found yet."), "🏛️") }
-                items(list, key = { it.s("key") }) { b -> HelpCard(m, b) }
+                items(list.sortedBy { it.s("key") != tapped }, key = { it.s("key") }) { b -> HelpCard(m, b, b.s("key") == tapped) }
             }
             AlertPart.Care -> {
                 if (care.isEmpty()) item { Empty(t("Nothing due."), "🌤️") }
@@ -228,7 +229,7 @@ private fun CareLine(m: AppModel, r: JSONObject) {
 
 /** One outbreak: when it was published, where, and what to do. */
 @Composable
-private fun NewsCard(m: AppModel, a: JSONObject) {
+private fun NewsCard(m: AppModel, a: JSONObject, show: Boolean = false) {
     val own = a.s("origin") == "farm"
     val (near, color) = when {
         own -> t("On your farm") to Bad
@@ -238,7 +239,7 @@ private fun NewsCard(m: AppModel, a: JSONObject) {
     }
     val missing = a.optJSONArray("unprotected")?.length() ?: 0
     FindingCard(m, a, "🦠 " + a.s("disease"), near, color, a.s("place"), a.s("summary"), a.s("advice"),
-        if (missing > 0) t("Not vaccinated against it: %d").format(missing) else "", "alerts")
+        if (missing > 0) t("Not vaccinated against it: %d").format(missing) else "", "alerts", show)
 }
 
 private val helpKinds = mapOf("vaccination_camp" to "Vaccination camp", "health_camp" to "Health camp", "scheme" to "Scheme", "subsidy" to "Subsidy",
@@ -246,18 +247,18 @@ private val helpKinds = mapOf("vaccination_camp" to "Vaccination camp", "health_
 
 /** One camp or scheme: when it was published, what kind it is, its dates and how to apply. */
 @Composable
-private fun HelpCard(m: AppModel, b: JSONObject) {
+private fun HelpCard(m: AppModel, b: JSONObject, show: Boolean = false) {
     val dates = listOf(
         if (b.s("starts_on").isNotEmpty()) t("from %s").format(dayText(b.s("starts_on"))) else "",
         if (b.s("ends_on").isNotEmpty()) t("until %s").format(dayText(b.s("ends_on"))) else "",
         if (b.s("deadline").isNotEmpty()) t("apply by %s").format(dayText(b.s("deadline"))) else "",
     ).filter { it.isNotEmpty() }.joinToString(" · ")
-    FindingCard(m, b, b.s("title"), t(helpKinds[b.s("kind")] ?: "Other help"), Palette.Steel, b.s("place"), b.s("summary"), b.s("how_to"), dates, "benefits")
+    FindingCard(m, b, b.s("title"), t(helpKinds[b.s("kind")] ?: "Other help"), Palette.Steel, b.s("place"), b.s("summary"), b.s("how_to"), dates, "benefits", show)
 }
 
 @Composable
-private fun FindingCard(m: AppModel, f: JSONObject, title: String, mark: String, color: androidx.compose.ui.graphics.Color, place: String, summary: String, todo: String, extra: String, list: String) {
-    var open by rememberSaveable(f.s("key")) { mutableStateOf(false) }
+private fun FindingCard(m: AppModel, f: JSONObject, title: String, mark: String, color: androidx.compose.ui.graphics.Color, place: String, summary: String, todo: String, extra: String, list: String, show: Boolean) {
+    var open by rememberSaveable(f.s("key")) { mutableStateOf(show) }
     val ctx = LocalContext.current
     Panel {
         Column(Modifier.fillMaxWidth().clickable { open = !open }) {

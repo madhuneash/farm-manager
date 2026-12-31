@@ -123,6 +123,12 @@ A payment that arrives after the hold ended is kept if the stock is still there.
 Every 15 seconds it releases holds, checks payments, applies finished sales to your records, sends emails, and warns you in **Reminders**
 about late orders, stock that doesn't agree, and food that expires soon. It follows fixed rules and uses no AI. **Order agent** shows each step and email.
 
+**Orders must leave within 5 days.** Two days after a delivery order is placed the agent sends a high-priority alert to the phone and the dashboard,
+again on the last day, and once more if it is late. When the customer chose a day, that day counts instead; pre-orders count from the day they are ready.
+
+**Printing by asking.** Ask your farm, or your own assistant, to "print the label for W1001" or "print all labels". It goes to the label printer connected
+to the Windows laptop, or else to the usual printer. With none connected it says so; "Print to PDF" and the like don't count as printers.
+
 ## Who can do what
 
 Owners and managers change products, stock, settings and refunds. Workers see orders and move them along. Animals can't be packed until

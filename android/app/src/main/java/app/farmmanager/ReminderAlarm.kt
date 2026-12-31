@@ -79,8 +79,7 @@ object ReminderAlarm {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply {
             description = "Reminders you or your team wrote, at their day and time"
         })
-        val open = PendingIntent.getActivity(context, id.hashCode(), Intent(context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
+        val open = Popups.open(context, AlertLink("reminder", id, farmId))
         fun action(kind: String, label: String): Notification.Action {
             val i = Intent(context, ReminderReceiver::class.java).setAction("app.farmmanager.REMINDER_$kind")
                 .setData(android.net.Uri.parse("farmmanager://reminder/$id/$kind")).putExtra("farm", farmId).putExtra("id", id)

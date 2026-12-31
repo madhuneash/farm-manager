@@ -32,11 +32,11 @@ object HealthNotice {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val farms = api.farms()
 
-        val news = mutableListOf<String>()
-        val camps = mutableListOf<String>()
-        val schemes = mutableListOf<String>()
-        val vaccines = mutableListOf<String>()
-        val feed = mutableListOf<String>()
+        val news = mutableListOf<News>()
+        val camps = mutableListOf<News>()
+        val schemes = mutableListOf<News>()
+        val vaccines = mutableListOf<News>()
+        val feed = mutableListOf<News>()
         // Told once, ever: findings keep their key however often the check comes back with them.
         val told = Told(prefs.getStringSet("alerts", emptySet())!! + prefs.getStringSet("benefits", emptySet())!! + prefs.getStringSet("told", emptySet())!!)
         // Told once each time they come up: forgotten when the vaccine is given or the feed is bought.
@@ -44,17 +44,16 @@ object HealthNotice {
         val dueBefore = prefs.getStringSet("vaccines", emptySet())!!
         val feedNow = mutableSetOf<String>()
         val dueNow = mutableSetOf<String>()
-        var urgent = false
         for (i in 0 until farms.length()) {
             val farm = farms.getJSONObject(i).getString("id")
             api.healthAlerts(farm).getJSONArray("alerts").list { getJSONObject(it) }.forEach { a ->
                 if (!told.first(farm + "|" + a.optString("key"))) return@forEach
-                news += "🦠 " + alertLine(a)
-                if (a.optString("level") == "alert") urgent = true
+                news += News(farm + a.optString("key"), "🦠 " + a.optString("disease").ifEmpty { "Disease" }, alertLine(a), AlertLink("disease", a.optString("key"), farm), a.optString("level") == "alert")
             }
             api.healthBenefits(farm).getJSONArray("benefits").list { getJSONObject(it) }.forEach { b ->
                 if (!told.first(farm + "|" + b.optString("key"))) return@forEach
-                if (partOf(b) == AlertPart.Vaccination) camps += "💉 " + benefitLine(b) else schemes += "🏛️ " + benefitLine(b)
+                if (partOf(b) == AlertPart.Vaccination) camps += News(farm + b.optString("key"), "💉 Free camp", benefitLine(b), AlertLink("camp", b.optString("key"), farm))
+                else schemes += News(farm + b.optString("key"), "🏛️ Subsidy or scheme", benefitLine(b), AlertLink("scheme", b.optString("key"), farm))
             }
             // Feeds that run out within 3 days, each with the feed to buy and where, from the latest price check.
             val low = runCatching { api.getObject("/api/farms/$farm/feed").optJSONArray("running_out").list { getJSONObject(it) } }.getOrNull()
@@ -62,7 +61,7 @@ object HealthNotice {
             low?.forEach { r ->
                 val key = farm + "|" + r.optString("item_id")
                 feedNow += key
-                if (key !in feedBefore) feed += "🛒 " + r.optString("headline") + r.optString("suggestion").let { if (it.isBlank()) "" else ". $it" }
+                if (key !in feedBefore) feed += News(key, "🛒 Feed running out", r.optString("headline") + r.optString("suggestion").let { if (it.isBlank()) "" else ". $it" }, AlertLink("feed", r.optString("item_id"), farm), true)
             }
             api.healthPlan(farm).getJSONArray("due").list { getJSONObject(it) }.forEach { g ->
                 val late = g.optBoolean("overdue")
@@ -74,7 +73,8 @@ object HealthNotice {
                 val tags = g.getJSONArray("tags")
                 val who = if (tags.length() == 1) tags.getString(0) else "${tags.length()} ${if (g.getJSONArray("subjects").getString(0).startsWith("batch")) "groups" else "animals"}"
                 val whenText = when { late -> "overdue"; days == 0L -> "today"; days == 1L -> "tomorrow"; else -> "in $days days" }
-                vaccines += "💉 ${g.optString("name")} for $who ($whenText): against ${g.optString("disease")}"
+                vaccines += News("$farm|${g.optString("vaccine_id")}|$late", "💉 Vaccine due: ${g.optString("name")}", "For $who ($whenText), against ${g.optString("disease")}",
+                    if (tags.length() == 1) AlertLink("vaccine", g.getJSONArray("subjects").getString(0), farm) else AlertLink("vaccines", "", farm))
             }
         }
         val all = news + feed + vaccines + camps + schemes
@@ -85,7 +85,7 @@ object HealthNotice {
                 if (vaccines.isNotEmpty()) plural(vaccines.size, "vaccine due", "vaccines due") else null,
                 if (camps.isNotEmpty()) plural(camps.size, "free camp") else null,
                 if (schemes.isNotEmpty()) plural(schemes.size, "subsidy or scheme", "subsidies or schemes") else null)
-            show(context, 2, "New: " + parts.joinToString(", "), all, urgent || feed.isNotEmpty())
+            show(context, "New: " + parts.joinToString(", "), all)
         }
         // Kept only after the notice is out, so a failure on the way tells it next time.
         prefs.edit().putStringSet("told", told.keys).putStringSet("feed-items", feedNow).putStringSet("vaccines", dueNow)
@@ -122,22 +122,11 @@ object HealthNotice {
         return "${a.optString("disease")} reported in $place" + if (missing > 0) ": $missing not vaccinated against it" else ""
     }
 
-    private fun show(context: Context, id: Int, title: String, lines: List<String>, urgent: Boolean) {
+    private fun show(context: Context, title: String, news: List<News>) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Farm health and help", NotificationManager.IMPORTANCE_HIGH).apply {
             description = "New disease reports near the farm, vaccines due, free camps, subsidies and schemes, and feed running out. Each is told once."
         })
-        val open = PendingIntent.getActivity(context, id, Intent(context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
-        val n = Notification.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_notice)
-            .setContentTitle(title)
-            .setContentText(lines.first())
-            .setStyle(Notification.BigTextStyle().bigText(lines.take(8).joinToString("\n")))
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .setCategory(if (urgent) Notification.CATEGORY_ALARM else Notification.CATEGORY_REMINDER)
-            .build()
-        nm.notify(id, n)
+        Popups.show(context, CHANNEL, 2, title, news.first().link.copy(id = ""), news)
     }
 }

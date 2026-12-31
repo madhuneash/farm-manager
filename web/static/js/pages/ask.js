@@ -20,7 +20,7 @@ export async function askPage(el) {
     return;
   }
   el.append(h("div", { class: "card" }, list, h("form", { class: "ask-form", onsubmit: (e) => { e.preventDefault(); send(text.value); } }, text, go),
-    h("p", { class: "faint" }, "It can make mistakes, so check anything important. It can add reminders, and nothing else.")));
+    h("p", { class: "faint" }, "It can make mistakes, so check anything important. It can add reminders and print address labels, and nothing else.")));
 
   function draw(problem) {
     again.style.display = log.length ? "" : "none";

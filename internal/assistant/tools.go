@@ -15,6 +15,7 @@ import (
 	"github.com/madhuneash/farm-manager/internal/catalog"
 	"github.com/madhuneash/farm-manager/internal/farm"
 	"github.com/madhuneash/farm-manager/internal/geo"
+	"github.com/madhuneash/farm-manager/internal/shop"
 )
 
 // arg describes one allowed argument.
@@ -30,7 +31,19 @@ type tool struct {
 	desc string
 	args map[string]arg
 	req  []string
-	adds bool // the one kind of change allowed: it adds something, and never alters or removes a record
+	adds bool // it adds a reminder
+	// writes: it prepares or saves an entry or a correction, for the owner's own assistant only; nothing can be deleted
+	writes bool
+	shop   bool // it needs the website shop, so it isn't there on a phone
+	prints bool // it sends pages to the printer
+}
+
+// time is how long a call may take; drawing and printing labels is slower than reading records.
+func (t tool) time() time.Duration {
+	if t.prints {
+		return 100 * time.Second
+	}
+	return 20 * time.Second
 }
 
 var dateRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
@@ -40,6 +53,18 @@ const farmDesc = "Farm name or id. Leave out when the owner has only one farm."
 func farmArg() arg { return arg{kind: "string", max: 80, desc: farmDesc} }
 
 var tools = map[string]tool{
+	"orders_to_send": {
+		shop: true,
+		desc: "Paid website orders for delivery that haven't left the farm yet, most pressing first, each with the day it must leave by, the days left (below 0 is late) and its priority: high once two days have gone by. Without customers' names or addresses.",
+		args: map[string]arg{"farm": farmArg()},
+	},
+	"print_labels": {
+		shop: true, prints: true,
+		desc: "Send address labels to the printer connected to the owner's laptop. Only when the owner asks for it in their latest message. Without a printer it answers that no printer is connected; pass that on. " +
+			"It never shows the address to you.",
+		args: map[string]arg{"order": {kind: "string", max: 40, desc: "The order's number, such as W1001, or the word all for every order that still has to be sent."}, "farm": farmArg()},
+		req:  []string{"order"},
+	},
 	"farm_overview": {
 		desc: "Start here. The farms the owner can see and, for each, head counts per species (animals, flocks and fish), today's tasks, " +
 			"pregnancies, crop plots, house plants and, for owners and managers, money over the last 12 months.",
@@ -282,9 +307,12 @@ var tools = map[string]tool{
 	},
 }
 
-func toolList() []any {
+func (s *Server) toolList() []any {
 	names := make([]string, 0, len(tools))
-	for n := range tools {
+	for n, t := range tools {
+		if t.shop && s.Shop == nil {
+			continue
+		}
 		names = append(names, n)
 	}
 	sort.Strings(names)
@@ -297,6 +325,8 @@ func toolList() []any {
 			switch a.kind {
 			case "int":
 				p["type"], p["minimum"], p["maximum"] = "integer", a.min, a.max
+			case "number":
+				p["type"], p["exclusiveMinimum"], p["maximum"] = "number", 0, a.max
 			case "date":
 				p["type"], p["pattern"] = "string", `^\d{4}-\d{2}-\d{2}$`
 			default:
@@ -315,7 +345,7 @@ func toolList() []any {
 			schema["required"] = t.req
 		}
 		out = append(out, map[string]any{"name": n, "description": t.desc, "inputSchema": schema,
-			"annotations": map[string]any{"readOnlyHint": !t.adds, "destructiveHint": false, "openWorldHint": false}})
+			"annotations": map[string]any{"readOnlyHint": !t.adds && !t.writes && !t.prints, "destructiveHint": false, "openWorldHint": false}})
 	}
 	return out
 }
@@ -338,6 +368,11 @@ func (t tool) check(args map[string]any) error {
 			f, ok := v.(float64)
 			if !ok || f != math.Trunc(f) || f < float64(a.min) || f > float64(a.max) {
 				return fmt.Errorf("%s must be a whole number from %d to %d", k, a.min, a.max)
+			}
+		case "number":
+			f, ok := v.(float64)
+			if !ok || math.IsNaN(f) || f < 0 || f > float64(a.max) {
+				return fmt.Errorf("%s must be a number above 0", k)
 			}
 		case "date":
 			s, ok := v.(string)
@@ -499,6 +534,10 @@ func (s *Server) answer(ctx context.Context, name string, args map[string]any) (
 	if name == "species_info" {
 		return speciesInfo(str(args, "species"))
 	}
+	if name == "save_log" { // the draft knows its farm
+		out := map[string]any{}
+		return out, s.saveLog(ctx, args, out)
+	}
 	if name == "farm_overview" {
 		all, f, err := s.pick(ctx, args)
 		if err != nil {
@@ -524,6 +563,15 @@ func (s *Server) answer(ctx context.Context, name string, args map[string]any) (
 	}
 	out := map[string]any{"farm": farmHeader(f), "today": s.now().Format("2006-01-02")}
 	switch name {
+	case "orders_to_send":
+		out["send_within_days"] = 5
+		out["orders"], err = s.Shop.ToSendOut(ctx, f.ID)
+	case "print_labels":
+		var p shop.Printed
+		if p, err = s.Shop.PrintLabels(ctx, f.ID, str(args, "order")); err != nil {
+			return nil, plain(err)
+		}
+		out["sent_to_printer"] = p
 	case "find":
 		err = s.find(ctx, f, str(args, "query"), out)
 	case "list_animals":
@@ -538,6 +586,12 @@ func (s *Server) answer(ctx context.Context, name string, args map[string]any) (
 		out["tasks"], out["care"] = inGroup(r, farm.GroupTask), inGroup(r, farm.GroupCare)
 	case "add_reminder":
 		err = s.addReminder(ctx, f, args, out)
+	case "add_log":
+		err = s.addLog(ctx, f, args, out)
+	case "edit_log":
+		err = s.editLog(ctx, f, args, out)
+	case "logs":
+		err = s.logs(ctx, f, args, out)
 	case "reminders":
 		var notes []farm.Note
 		status := str(args, "status")

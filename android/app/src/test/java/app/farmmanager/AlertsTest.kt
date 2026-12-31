@@ -37,6 +37,17 @@ class AlertsTest {
         assertEquals(listOf("2026-12-12", "", "2026-12-01"), newestFirst(list).map { it.s("reported_on") })
     }
 
+    @Test fun aTapOpensWhatTheNoticeIsAbout() {
+        fun page(k: String, id: String = "") = AlertLink(k, id, "f1").page()
+        assertEquals(Page.Alerts(AlertPart.Disease, "news-1"), page("disease", "news-1"))
+        assertEquals(Page.Alerts(AlertPart.Vaccination, "c1"), page("camp", "c1"))
+        assertEquals(Page.Alerts(AlertPart.Schemes, "s1"), page("scheme", "s1"))
+        assertEquals(Page.FeedItem("i1"), page("feed", "i1")); assertEquals(Page.Feed, page("feed"))
+        assertEquals(Page.Plot("p1"), page("plot", "p1")); assertEquals(Page.Reminders("r1"), page("reminder", "r1"))
+        assertEquals(Page.ShopOrder("o1"), page("order", "o1")); assertEquals("batch|b1", (page("vaccine", "batch|b1") as Page.Vaccines).subject)
+        assertEquals(null, page("something else", "x"))
+    }
+
     @Test fun aFindingIsToldOnce() {
         val told = HealthNotice.Told(setOf("f|old"))
         assertFalse(told.first("f|old"))

@@ -182,10 +182,25 @@ func (s *Server) say(w http.ResponseWriter, r *http.Request, u account.User, f a
 	s.reply(w, r, d, err)
 }
 
+// sayOptions is what an entry can be about, so its form can be put right.
+func (s *Server) sayOptions(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	o, err := s.Farms.SaidOptions(r.Context(), f.ID)
+	s.reply(w, r, o, err)
+}
+
 func (s *Server) saveSaid(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
 	var in farm.Said
 	if !decode(w, r, &in) {
 		return
+	}
+	if f.Role == "worker" { // the same limits as the other forms: running costs only, and no selling prices
+		if in.Kind == "income" {
+			writeErr(w, http.StatusForbidden, "workers can record running expenses only")
+			return
+		}
+		if in.Kind == "sale" || in.Kind == "harvest" || in.Kind == "feed_bought" {
+			in.AmountMinor = 0
+		}
 	}
 	s.reply(w, r, map[string]bool{"ok": true}, s.Farms.SaveSaid(r.Context(), f.ID, u.ID, f.Currency, in))
 }

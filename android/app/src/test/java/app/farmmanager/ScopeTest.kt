@@ -42,7 +42,7 @@ class ScopeTest {
 
     @Test fun aRecordsPageShowsOnlyItsOwnUrgentTasks() {
         val queen = JSONObject().put("subject_type", "hive").put("subject_id", "h1")
-        assertTrue(concerns(null, queen)); assertTrue(concerns(Page.Reminders, queen)); assertTrue(concerns(Page.Hive("h1"), queen))
+        assertTrue(concerns(null, queen)); assertTrue(concerns(Page.Reminders(), queen)); assertTrue(concerns(Page.Hive("h1"), queen))
         assertFalse(concerns(Page.Batch("b1"), queen)); assertFalse(concerns(Page.Vaccines("chicken", "batch|b1"), queen)); assertFalse(concerns(Page.Vaccines("chicken"), queen))
         assertTrue(concerns(Page.Vaccines(), queen)); assertFalse(concerns(Page.PastTrees("p1"), queen))
         assertTrue("a low feed has no record of its own", concerns(null, JSONObject())); assertFalse(concerns(Page.Animal("a1"), JSONObject()))

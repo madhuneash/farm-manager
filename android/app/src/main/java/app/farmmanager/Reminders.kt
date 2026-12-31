@@ -198,10 +198,10 @@ fun NoteForm(m: AppModel, s: NoteSubject, n: JSONObject?, close: () -> Unit) {
 
 /** Every reminder on the farm: open ones soonest first, then the history. */
 @Composable
-fun RemindersScreen(m: AppModel) {
+fun RemindersScreen(m: AppModel, tapped: String = "") {
     var history by rememberSaveable { mutableStateOf(false) }
     var form by remember { mutableStateOf<JSONObject?>(null) }
-    val list = m.detailNotes.filter { if (history) it.s("status") != "open" else it.s("status") == "open" }.filter { it.s("id") !in Ui.hidden }
+    val list = m.detailNotes.filter { if (history) it.s("status") != "open" else it.s("status") == "open" }.filter { it.s("id") !in Ui.hidden }.sortedBy { it.s("id") != tapped }
     val ctx = LocalContext.current
     val ids = list.map { it.s("id") }
     fun note(id: String) = list.firstOrNull { it.s("id") == id }
@@ -223,6 +223,7 @@ fun RemindersScreen(m: AppModel) {
                 }
             }
             Spacer(Modifier.height(6.dp))
+            if (tapped.isNotEmpty() && !history && list.firstOrNull()?.s("id") == tapped) Text(t("From the alert you opened:"), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             if (list.isEmpty()) { if (history) Empty(t("Nothing finished yet."), "🗓️") else Empty(t("No reminders. Add one here or on any animal, hive, plot or plant."), "🔔") }
         }
         items(list, key = { it.s("id") }) { n ->
