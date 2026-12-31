@@ -43,6 +43,7 @@ internal fun eventType(q: Quick, fish: Boolean = false): String = when (q) {
     Quick.Condition -> "status"; Quick.Move -> "move"; Quick.Slaughter -> "slaughter"; Quick.GivenAway -> "given_away"
     Quick.Candling -> "candling"; Quick.Hatch -> "hatch"; Quick.AddMore -> "stock"; Quick.Stage -> "stage"; Quick.Split -> "split"
     Quick.KeepBreeder -> "promote"; Quick.Cull -> "cull"
+    Quick.Labour -> "labour"; Quick.Cleaning -> "cleaning"; Quick.Illness -> "illness"; Quick.VetVisit -> "vet_visit"
     else -> ""
 }
 
@@ -67,6 +68,11 @@ internal fun asks(q: Quick, group: Boolean, fish: Boolean, stages: List<String> 
     Quick.Split -> listOf(Ask("count", "How many move to the new batch", In.Count, true), Ask("location_id", "New place", In.Place))
     Quick.KeepBreeder -> listOf(Ask("sex", "Sex", In.Choice, true, listOf("female" to "Female", "male" to "Male", "unknown" to "Not sure")), Ask("nickname", "Name (optional)", In.Words))
     Quick.Cull -> listOf(Ask("count", "How many", In.Count, true), Ask("cause", "Reason", In.Words))
+    Quick.Labour -> listOf(Ask("work", "Which work", In.Choice, true, listOf("Feeding", "Cleaning", "Milking", "Grazing", "Collecting eggs", "Carrying", "Other").filter { if (group) it !in setOf("Milking", "Grazing") else it != "Collecting eggs" }.map { it to it }),
+        Ask("people", "How many people", In.Count), Ask("cost_minor", "Paid (optional)", In.Price))
+    Quick.Cleaning -> listOf(Ask("work", "What was cleaned", In.Choice, true, listOf("Shed or pen", "Bedding changed", "Feed and water pots", "Disinfected", "Other").map { it to it }))
+    Quick.Illness -> listOfNotNull(Ask("illness", "Disease, or what you see", In.Words, true), if (group) Ask("sick", "How many are sick", In.Count) else null)
+    Quick.VetVisit -> listOf(Ask("reason", "Reason", In.Words), Ask("cost_minor", "Paid (optional)", In.Price))
     else -> emptyList()
 } + (if (q in setOf(Quick.Move, Quick.KeepBreeder, Quick.Split, Quick.Stage, Quick.Candling, Quick.Cull)) emptyList() else listOf(Ask("notes", "Notes (optional)", In.Words)))
 
@@ -143,7 +149,7 @@ internal fun EventForm(m: AppModel, q: Quick, data: QuickData, animals: List<JSO
                             }
                             else -> InputField(v, { said[a.key] = if (a.kind == In.Count) it.filter(Char::isDigit).take(6) else it.take(if (a.kind == In.Words) 300 else 12) },
                                 label = { Text(t(a.label) + if (a.kind == In.Price) " ($currency)" else "") }, singleLine = a.kind != In.Words,
-                                keyboardOptions = KeyboardOptions(keyboardType = when (a.kind) { In.Count -> KeyboardType.Number; In.Words -> KeyboardType.Text; else -> KeyboardType.Decimal }), modifier = Modifier.fillMaxWidth(), picks = when { a.kind == In.Price -> "price"; else -> keptKeys[a.key] ?: "" })
+                                keyboardOptions = KeyboardOptions(keyboardType = when (a.kind) { In.Count -> KeyboardType.Number; In.Words -> KeyboardType.Text; else -> KeyboardType.Decimal }), modifier = Modifier.fillMaxWidth(), picks = when { a.kind == In.Price -> "price"; a.key == "illness" -> "illness:" + if (fish) "fish" else sp; else -> keptKeys[a.key] ?: "" })
                         }
                     }
                     DateField(t("Day"), date, { date = it })
@@ -188,6 +194,9 @@ internal fun TreatmentForm(m: AppModel, animals: List<JSONObject>, batches: List
     var dose by remember { mutableStateOf("") }
     var next by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
+    var cost by remember { mutableStateOf("") }
+    val currency = m.farm?.currency ?: "INR"
+    val minor = if (cost.isBlank()) 0L else toMinor(cost, currency)?.takeIf { it >= 0 }
     var date by remember { mutableStateOf(LocalDate.now().toString()) }
     LaunchedEffect(Unit) { known = m.ask { a, f -> JSONObject().put("list", a.getArray("$f/health-products")) }.optJSONArray("list").list { getJSONObject(it) } }
     val sp = (if (group) batches else animals).firstOrNull { it.s("id") == sel }?.s("species_id") ?: c.species
@@ -216,6 +225,8 @@ internal fun TreatmentForm(m: AppModel, animals: List<JSONObject>, batches: List
                 InputField(dose, { dose = it.take(60) }, label = { Text(t("Dose (optional)")) }, placeholder = { Text(t("e.g. 10 ml")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "dose")
                 DateField(t("Day given"), date, { date = it })
                 DateField(t("Next dose"), next, { next = it }, optional = true, future = true)
+                if (canSetUp(m)) InputField(cost, { cost = it.take(12) }, label = { Text(t("Cost (optional)") + " ($currency)") }, singleLine = true, isError = minor == null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "price")
                 InputField(notes, { notes = it.take(300) }, label = { Text(t("Notes (optional)")) }, modifier = Modifier.fillMaxWidth())
             }
         },
@@ -225,6 +236,7 @@ internal fun TreatmentForm(m: AppModel, animals: List<JSONObject>, batches: List
                 product?.let { data.put("product_id", it) } ?: data.put("product_name", name.trim())
                 if (dose.isNotBlank()) data.put("dose", dose.trim())
                 if (next.isNotEmpty()) data.put("next_due", next)
+                if (minor != null && minor > 0) data.put("cost_minor", minor)
                 if (notes.isNotBlank()) data.put("notes", notes.trim())
                 val days = wait.filterKeys { it in waitsFor(sp) }.mapValues { it.value.toIntOrNull() ?: 0 }.filterValues { it > 0 }
                 val list = if (product == null && days.isNotEmpty()) JSONObject().put("name", name.trim()).put("kind", if (worms) "dewormer" else "medicine").put("notes", "").put("species_id", sp ?: "").also { p ->
@@ -232,7 +244,7 @@ internal fun TreatmentForm(m: AppModel, animals: List<JSONObject>, batches: List
                 val tag = (if (group) batches else animals).firstOrNull { it.s("id") == sel }?.let(::callName) ?: c.label
                 m.recordTreatment(if (worms) "deworming" else "treatment", if (group) "batch" else "animal", sel!!, data, list, tag, date)
                 close()
-            }, enabled = sel != null && (product != null || name.isNotBlank())) { ButtonText(t("Save")) }
+            }, enabled = sel != null && minor != null && (product != null || name.isNotBlank())) { ButtonText(t("Save")) }
         },
         dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
     )

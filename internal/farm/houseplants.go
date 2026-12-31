@@ -363,7 +363,7 @@ func (s *Store) schedule(ctx context.Context, farmID string, plants []*HousePlan
 }
 
 // HousePlantLogTypes are the kinds of care that can be logged.
-var HousePlantLogTypes = []string{"water", "feed", "repot", "prune", "pest", "note"}
+var HousePlantLogTypes = []string{"water", "feed", "repot", "prune", "pest", "labour", "harvest", "note"}
 
 // HousePlantLog is one piece of care.
 type HousePlantLog struct {
@@ -431,6 +431,9 @@ func (s *Store) AddHousePlantLog(ctx context.Context, farmID, userID, currency s
 	if num(l.Data, "cost_minor") < 0 {
 		return l, Invalid("cost can't be negative")
 	}
+	if err := checkPlantWork(l.Type, l.Data); err != nil {
+		return l, err
+	}
 	raw, err := json.Marshal(l.Data)
 	if err != nil || len(raw) > 4<<10 {
 		return l, Invalid("details are too large")
@@ -440,14 +443,17 @@ func (s *Store) AddHousePlantLog(ctx context.Context, farmID, userID, currency s
 			l.ID, farmID, l.HousePlantID, l.Type, l.Date, string(raw), strings.TrimSpace(l.Notes), userID, s.stamp()); err != nil {
 			return err
 		}
-		if c := int64(num(l.Data, "cost_minor")); c > 0 {
+		c, kind, cat := int64(num(l.Data, "cost_minor")), "running", plantCost(l.Type)
+		if cat == "" {
+			cat = "pots_soil"
+		}
+		if l.Type == "harvest" { // flowers, leaves or cuttings sold
+			c, kind, cat = int64(num(l.Data, "price_minor")), "income", "plant_sale"
+		}
+		if c > 0 {
 			src := l.ID
-			cat := "pots_soil"
-			if l.Type == "feed" {
-				cat = "fertilizer"
-			}
-			if _, err := s.insertMoney(ctx, tx, farmID, userID, MoneyEntry{ID: NewID(), Kind: "running", Category: cat, AmountMinor: c, Currency: currency,
-				Date: l.Date, Description: fmt.Sprintf("%s%s for %s", strings.ToUpper(l.Type[:1]), l.Type[1:], h.Code), LinkType: "houseplant", LinkID: h.ID, SourceEventID: &src}); err != nil {
+			if _, err := s.insertMoney(ctx, tx, farmID, userID, MoneyEntry{ID: NewID(), Kind: kind, Category: cat, AmountMinor: c, Currency: currency,
+				Date: l.Date, Description: plantMoneyText(l.Type, h.Code), LinkType: "houseplant", LinkID: h.ID, SourceEventID: &src}); err != nil {
 				return err
 			}
 		}

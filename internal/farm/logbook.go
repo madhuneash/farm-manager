@@ -61,7 +61,7 @@ func logAmount(kind, typ string, data map[string]any) (key, unit string) {
 		return "litres", "litres"
 	case "plot/fertilizer", "plot/spray":
 		return "kg", "kg"
-	case "plot/harvest":
+	case "plot/harvest", "houseplant/harvest":
 		return "qty", dataStr(data, "unit")
 	case "hive/harvest":
 		return "honey_kg", "kg"
@@ -73,9 +73,9 @@ func logAmount(kind, typ string, data map[string]any) (key, unit string) {
 
 func logMoney(kind, typ string) string {
 	switch kind + "/" + typ {
-	case "event/sale", "event/harvest", "event/slaughter", "plot/harvest":
+	case "event/sale", "event/harvest", "event/slaughter", "plot/harvest", "houseplant/harvest":
 		return "price_minor"
-	case "plot/fertilizer", "plot/spray":
+	case "plot/fertilizer", "plot/spray", "event/labour", "event/vet_visit", "event/treatment", "event/vaccination", "event/deworming":
 		return "cost_minor"
 	}
 	return ""

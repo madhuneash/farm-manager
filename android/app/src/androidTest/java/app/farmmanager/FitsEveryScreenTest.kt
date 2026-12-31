@@ -470,7 +470,11 @@ class FitsEveryScreenTest {
                 top(); tap("Set the parents"); at("parents"); down("parents", 2); shut()
                 tab("Health"); at("chart"); down("chart", 3)
                 top(); tap("Record a vaccination"); at("give"); shut()
-                tab("History"); at("history")
+                tab("Work log"); at("work log"); down("work log", 1)
+                for (q in listOf(Quick.Labour, Quick.Illness, Quick.VetVisit, Quick.Cleaning)) {
+                    on { Ui.sheet = { c -> QuickAdd(m, quickContext(m)!!, q, c) } }; compose.waitUntil(10_000) { m.quick != null }; at("log ${q.name}"); down("log ${q.name}", 1); shut()
+                }
+                tab("Labour"); at("labour log"); tab("All"); at("history")
                 row(t("Tap an entry to open it. Hold it to change or delete it.")); compose.onAllNodesWithText("Heat", substring = true).fetchSemanticsNodes()
                 val rows = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick) and hasAnyAncestor(hasTestTag("page")))
                 for (i in 1..6) { if (rows.onFirst().run { isDisplayed() && fetchSemanticsNode().boundsInRoot.height > 40f }) break; compose.onRoot().performTouchInput { swipe(Offset(centerX, height * 0.7f), Offset(centerX, height * 0.45f), 300) }; compose.waitForIdle() }
@@ -494,6 +498,8 @@ class FitsEveryScreenTest {
                 assertTrue("a batch's own vaccine stays out of the farm's list", compose.onAllNodesWithText("Hatchery vaccine", substring = true).fetchSemanticsNodes().isEmpty())
                 top(); row(t("Add a vaccine")); tap("Add a vaccine"); at("add vaccine"); down("add vaccine", 2); shut()
                 on { m.back() }
+                on { m.open(Page.Plant(ids.s("plant"))) }; tab("Work log"); at("plant log"); on { Ui.sheet = { c -> PlantWorkForm(m, "harvest", c) } }; at("plant harvest"); down("plant harvest", 1); shut()
+                on { Ui.sheet = { c -> PlantWorkForm(m, "labour", c) } }; at("plant labour"); down("plant labour", 1); shut(); on { m.back() }
                 on { m.open(Page.Plot(ids.s("plot"))) }; tab("Crops"); at("plot crops"); down("plot crops", 3)
                 top(); row(t("Hold a crop to change or remove it.")); row(t("Add another crop").takeIf { compose.onAllNodesWithText(it, substring = true).fetchSemanticsNodes().isNotEmpty() } ?: t("Add a crop"))
                 tap(if (compose.onAllNodesWithText(t("Add another crop"), substring = true).fetchSemanticsNodes().isNotEmpty()) "Add another crop" else "Add a crop")

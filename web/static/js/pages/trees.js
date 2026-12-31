@@ -127,7 +127,7 @@ export async function pastTreesPage(el) {
     const shown = kind ? all.filter((l) => l.data.crop_name === kind) : all;
     const sum = (f) => shown.reduce((a, l) => a + (f(l.data) || 0), 0).toLocaleString();
     const fact = (k, v) => h("div", { class: "fact" }, h("div", { class: "faint small" }, k), h("b", null, v));
-    clear(box).append(kinds.length > 1 ? h("div", { class: "tabs" }, ["", ...kinds].map((k) => h("button", { class: k === kind ? "on" : "", onclick: () => draw(k) }, k || "All"))) : "",
+    clear(box).append(kinds.length > 1 ? h("div", { class: "tabs list-tabs", role: "tablist" }, ["", ...kinds].map((k) => h("button", { role: "tab", class: k === kind ? "on" : "", "aria-selected": String(k === kind), onclick: () => draw(k) }, k || "All"))) : "",
       h("div", { class: "card" }, h("div", { class: "facts" }, fact("Died", sum((d) => d.change === "died" && d.count)), fact("Cut or taken out", sum((d) => d.change === "removed" && d.count)), fact("Replaced", sum((d) => d.replanted))),
         holdHint(), h("div", { class: "list", style: { marginTop: "10px" } }, shown.map((l) => row(l, plot ? "" : [...new Set([l.plot_code, l.plot_name])].filter(Boolean).join(" "))))));
   };

@@ -699,15 +699,16 @@ export function workMonths(kind, rows, now = new Date()) {
   const kg = (l) => d(l).qty_kg || d(l).kg || 0, cost = (l) => l.amount_minor || d(l).cost_minor || 0, units = new Set(live.map((l) => d(l).unit || "kg"));
   let of = () => 1, unit = "times";
   if (kind === "harvest" && units.size === 1 && !units.has("kg")) { of = (l) => d(l).qty || 0; unit = [...units][0]; }
-  else if (kind === "harvest" || (kind === "fertilizer" && sum(kg))) { of = kg; unit = "kg"; }
-  else if (kind === "labour" && sum(cost)) { of = cost; unit = "money"; }
+  else if (kind === "harvest" || (["fertilizer", "feed"].includes(kind) && sum(kg))) { of = kg; unit = "kg"; }
+  else if (kind === "milk" || kind === "eggs") { of = (l) => d(l).qty || 0; unit = kind === "milk" ? "litres" : "eggs"; }
+  else if (["labour", "vet_visit", "medicine", "vaccination"].includes(kind) && sum(cost)) { of = cost; unit = "money"; }
   else if (kind === "watering" && sum((l) => d(l).litres || 0)) { of = (l) => d(l).litres || 0; unit = "litres"; }
   const months = [5, 4, 3, 2, 1, 0].map((n) => { const m = new Date(now.getFullYear(), now.getMonth() - n, 1); return { key: `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}`, name: m.toLocaleDateString(undefined, { month: "short" }), value: 0 }; });
   for (const l of live) { const m = months.find((x) => l.date.startsWith(x.key)); if (m) m.value += of(l); }
   return { unit, months, total: months.reduce((a, m) => a + m.value, 0) };
 }
 
-function workChart(kind, rows) {
+export function workChart(kind, rows) {
   const { unit, months, total } = workMonths(kind, rows), max = Math.max(...months.map((m) => m.value));
   if (!total) return null;
   const say = (v) => unit === "money" ? money(v, state.farm.currency) : `${v.toLocaleString(undefined, { maximumFractionDigits: 1 })} ${unit === "times" && v === 1 ? "time" : unit}`;

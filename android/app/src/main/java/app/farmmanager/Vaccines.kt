@@ -71,7 +71,7 @@ fun LazyListScope.vaccineSection(m: AppModel, type: String, r: JSONObject) {
         Panel(t("Vaccine chart")) {
             when {
                 plan == null -> Text(t("Loading…"), color = Muted)
-                r.s("status") in gone || r.s("status") == "closed" -> Text(t("No longer on the farm. Its vaccinations are in the Health section."), color = Muted)
+                r.s("status") in gone || r.s("status") == "closed" -> Text(t("No longer on the farm. Its vaccinations are in its work log."), color = Muted)
                 doses.isNotEmpty() -> {
                     Text(t("Age %s").format(ageWords(chart!!.optInt("age_days"))), fontWeight = FontWeight.Bold)
                     if (chart.optBoolean("born_assumed")) Text(t("Counted from the day it started: add the hatch date with Edit if you know it."), fontSize = 13.sp, color = Muted)
@@ -114,7 +114,7 @@ private fun DoseCard(m: AppModel, subject: String, tag: String, doses: List<JSON
 
 /** Records a dose on the day it was given. */
 @Composable
-private fun GiveSheet(m: AppModel, subject: String, tag: String, doses: List<JSONObject>, vaccine: String?, close: () -> Unit) {
+internal fun GiveSheet(m: AppModel, subject: String, tag: String, doses: List<JSONObject>, vaccine: String?, close: () -> Unit) {
     var id by remember { mutableStateOf(vaccine) }
     var date by remember { mutableStateOf(LocalDate.now().toString()) }
     var notes by remember { mutableStateOf("") }
@@ -151,9 +151,10 @@ fun VaccinesScreen(m: AppModel, page: Page.Vaccines) {
     }.sortedBy { it.second.s("due") }
     LazyColumn(Modifier.fillMaxSize()) {
         // On top, as it narrows both lists below: under the first one, the page would jump when that list gets shorter.
-        if (page.species == null) item(key = "kinds") { ChipRow(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                kinds.forEach { k -> PickChip(kind == k, { kind = if (kind == k) null else k }, label = { ChipText("${speciesIcon(k)} ${t(speciesName(k))}") }) }
-            } }
+        if (page.species == null) item(key = "kinds") {
+            val parts = listOf(Part("", "All", kinds, null)) + kinds.map { Part(it, speciesName(it), kinds, null) }
+            PartTabs("vaccines", parts, parts.firstOrNull { it.id == kind } ?: parts[0]) { kind = it.ifEmpty { null } }
+        }
         item {
             Panel("💉 " + t("Due in the next 30 days")) {
                 if (due.isEmpty()) Text(t("Nothing is due."), color = Muted)

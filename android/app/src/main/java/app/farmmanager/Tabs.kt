@@ -1,13 +1,17 @@
 package app.farmmanager
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,7 +20,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.semantics.Role
@@ -26,7 +29,7 @@ import java.time.LocalDate
 import org.json.JSONObject
 
 // A long list split by where each thing stands: orders to pack, on the way, delivered; reminders that are late, for today, coming.
-// The number over each name says how many are there, so the farmer sees what waits without opening it.
+// The number beside each name says how many are there, so the farmer sees what waits without opening it.
 
 /** One tab over a list: its id, its name in English, and what it holds. [count] is null while that is not known yet. */
 class Part<out T>(val id: String, val name: String, val rows: List<T>, val count: Int? = rows.size)
@@ -40,26 +43,26 @@ internal fun <T> List<Part<T>>.filled(): List<Part<T>> = filterIndexed { i, p ->
 /** Whether tabs would help: not when there is only one, or when "all" and the other are the same. */
 internal fun <T> List<Part<T>>.useful(): Boolean = size > 2 || size == 2 && this[0].rows.size != this[1].rows.size
 
-/** The tabs over a list. They wrap where they must, or with [slide] stay on one row that slides sideways. */
+/** The tabs over a list: one row, slimmer than the pages of the section above it, that slides sideways where it does not fit. */
 @Composable
-internal fun PartTabs(page: String, parts: List<Part<*>>, open: Part<*>, slide: Boolean = false, pick: (String) -> Unit = { Ui.parts[page] = it }) {
-    if (slide) Column(Modifier.padding(vertical = 6.dp)) { SlideRow(open.id, 6) { mark -> parts.forEach { p -> PartTab(p, p.id == open.id, if (p.id == open.id) mark else Modifier, pick) } } }
-    else FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        parts.forEach { p -> PartTab(p, p.id == open.id, Modifier, pick) }
-    }
+internal fun PartTabs(page: String, parts: List<Part<*>>, open: Part<*>, pick: (String) -> Unit = { Ui.parts[page] = it }) {
+    SwipesAlong(parts.map { it.id }, open.id, parts = false, pick)
+    Column(Modifier.padding(bottom = 6.dp)) { SlideRow(open.id, 4) { mark -> parts.forEach { p -> PartTab(p, p.id == open.id, if (p.id == open.id) mark else Modifier, pick) } } }
 }
 
 @Composable
 private fun PartTab(p: Part<*>, on: Boolean, modifier: Modifier, pick: (String) -> Unit) {
     val haptic = rememberHaptic()
-    val shape = RoundedCornerShape(14.dp)
-    Column(modifier.widthIn(min = 60.dp).heightIn(min = 52.dp).clip(shape).background(if (on) Palette.CardHigh else Color.Transparent)
-        .border(if (on) 2.dp else 1.dp, if (on) Palette.EdgeBright else Palette.Edge, shape)
-        .selectable(on, role = Role.Tab) { if (!on) haptic(HapticFeedbackType.SegmentTick); pick(p.id) }.padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        p.count?.let { Text("$it", style = MaterialTheme.typography.titleMedium, color = if (it > 0) Palette.Text else Muted) }
-        val style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
-        FitText(t(p.name), style = style, color = if (on) Palette.Text else Muted)
+    Column(modifier.width(IntrinsicSize.Max).widthIn(min = 48.dp).heightIn(min = 44.dp)
+        .selectable(on, role = Role.Tab) { if (!on) haptic(HapticFeedbackType.SegmentTick); pick(p.id) }.padding(horizontal = 8.dp),
+        verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.height(2.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(t(p.name), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) Palette.Text else Muted)
+            p.count?.let { Text("$it", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, color = Muted) }
+        }
+        Box(Modifier.fillMaxWidth().height(2.dp).background(if (on) Palette.EdgeBright else Color.Transparent, RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)))
     }
 }
 

@@ -144,9 +144,9 @@ fun PastTreesScreen(m: AppModel, page: Page.PastTrees) {
     LazyColumn(Modifier.fillMaxSize()) {
         if (all.isEmpty()) { item { Empty(t("No trees lost so far. When one dies or is replaced, record it on its plot's page and it is kept here."), "🌳") }; return@LazyColumn }
         item {
-            if (kinds.size > 1) ChipRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                PickChip(only.isEmpty(), { only = "" }, label = { ChipText(t("All")) })
-                kinds.keys.forEach { k -> PickChip(only == k, { only = k }, label = { ChipText(t(k)) }) }
+            if (kinds.size > 1) {
+                val parts = listOf(Part("", "All", all)) + kinds.map { (k, l) -> Part(k, k, l) }
+                PartTabs("past trees", parts, parts.first { it.id == only }) { only = it }
             }
             Panel(t("Past trees")) {
                 fun sum(change: String) = shown.filter { it.optJSONObject("data")?.optString("change") == change }.sumOf { n(it, "count") }

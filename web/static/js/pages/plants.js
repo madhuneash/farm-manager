@@ -10,13 +10,11 @@ import { writtenCard } from "./written.js";
 import { helpCard, sellCard } from "./help.js";
 import { soldWaiting } from "../waiting.js";
 import { rerender, go, query } from "../app.js";
-import { correctable, holdHint } from "./correct.js";
+import { plantWork, PLANT_ICON, PLANT_NAME } from "./worklog.js";
 
 const LIGHTS = [["low", "🌑 Low (far from a window)"], ["medium", "⛅ Medium (near a window, no sun)"], ["bright_indirect", "🌤️ Bright, indirect"], ["direct", "☀️ Direct sun"]];
 const LIGHT_SHORT = { low: "Low light", medium: "Medium light", bright_indirect: "Bright indirect", direct: "Direct sun", any: "Any light" };
 const PURPOSES = [["home", "🏡 For my home"], ["mother", "🌿 Mother plant (for cuttings)"], ["sale", "🏷️ For sale"]];
-const LOG_ICON = { water: "💧", feed: "🧪", repot: "🪴", prune: "✂️", pest: "🐛", note: "📝" };
-const LOG_LABEL = { water: "Watered", feed: "Fed", repot: "Repotted", prune: "Pruned", pest: "Pest treatment", note: "Note" };
 const STAGES = [["rooting", "🫙 Rooting"], ["growing", "🌱 Growing on"], ["ready", "🏷️ Ready to sell"], ["closed", "✅ Closed"]];
 const SEASON = { growing: "🌞 Growing season", rest: "❄️ Rest season", tropical: "🌴 Warm all year" };
 const DIFF = { easy: "🟢 Easy", medium: "🟡 Medium", hard: "🔴 Needs care" };
@@ -44,8 +42,8 @@ export async function plantsPage(el) {
       isManager() ? h("button", { class: "btn primary", onclick: () => plantModal(null, book) }, "＋ Add plant") : null)));
 
   const tabs = [["mine", `🪴 My plants (${active.length})`], ["props", "🌱 Propagation & sales"], ["guide", "📖 Plant guide"], ["identify", "📷 Identify"]];
-  el.append(h("div", { class: "tabs", role: "tablist", style: { marginBottom: "14px" } }, tabs.map(([k, l]) =>
-    h("button", { class: k === tab ? "on" : "", role: "tab", onclick: () => go(`plants?tab=${k}`) }, l))));
+  el.append(h("div", { class: "tabs list-tabs", role: "tablist" }, tabs.map(([k, l]) =>
+    h("button", { class: k === tab ? "on" : "", role: "tab", "aria-selected": String(k === tab), onclick: () => go(`plants?tab=${k}`) }, l))));
   const body = h("div");
   el.append(body);
   if (tab === "guide") return guideTab(body, book);
@@ -162,7 +160,7 @@ export async function houseplantProfile(el, id) {
       h("p", { class: "sub" }, [p.code, p.nickname ? p.name : null, p.scientific ? h("i", null, p.scientific) : null, p.room].filter(Boolean).flatMap((x, i) => i ? [" · ", x] : [x]))),
     h("div", { class: "row" },
       p.status === "active" ? h("button", { class: "btn primary", onclick: () => waterNow(p) }, "💧 Watered") : null,
-      p.status === "active" ? h("button", { class: "btn", onclick: () => logModal(p) }, "📝 Log care") : null,
+      p.status === "active" ? h("button", { class: "btn", onclick: () => logModal(p) }, "📝 Log work") : null,
       isManager() && p.status === "active" ? h("button", { class: "btn", onclick: () => propModal(null, book, p) }, "🌱 Take cuttings") : null,
       isManager() ? h("button", { class: "btn", onclick: () => plantModal(p, book) }, "✏️ Edit") : null)));
   if (p.status === "active") el.append(soldWaiting("houseplant", p.id));
@@ -188,7 +186,7 @@ export async function houseplantProfile(el, id) {
       h("h3", null, "🌤️ Light"), h("p", { class: "small" }, s.light_note),
       s.tips?.length ? [h("h3", null, "💡 Tips"), h("ul", { class: "small tips" }, s.tips.map((t) => h("li", null, t)))] : null) : null,
       alive ? helpCard("houseplant", p.id, subject.label) : null, alive && isManager() ? sellCard("houseplant", p.id) : null],
-    ["history", "History", historyCard(p, data.logs)],
+    ["work", "Work log", plantWork(data.logs, data.paid_labour || [], alive ? (k) => logModal(p, k) : null)],
     ["guide", "Plant guide", g ? [guideFacts(g, book), guideDetails(g, book)] : null],
     ["notes", "Notes", alive ? notesCard(subject) : null, writtenCard(subject)],
   ]));
@@ -224,34 +222,36 @@ function guideDetails(g, book) {
       g.verified === false ? h("p", { class: "faint small", style: { marginTop: "10px" } }, "Typical values from common care guides; plants vary, so watch yours and adjust.") : null));
 }
 
-function historyCard(p, logs) {
-  return h("div", { class: "card" }, h("h2", null, "🕘 Care history"),
-    logs.length ? h("div", { class: "timeline" }, holdHint(), logs.slice(0, 30).map((l) =>
-      correctable(h("div", { class: "tl" + (l.voided_at ? " voided" : ""), "data-ico": LOG_ICON[l.type] || "📝" },
-        h("div", { class: "what" }, LOG_LABEL[l.type] || label(l.type), l.data?.cost_minor ? h("span", { class: "faint" }, ` · ${money(l.data.cost_minor, cur())}`) : null),
-        l.notes ? h("div", { class: "detail" }, l.notes) : null,
-        h("div", { class: "by" }, `${fmtDate(l.date)} · ${l.created_by_name}`, l.voided_at ? ` · void: ${l.void_reason}` : "")), "houseplant", l, `${LOG_LABEL[l.type] || label(l.type)} · ${fmtDate(l.date)}`))) : empty("📝", "Nothing logged yet. Tap 💧 Watered each time you water."));
-}
-
-function logModal(p, type = "") {
-  const err = h("p", { class: "error-text" });
-  const form = h("form", { class: "form" },
-    field("type", "What did you do?", { options: Object.keys(LOG_LABEL).map((k) => [k, `${LOG_ICON[k]} ${LOG_LABEL[k]}`]), value: type || "water" }),
-    field("date", "When", { type: "date", value: today(), max: today() }),
-    isManager() ? field("cost", `Cost (${cur()}, optional)`, { picks: "money", inputmode: "decimal", placeholder: "e.g. fertilizer, new pot, soil", hint: "Adds a running cost for this plant" }) : null,
+function logModal(p, type = "water") {
+  const err = h("p", { class: "error-text" }), more = h("div", { class: "stack" });
+  const kind = field("type", "What did you do?", { options: Object.keys(PLANT_NAME).map((k) => [k, `${PLANT_ICON[k]} ${PLANT_NAME[k]}`]), value: type });
+  const priced = { harvest: "Sold for", labour: "Paid", feed: "Cost", repot: "Cost", pest: "Cost" };
+  const draw = () => {
+    const k = kind.querySelector("select").value;
+    clear(more).append(...[
+      k === "harvest" ? h("div", { class: "two" }, field("qty", "How many", { picks: "kg_day", type: "number", min: 0, step: "any", required: true, inputmode: "decimal" }),
+        field("unit", "Counted in", { first: ["flowers", "leaves", "cuttings", "bunches", "fruits", "g", "kg"], picks: "unit", value: "flowers", required: true })) : null,
+      k === "labour" ? h("div", { class: "two" }, field("work", "Which work", { options: ["Watering", "Pruning", "Repotting", "Weeding", "Spraying", "Harvesting", "Carrying", "Other"] }),
+        field("people", "How many people", { picks: "count", type: "number", min: 1, max: 1000, step: 1, value: 1 })) : null,
+      isManager() && priced[k] ? field("money", `${priced[k]} (${cur()}, optional)`, { picks: "money", inputmode: "decimal" }) : null].filter(Boolean));
+  };
+  kind.addEventListener("change", draw); draw();
+  const form = h("form", { class: "form" }, kind,
+    field("date", "When", { type: "date", value: today(), max: today() }), more,
     field("notes", "Notes", { type: "textarea", placeholder: "e.g. new leaf unfurling, moved to bigger pot" }),
     err,
     h("div", { class: "modal-foot" }, h("button", { class: "btn primary", type: "submit" }, "Save")));
-  const m = modal({ title: `${p.nickname || p.name}: log care`, icon: "📝", body: form });
+  const m = modal({ title: `${p.nickname || p.name}: log work`, icon: "📝", body: form });
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const d = formData(form);
-    const data = {};
-    if (d.cost) {
-      const c = toMinor(d.cost, cur());
-      if (c === null) { err.textContent = "Cost must be a number"; return; }
-      if (c) data.cost_minor = c;
+    const d = formData(form), data = {};
+    if (d.money) {
+      const c = toMinor(d.money, cur());
+      if (c === null) { err.textContent = "The amount must be a number"; return; }
+      if (c) data[d.type === "harvest" ? "price_minor" : "cost_minor"] = c;
     }
+    if (d.type === "harvest") Object.assign(data, { qty: Number(d.qty), unit: d.unit });
+    if (d.type === "labour") Object.assign(data, { work: d.work, people: Number(d.people) || 1 });
     try {
       const r = await busy(form.querySelector("button[type=submit]"), () => postQueued(farmPath(`/houseplants/${p.id}/logs`), { id: newId(), type: d.type, date: d.date, notes: d.notes, data }));
       m.close();

@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.material3.TextButton
@@ -101,6 +102,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -170,6 +172,9 @@ class FormState {
 /** The form a field or chip is on, if it is on one. */
 val LocalForm = compositionLocalOf<FormState?> { null }
 
+/** Notes that something was entered: in the form, or on the page itself where there is none. */
+internal fun FormState?.touch() { if (this != null) touched = true else Ui.typed = true }
+
 /** Asked when a half-filled form is about to close. */
 @Composable
 private fun LeaveForm(stay: () -> Unit, leave: () -> Unit) = AlertDialog(
@@ -220,7 +225,7 @@ fun InputField(
 ) {
     val form = LocalForm.current
     // In every amount box a second decimal point replaces the first.
-    val change: (String) -> Unit = if (keyboardOptions.keyboardType == KeyboardType.Decimal) { new -> form?.touched = true; onValueChange(oneDecimal(value, new)) } else { new -> if (new != value) form?.touched = true; onValueChange(new) }
+    val change: (String) -> Unit = if (keyboardOptions.keyboardType == KeyboardType.Decimal) { new -> form.touch(); onValueChange(oneDecimal(value, new)) } else { new -> if (new != value) form.touch(); onValueChange(new) }
     val list = if (picks.isEmpty()) emptyList() else offered(first, Picks.of(picks), keyboardOptions.keyboardType)
     if (list.isNotEmpty()) return PickOrType(list, keepsEnglish(picks), value, change, modifier, enabled, label, supportingText, isError, keyboardOptions, keyboardActions)
     val clear: (@Composable () -> Unit)? = trailingIcon ?: if (clearable && enabled && !readOnly && value.isNotEmpty() && visualTransformation == VisualTransformation.None) {
@@ -359,6 +364,9 @@ fun SwipeRow(key: Any, startAction: SwipeAction?, endAction: SwipeAction?, conte
     val offset = remember(key) { Animatable(0f) }
     val full = with(LocalDensity.current) { 104.dp.toPx() }
     val mine = remember(key) { Any() }
+    val side = LocalSideSwipe.current
+    val wide = LocalWindowInfo.current.containerSize.width
+    var travel by remember(key) { mutableFloatStateOf(0f) }
     var asking by remember(key) { mutableStateOf<SwipeAction?>(null) }
     suspend fun settle(to: Float) { offset.animateTo(to, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) }
     LaunchedEffect(Ui.openRow, Ui.selecting) { if (offset.value != 0f && (Ui.openRow !== mine || Ui.selecting)) settle(0f) }
@@ -368,12 +376,19 @@ fun SwipeRow(key: Any, startAction: SwipeAction?, endAction: SwipeAction?, conte
     val spokenActions = listOfNotNull(startAction, endAction).map { a -> CustomAccessibilityAction(a.label) { act(a); true } }
     Box(Modifier.fillMaxWidth().clipToBounds().semantics { if (spokenActions.isNotEmpty()) customActions = spokenActions }.draggable(
         rememberDraggableState { by ->
+            travel += by
             val low = if (endAction != null) -full else 0f
             val high = if (startAction != null) full else 0f
             scope.launch { offset.snapTo((offset.value + by).coerceIn(low, high)) }
         },
         Orientation.Horizontal, enabled = !Ui.selecting && (startAction != null || endAction != null),
+        onDragStarted = { travel = 0f },
         onDragStopped = {
+            // A short swipe shows the button. A long one, past the middle of the screen, or one towards a side without a button changes the tab.
+            val by = if (travel < 0) 1 else -1
+            val long = abs(travel) > wide * 0.5f || abs(travel) > full * 0.6f && (if (by > 0) endAction else startAction) == null
+            val go = if (long && offset.value.let { it == 0f || (it < 0) == (by > 0) }) side?.step(by) else null
+            if (go != null) { if (Ui.openRow === mine) Ui.openRow = null; settle(0f); go(); return@draggable }
             val open = abs(offset.value) > full * 0.35f
             if (open) { haptic.performHapticFeedback(HapticFeedbackType.SegmentTick); Ui.openRow = mine }
             else if (Ui.openRow === mine) Ui.openRow = null
@@ -487,7 +502,7 @@ fun PickField(label: String, chosen: String, choices: List<Choice>, modifier: Mo
         ExposedDropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.medium) {
             choices.forEachIndexed { i, c ->
                 if (c.group.isNotEmpty() && choices.getOrNull(i - 1)?.group != c.group) MicroHeader(c.group, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))
-                androidx.compose.material3.DropdownMenuItem({ Text(c.words, fontWeight = if (c.id == chosen) FontWeight.Bold else null) }, { open = false; form?.touched = true; onPick(c.id) },
+                androidx.compose.material3.DropdownMenuItem({ Text(c.words, fontWeight = if (c.id == chosen) FontWeight.Bold else null) }, { open = false; form.touch(); onPick(c.id) },
                     trailingIcon = if (c.id == chosen) { { Text("✓") } } else null)
             }
         }

@@ -46,13 +46,17 @@ private fun usualKeys(kind: String, type: String): List<String> = when ("$kind $
     "plot harvest" -> listOf("qty_kg", "price_minor")
     "plot fertilizer", "plot spray", "plot sowing", "plot ploughing", "hive feed", "hive treatment", "hive queen", "store add" -> listOf("cost_minor")
     "plot watering" -> listOf("litres")
-    "plot labour" -> listOf("people", "cost_minor")
+    "plot labour", "event labour", "houseplant labour" -> listOf("people", "cost_minor")
+    "event vet_visit", "event treatment", "event vaccination", "event deworming", "houseplant feed", "houseplant repot", "houseplant pest" -> listOf("cost_minor")
+    "event illness" -> listOf("illness")
+    "houseplant harvest" -> listOf("qty", "price_minor")
     "hive harvest" -> listOf("honey_kg", "wax_kg", "price_minor")
     "store sell" -> listOf("price_minor")
     else -> emptyList()
 }
 
 private fun keyLabel(key: String): String = when (key) {
+    "sick" -> t("How many are sick"); "illness" -> t("Disease, or what you see")
     "people" -> t("How many people"); "work" -> t("Which work"); "count" -> t("How many"); "cause" -> t("Cause"); "price_minor" -> t("Price received"); "cost_minor" -> t("Cost"); "buyer" -> t("Buyer")
     "buyer_phone" -> t("Buyer phone"); "buyer_email" -> t("Buyer email"); "qty" -> t("Quantity"); "qty_kg" -> t("How many kg"); "litres" -> t("Litres")
     "weight_kg" -> t("Weight (kg)"); "avg_weight_g" -> t("Average weight (g)"); "honey_kg" -> t("Honey (kg)"); "wax_kg" -> t("Wax (kg)")
@@ -67,14 +71,14 @@ fun entryFields(kind: String, type: String, data: JSONObject): List<EntryField> 
     val more = if (kind == "plot" && type == "trees" && data.optString("change") in setOf("died", "removed")) listOf("cause", "replanted") else emptyList()
     val has = data.keys().asSequence().filter { k -> k !in fixedKeys && !k.endsWith("_id") && !k.endsWith("_code") && data.get(k).let { it is Number || it is String || it is Boolean } }.toList()
     // A harvest in a unit of weight has one number to correct; what one weighs follows from the count and the weight.
-    val unit = if (kind == "plot" && type == "harvest") data.optString("unit") else ""
+    val unit = if (kind in setOf("plot", "houseplant") && type == "harvest") data.optString("unit") else ""
     val skip = if (unit.isEmpty()) emptySet() else setOf("unit", "unit_g") + if (unit in weightUnits) setOf("qty_kg") else emptySet()
     return ((if (unit.isEmpty()) emptyList() else listOf("qty")) + has + usualKeys(kind, type) + more).distinct().filter { it !in skip }.map { k ->
         val v = data.opt(k)
         val sort = when {
             k.endsWith("_minor") -> Kept.Money
             v is Boolean -> Kept.YesNo
-            v is Number || k.endsWith("_kg") || k == "litres" || k == "people" || k == "replanted" -> Kept.Number
+            v is Number || k.endsWith("_kg") || k == "litres" || k == "people" || k == "sick" || k == "replanted" -> Kept.Number
             else -> Kept.Text
         }
         EntryField(k, if (unit.isNotEmpty() && k == "qty") t("How many") + " (${t(unit)})" else if (unit.isNotEmpty() && k == "qty_kg") t("Weight of all of it (kg)") else keyLabel(k), sort)

@@ -17,8 +17,8 @@ const TABS = [
 
 export async function farmPage(el, [tab = "species"]) {
   el.append(h("div", { class: "page-head" }, h("div", null, h("h1", null, "⚙️ Farm setup"), h("p", { class: "sub" }, state.farm.name))),
-    h("div", { class: "chips", style: { marginBottom: "16px" } }, TABS.filter(([t]) => (t !== "activity" || isOwner()) && (t !== "phones" || isManager())).map(([t, l]) =>
-      h("a", { class: "chip" + (t === tab ? " on" : ""), href: `#/farm/${t}` }, l))));
+    h("nav", { class: "tabs list-tabs", "aria-label": "Parts of the farm setup" }, TABS.filter(([t]) => (t !== "activity" || isOwner()) && (t !== "phones" || isManager())).map(([t, l]) =>
+      h("a", { class: t === tab ? "on" : "", "aria-current": t === tab ? "page" : null, href: `#/farm/${t}` }, l))));
   if (tab === "locations") return go("housing"); // where the places used to be
   const body = h("div");
   el.append(body);

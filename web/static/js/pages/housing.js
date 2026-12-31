@@ -301,9 +301,9 @@ const cutWords = (p) => p.animals.filter((a) => a.asked > a.count).map((a) => `$
 // looks shows the farm in three dimensions and, when the farmer has a photo, on their own land.
 function looks(p, feet) {
   let i = 0;
-  const body = h("div", { class: "stack" }), chips = h("div", { class: "chips" });
+  const body = h("div", { class: "stack" }), chips = h("div", { class: "tabs list-tabs", role: "tablist", hidden: p.pieces.length < 2 });
   const draw = () => {
-    clear(chips).append(...(p.pieces.length > 1 ? p.pieces.map((x, n) => h("button", { type: "button", class: "chip" + (n === i ? " on" : ""), "aria-pressed": String(n === i), onclick: () => { i = n; draw(); } }, `Piece ${n + 1}`)) : []));
+    clear(chips).append(...(p.pieces.length > 1 ? p.pieces.map((x, n) => h("button", { type: "button", role: "tab", class: n === i ? "on" : "", "aria-selected": String(n === i), onclick: () => { i = n; draw(); } }, `Piece ${n + 1}`)) : []));
     clear(body).append(h("div", { class: "card" }, h("h2", null, "🧊 How it will look"), farm3d(p, i)), h("div", { class: "card" }, h("h2", null, "📷 See it on your own land"), farmPhoto(p, i, feet)));
   };
   draw();

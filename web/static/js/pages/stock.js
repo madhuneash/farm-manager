@@ -84,7 +84,7 @@ const sacks = ["bag", "bags", "sack", "sacks", "bale", "bales", "packet", "packe
 const kgPer = (it) => (isKg(it.unit) ? 1 : it.kg_per_unit || 0);
 const r2 = (v) => Math.round(v * 100) / 100;
 // qtyText keeps two decimals for small amounts: 0.25 kg is a day's feed for a few quails.
-const qtyText = (v) => (Math.abs(v) < 10 ? String(r2(v)) : n1(v));
+export const qtyText = (v) => (Math.abs(v) < 10 ? String(r2(v)) : n1(v));
 // amount is a quantity of an item, in kg whenever its weight is known.
 export const amount = (it, qty) => (kgPer(it) ? `${qtyText(qty * kgPer(it))} kg` : `${qtyText(qty)} ${it.unit}`);
 const dayAfter = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -106,9 +106,19 @@ async function eaters(it) {
   ];
 }
 
+// feedUsedModal logs feed given to one animal or flock: which feed, then how much.
+export async function feedUsedModal(type, r) {
+  const all = (await api.get(farmPath("/feed/track"))).feeds || [];
+  const feeds = all.filter((f) => !f.species_id || f.species_id === r.species_id), open = (f) => moveModal(f, "out", null, `${type}|${r.id}`);
+  if (feeds.length === 1) return open(feeds[0]);
+  const m = modal({ title: "Feed used", icon: "🌾", body: feeds.length
+    ? h("div", { class: "list" }, feeds.map((f) => h("button", { type: "button", class: "item", onclick: () => { m.close(); open(f); } }, h("span", { class: "ico" }, "🌾"), h("div", { class: "main-text" }, h("div", { class: "title" }, f.name), h("div", { class: "meta" }, `${amount(f, f.on_hand)} left`)))))
+    : h("p", { class: "muted" }, "No feed for this animal in stock yet. Add it under Feed first.") });
+}
+
 // moveModal logs a delivery or use, or changes one (mv). Something kept in bags is entered in kg or bags; use can
 // be for one group or animal, and for the days that were missed.
-function moveModal(it, dir, mv = null) {
+export function moveModal(it, dir, mv = null, whoId = "") {
   const out = dir === "out", bags = !isKg(it.unit), known = kgPer(it);
   let inKg = bags && out && (mv ? mv.kg > 0 : it.kind === "feed" && (known > 0 || sacks.includes(it.unit.trim().toLowerCase())));
   let who = [];
@@ -169,6 +179,7 @@ function moveModal(it, dir, mv = null) {
       if (of.length) whoSel.append(h("optgroup", { label: g }, of.map((x) => h("option", { value: x.id }, x.text))));
     }
     whoField.style.display = "";
+    if (whoId && list.some((x) => x.id === whoId)) { whoSel.value = whoId; sync(); }
   });
   const m = modal({ title: `${dir === "in" ? "Bought / received" : "Used"}: ${it.name}`, icon: dir === "in" ? "➕" : "➖", body: form });
   form.addEventListener("submit", async (e) => {

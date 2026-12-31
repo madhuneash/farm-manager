@@ -99,6 +99,12 @@ func (s *Server) getHousePlant(w http.ResponseWriter, r *http.Request, u account
 		return
 	}
 	out := map[string]any{"plant": h, "logs": logs}
+	if f.Role != "worker" {
+		if out["paid_labour"], err = s.Farms.PaidLabour(ctx, f.ID, "houseplant", id); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	if g, ok := catalog.GetHousePlant(h.PlantID); ok {
 		out["guide"] = g
 	} else if h.Care != nil {
@@ -115,6 +121,7 @@ func (s *Server) addHousePlantLog(w http.ResponseWriter, r *http.Request, u acco
 	in.HousePlantID = r.PathValue("id")
 	if f.Role == "worker" {
 		delete(in.Data, "cost_minor")
+		delete(in.Data, "price_minor")
 	}
 	l, err := s.Farms.AddHousePlantLog(r.Context(), f.ID, u.ID, f.Currency, in)
 	if err != nil {

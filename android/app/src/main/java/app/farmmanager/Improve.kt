@@ -162,10 +162,17 @@ private val spans = listOf(30, 90, 365)
 
 private fun spanName(n: Int) = when (n) { 30 -> t("30 days"); 90 -> t("90 days"); else -> t("1 year") }
 
+/** How far back to look. */
+@Composable
+private fun SpanTabs(m: AppModel, d: JSONObject) {
+    val parts = spans.map { Part("$it", spanName(it), emptyList<JSONObject>(), null) }
+    PartTabs("days", parts, parts.firstOrNull { it.id == "${d.optInt("days")}" } ?: parts[0]) { m.improveDays = it.toInt(); m.reload() }
+}
+
 private fun LazyListScope.earners(m: AppModel, d: JSONObject, species: String) {
     val cur = d.s("currency")
     item {
-        Segments(spans, d.optInt("days"), listOf(::spanName), { m.improveDays = it; m.reload() }, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        SpanTabs(m, d)
         if (d.optLong("loose_income") > 0) Panel { Text(t("%s of milk and egg money isn't counted for any animal, because no eggs or milk were logged.").format(money(d.optLong("loose_income"), cur)), fontSize = 13.sp, color = Muted) }
     }
     val list = d.rows("items").of(species)
@@ -257,7 +264,7 @@ private fun Insights(list: List<JSONObject>) = list.forEach { i ->
 
 private fun LazyListScope.deaths(m: AppModel, d: JSONObject) {
     item {
-        Segments(spans, d.optInt("days"), listOf(::spanName), { m.improveDays = it; m.reload() }, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        SpanTabs(m, d)
         Panel {
             LedgerLine(t("Died"), d.optInt("total").toString(), if (d.optInt("total") > 0) Bad else Good)
             LedgerLine(t("Kept in that time"), d.optInt("kept").toString(), strong = false)

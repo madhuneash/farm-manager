@@ -106,6 +106,7 @@ fun OfflineBadge(m: AppModel) {
 enum class Quick(val icon: String, val label: String, val group: String, val manager: Boolean = false) {
     Eggs("🥚", "Eggs collected", "Every day"), Milk("🥛", "Milk", "Every day"), Feed("🌾", "Feed used", "Every day"), Work("📝", "Log work", "Every day"), Say("🎤", "Say what you did", "Every day"), Order("📦", "Orders and dues", "Money", true), Wages("👷", "Workers and wages", "Money", true), Trees("🌳", "Trees died or replaced", "Every day"),
     Water("💧", "Water test", "Every day"), Note("📝", "A note", "Every day"), Reminder("🔔", "A reminder", "Planning"),
+    Labour("👷", "Labour", "Every day"), Cleaning("🧹", "Cleaning", "Every day"), Illness("🤒", "Disease seen", "Health"), VetVisit("🩺", "Vet visit", "Health"),
     Help("🩺", "Ask for help", "Health"), Treatment("💊", "Medicine or deworming", "Health"), Vaccines("💉", "Vaccines", "Health"), Weigh("⚖️", "Weight", "Health"), Condition("🏷️", "Sick or well", "Health"),
     Heat("💗", "Heat seen", "Breeding"), Mating("💞", "Mating / AI", "Breeding"), PregCheck("🩺", "Pregnancy check", "Breeding"), Birth("🍼", "A birth", "Breeding"),
     LostPregnancy("💔", "Lost pregnancy", "Breeding"), DryOff("🥛", "Stopped milking", "Breeding"), Candling("🔦", "Eggs checked by light", "Breeding"), Hatch("🐣", "Eggs hatched", "Breeding"),
@@ -155,14 +156,14 @@ private fun baseOptions(c: QuickContext): List<Quick> {
     val expecting = c.status == "served" || c.status == "pregnant"
     return when {
         c.subjectType == "plot" -> listOfNotNull(Quick.Work, Quick.Note, Quick.Trees.takeIf { c.trees }, Quick.Expense, Quick.Income, Quick.Website)
-        c.subjectType == "houseplant" -> listOf(Quick.Note, Quick.Expense, Quick.Income, Quick.Website)
+        c.subjectType == "houseplant" -> listOf(Quick.Work, Quick.Note, Quick.Expense, Quick.Income, Quick.Website)
         c.subjectType == "location" -> listOf(Quick.Expense, Quick.Note)
         c.plants -> listOf(Quick.NewPlant, Quick.Expense) // the page has the button for identifying one
         c.planning -> emptyList() // the planners are on the page, so + opens the reminder form
         c.feed -> listOf(Quick.Feed, Quick.FeedBought, Quick.NewStock)
         c.crops -> listOf(Quick.NewPlot, Quick.Expense, Quick.Income)
         c.subjectType == "animal" -> listOfNotNull(
-            Quick.Milk.takeIf { c.female && sp in dairy }, Quick.Note, Quick.Treatment, Quick.Vaccines.takeIf { sp !in litters }, Quick.Weigh, Quick.Condition,
+            Quick.Milk.takeIf { c.female && sp in dairy }, Quick.Feed, Quick.Labour, Quick.Cleaning, Quick.Note, Quick.Illness, Quick.VetVisit, Quick.Treatment, Quick.Vaccines.takeIf { sp !in litters }, Quick.Weigh, Quick.Condition,
             Quick.Heat.takeIf { dam && sp !in litters && c.status != "pregnant" }, Quick.Mating.takeIf { dam && c.status != "pregnant" }, Quick.PregCheck.takeIf { dam && expecting },
             Quick.Birth.takeIf { dam }, Quick.LostPregnancy.takeIf { dam && expecting }, Quick.DryOff.takeIf { dam && c.status == "lactating" },
             Quick.Move, Quick.Expense, Quick.Income, Quick.Sale, Quick.Website, Quick.Death, Quick.Slaughter, Quick.GivenAway,
@@ -170,16 +171,16 @@ private fun baseOptions(c: QuickContext): List<Quick> {
         c.subjectType == "batch" -> {
             val fish = sp !in poultry && sp !in mammals
             val eggs = c.status == "incubating"
-            listOfNotNull(Quick.Eggs.takeIf { sp in poultry && !eggs }, Quick.Candling.takeIf { eggs }, Quick.Hatch.takeIf { eggs }, Quick.Feed.takeIf { !eggs }, Quick.Water.takeIf { fish }, Quick.Note,
+            listOfNotNull(Quick.Eggs.takeIf { sp in poultry && !eggs }, Quick.Candling.takeIf { eggs }, Quick.Hatch.takeIf { eggs }, Quick.Feed.takeIf { !eggs }, Quick.Water.takeIf { fish }, Quick.Labour, Quick.Cleaning, Quick.Note, Quick.Illness.takeIf { !eggs }, Quick.VetVisit.takeIf { !eggs },
                 Quick.Treatment, Quick.Vaccines.takeIf { !fish && !eggs && sp !in litters }, Quick.Weigh.takeIf { !eggs }, Quick.KeepBreeder.takeIf { !fish && !eggs }, Quick.AddMore, Quick.Stage, Quick.Move, Quick.Split, Quick.Expense, Quick.Income, Quick.Website.takeIf { !eggs }, Quick.Sale, Quick.Death, Quick.Cull)
         }
         sp == null -> listOf(Quick.Say, Quick.Eggs, Quick.Milk, Quick.Feed, Quick.Water, Quick.Treatment, Quick.Vaccines, Quick.Weigh, Quick.Condition,
             Quick.Heat, Quick.Mating, Quick.PregCheck, Quick.Birth, Quick.Hatch, Quick.PlanBreeding, Quick.Move, Quick.FeedBought, Quick.Expense, Quick.Income, Quick.Order, Quick.Wages, Quick.Sale, Quick.Website, Quick.Death,
             Quick.NewAnimal, Quick.NewBatch, Quick.Breeder, Quick.NewFish, Quick.NewHive, Quick.NewPlot, Quick.NewPlant, Quick.NewStock, Quick.NewPlace, Quick.PlanFarm, Quick.NewCompost, Quick.NewFodder)
-        sp in poultry -> listOf(Quick.Eggs, Quick.Feed, Quick.Treatment, Quick.Vaccines, Quick.Weigh, Quick.Hatch, Quick.PlanBreeding, Quick.Move, Quick.Sale, Quick.Death, Quick.Cull, Quick.NewBatch, Quick.Breeder, Quick.NewPlace)
-        sp in mammals -> listOfNotNull(Quick.Milk.takeIf { sp in dairy }, Quick.Feed, Quick.Treatment, Quick.Vaccines.takeIf { sp !in litters }, Quick.Weigh, Quick.Condition,
+        sp in poultry -> listOf(Quick.Eggs, Quick.Feed, Quick.Labour, Quick.Cleaning, Quick.Illness, Quick.VetVisit, Quick.Treatment, Quick.Vaccines, Quick.Weigh, Quick.Hatch, Quick.PlanBreeding, Quick.Move, Quick.Sale, Quick.Death, Quick.Cull, Quick.NewBatch, Quick.Breeder, Quick.NewPlace)
+        sp in mammals -> listOfNotNull(Quick.Milk.takeIf { sp in dairy }, Quick.Feed, Quick.Labour, Quick.Cleaning, Quick.Illness, Quick.VetVisit, Quick.Treatment, Quick.Vaccines.takeIf { sp !in litters }, Quick.Weigh, Quick.Condition,
             Quick.Heat.takeIf { sp !in litters }, Quick.Mating, Quick.PregCheck, Quick.Birth, Quick.PlanBreeding.takeIf { sp in setOf("rabbit", "goat", "sheep", "pig") }, Quick.Move, Quick.Sale, Quick.Death, Quick.NewAnimal, Quick.NewBatch.takeIf { sp in litters }, Quick.NewPlace)
-        else -> listOf(Quick.Water, Quick.Feed, Quick.Treatment, Quick.Weigh, Quick.Move, Quick.Sale, Quick.Death, Quick.NewFish, Quick.NewPlace) // fish
+        else -> listOf(Quick.Water, Quick.Feed, Quick.Labour, Quick.Cleaning, Quick.Illness, Quick.VetVisit, Quick.Treatment, Quick.Weigh, Quick.Move, Quick.Sale, Quick.Death, Quick.NewFish, Quick.NewPlace) // fish
     }
 }
 
@@ -233,7 +234,7 @@ fun QuickAdd(m: AppModel, c: QuickContext, start: Quick? = null, close: () -> Un
     if (k == Quick.PlanBreeding) { LaunchedEffect(Unit) { close(); m.open(Page.Breeding) }; return }
     if (k == Quick.PlanFarm) { LaunchedEffect(Unit) { close(); m.newPlan(); m.open(Page.Planner()) }; return }
     if (k == Quick.NewHive) return NewHiveForm(m, close = close)
-    if (k == Quick.Work) return PlotWorkForm(m, close = close)
+    if (k == Quick.Work) return if (c.subjectType == "houseplant") PlantWorkForm(m, close = close) else PlotWorkForm(m, close = close)
     if (k == Quick.Trees) return TreeForm(m, "died", close = close)
     if (k == Quick.Expense || k == Quick.Income) return MoneyForm(m, c, k == Quick.Income, close)
     if (k == Quick.NewPlot) return PlotDialog(m, close)

@@ -102,7 +102,7 @@ export async function moneyPage(el) {
       const rows = entries.filter((e) => !kind || e.kind === kind), kept = rows.filter((e) => !e.voided_at);
       const sum = kept.reduce((n, e) => n + (e.kind === "income" ? e.amount_minor : -e.amount_minor), 0);
       clear(list).append(h("div", { class: "row between" }, h("h2", { style: { margin: 0 } }, `📒 Transactions (${kept.length})`), h("b", { class: sum < 0 ? "neg" : "pos" }, (sum < 0 ? "−" : "+") + fmt(Math.abs(sum)))),
-        h("div", { class: "tabs list-tabs", role: "tablist", style: { margin: "12px 0" } }, [["", "All"], ["income", "Income"], ["running", "Running costs"], ["setup", "One-time costs"]].map(([k, l]) =>
+        h("div", { class: "tabs list-tabs", role: "tablist", style: { marginTop: "8px" } }, [["", "All"], ["income", "Income"], ["running", "Running costs"], ["setup", "One-time costs"]].map(([k, l]) =>
           h("button", { type: "button", role: "tab", class: k === kind ? "on" : "", "aria-selected": String(k === kind), onclick: () => { kind = k; drawEntries(); } }, l, " ", h("span", { class: "n" }, String(entries.filter((e) => !e.voided_at && (!k || e.kind === k)).length))))),
         kind || !kept.some((e) => e.kind === "setup") ? "" : h("p", { class: "hint" }, "One-time costs, such as buying animals or building sheds, are in this list but not in Profit."),
         rows.length ? h("div", { class: "table-wrap" }, h("table", null,

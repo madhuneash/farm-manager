@@ -117,7 +117,7 @@ fun PickChip(selected: Boolean, onClick: () -> Unit, label: @Composable () -> Un
     Box(modifier.minimumInteractiveComponentSize().widthIn(min = 48.dp).heightIn(min = 36.dp).clip(RoundedCornerShape(50))
         .background(if (selected) Palette.Platinum else Look.card)
         .border(1.dp, if (selected) Palette.EdgeBright else Palette.Edge, RoundedCornerShape(50))
-        .selectable(selected, role = Role.Tab) { haptic(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick); form?.touched = true; onClick() }
+        .selectable(selected, role = Role.Tab) { haptic(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick); form.touch(); onClick() }
         .padding(horizontal = 14.dp, vertical = 7.dp), Alignment.Center) {
         CompositionLocalProvider(LocalContentColor provides ink, LocalTextStyle provides MaterialTheme.typography.labelLarge.copy(color = ink)) { label() }
     }

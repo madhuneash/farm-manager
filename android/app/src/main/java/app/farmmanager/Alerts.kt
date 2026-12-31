@@ -163,9 +163,8 @@ fun AlertsScreen(m: AppModel, first: AlertPart, tapped: String = "") {
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 90.dp)) {
         item {
-            ChipRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                AlertPart.entries.forEach { p -> PickChip(part == p, { part = p }, label = { ChipText(p.icon + " " + t(p.short) + " " + count(p)) }) }
-            }
+            val parts = AlertPart.entries.map { Part(it.name, it.short, emptyList<JSONObject>(), count(it)) }
+            PartTabs("alerts", parts, parts.first { it.id == part.name }) { part = AlertPart.valueOf(it) }
         }
         when (part) {
             AlertPart.Disease -> {

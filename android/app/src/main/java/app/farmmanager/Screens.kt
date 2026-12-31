@@ -188,7 +188,7 @@ fun MainScreen(m: AppModel) {
     BackHandler(enabled = !Ui.selecting && m.page == null && m.tab != Tab.Today) { m.openTab(Tab.Today) }
     LaunchedEffect(m.page, m.tab, m.species, m.cropsView, m.feedView) { Ui.clearSelection() }
     // A new screen starts with the large title showing, wherever the last one was scrolled to.
-    LaunchedEffect(pageKey(m)) { bar.state.heightOffset = 0f; bar.state.contentOffset = 0f }
+    LaunchedEffect(pageKey(m)) { Ui.typed = false; bar.state.heightOffset = 0f; bar.state.contentOffset = 0f }
     // What was said stays in the bell, already read; problems stay there unread.
     LaunchedEffect(m.message) { m.message?.let { Notices.post("✅", it, read = true); snack.showSnackbar(it); m.message = null } }
     // The pairing form shows its own errors.
@@ -233,7 +233,7 @@ fun MainScreen(m: AppModel) {
                         // Each new page glides in; the old one is gone at once, so no screen draws with another page's data.
                         val page = m.page
                         if (page == null) TabPages(m) else key(page.toString()) {
-                            Box(Modifier.fillMaxSize().enterMotion().testTag("page")) {
+                            Box(Modifier.fillMaxSize().enterMotion().testTag("page")) { SwipeTabs(m) {
                                 when (page) {
                                     is Page.Settings -> SettingsScreen(m)
                                     is Page.ShopOrder -> ShopOrderScreen(m)
@@ -260,7 +260,7 @@ fun MainScreen(m: AppModel) {
                                     is Page.Ask -> AskScreen(m)
                                     is Page.Alerts -> key(page) { AlertsScreen(m, page.part, page.first) }
                                 }
-                            }
+                            } }
                         }
                     }
                 }
@@ -285,14 +285,14 @@ private fun TabPages(m: AppModel) {
         }
     }
     HorizontalPager(pager, Modifier.fillMaxSize(), key = { Tab.entries[it].name }) { i ->
-        when (Tab.entries[i]) {
+        SwipeTabs(m) { when (Tab.entries[i]) {
             Tab.Today -> TodayScreen(m)
             Tab.Animals -> AnimalsScreen(m)
             Tab.Feed -> FeedTabScreen(m)
             Tab.Crops -> CropsScreen(m)
             Tab.Planning -> PlanningScreen(m)
             Tab.Shop -> ShopScreen(m)
-        }
+        } }
     }
 }
 

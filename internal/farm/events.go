@@ -38,11 +38,13 @@ var (
 		"heat": true, "service": true, "preg_check": true, "birth": true, "abortion": true, "dry_off": true,
 		"move": true, "treatment": true, "vaccination": true, "deworming": true, "weigh": true, "production": true,
 		"status": true, "death": true, "sale": true, "slaughter": true, "given_away": true, "removed": true, "note": true,
+		"labour": true, "illness": true, "vet_visit": true, "cleaning": true,
 	}
 	batchEventTypes = map[string]bool{
 		"stock": true, "hatch": true, "candling": true, "death": true, "cull": true, "sale": true, "harvest": true,
 		"move": true, "stage": true, "production": true, "sample": true, "weigh": true, "treatment": true,
 		"vaccination": true, "deworming": true, "split": true, "promote": true, "close": true, "removed": true, "note": true,
+		"labour": true, "illness": true, "vet_visit": true, "cleaning": true,
 	}
 	locationEventTypes = map[string]bool{"note": true, "cleaning": true, "repair": true}
 )
@@ -334,7 +336,12 @@ func (a *applier) animal() error {
 	case "move":
 		return a.move("animals", an.ID, an.LocationID)
 	case "treatment", "vaccination", "deworming":
-		return a.withdrawal()
+		if err := a.withdrawal(); err != nil {
+			return err
+		}
+		return a.work()
+	case "labour", "illness", "vet_visit", "cleaning":
+		return a.work()
 	case "weigh":
 		if a.num("weight_kg") <= 0 {
 			return Invalid("enter the weight in kg")
@@ -561,7 +568,12 @@ func (a *applier) batch() error {
 		}
 		a.e.Data["est_biomass_kg"] = round1(a.num("avg_weight_g") * float64(b.LiveCount) / 1000)
 	case "treatment", "vaccination", "deworming":
-		return a.withdrawal()
+		if err := a.withdrawal(); err != nil {
+			return err
+		}
+		return a.work()
+	case "labour", "illness", "vet_visit", "cleaning":
+		return a.work()
 	case "split":
 		n, err := a.count("count")
 		if err != nil || n == 0 || n >= b.LiveCount {

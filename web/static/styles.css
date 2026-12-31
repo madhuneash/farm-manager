@@ -539,9 +539,6 @@ body:has(.auth:not(.sign-in)) :is(.walker, .peck, .pond) { visibility: hidden; }
 .strip a:focus-visible { outline-offset: -3px; }
 .strip .n { min-width: 1.6em; padding: 1px 6px; border-radius: 999px; background: var(--primary); color: var(--primary-ink); font-size: .78em; text-align: center; }
 #strip:empty { display: none; }
-.list-tabs button { white-space: nowrap; flex: 1 0 auto; }
-.list-tabs .n { display: inline-block; min-width: 1.6em; padding: 1px 6px; margin-left: 3px; border-radius: 999px; background: var(--bg-card-solid); color: var(--text); font-size: .82em; }
-.list-tabs .on .n { background: var(--bg-soft); }
 
 /* ---------- Modal, toast, FAB ---------- */
 .modal-back { position: fixed; inset: 0; z-index: 50; background: rgba(8, 18, 12, .66); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: grid; place-items: center; padding: 16px; animation: dim .2s both; }
@@ -692,6 +689,17 @@ body:has(.auth:not(.sign-in)) :is(.walker, .peck, .pond) { visibility: hidden; }
 .parts > .tabs button.on { background: transparent; box-shadow: none; font-weight: 800; border-bottom-color: var(--primary); }
 .parts > .tabs button:focus-visible { outline-offset: -3px; }
 @media (max-width: 860px) { .tabs.slide { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .tabs.slide::-webkit-scrollbar { display: none; } .tabs.slide button { flex: none; } }
+/* the parts of a list: one row, slimmer than the pages of the section above it, that slides sideways */
+.tabs.list-tabs { gap: 2px; padding: 0 4px; margin-bottom: 14px; background: var(--bg-card-solid); border-radius: 12px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.tabs.list-tabs::-webkit-scrollbar { display: none; }
+.tabs.list-tabs :is(button, a) { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 40px; padding: 2px 10px 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent;
+  color: var(--text-soft); font-size: .86rem; font-weight: 600; white-space: nowrap; text-decoration: none; }
+.tabs.list-tabs :is(button, a):hover { color: var(--text); }
+.tabs.list-tabs :is(button, a).on { background: transparent; box-shadow: none; color: var(--text); font-weight: 800; border-bottom-color: var(--primary); }
+.tabs.list-tabs :is(button, a):focus-visible { outline-offset: -3px; }
+.tabs.list-tabs .n { font-size: .92em; font-weight: 600; color: var(--text-soft); }
+.tabs.list-tabs[hidden] { display: none; }
+@media (max-width: 860px) { .tabs.list-tabs :is(button, a) { min-height: 44px; } }
 .pot-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .pot-card {
   display: flex; flex-direction: column; align-items: center; text-align: center; padding: 12px 10px 14px;

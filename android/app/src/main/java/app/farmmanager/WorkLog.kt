@@ -55,8 +55,10 @@ internal fun workMonths(kind: String, rows: List<JSONObject>, now: YearMonth = Y
     val units = rows.map { it.optJSONObject("data")?.optString("unit").orEmpty().ifEmpty { "kg" } }.toSet()
     val (unit, of) = when {
         kind == "harvest" && units.size == 1 && "kg" !in units -> units.first() to { l: JSONObject -> n(l, "qty") }
-        kind == "harvest" || kind == "fertilizer" && rows.any { kg(it) > 0 } -> "kg" to kg
-        kind == "labour" && rows.any { cost(it) > 0 } -> "money" to cost
+        kind == "harvest" || kind in setOf("fertilizer", "feed") && rows.any { kg(it) > 0 } -> "kg" to kg
+        kind == "milk" -> "litres" to { l: JSONObject -> n(l, "qty") }
+        kind == "eggs" -> "eggs" to { l: JSONObject -> n(l, "qty") }
+        kind in setOf("labour", "vet_visit", "medicine", "vaccination") && rows.any { cost(it) > 0 } -> "money" to cost
         kind == "watering" && rows.any { litres(it) > 0 } -> "litres" to litres
         else -> "times" to { _: JSONObject -> 1.0 }
     }

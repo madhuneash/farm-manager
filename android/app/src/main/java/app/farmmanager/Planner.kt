@@ -197,7 +197,11 @@ private fun PlanResult(m: AppModel, p: JSONObject) {
                 }
                 if (p.optBoolean("assumed")) Text(t("Some of the land's shape is a guess. Give all its sides for a better plan."), fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
             }
-            if (pieces.size > 1) Panel(t("Which piece to look at")) { ChipRow { pieces.indices.forEach { i -> PickChip(shown == i, { shown = i }, label = { ChipText(t("Piece %d").format(i + 1)) }) } } }
+            if (pieces.size > 1) {
+                SectionHead(t("Which piece to look at"))
+                val parts = pieces.indices.map { Part("$it", t("Piece %d").format(it + 1), pieces, null) }
+                PartTabs("pieces", parts, parts[shown.coerceIn(parts.indices)]) { shown = it.toInt() }
+            }
             Panel("🧊 " + t("How it will look")) { Farm3D(model) }
             Panel("📷 " + t("See it on your own land")) { FarmOnPhoto(m, model, feet) }
             Panel(t("What is where")) {

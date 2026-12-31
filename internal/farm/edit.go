@@ -74,7 +74,7 @@ func (s *Store) EditEvent(ctx context.Context, farmID, userID, currency, id stri
 		if e.VoidedAt != nil {
 			return Invalid("this entry was deleted")
 		}
-		oldDate, oldCount, oldPrice := e.Date, num(e.Data, "count"), num(e.Data, "price_minor")
+		oldDate, oldCount, oldPrice, oldCost := e.Date, num(e.Data, "count"), num(e.Data, "price_minor"), num(e.Data, "cost_minor")
 		oldAvg := num(e.Data, "avg_weight_g")
 		if e.Date, err = ed.date(e.Date, s.today()); err != nil {
 			return err
@@ -153,6 +153,16 @@ func (s *Store) EditEvent(ctx context.Context, farmID, userID, currency, id stri
 				delete(undo, "money_id")
 			}
 			if err := a.income(cat, e.SubjectType, e.SubjectID, desc); err != nil {
+				return err
+			}
+		} else if num(e.Data, "cost_minor") != oldCost {
+			if moneyID != "" {
+				if _, err := tx.ExecContext(ctx, `UPDATE money_entries SET voided_at=?, void_reason='entry corrected' WHERE id=? AND farm_id=? AND voided_at IS NULL`, s.stamp(), moneyID, farmID); err != nil {
+					return err
+				}
+				delete(undo, "money_id")
+			}
+			if err := a.work(); err != nil {
 				return err
 			}
 		} else if moneyID != "" && e.Date != oldDate {
@@ -484,9 +494,11 @@ func (s *Store) editLogMoney(ctx context.Context, tx *sql.Tx, farmID, userID, cu
 		if kind != "houseplant" {
 			return nil
 		}
-		m.Category = "pots_soil"
-		if typ == "feed" {
-			m.Category = "fertilizer"
+		if m.Category = plantCost(typ); m.Category == "" {
+			m.Category = "pots_soil"
+		}
+		if typ == "harvest" {
+			m.Kind, m.Category, m.AmountMinor = "income", "plant_sale", int64(num(data, "price_minor"))
 		}
 	}
 	if kind == "store" {

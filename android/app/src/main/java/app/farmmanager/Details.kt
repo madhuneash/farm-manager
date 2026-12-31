@@ -139,33 +139,6 @@ private fun MoneyButtons(m: AppModel) = ButtonRow(Modifier.padding(top = 8.dp)) 
     AddHere(m, Quick.Expense); AddHere(m, Quick.Income)
 }
 
-/** The Health tab: medicine, weight and how it is, with their buttons above the record. */
-private fun LazyListScope.healthSection(m: AppModel, events: List<JSONObject>, group: Boolean) {
-    if (quickContext(m) != null) item {
-        ButtonRow(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-            AddHere(m, Quick.Treatment); AddHere(m, Quick.Weigh); if (!group) AddHere(m, Quick.Condition)
-        }
-    }
-    historySection(m, events.filter { it.s("type") in healthTypes }, t("No treatments or vaccinations recorded."))
-}
-
-/** History: each event, tap to see all of it. */
-private fun LazyListScope.historySection(m: AppModel, events: List<JSONObject>, empty: String) {
-    item { ListHead(t("History") + " (${events.size})", if (events.isEmpty()) empty else null); if (events.isNotEmpty()) Column(Modifier.padding(horizontal = 16.dp)) { HoldHint(m) } }
-    items(events.take(200), key = { it.s("id") }) { e -> EventRow(m, e) }
-}
-
-@Composable
-private fun EventRow(m: AppModel, e: JSONObject) {
-    val (title, detail) = describeEvent(e)
-    LogRow(m, "event", e, title) {
-        Text("${shortDay(e.s("date"))} · $title", fontWeight = FontWeight.Bold)
-        if (detail.isNotEmpty()) Text(detail, fontSize = 13.sp, color = Muted, maxLines = 2)
-    }
-}
-
-private val healthTypes = setOf("treatment", "vaccination", "deworming", "vet_visit", "illness", "death")
-
 // ---------------------------------------------------------------- one animal
 
 @Composable
@@ -187,7 +160,7 @@ fun AnimalDetail(m: AppModel) {
             if (left) PastBanner(m, a.s("status"), events, callName(a))
             if (wd.isNotEmpty() && !left) Panel(t("⚠️ Withdrawal periods")) { wd.forEach { Text("No ${it.s("product")} until ${shortDay(it.s("until"))} (${it.s("reason")})") } }
             if (!left) SoldWaiting(m, "animal", a.s("id"))
-            val names = listOf("Overview", "Health", "Family", "Money", "History", notesTab(m))
+            val names = listOf("Overview", "Work log", "Health", "Family", "Money", notesTab(m))
             Sections(names, names.first { it.startsWith(section) }) { section = it.substringBefore(" (") }
         }
         when (section) {
@@ -221,8 +194,11 @@ fun AnimalDetail(m: AppModel) {
                     }
                 }
             }
-            "History" -> historySection(m, events, t("Nothing recorded yet."))
-            "Health" -> { if (here) item { HelpPanel(m, "animal", a.s("id"), subject.label) }; vaccineSection(m, "animal", a); healthSection(m, events, false) }
+            "Work log" -> animalWork(m, "animal", a, events)
+            "Health" -> {
+                if (here) item { HelpPanel(m, "animal", a.s("id"), subject.label); ButtonRow(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { AddHere(m, Quick.Condition) } }
+                vaccineSection(m, "animal", a)
+            }
             else -> item {
                 if (here) { NotesPanel(m, subject, ifAny = true); GrowthPanel(m, a.s("id")) }
                 val milkDays = dailyTotals(events, "milk", LocalDate.now())
@@ -276,15 +252,15 @@ fun BatchDetail(m: AppModel) {
             Header(speciesIcon(b.s("species_id")), callName(b), listOf(b.s("tag").takeIf { b.s("name").isNotEmpty() }.orEmpty(), t("%d alive").format(b.optInt("live_count")) + " · " + t(b.s("stage").replace('_', ' '))), { edit = true }, m, "batch" to b.s("id"), unnamed = b.s("name").isEmpty())
             if (b.s("status") == "active") SoldWaiting(m, "batch", b.s("id"))
             if (b.s("status") != "active") PastBanner(m, b.s("status"), events, callName(b))
-            val names = listOf("Overview", "Health", "Family", "Money", "History", notesTab(m))
+            val names = listOf("Overview", "Work log", "Health", "Family", "Money", notesTab(m))
             Sections(names, names.first { it.startsWith(section) }) { section = it.substringBefore(" (") }
         }
         when (section) {
             "Notes" -> { if (here) item { NotesPanel(m, subject) }; writtenSection(m, subject, b.s("notes")) }
             "Family" -> familySection(m, "batch", b, d.optJSONObject("family"))
             "Money" -> moneySection(m, d.optJSONObject("money"), m.detailMoney)
-            "History" -> historySection(m, events, t("Nothing recorded yet."))
-            "Health" -> { if (here) item { HelpPanel(m, "batch", b.s("id"), subject.label) }; if (!isFish(b.s("species_id"))) vaccineSection(m, "batch", b); healthSection(m, events, true) }
+            "Work log" -> animalWork(m, "batch", b, events)
+            "Health" -> { if (here) item { HelpPanel(m, "batch", b.s("id"), subject.label) }; if (!isFish(b.s("species_id"))) vaccineSection(m, "batch", b) }
             else -> item {
                 if (here) { NotesPanel(m, subject, ifAny = true); GrowthPanel(m, b.s("id")) }
                 val eggDays = dailyTotals(events, "eggs", LocalDate.now())
@@ -346,20 +322,12 @@ fun PlantDetail(m: AppModel) {
                     GhostButton({ m.plantLog(p.getString("id"), "feed", "🧪 $name fed") }) { ButtonText(t("🧪 Fed")) }
                 }
             }
-            val names = listOf("Care", "History", "Details", notesTab(m))
+            val names = listOf("Care", "Work log", "Details", notesTab(m))
             Sections(names, names.first { it.startsWith(section) }) { section = it.substringBefore(" (") }
         }
         when (section) {
             "Notes" -> { item { NotesPanel(m, NoteSubject("houseplant", p.s("id"), name)) }; writtenSection(m, NoteSubject("houseplant", p.s("id"), name), p.s("notes")) }
-            "History" -> {
-                item { Panel(t("History") + " (${logs.size})") { if (logs.isEmpty()) Text(t("Nothing logged yet."), color = Muted) else HoldHint(m) } }
-                items(logs.take(200), key = { it.s("id") }) { l ->
-                    LogRow(m, "houseplant", l, plantLogName(l.s("type"))) {
-                        Text("${shortDay(l.s("date"))} · ${plantLogName(l.s("type"))}", fontWeight = FontWeight.Bold)
-                        if (l.s("notes").isNotEmpty()) Text(l.s("notes"), fontSize = 13.sp, color = Muted)
-                    }
-                }
-            }
+            "Work log" -> plantWork(m, p, logs)
             "Details" -> item {
                 Panel(t("Details")) {
                     Field(t("Code"), p.s("code"))
@@ -428,11 +396,6 @@ fun PlantDetail(m: AppModel) {
         changed.keys().forEach { k -> whole.put(k, if (k == "pot_cm") changed.optString(k).toDoubleOrNull() ?: 0.0 else changed.get(k)) }
         m.savePlant(p.getString("id"), whole)
     }
-}
-
-private fun plantLogName(t: String) = when (t) {
-    "water" -> "💧 Watered"; "feed" -> "🧪 Fed"; "repot" -> "🪴 Repotted"; "prune" -> "✂️ Pruned"; "pest" -> "🐛 Pest treatment"; "note" -> "📝 Note"
-    else -> t.replace('_', ' ').replaceFirstChar { it.uppercase() }
 }
 
 // ---------------------------------------------------------------- one crop plot
@@ -517,7 +480,7 @@ fun PlotDetail(m: AppModel) {
             "Work log" -> {
                 val parts = workParts(logs, spent)
                 val part = parts.shown("work")
-                item { PartTabs("work", parts, part, slide = true) }
+                item { PartTabs("work", parts, part) }
                 item { Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                     GhostButton({ work = if (part.id in listOf("all", "trees")) "harvest" else part.id }, Modifier.fillMaxWidth()) { ButtonText("＋ " + t("Log work")) }
                     if (part.rows.isNotEmpty()) HoldHint(m)

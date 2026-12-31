@@ -65,6 +65,7 @@ internal fun SlideRow(open: String, gap: Int, content: @Composable RowScope.(Mod
 @Composable
 internal fun Sections(names: List<String>, selected: String, pick: (String) -> Unit) {
     val haptic = rememberHaptic()
+    SwipesAlong(names.map { it.substringBefore(" (") }, selected.substringBefore(" ("), parts = true, pick)
     SlideRow(selected.substringBefore(" ("), 4) { mark ->
         names.forEach { n ->
             val on = n == selected

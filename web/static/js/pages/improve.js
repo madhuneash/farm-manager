@@ -22,9 +22,9 @@ const act = (text, fn, done, kind = "") => { const b = h("button", { class: "btn
 
 const only = (list) => { const sp = query().get("species"); return sp ? list.filter((x) => x.species_id === sp) : list; };
 const forKind = () => { const sp = query().get("species"); return sp ? ` · ${species(sp).name}` : ""; };
-const spans = (path, on) => h("div", { class: "chips", style: { marginBottom: "14px" } }, [[30, "30 days"], [90, "90 days"], [365, "1 year"]].map(([n, name]) => {
+const spans = (path, on) => h("nav", { class: "tabs list-tabs", "aria-label": "How far back" }, [[30, "30 days"], [90, "90 days"], [365, "1 year"]].map(([n, name]) => {
   const q = query(); q.set("days", n);
-  return h("a", { class: "chip" + (n === on ? " on" : ""), href: `#/${path}?${q}` }, name);
+  return h("a", { class: n === on ? "on" : "", "aria-current": n === on ? "true" : null, href: `#/${path}?${q}` }, name);
 }));
 
 const SIGNAL = { eggs: "🥚 Eggs", milk: "🥛 Milk", feed: "🌾 Feed" };

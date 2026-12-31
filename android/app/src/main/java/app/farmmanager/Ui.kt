@@ -56,6 +56,9 @@ internal object Ui {
     /** The one swiped row that is showing its button; opening another closes it. */
     var openRow by mutableStateOf<Any?>(null)
 
+    /** Something was typed or picked on the open page itself, so a stray swipe must not leave it. Forms ask for themselves. */
+    var typed = false
+
     // ---- Undo: a row is hidden at once, and the change is only made once the Undo bar goes without a tap
     val hidden = mutableStateListOf<String>()
     var snack: SnackbarHostState? = null

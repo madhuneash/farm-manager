@@ -3,6 +3,7 @@
 import { api, ApiError, flushOutbox, outboxCount } from "./api.js";
 import { h, clear, toast, modal, tools, strip, formTouched, confirmLeave, closeModals } from "./ui.js";
 import { initScene, cycleTheme, getThemeChoice, getLook, applyLook } from "./scene.js";
+import { initSwipe } from "./swipe.js";
 import { state, loadMeta, loadMe, openFarm, savedFarmId, farmPath, isManager, isOwner, enabledSpecies, species } from "./state.js";
 
 // Pages load when they're first opened. [page] gives a function that loads its file and calls one of its functions.
@@ -123,6 +124,7 @@ export function rerender() { render(); }
 
 async function boot() {
   initScene();
+  initSwipe();
   registerServiceWorker();
   let at = location.hash;
   window.addEventListener("hashchange", async () => {

@@ -314,7 +314,16 @@ func (s *Server) getAnimal(w http.ResponseWriter, r *http.Request, u account.Use
 		s.fail(w, r, err)
 		return
 	}
-	out := map[string]any{"family": family, "animal": a, "species": sp, "events": events, "withdrawals": withdrawals,
+	came := a.CreatedAt
+	if len(came) >= 10 {
+		came = came[:10]
+	}
+	fed, err := s.Farms.FeedGiven(ctx, f.ID, "animal", a.ID, a.SpeciesID, came)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := map[string]any{"feed_given": fed, "family": family, "animal": a, "species": sp, "events": events, "withdrawals": withdrawals,
 		"tree": tree, "offspring": kids, "performance": perf}
 	if f.Role != "worker" {
 		heads := 0
@@ -327,6 +336,10 @@ func (s *Server) getAnimal(w http.ResponseWriter, r *http.Request, u account.Use
 			return
 		}
 		out["money"] = m
+		if out["paid_labour"], err = s.Farms.PaidLabour(ctx, f.ID, "animal", a.ID); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	writeJSON(w, 200, out)
 }
@@ -422,7 +435,12 @@ func (s *Server) getBatch(w http.ResponseWriter, r *http.Request, u account.User
 		s.fail(w, r, err)
 		return
 	}
-	out := map[string]any{"family": family, "batch": b, "species": sp, "events": events, "withdrawals": withdrawals,
+	fed, err := s.Farms.FeedGiven(ctx, f.ID, "batch", b.ID, b.SpeciesID, b.StartDate)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := map[string]any{"feed_given": fed, "family": family, "batch": b, "species": sp, "events": events, "withdrawals": withdrawals,
 		"stats": map[string]any{"added": added, "lost": lost}}
 	if added > 0 {
 		out["stats"].(map[string]any)["survival_pct"] = float64(int(float64(added-lost)*1000/float64(added))) / 10
@@ -438,6 +456,10 @@ func (s *Server) getBatch(w http.ResponseWriter, r *http.Request, u account.User
 			return
 		}
 		out["money"] = m
+		if out["paid_labour"], err = s.Farms.PaidLabour(ctx, f.ID, "batch", b.ID); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	writeJSON(w, 200, out)
 }
@@ -485,6 +507,9 @@ func (s *Server) recordEvent(w http.ResponseWriter, r *http.Request, u account.U
 	}
 	if f.Role == "worker" && (in.Type == "sale" || in.Type == "harvest" || in.Type == "slaughter") {
 		delete(in.Data, "price_minor") // workers record the sale; managers add the money
+	}
+	if f.Role == "worker" {
+		delete(in.Data, "cost_minor")
 	}
 	res, err := s.Farms.RecordEvent(r.Context(), f.ID, u.ID, f.Currency, in)
 	if err != nil {

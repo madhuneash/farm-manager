@@ -1,5 +1,17 @@
 # Changes
 
+## Unreleased
+
+- **A work log for every animal, flock and house plant:** it takes the place of History and is split like a plot's. Animals and flocks have
+  Feed, Vaccination, Disease and Labour, then Milk, Eggs, Medicine, Weight, Vet visits, Cleaning, Breeding and Changes as they are used.
+  House plants have Watering, Fertilizer, Labour and Harvest, then Repotting, Pruning and Pest spraying. Each tab has its own button to
+  add an entry, and most show the last six months. What labour, a vet or a medicine cost is saved in Money for that animal, flock or plant.
+- **Slim tabs inside a page too:** what splits a list, such as All, Income, Running costs and One-time costs in Money, is one slim row of
+  tabs with how many are in each, not separate buttons. The same for alerts, vaccines, past trees, time spans and farm setup.
+- **Swipe between tabs:** swipe left or right to go to the next or the previous tab, first inside the page and then along its section. A
+  short swipe on a row still shows its own button. Pages where you have typed something don't move. On the phone, and on the web pages
+  with a touch screen.
+
 ## 1.1.0
 
 Released on 31 December 2026.

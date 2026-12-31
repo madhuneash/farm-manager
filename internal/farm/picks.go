@@ -28,6 +28,8 @@ var ownPicks = []struct {
 	{"used_on", false, `SELECT '', CASE WHEN name IN ('', code) THEN code || ' ' || crop_name ELSE name END, created_at FROM plots WHERE farm_id=?`},
 	{"purpose", false, `SELECT '', purpose, created_at FROM batches WHERE farm_id=?`},
 	{"death_cause", false, `SELECT '', json_extract(data,'$.cause'), created_at FROM events WHERE farm_id=? AND type='death' AND voided_at IS NULL`},
+	{"illness:", false, `SELECT COALESCE(a.species_id,b.species_id,''), json_extract(e.data,'$.illness'), e.created_at FROM events e LEFT JOIN animals a ON a.id=e.subject_id LEFT JOIN batches b ON b.id=e.subject_id
+		WHERE e.farm_id=? AND e.type='illness' AND e.voided_at IS NULL`},
 	{"cull_reason", false, `SELECT '', json_extract(data,'$.cause'), created_at FROM events WHERE farm_id=? AND type='cull' AND voided_at IS NULL`},
 	{"dose", false, `SELECT '', json_extract(data,'$.dose'), created_at FROM events WHERE farm_id=? AND voided_at IS NULL`},
 	{"sire_note", false, `SELECT '', json_extract(data,'$.sire_note'), created_at FROM events WHERE farm_id=? AND voided_at IS NULL`},

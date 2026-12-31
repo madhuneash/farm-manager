@@ -1,16 +1,16 @@
 // Animals: list by species, add animal / batch, and the profile page for one animal or batch.
 
 import { api } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate, age, relDays, daysFromToday, empty, confirmBox, callName, nameAndCode, sections, listTabs, filled, pickTab } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate, age, relDays, daysFromToday, empty, confirmBox, callName, nameAndCode, sections, listTabs, filled, pickTab, keepInView } from "../ui.js";
 import { state, farmPath, species, enabledSpecies, isManager, locationOptions, locationLabel, conv, cur } from "../state.js";
 import { go, query, rerender, showKind } from "../app.js";
 import { notesCard } from "./notes.js";
 import { writtenCard } from "./written.js";
 import { helpCard, sellCard } from "./help.js";
 import { soldWaiting } from "../waiting.js";
-import { eventModal, animalEvents, batchEvents, eventIcon, eventName, eventSummary } from "./events.js";
+import { eventModal, animalEvents, batchEvents, eventIcon, eventName } from "./events.js";
 import { growthCard } from "./growth.js";
-import { correctable, holdHint } from "./correct.js";
+import { animalWork } from "./worklog.js";
 import { familyCard, parentsFields } from "./family.js";
 import { vaccineChart } from "./health.js";
 import { addMoneyModal } from "./money.js";
@@ -37,7 +37,7 @@ export async function animalsPage(el) {
       h("button", { class: "btn", onclick: () => addBatchModal(sp) }, "👥 Add batch"),
       h("button", { class: "btn primary", onclick: () => addAnimalModal(sp) }, "＋ Add animal")));
 
-  const chips = h("div", { class: "chips", style: { marginBottom: "14px" } });
+  const chips = h("div", { class: "tabs list-tabs", role: "tablist" });
   const body = h("div", { class: "stack" });
   const search = h("input", { type: "search", placeholder: "Filter by ID, name or breed…", style: { maxWidth: "320px" } });
   const left = status === "past", FIRST = { quarantine: "sick", lactating: "milk", died: "dead", slaughtered: "dead", given_away: "gone", removed: "gone" }[status] || status;
@@ -53,9 +53,10 @@ export async function animalsPage(el) {
 
   const drawChips = () => {
     showKind(sp);
-    clear(chips).append(h("button", { class: "chip" + (!sp ? " on" : ""), onclick: () => { sp = ""; drawChips(); load(); } }, "All"),
-      ...enabled.map((s) => h("button", { class: "chip" + (sp === s.id ? " on" : ""), onclick: () => { sp = s.id; drawChips(); load(); } },
-        s.icon, " ", s.name, h("span", { class: "count" }, counts[s.id]?.total || 0))));
+    clear(chips).append(h("button", { role: "tab", class: !sp ? "on" : "", "aria-selected": String(!sp), onclick: () => { sp = ""; drawChips(); load(); } }, "All"),
+      ...enabled.map((s) => h("button", { role: "tab", class: sp === s.id ? "on" : "", "aria-selected": String(sp === s.id), onclick: () => { sp = s.id; drawChips(); load(); } },
+        s.icon, " ", s.name, h("span", { class: "n" }, String(counts[s.id]?.total || 0)))));
+    keepInView(chips);
   };
 
   let timer;
@@ -314,15 +315,6 @@ function printLabel(tag, src) {
   img.onload = () => w.print();
 }
 
-function timeline(events) {
-  if (!events.length) return empty("📝", "No history yet.");
-  return h("div", { class: "timeline" }, holdHint(), events.map((e) => correctable(
-    h("div", { class: "tl" + (e.voided_at ? " voided" : ""), "data-ico": eventIcon(e.type) },
-      h("div", { class: "row" }, h("span", { class: "what" }, eventName(e.type)), h("span", { class: "faint" }, fmtDate(e.date))),
-      h("div", { class: "detail" }, eventSummary(e)),
-      h("div", { class: "by" }, `by ${e.created_by_name}`)), "event", e, `${eventName(e.type)} · ${fmtDate(e.date)}`)));
-}
-
 function fact(k, v) { return h("div", { class: "fact" }, h("div", { class: "k" }, k), h("div", { class: "v" }, v ?? "—")); }
 
 function withdrawalBanner(ws) {
@@ -432,6 +424,7 @@ async function animalProfileBody(el, id) {
         types.length ? h("div", { class: "card" }, h("h2", null, "⚡ Record"), h("div", { class: "actions" },
           types.map((t) => h("button", { class: "btn small" + (["birth", "service"].includes(t) ? " primary" : ""), onclick: () => eventModal("animal", a, t, reload) }, `${eventIcon(t)} ${eventName(t)}`)))) : null,
         productionCard(events), photosCard("animal", a.id), onFarm && isManager() ? sellCard("animal", a.id) : null],
+      ["work", "Work log", animalWork("animal", a, d, onFarm, reload)],
       ["health", "Health", onFarm ? helpCard("animal", a.id, nameAndCode(a)) : null, vaccineChart(d.vaccines, "animal", a.id)],
       ["family", "Family", familyTree(d.tree, d.offspring), familyCard("animal", a, d.family),
         a.sex === "female" && d.performance.births ? h("div", { class: "card" }, h("h2", null, "📊 Breeding record"),
@@ -442,7 +435,6 @@ async function animalProfileBody(el, id) {
             fact("Avg litter", d.performance.avg_litter),
             fact("Days between births", d.performance.avg_interval_days || "—"))) : null],
       ["money", "Money", moneyBlock(d.money, "animal", a)],
-      ["history", "History", h("div", { class: "card" }, h("h2", null, "🕘 History"), timeline(events))],
       ["notes", "Notes", onFarm ? notesCard({ type: "animal", id: a.id, label: nameAndCode(a) }) : null, writtenCard({ type: "animal", id: a.id, label: nameAndCode(a) }),
         a.notes ? h("div", { class: "card" }, h("p", { class: "muted", style: { margin: 0 } }, "📝 ", a.notes)) : null],
     ]));
@@ -533,10 +525,10 @@ async function batchProfileBody(el, id) {
         types.length ? h("div", { class: "card" }, h("h2", null, "⚡ Record"), h("div", { class: "actions" },
           types.map((t) => h("button", { class: "btn small", onclick: () => eventModal("batch", b, t, reload) }, `${eventIcon(t)} ${eventName(t)}`)))) : null,
         photosCard("batch", b.id), b.status === "active" && isManager() ? sellCard("batch", b.id) : null],
+      ["work", "Work log", animalWork("batch", b, d, b.status === "active", reload)],
       ["health", "Health", b.status === "active" ? helpCard("batch", b.id, nameAndCode(b)) : null, fish ? null : vaccineChart(d.vaccines, "batch", b.id)],
       ["family", "Family", familyCard("batch", b, d.family)],
       ["money", "Money", moneyBlock(d.money, "batch", b)],
-      ["history", "History", h("div", { class: "card" }, h("h2", null, "🕘 History"), timeline(d.events))],
       ["notes", "Notes", b.status === "active" ? notesCard({ type: "batch", id: b.id, label: nameAndCode(b) }) : null, writtenCard({ type: "batch", id: b.id, label: nameAndCode(b) })],
     ]));
 }

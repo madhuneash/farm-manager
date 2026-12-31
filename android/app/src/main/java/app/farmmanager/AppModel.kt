@@ -1480,6 +1480,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         plants = a.housePlants(farm!!.id)
     }
 
+    /** Work on a house plant on any past day, with what it cost or earned. */
+    fun plantWork(id: String, type: String, data: JSONObject, notes: String, date: String) = work { a ->
+        a.post("/api/farms/${farm!!.id}/houseplants/$id/logs", JSONObject().put("type", type).put("date", date).put("notes", notes).put("data", data))
+        message = saved(t("Saved"))
+        loadDetail(a)
+        plants = a.housePlants(farm!!.id)
+    }
+
     // ---------------------------------------------------------------- plant identification
 
     /** The phone keeps each photo it sends until the plant is added, so a failed one can be tried again. */

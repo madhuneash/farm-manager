@@ -9,7 +9,7 @@ const ICONS = {
   heat: "💗", service: "💞", preg_check: "🩺", birth: "🍼", abortion: "💔", dry_off: "🥛", move: "🚚", treatment: "💊",
   vaccination: "💉", deworming: "🪱", weigh: "⚖️", production: "🥛", status: "🏷️", death: "🕊️", sale: "💰", slaughter: "🔪",
   given_away: "🎁", note: "📝", stock: "➕", hatch: "🐣", candling: "🔦", cull: "✂️", harvest: "🎣", stage: "📈",
-  sample: "🧪", split: "➗", promote: "⭐", close: "📦", removed: "🗂️", cleaning: "🧹", repair: "🔧",
+  sample: "🧪", split: "➗", promote: "⭐", close: "📦", removed: "🗂️", labour: "👷", illness: "🤒", vet_visit: "🩺", cleaning: "🧹", repair: "🔧",
 };
 export const eventIcon = (t) => ICONS[t] || "•";
 
@@ -19,7 +19,7 @@ const NAMES = {
   weigh: "Weigh", production: "Production", status: "Health status", death: "Death", sale: "Sale", slaughter: "Slaughter",
   given_away: "Given away", note: "Note", stock: "Add stock", hatch: "Hatch", candling: "Egg candling", cull: "Cull",
   harvest: "Harvest", stage: "Change stage", sample: "Weight sample", split: "Split batch", promote: "Keep one as breeder",
-  close: "Close batch", removed: "Remove from list",
+  close: "Close batch", removed: "Remove from list", labour: "Labour", illness: "Disease seen", vet_visit: "Vet visit", cleaning: "Cleaning",
 };
 export const eventName = (t) => NAMES[t] || label(t);
 
@@ -38,7 +38,7 @@ export function animalEvents(a, sp) {
     else list.push("birth");
     if (a.status === "lactating") list.push("dry_off");
   }
-  list.push("treatment", "vaccination", "deworming", "weigh");
+  list.push("illness", "vet_visit", "treatment", "vaccination", "deworming", "weigh", "labour", "cleaning");
   if (female && (sp.products || []).includes("milk")) list.push("production");
   list.push("move", "status", "sale", "slaughter", "death", "given_away");
   if (isManager()) list.push("removed");
@@ -53,7 +53,7 @@ export function batchEvents(b, sp) {
   if (poultry && b.stage !== "incubating") list.push("production");
   if (fish) list.push("sample");
   else list.push("weigh");
-  list.push("stage", "stock", "death", "cull", fish ? "harvest" : "sale", "treatment", "vaccination", "move", "split");
+  list.push("stage", "stock", "death", "cull", fish ? "harvest" : "sale", "illness", "vet_visit", "treatment", "vaccination", "labour", "cleaning", "move", "split");
   if (!fish) list.push("promote");
   list.push("close");
   if (isManager()) list.push("removed");
@@ -77,11 +77,14 @@ export function eventSummary(e) {
     case "move": break;
     case "treatment": case "vaccination": case "deworming":
       parts.push(d.product_name || ""); if (d.dose) parts.push(d.dose); if (d.next_due) parts.push(`next ${fmtDate(d.next_due)}`);
+      if (d.cost_minor) parts.push(money(d.cost_minor, c));
       if (d.withdrawal_until) parts.push("withdrawal: " + Object.entries(d.withdrawal_until).map(([k, v]) => `${k} until ${fmtDate(v)}`).join(", "));
       break;
     case "weigh": if (d.weight_kg) parts.push(`${conv.kgOut(d.weight_kg).toFixed(1)} ${conv.kgUnit()}`); if (d.avg_weight_g) parts.push(`avg ${d.avg_weight_g} g`); if (d.est_biomass_kg) parts.push(`≈${d.est_biomass_kg} kg total`); break;
     case "production": parts.push(`${d.qty} ${d.unit && d.unit !== d.product ? d.unit + " " : ""}${d.product}`); if (d.broken) parts.push(`${d.broken} broken`); break;
     case "status": parts.push(label(d.status)); break;
+    case "labour": case "cleaning": case "vet_visit": parts.push(d.work || d.reason); if (d.people) parts.push(`${d.people} ${d.people === 1 ? "person" : "people"}`); if (d.cost_minor) parts.push(money(d.cost_minor, c)); break;
+    case "illness": parts.push(d.illness); if (d.sick) parts.push(`${d.sick} sick`); break;
     case "death": case "cull": if (d.count) parts.push(`${d.count}`); if (d.cause) parts.push(d.cause); break;
     case "removed": if (d.reason) parts.push(d.reason); break;
     case "sale": case "harvest": case "slaughter":
@@ -106,7 +109,15 @@ async function fieldsFor(type, subjectType, subject, sp) {
   const notes = () => field("notes", "Notes (optional)", { type: "textarea" });
   const count = (lbl = "How many", req = true) => field("count", lbl, { picks: "count", type: "number", min: 0, step: 1, required: req, inputmode: "numeric" });
   const price = (lbl = "Price received (optional)") => isManager() ? field("price", `${lbl} (${cur()})`, { picks: "price", inputmode: "decimal", placeholder: "0" }) : null;
+  const cost = (lbl = "Cost (optional)") => isManager() ? field("cost", `${lbl} (${cur()})`, { picks: "price", inputmode: "decimal", placeholder: "0" }) : null;
+  const batch = subjectType === "batch";
   switch (type) {
+    case "labour": f.push(field("work", "Which work", { options: ["Feeding", "Cleaning", ...(batch ? ["Collecting eggs"] : ["Milking", "Grazing"]), "Carrying", "Other"] }),
+      field("people", "How many people", { picks: "count", type: "number", min: 1, max: 1000, step: 1, value: 1, inputmode: "numeric" }), cost("Paid (optional)"), notes()); break;
+    case "cleaning": f.push(field("work", "What was cleaned", { options: ["Shed or pen", "Bedding changed", "Feed and water pots", "Disinfected", "Other"] }), notes()); break;
+    case "vet_visit": f.push(field("reason", "Reason"), cost("Paid (optional)"), notes()); break;
+    case "illness": f.push(field("illness", "Disease, or what you see", { picks: `illness:${(sp.category || "").startsWith("fish") ? "fish" : subject.species_id}`, required: true }),
+      batch ? field("sick", "How many are sick", { picks: "count", type: "number", min: 1, step: 1, inputmode: "numeric" }) : null, notes()); break;
     case "heat": case "abortion": case "dry_off": case "given_away": case "close": f.push(notes()); break;
     case "service": {
       const males = await api.get(farmPath(`/animals?species=${subject.species_id}&sex=male`));
@@ -155,7 +166,7 @@ async function fieldsFor(type, subjectType, subject, sp) {
         hint: "Products with ⏳ have a withdrawal period: the app will warn you not to sell milk, eggs or meat until it ends. Add products under Health › 🧴 Medicines." }),
         field("product_name", "Or name (if not in the list)", { picks: "medicine" }),
         h("div", { class: "two" }, field("dose", "Dose", { picks: "dose", placeholder: "e.g. 10 ml" }), field("next_due", "Next dose due (optional)", { type: "date" })),
-        notes());
+        cost(), notes());
       break;
     }
     case "weigh":
@@ -204,10 +215,10 @@ function toData(type, raw, subjectType) {
   const d = {};
   const num = (k) => (raw[k] === "" || raw[k] == null ? undefined : Number(raw[k]));
   for (const [k, v] of Object.entries(raw)) {
-    if (v === "" || k === "date" || k.startsWith("kid_") || k === "price" || k === "weight") continue;
+    if (v === "" || k === "date" || k.startsWith("kid_") || k === "price" || k === "cost" || k === "weight") continue;
     d[k] = v;
   }
-  for (const k of ["alive", "dead", "count", "qty", "broken", "eggs_set", "fertile", "sample_count", "sample_weight_g", "avg_weight_g", "weight_kg"]) {
+  for (const k of ["alive", "dead", "count", "qty", "broken", "eggs_set", "fertile", "sample_count", "sample_weight_g", "avg_weight_g", "weight_kg", "people", "sick"]) {
     if (num(k) !== undefined) d[k] = num(k);
   }
   if (raw.weight) d.weight_kg = Math.round(conv.kgIn(Number(raw.weight)) * 100) / 100;
@@ -215,6 +226,11 @@ function toData(type, raw, subjectType) {
     const m = toMinor(raw.price, cur());
     if (m === null) throw new Error("Price must be a number");
     if (m > 0) d.price_minor = m;
+  }
+  if (raw.cost) {
+    const m = toMinor(raw.cost, cur());
+    if (m === null) throw new Error("Cost must be a number");
+    if (m > 0) d.cost_minor = m;
   }
   if (type === "birth") {
     const kids = [];

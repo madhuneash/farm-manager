@@ -1,6 +1,8 @@
 package app.farmmanager
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -27,6 +29,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -104,6 +107,40 @@ class GestureTest {
         rule.waitForIdle()
         rule.onNodeWithText("Deworm the goats").assertIsDisplayed()
         assertTrue(done.isEmpty() && cancelled.isEmpty() && Ui.hidden.isEmpty())
+    }
+
+    /** Swipes go along the inner tabs, then the record's parts, then the section's pages, and leave the ends to what is around. */
+    @Test
+    fun swipesMoveAlongTheTabs() {
+        val left = mutableListOf<Int>()
+        var part by mutableStateOf("Overview")
+        Ui.parts.remove("test"); Ui.typed = false
+        rule.setContent { FarmTheme { SwipeTabs("page", { by -> if (by > 0) ({ left += by }) else null }) {
+            Column {
+                Sections(listOf("Overview", "Work"), part) { part = it }
+                if (part == "Work") {
+                    val parts = listOf(Part("a", "Harvest", listOf(1)), Part("b", "Labour", listOf(1)))
+                    PartTabs("test", parts, parts.shown("test"))
+                }
+                SwipeRow("row", null, SwipeAction("🗑️", "Remove", Color(0xFFB3261E)) {}) { Text("A row", Modifier.fillMaxWidth().height(60.dp)) }
+                Text("The page", Modifier.fillMaxWidth().height(300.dp))
+            }
+        } } }
+        fun left(on: String = "The page") { rule.onNodeWithText(on).performTouchInput { swipeLeft() }; rule.waitForIdle() }
+        fun right(on: String = "The page") { rule.onNodeWithText(on).performTouchInput { swipeRight() }; rule.waitForIdle() }
+        fun list() = Ui.parts["test"]
+        right(); assertEquals("Overview", part)
+        left(); assertEquals("Work", part)
+        left(); assertEquals("b", list())
+        assertTrue(left.isEmpty())
+        left(); assertEquals(listOf(1), left)
+        right(); assertEquals("a", list())
+        rule.onNodeWithText("A row").performTouchInput { swipe(center, center - androidx.compose.ui.geometry.Offset(width * 0.25f, 0f), 200) }
+        rule.waitForIdle(); rule.onNodeWithText("Remove").assertIsDisplayed(); assertEquals("a", list()) // a short swipe on a row is the row's
+        Ui.openRow = null; rule.waitForIdle()
+        left("A row"); assertEquals("b", list()) // a long one is for the tabs
+        right("A row"); assertEquals("a", list())
+        right(); assertEquals("Overview", part)
     }
 
     @Test
