@@ -138,12 +138,17 @@ func (s *Server) getPlot(w http.ResponseWriter, r *http.Request, u account.User,
 		s.fail(w, r, err)
 		return
 	}
+	units, err := s.Farms.HarvestUnits(ctx, f.ID, p)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	trees, err := s.Farms.TreeLogs(ctx, f.ID, id)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	out := map[string]any{"plot": p, "trees": trees, "crops": more, "mix": farm.PlotMix(p), "plan": plan, "logs": logs, "advice": adv, "agent_enabled": s.Agent != nil}
+	out := map[string]any{"plot": p, "trees": trees, "crops": more, "mix": farm.PlotMix(p), "plan": plan, "logs": logs, "advice": adv, "harvest_units": units, "agent_enabled": s.Agent != nil}
 	if f.Role != "worker" {
 		entries, err := s.Farms.ListMoney(ctx, f.ID, farm.MoneyFilter{LinkType: "plot", LinkID: id})
 		if err != nil {

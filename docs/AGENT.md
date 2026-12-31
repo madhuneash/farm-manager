@@ -241,7 +241,8 @@ details feed the check of whether crops in one field suit each other. `{"found":
 
 ## What a plant is sold as: `POST /v1/produce`
 
-Asked once for each plant, when a manager first sells from it on the [website shop](SHOP.md#how-crops-are-sold). The answer is kept.
+Asked once for each plant, by itself soon after the crop is added on the laptop or a phone. The answer is kept and builds two forms: what the
+[website shop](SHOP.md#how-crops-are-sold) can sell from it, and [how its harvest is counted](HARVEST-UNITS.md). A look-up that fails is tried again a day later.
 
 **What is sent:** the plant's name, its scientific name when known, the country and today's date.
 
@@ -258,10 +259,11 @@ Answer `200` with:
       "units": [ { "label": "each", "grams": 600 }, { "label": "1 kg", "grams": 1000 } ] },
     { "name": "Coir pith", "category": "compost", "main": false, "made": true, "needs": "a coir fibre machine",
       "units": [ { "label": "5 kg block", "grams": 5000 } ] } ],
+  "harvest": [ { "label": "nuts", "grams": 600 }, { "label": "tonnes", "grams": 1000000 } ],
   "sources": [ { "title": "…", "url": "https://…" } ] }
 ```
 
-`main` is what the harvest is weighed as, `made` is what is made from it afterwards, and `needs` is the machine it takes. `grams` is what
+`harvest` is how farmers count what they pick or fell, the most usual unit first. `main` is what the harvest is weighed as, `made` is what is made from it afterwards, and `needs` is the machine it takes. `grams` is what
 one unit weighs, or 0 when it isn't sold by weight; the farmer confirms it unless the built-in list knows it. Items that don't fit this shape are dropped.
 
 ## What is wrong with this animal or crop: `POST /v1/help`

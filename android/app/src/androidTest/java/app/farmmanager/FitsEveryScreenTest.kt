@@ -441,7 +441,10 @@ class FitsEveryScreenTest {
                 at("crop search"); compose.onAllNodes(hasSetTextAction()).onFirst().performImeAction(); Thread.sleep(700); at("crop results"); compose.onAllNodesWithText("Tectona", substring = true).onFirst().performClick(); compose.waitForIdle(); Thread.sleep(600)
                 compose.waitUntil(5_000) { compose.onAllNodesWithText(t("Rice (paddy)"), substring = true).fetchSemanticsNodes().isNotEmpty() } // the advice
                 at("crop chosen"); down("crop chosen", 4); shut()
-                on { Ui.quickAdd = true }; tap("Log work"); at("log work"); down("log work", 1); shut(); tools.runOnMainSync { Ui.quickAdd = false }
+                on { Ui.quickAdd = true }; tap("Log work"); at("log work"); down("log work", 1)
+                tap("Coconut"); assertTrue("coconuts are counted", compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText)).fetchSemanticsNodes().any { it.config[SemanticsProperties.EditableText].text.equals(t("nuts"), true) }); at("log nuts"); down("log nuts", 2)
+                tap("Marigold"); row(t("The AI agent found this weight. Weigh a few of yours and correct it.")); at("log guess"); tap("Teak")
+                assertTrue("tonnes need no weight of one", compose.onAllNodesWithText(t("About what one weighs (kg)"), substring = true).fetchSemanticsNodes().isEmpty()); at("log tonnes"); shut(); tools.runOnMainSync { Ui.quickAdd = false }
                 top(); tab("Trees"); at("trees"); down("trees", 4)
                 on { Ui.quickAdd = true }; tap("Trees died or replaced"); at("trees died"); tap("Another plant"); down("trees died", 3); shut(); tools.runOnMainSync { Ui.quickAdd = false }
                 on { m.open(Page.PastTrees()) }; at("past trees"); down("past trees", 2)

@@ -82,7 +82,7 @@ func (s *Service) plant(ctx context.Context, farmID, plotID, product string) (pl
 	if p.name == "" {
 		p.name = known.Name
 	}
-	p.key = strings.ToLower(farm.CropKey(p.id, p.name))
+	p.key = farm.FindKey(p.id, p.name)
 	return p, nil
 }
 
@@ -192,10 +192,64 @@ func (s *Service) FinishLook(ctx context.Context, farmID, key string, found agen
 		_, err := s.DB.ExecContext(ctx, `UPDATE shop_produce SET status='failed', error=?, finished_at=? WHERE farm_id=? AND crop_key=?`, clip(failure, 300), now, farmID, key)
 		return err
 	}
+	if err := s.Farms.SaveCropFind(ctx, farmID, key, found.Harvest, found.Sources); err != nil {
+		return err
+	}
 	raw, err := json.Marshal(found)
 	if err != nil {
 		return err
 	}
 	_, err = s.DB.ExecContext(ctx, `UPDATE shop_produce SET status='done', result=?, error='', finished_at=? WHERE farm_id=? AND crop_key=?`, string(raw), now, farmID, key)
 	return err
+}
+
+// NewPlant is a crop on a farm that the agent hasn't looked up yet.
+type NewPlant struct{ FarmID, PlotID, Product string }
+
+// lookAgain is how long to wait before a look-up that failed is tried again by itself.
+const lookAgain = 24 * time.Hour
+
+// NewPlants lists the crops, on any farm, that still have to be looked up: each plant once.
+func (s *Service) NewPlants(ctx context.Context) ([]NewPlant, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT farm_id, id, '', crop_id, crop_name FROM plots WHERE status IN ('planned','growing') AND COALESCE(crop_id,'')<>''
+		UNION ALL SELECT p.farm_id, p.id, c.id, c.crop_id, c.crop_name FROM plot_crops c JOIN plots p ON p.id=c.plot_id WHERE c.status IN ('planned','growing') AND COALESCE(c.crop_id,'')<>''`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	type candidate struct {
+		NewPlant
+		key string
+	}
+	var all []candidate
+	seen := map[string]bool{}
+	for rows.Next() {
+		var c candidate
+		var id, name string
+		if err := rows.Scan(&c.FarmID, &c.PlotID, &c.Product, &id, &name); err != nil {
+			return nil, err
+		}
+		c.key = farm.FindKey(id, name)
+		if k := c.FarmID + "|" + c.key; !seen[k] {
+			seen[k] = true
+			all = append(all, c)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := []NewPlant{}
+	for _, c := range all {
+		var known, wait int
+		// A look-up from before harvests were asked for has no find, so it is done once more.
+		if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM crop_finds WHERE farm_id=?1 AND crop_key=?2),
+			EXISTS (SELECT 1 FROM shop_produce WHERE farm_id=?1 AND crop_key=?2 AND (status='looking' AND started_at>=?3 OR status='failed' AND finished_at>=?4))`,
+			c.FarmID, c.key, s.Now().UTC().Add(-lookFor).Format(time.RFC3339), s.Now().UTC().Add(-lookAgain).Format(time.RFC3339)).Scan(&known, &wait); err != nil {
+			return nil, err
+		}
+		if known+wait == 0 {
+			out = append(out, c.NewPlant)
+		}
+	}
+	return out, nil
 }

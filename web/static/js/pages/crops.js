@@ -244,6 +244,7 @@ export function plotModal(plot, land, opts = {}) {
 export async function plotProfile(el, id, method = "") {
   const [data, land] = await Promise.all([api.get(farmPath(`/plots/${id}${method ? "?method=" + method : ""}`)), api.get(farmPath("/land"))]);
   const { plot: p, plan, logs, advice } = data;
+  unitsOf = { plot: p.id, by: data.harvest_units || {} };
   const unit = land.area_unit;
 
   el.append(h("div", { class: "page-head" },
@@ -577,6 +578,52 @@ function adviceView(a) {
 
 // ---------- Work logs ----------
 
+// How each crop of the open plot is counted at harvest, the usual unit first.
+let unitsOf = { plot: "", by: {} };
+const KG = { label: "kg", grams: 1000, weight: true };
+
+// harvestText says what was picked: "100 nuts (about 60 kg)".
+export function harvestText(d) {
+  if (!d.unit || !d.qty) return d.qty_kg ? fmtQty(d.qty_kg) : "";
+  const one = { bunches: "bunch", leaves: "leaf", "cubic feet": "cubic foot", quintals: "quintal" }[d.unit] || d.unit.replace(/s$/, "");
+  const said = `${(+d.qty).toLocaleString(undefined, { maximumFractionDigits: 2 })} ${d.qty === 1 && d.unit !== "kg" ? one : d.unit}`;
+  return d.qty_kg && !["kg", "quintals", "tonnes"].includes(d.unit) ? `${said} (about ${fmtQty(d.qty_kg)})` : said;
+}
+
+// harvestFields asks how much was picked, in the crop's own unit, and about what one weighs when the unit isn't a weight.
+function harvestFields(p, crop) {
+  const list = (unitsOf.plot === p.id && unitsOf.by[crop || ""]) || [KG];
+  const OTHER = "~other";
+  const box = h("div", { class: "form" });
+  const qty = field("qty", "How many", { picks: "kg_day", type: "number", step: "any", min: 0, required: true });
+  const unit = field("unit", "Counted in", { options: [...list.map((u) => [u.label, u.label[0].toUpperCase() + u.label.slice(1)]), [OTHER, "✏️ Other…"]], value: list[0].label });
+  const own = field("unit_name", "Name of the unit", { placeholder: "e.g. baskets" });
+  const one = field("one_kg", "About what one weighs (kg)", { type: "number", step: "any", min: 0 });
+  const note = h("div", { class: "hint" }), sum = h("p", { class: "small", role: "status" });
+  const sel = unit.querySelector("select"), num = (x) => x.querySelector("[name]"), show = (x, on) => { x.style.display = on ? "" : "none"; };
+  const total = () => {
+    const n = Number(num(qty).value), u = list.find((x) => x.label === sel.value), g = u?.weight ? u.grams / 1000 : Number(num(one).value);
+    sum.textContent = n > 0 && g > 0 && sel.value !== "kg" ? `That is ${u?.weight ? "" : "about "}${fmtQty(n * g)}.` : "";
+    show(sum, sum.textContent);
+  };
+  const pick = () => {
+    const u = list.find((x) => x.label === sel.value);
+    show(own, !u); num(own).required = !u;
+    show(one, !u?.weight);
+    num(one).value = u?.grams ? u.grams / 1000 : "";
+    note.textContent = u?.guess ? "The AI agent found this weight. Weigh a few of yours and correct it."
+      : u?.own ? "From your last harvest." : u?.grams ? "A typical weight. Weigh a few of yours and correct it." : "Without it, this harvest isn't added to the shop's stock or to totals in kg.";
+    total();
+  };
+  one.append(note);
+  sel.addEventListener("change", pick);
+  box.addEventListener("input", total);
+  box.addEventListener("change", total);
+  box.append(h("div", { class: "two" }, qty, unit), own, one, sum);
+  pick();
+  return box;
+}
+
 export function logModal(p, type, dose = null) {
   const cur = state.farm.currency;
   const err = h("p", { class: "error-text" });
@@ -594,11 +641,12 @@ export function logModal(p, type, dose = null) {
       field("kg", "Amount (kg or L)", { picks: "kg_day", type: "number", step: "any", min: 0, value: dose ? +dose.items.reduce((a, i) => a + (i.kg || i.litres || 0), 0).toFixed(1) : "" })),
     isManager() ? field("cost", `Cost (${cur}, optional)`, { picks: "money", type: "number", step: "any", min: 0, hint: "Added to this plot's costs" }) : null);
     if (t === "sowing" && isManager()) extra.append(field("cost", `Seed / seedling cost (${cur}, optional)`, { picks: "money", type: "number", step: "any", min: 0 }));
-    if (t === "harvest") extra.append(h("div", { class: "two" }, field("qty_kg", `Quantity (${conv.kgUnit()})`, { picks: "kg_day", type: "number", step: "any", min: 0, required: true }),
-      isManager() ? field("price", `Sold for (${cur}, optional)`, { picks: "money", type: "number", step: "any", min: 0, hint: "Adds income for this crop" }) : h("div")),
-    h("label", { class: "row" }, h("input", { type: "checkbox", name: "end_season" }), "This was the last picking: the season is over"));
+    if (t === "harvest") extra.append(harvestFields(p, cropSel?.querySelector("select").value),
+      isManager() ? field("price", `Sold for (${cur}, optional)`, { picks: "money", type: "number", step: "any", min: 0, hint: "Adds income for this crop" }) : "",
+    h("label", { class: "check" }, h("input", { type: "checkbox", name: "end_season" }), " This was the last picking: the season is over"));
   };
   typeSel.querySelector("select").onchange = build;
+  if (cropSel) cropSel.querySelector("select").addEventListener("change", () => { if (typeSel.querySelector("select").value === "harvest") build(); });
   build();
   const form = h("form", { class: "form" }, h("div", { class: "two" }, typeSel, field("date", "Date", { type: "date", value: today(), max: today() })),
     cropSel, extra, field("notes", "Notes", { type: "textarea", placeholder: dose ? dose.label : "" }), err,
@@ -611,7 +659,11 @@ export function logModal(p, type, dose = null) {
     if (d.litres) data.litres = Number(d.litres);
     if (d.product) data.product = d.product;
     if (d.kg) data.kg = Number(d.kg);
-    if (d.qty_kg) data.qty_kg = conv.kgIn(Number(d.qty_kg));
+    if (d.type === "harvest") {
+      data.qty = Number(d.qty);
+      data.unit = d.unit === "~other" ? d.unit_name.trim() : d.unit;
+      if (Number(d.one_kg) > 0) data.unit_g = Number(d.one_kg) * 1000;
+    }
     if (d.cost) data.cost_minor = toMinor(d.cost, cur);
     if (d.price) data.price_minor = toMinor(d.price, cur);
     if (d.end_season) data.end_season = true;
@@ -633,7 +685,7 @@ function historyCard(p, logs) {
   const describe = (l) => {
     const d = l.data || {};
     if (l.type === "trees") return [treeLine(l), treeSwap(l), d.cause, l.notes].filter(Boolean).join(" · ");
-    return [(p.crops || []).find((c) => c.id === d.plot_crop_id)?.crop_name, d.product, d.kg && `${Math.round(d.kg * 10) / 10} kg or L`, d.litres && `${d.litres} L`, d.qty_kg && fmtQty(d.qty_kg), d.price_minor && `sold ${money(d.price_minor, cur)}`, d.cost_minor && `cost ${money(d.cost_minor, cur)}`, d.end_season && "season ended", l.notes].filter(Boolean).join(" · ");
+    return [(p.crops || []).find((c) => c.id === d.plot_crop_id)?.crop_name, d.product, d.kg && `${Math.round(d.kg * 10) / 10} kg or L`, d.litres && `${d.litres} L`, harvestText(d), d.price_minor && `sold ${money(d.price_minor, cur)}`, d.cost_minor && `cost ${money(d.cost_minor, cur)}`, d.end_season && "season ended", l.notes].filter(Boolean).join(" · ");
   };
   return h("div", { class: "card", style: { marginTop: "16px" } },
     h("div", { class: "row between" }, h("h2", null, "📜 Work on this plot"),

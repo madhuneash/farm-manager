@@ -230,6 +230,9 @@ func main() {
 		srv.SingleUser = true
 		*link, *assistantListen = "off", "off"
 	}
+	if !*phoneMode { // the phone gets what the laptop found by sync
+		go srv.KeepCropsLookedUp(ctx)
+	}
 	// Flocks and fish batches move on to their next growth stage by age (the laptop does it for a paired phone).
 	go srv.KeepGrowth(ctx)
 	if *link != "off" {

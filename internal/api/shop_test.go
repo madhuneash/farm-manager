@@ -71,6 +71,45 @@ func TestPlantSalesAskTheAgent(t *testing.T) {
 	}
 }
 
+// A new crop is looked up without anyone asking, once, and with the website shop off; its harvest form follows.
+func TestNewCropsAreLookedUp(t *testing.T) {
+	asked := make(chan string, 9)
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked <- r.URL.Path
+		_, _ = w.Write([]byte(`{"found":true,"items":[{"name":"Fruit","main":true,"units":[{"label":"1 kg"}]}],"harvest":[{"label":"Clusters","grams":900}]}`))
+	}))
+	defer fake.Close()
+	conn, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	farms := farm.New(conn)
+	ag, _ := agent.New(fake.URL, "")
+	s := &Server{Accounts: account.New(conn), Farms: farms, Agent: ag}
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	c := newClient(t, ts)
+	c.do("POST", "/api/auth/register", map[string]string{"email": "o@example.com", "name": "Test", "password": "longpassword"}, true)
+	_, f := c.do("POST", "/api/farms", map[string]any{"name": "Green Acres", "country": "IN", "species": []string{"goat"}}, true)
+	at := "/api/farms/" + f["id"].(string)
+	_, p := c.do("POST", at+"/plots", map[string]any{"name": "East", "area_m2": 100, "crop_id": "custom", "crop_name": "Rambutan", "status": "growing", "planted_on": "2024-01-01"}, true)
+	c.do("POST", at+"/plots", map[string]any{"name": "West", "area_m2": 100, "crop_id": "custom", "crop_name": "rambutan", "status": "planned"}, true)
+	first := func() string {
+		_, v := c.do("GET", at+"/plots/"+p["id"].(string), nil, true)
+		return v["harvest_units"].(map[string]any)[""].([]any)[0].(map[string]any)["label"].(string)
+	}
+	if u := first(); u != "kg" {
+		t.Fatal(u)
+	}
+	looks := shop.New(farms)
+	s.lookUpNewCrops(t.Context(), looks)
+	s.lookUpNewCrops(t.Context(), looks)
+	if u := first(); u != "clusters" || len(asked) != 1 {
+		t.Fatalf("first unit %q, asked %d times", u, len(asked))
+	}
+}
+
 // Managers run the shop, workers only see it and move orders along, and other farms can't reach it.
 func TestShopRoles(t *testing.T) {
 	conn, err := db.Open(":memory:")

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Harvests in the crop's own unit:** coconuts are logged in nuts, bananas in bunches, timber in tonnes or cubic feet, paddy in bags. The app works
+  out the kg from about what one weighs, which you can correct. See [docs/HARVEST-UNITS.md](docs/HARVEST-UNITS.md).
+- **New crops look after themselves:** when you add a crop, the AI agent finds how its harvest is counted and what it is sold as, and the forms
+  follow. The laptop does this in the background and the phone gets it at the next sync.
+
 - **Delivering website orders:** mark an order delivered in one step, from Website shop or Orders and dues, after a pop-up that shows the
   address. Add the courier, tracking number and bill number if you have them; customers see them in My orders, with a tracking link.
 - **Farm Shop, an app for customers:** an Android app for your website shop. Customers can search, order, pay, follow orders and ask the

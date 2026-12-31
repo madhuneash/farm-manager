@@ -50,9 +50,14 @@ const NAMES = { count: "How many", price_minor: "Price received", cost_minor: "C
   weight_kg: "Weight (kg)", avg_weight_g: "Average weight (g)", honey_kg: "Honey (kg)", wax_kg: "Wax (kg)", sire_note: "Father", for: "For",
   withdrawal_days: "Days to wait before using milk, meat, eggs or honey", dead: "Born dead", replanted: "How many were replaced", kg: "Amount (kg or L)" };
 
+const WEIGHTS = ["kg", "quintals", "tonnes"];
+
 export function entryFields(kind, type, data) {
+  // A harvest in a unit of weight has one number to correct; what one weighs follows from the count and the weight.
+  const counted = kind === "plot" && type === "harvest" && data.unit;
+  const skip = counted ? ["unit", "unit_g", ...(WEIGHTS.includes(data.unit) ? ["qty_kg"] : [])] : [];
   const has = Object.keys(data).filter((k) => !FIXED.has(k) && !k.endsWith("_id") && !k.endsWith("_code") && ["number", "string", "boolean"].includes(typeof data[k]));
-  return [...new Set([...has, ...(USUAL[`${kind} ${type}`] || []), ...(type === "trees" && (data.change === "died" || data.change === "removed") ? ["cause", "replanted"] : [])])].map((key) => ({ key, label: NAMES[key] || label(key),
+  return [...new Set([...(counted ? ["qty"] : []), ...has, ...(USUAL[`${kind} ${type}`] || []), ...(type === "trees" && (data.change === "died" || data.change === "removed") ? ["cause", "replanted"] : [])])].filter((k) => !skip.includes(k)).map((key) => ({ key, label: counted && key === "qty" ? `How many (${data.unit})` : counted && key === "qty_kg" ? "Weight of all of it (kg)" : NAMES[key] || label(key),
     sort: key.endsWith("_minor") ? "money" : typeof data[key] === "boolean" ? "yesno" : typeof data[key] === "number" || key.endsWith("_kg") || key === "litres" || key === "replanted" ? "number" : "text" }));
 }
 

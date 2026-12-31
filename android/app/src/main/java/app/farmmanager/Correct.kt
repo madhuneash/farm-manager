@@ -63,7 +63,10 @@ private fun keyLabel(key: String): String = when (key) {
 fun entryFields(kind: String, type: String, data: JSONObject): List<EntryField> {
     val more = if (kind == "plot" && type == "trees" && data.optString("change") in setOf("died", "removed")) listOf("cause", "replanted") else emptyList()
     val has = data.keys().asSequence().filter { k -> k !in fixedKeys && !k.endsWith("_id") && !k.endsWith("_code") && data.get(k).let { it is Number || it is String || it is Boolean } }.toList()
-    return (has + usualKeys(kind, type) + more).distinct().map { k ->
+    // A harvest in a unit of weight has one number to correct; what one weighs follows from the count and the weight.
+    val unit = if (kind == "plot" && type == "harvest") data.optString("unit") else ""
+    val skip = if (unit.isEmpty()) emptySet() else setOf("unit", "unit_g") + if (unit in weightUnits) setOf("qty_kg") else emptySet()
+    return ((if (unit.isEmpty()) emptyList() else listOf("qty")) + has + usualKeys(kind, type) + more).distinct().filter { it !in skip }.map { k ->
         val v = data.opt(k)
         val sort = when {
             k.endsWith("_minor") -> Kept.Money
@@ -71,7 +74,7 @@ fun entryFields(kind: String, type: String, data: JSONObject): List<EntryField> 
             v is Number || k.endsWith("_kg") || k == "litres" || k == "replanted" -> Kept.Number
             else -> Kept.Text
         }
-        EntryField(k, keyLabel(k), sort)
+        EntryField(k, if (unit.isNotEmpty() && k == "qty") t("How many") + " (${t(unit)})" else if (unit.isNotEmpty() && k == "qty_kg") t("Weight of all of it (kg)") else keyLabel(k), sort)
     }
 }
 

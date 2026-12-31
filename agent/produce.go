@@ -14,6 +14,7 @@ import (
 type produceResult struct {
 	Found   bool             `json:"found"`
 	Items   []map[string]any `json:"items"`
+	Harvest []map[string]any `json:"harvest"`
 	Sources []source         `json:"sources"`
 	Model   string           `json:"model,omitempty"`
 }
@@ -27,10 +28,12 @@ Answer with ONLY one JSON object, no other text:
 {"found": true,
  "items": [{"name": "short plain name, e.g. Coir pith", "category": "produce|plants|compost|other", "main": false, "made": false, "needs": "",
    "units": [{"label": "each", "grams": 600}, {"label": "1 kg", "grams": 1000}]}],
+ "harvest": [{"label": "bunches", "grams": 15000}],
  "sources": [{"title": "", "url": ""}]}
 "category": produce for food and flowers, plants for living plants, cuttings and seedlings, compost for what feeds or fills soil, other for the rest.
 "main" is true only for what the farmer harvests and weighs, straight from the plant. "made" is true when it is dried, pressed, ground or otherwise worked on after the harvest. "needs" names the machine that takes, e.g. "a coir fibre machine", or is "".
 "units": the 1 to 4 units shoppers usually buy it in, the most usual first: "each", "bunch", "dozen", "stem", "bundle", "1 litre", or a weight such as "250 g" or "1 kg". "grams" is about what one such unit weighs, or 0 when you don't know.
+'"harvest" is how farmers in that country count this plant's harvest in the field, 1 to 5 units, the most usual first, each a plural word: coconuts are counted in "nuts", bananas in "bunches", timber trees in "tonnes" and "cubic feet", bamboo in "poles", cut flowers in "stems", grain in "quintals" and "bags", most vegetables in "kg". "grams" is about what one weighs as harvested, or 0 when it varies too much or you found no figure. Never guess.
 If it isn't a plant that people grow, return {"found": false}.`
 
 // produce looks up what can be sold from a plant.

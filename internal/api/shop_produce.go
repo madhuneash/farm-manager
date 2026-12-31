@@ -37,16 +37,57 @@ func (s *Server) findPlantSales(w http.ResponseWriter, r *http.Request, u accoun
 		if req.Country, _, _, err = s.Farms.FarmPlace(r.Context(), sh.FarmID); err != nil {
 			return nil, err
 		}
-		go s.runPlantSales(sh.FarmID, key, req)
+		go s.runPlantSales(s.Shop, sh.FarmID, key, req)
 	}
 	return s.plantSales(w, r, u, sh)
 }
 
-func (s *Server) runPlantSales(farmID, key string, req agent.ProduceRequest) {
+// KeepCropsLookedUp has the agent look up every crop that is new on a farm, one after the other: how its harvest is counted
+// and what it is sold as. So a new crop's forms are right without a change to the app. Crops added on a phone come in by sync.
+func (s *Server) KeepCropsLookedUp(ctx context.Context) {
+	if s.Agent == nil {
+		return
+	}
+	looks := shop.New(s.Farms) // its own, so harvests are looked up with the website shop off too
+	tick := time.NewTicker(time.Minute)
+	defer tick.Stop()
+	for {
+		s.lookUpNewCrops(ctx, looks)
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+func (s *Server) lookUpNewCrops(ctx context.Context, looks *shop.Service) {
+	list, err := looks.NewPlants(ctx)
+	if err != nil {
+		s.Log.Warn("new crops: list", "err", err)
+		return
+	}
+	for _, n := range list {
+		if ctx.Err() != nil {
+			return
+		}
+		key, req, start, err := looks.StartLook(ctx, n.FarmID, n.PlotID, n.Product, true)
+		if err != nil || !start {
+			continue
+		}
+		if req.Country, _, _, err = s.Farms.FarmPlace(ctx, n.FarmID); err != nil {
+			_ = looks.FinishLook(ctx, n.FarmID, key, agent.ProduceResult{}, err.Error())
+			continue
+		}
+		s.runPlantSales(looks, n.FarmID, key, req)
+	}
+}
+
+func (s *Server) runPlantSales(looks *shop.Service, farmID, key string, req agent.ProduceRequest) {
 	ctx, cancel := context.WithTimeout(context.Background(), min(2*s.Agent.Timeout(), 50*time.Minute))
 	defer cancel()
 	finish := func(found agent.ProduceResult, failure string) {
-		if err := s.Shop.FinishLook(context.Background(), farmID, key, found, failure); err != nil {
+		if err := looks.FinishLook(context.Background(), farmID, key, found, failure); err != nil {
 			s.Log.Error("what a plant is sold as: save", "farm", farmID, "err", err)
 		}
 	}

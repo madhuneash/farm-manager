@@ -468,6 +468,11 @@ func (s *Store) AddPlotLog(ctx context.Context, farmID, userID, currency string,
 			return l, Invalid("%s can't be negative", k)
 		}
 	}
+	if l.Type == "harvest" {
+		if err := checkHarvest(l.Data); err != nil {
+			return l, err
+		}
+	}
 	if l.Type == treeLog {
 		if err := s.checkTreeLog(whole, &l); err != nil {
 			return l, err

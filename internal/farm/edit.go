@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"reflect"
 	"strings"
@@ -317,7 +318,7 @@ var logKinds = map[string]logKind{
 }
 
 var fixedLogKeys = map[string]bool{"site": true, "status": true, "queen_seen": true, "eggs_seen": true, "strength": true, "end_season": true,
-	"plot_crop_id": true, "child_id": true, "dose": true,
+	"plot_crop_id": true, "child_id": true, "dose": true, "unit": true,
 	"change": true, "crop_name": true, "tree_key": true, "replanted_with": true, "replanted_name": true, "replanted_key": true}
 
 // EditLog corrects a saved entry of work: kind is plot, hive, store or houseplant.
@@ -359,8 +360,14 @@ func (s *Store) EditLog(ctx context.Context, farmID, userID, currency, kind, id 
 		if date, err = ed.date(date, s.today()); err != nil {
 			return err
 		}
+		before := maps.Clone(data)
 		if err := ed.merge(data, fixedLogKeys); err != nil {
 			return err
+		}
+		if kind == "plot" && typ == "harvest" && len(ed.Data) > 0 {
+			if err := recheckHarvest(before, data); err != nil {
+				return err
+			}
 		}
 		if ed.Notes != nil {
 			notes = clipRunes(strings.TrimSpace(*ed.Notes), 2000)
