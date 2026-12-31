@@ -199,9 +199,12 @@ fun NoteForm(m: AppModel, s: NoteSubject, n: JSONObject?, close: () -> Unit) {
 /** Every reminder on the farm: open ones soonest first, then the history. */
 @Composable
 fun RemindersScreen(m: AppModel, tapped: String = "") {
-    var history by rememberSaveable { mutableStateOf(false) }
     var form by remember { mutableStateOf<JSONObject?>(null) }
-    val list = m.detailNotes.filter { if (history) it.s("status") != "open" else it.s("status") == "open" }.filter { it.s("id") !in Ui.hidden }.sortedBy { it.s("id") != tapped }
+    val parts = reminderParts(m.detailNotes.filter { it.s("id") !in Ui.hidden })
+    // Opened from an alert, the tab that holds its reminder shows first.
+    val part = parts.firstOrNull { p -> "reminders" !in Ui.parts && tapped.isNotEmpty() && p.rows.any { it.s("id") == tapped } } ?: parts.shown("reminders")
+    val history = part.id == "done"
+    val list = part.rows.sortedBy { it.s("id") != tapped }
     val ctx = LocalContext.current
     val ids = list.map { it.s("id") }
     fun note(id: String) = list.firstOrNull { it.s("id") == id }
@@ -216,15 +219,10 @@ fun RemindersScreen(m: AppModel, tapped: String = "") {
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Text(t("Notes for yourself and the team, with a day and time."), color = Muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-            EdgeRow(Modifier.padding(horizontal = 16.dp)) {
-                ChipRow {
-                    PickChip(!history, { history = false }, label = { ChipText(t("Open")) })
-                    PickChip(history, { history = true }, label = { ChipText(t("Done and cancelled")) })
-                }
-            }
-            Spacer(Modifier.height(6.dp))
+            PartTabs("reminders", parts, part)
             if (tapped.isNotEmpty() && !history && list.firstOrNull()?.s("id") == tapped) Text(t("From the alert you opened:"), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-            if (list.isEmpty()) { if (history) Empty(t("Nothing finished yet."), "🗓️") else Empty(t("No reminders. Add one here or on any animal, hive, plot or plant."), "🔔") }
+            if (list.isEmpty()) { if (history) Empty(t("Nothing finished yet."), "🗓️")
+                else if (parts.any { it.id != "done" && it.rows.isNotEmpty() }) Empty(t("Nothing here now."), "🔔") else Empty(t("No reminders. Add one here or on any animal, hive, plot or plant."), "🔔") }
         }
         items(list, key = { it.s("id") }) { n ->
             val open = n.s("status") == "open"

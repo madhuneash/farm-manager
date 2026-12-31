@@ -60,11 +60,6 @@ fun FeedTabScreen(m: AppModel) {
     val feeds = m.feedTracks
     var move by remember { mutableStateOf<Pair<JSONObject, String>?>(null) }
     LazyColumn(Modifier.fillMaxSize()) {
-        item {
-            ChipRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                listOf("feed" to "🌽 Feed stock", "fodder" to "🌾 Fodder", "grow" to "🌿 Grow feed").forEach { (k, l) -> PickChip(m.feedView == k, { m.feedView = k }, label = { ChipText(t(l)) }) }
-            }
-        }
         if (m.feedView == "fodder") { storesList(m, "fodder"); item { Spacer(Modifier.height(90.dp)) }; return@LazyColumn }
         if (m.feedView == "grow") { item { DiyFeedsPanel(m); if (m.diyFeeds?.optJSONArray("feeds")?.length() ?: 0 == 0) Empty(t("Nothing recorded yet."), "🌿"); Spacer(Modifier.height(90.dp)) }; return@LazyColumn }
         item {
@@ -82,12 +77,14 @@ fun FeedTabScreen(m: AppModel) {
                     fontSize = 13.sp, color = Muted)
                 Spacer(Modifier.height(8.dp))
                 ButtonRow {
-                    GhostButton({ m.open(Page.Feed) }) { ButtonText("🏷️ " + t("Feed prices")) }
                 }
             }
         }
         item { SwitchesPanel(m) }
-        items(feeds, key = { it.s("id") }) { f ->
+        val parts = listOf(Part("all", "All", feeds), Part("low", "Running low", feeds.filter { it.optBoolean("low") || it.optDouble("on_hand") <= 0 })).filled()
+        val part = parts.shown("feeds")
+        if (parts.useful()) item { PartTabs("feeds", parts, part) }
+        items(part.rows, key = { it.s("id") }) { f ->
             FeedCard(m, f, onMove = { dir -> move = f to dir }, onOpen = { m.open(Page.FeedItem(f.s("id"))) })
         }
         item { Spacer(Modifier.height(90.dp)) }

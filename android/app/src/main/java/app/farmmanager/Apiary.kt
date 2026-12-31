@@ -91,7 +91,13 @@ internal fun LazyListScope.beesList(m: AppModel) {
             }
         }
     }
-    items(hives) { h ->
+    val (kept, past) = hives.partition { it.optBoolean("kept") }
+    val today = LocalDate.now().toString()
+    val parts = listOf(Part("kept", "All", kept), Part("look", "Needs a look", kept.filter { it.s("status") in setOf("weak", "queenless") || it.optBoolean("swarm_risk") || it.s("next_inspection").let { d -> d.isNotEmpty() && d <= today } }),
+        Part("past", "Past hives", past)).filled()
+    val part = parts.shown("hives")
+    if (parts.useful()) item { PartTabs("hives", parts, part) }
+    items(part.rows) { h ->
         Panel {
             Row(Modifier.fillMaxWidth().clickable { m.open(Page.Hive(h.getString("id"))) }, verticalAlignment = Alignment.CenterVertically) {
                 Text(h.s("bee_icon").ifEmpty { "🐝" }, fontSize = 34.sp)

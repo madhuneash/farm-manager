@@ -3,7 +3,7 @@
 // moves and losses. The apiary page adds up honey per box per year and the money.
 
 import { api, newId, postQueued } from "../api.js";
-import { h, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, age, callName, nameAndCode, sections } from "../ui.js";
+import { h, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, age, callName, nameAndCode, sections, listTabs, filled, useful } from "../ui.js";
 import { farmPath, isManager, cur } from "../state.js";
 import { notesCard } from "./notes.js";
 import { writtenCard } from "./written.js";
@@ -45,8 +45,9 @@ export async function apiaryPage(el) {
     stat("📦", kg(thisYear?.kg_per_box), "Per box this year", thisYear ? `${thisYear.boxes} box${thisYear.boxes === 1 ? "" : "es"} harvested` : "no harvest yet"),
     data.can_see_money ? stat("💰", money(a.profit_minor, cur()), "Profit so far", `after ${money(a.setup_minor, cur())} invested`) : null));
 
-  const list = h("div", { class: "list" });
-  for (const x of a.hives) list.append(hiveRow(x));
+  const kept = a.hives.filter((x) => x.kept), rows = (l) => h("div", { class: "list" }, l.map(hiveRow));
+  const parts = filled([["kept", "All", kept], ["look", "Needs a look", kept.filter((x) => ["weak", "queenless"].includes(x.status) || x.swarm_risk || (x.next_inspection && x.next_inspection <= today()))], ["past", "Past hives", a.hives.filter((x) => !x.kept)]]);
+  const list = useful(parts) ? listTabs("hives", parts, rows) : rows(a.hives);
   el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, "🏠 Hives"), list));
 
   const grid = h("div", { class: "grid cols-2", style: { marginTop: "16px" } });

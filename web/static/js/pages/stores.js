@@ -2,7 +2,7 @@
 // and fodder stores (silage, hay, straw, cut green fodder) with how long they last for the farm's animals.
 
 import { api, newId, postQueued } from "../api.js";
-import { h, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, callName, nameAndCode, sections } from "../ui.js";
+import { h, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, callName, nameAndCode, sections, listTabs } from "../ui.js";
 import { farmPath, isManager, cur } from "../state.js";
 import { notesCard } from "./notes.js";
 import { writtenCard } from "./written.js";
@@ -38,7 +38,7 @@ export async function storesPage(el, only = "") {
     if (only && only !== group) continue;
     const items = s.stores.filter((x) => x.group === group);
     el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, `${ico} ${title}`),
-      items.length ? h("div", { class: "list" }, items.map(storeRow))
+      items.length ? storeTabs(group, items)
         : empty(ico, group === "compost" ? "No beds yet. Turn dung and crop waste into compost for your plots." : "No fodder recorded yet. Add silage pits, hay or green fodder to see how long it lasts.")));
   }
 
@@ -56,6 +56,12 @@ export async function storesPage(el, only = "") {
         h("div", { class: "meta" }, [k.ready_days ? `ready in about ${k.ready_days} days` : "ready at once", k.water_every_days ? `check moisture every ${k.water_every_days} days` : null,
           k.turn_every_days ? `turn every ${k.turn_every_days} days` : null].filter(Boolean).join(" · ")),
         h("div", { class: "small" }, k.note), k.verified ? null : h("div", { class: "faint small" }, "Typical value: please verify")))))));
+}
+
+function storeTabs(group, items) {
+  const parts = [["use", "Ready to use", ["ready", "in_use"]], ["making", "Making", ["making"]], ["done", "Finished", ["empty", "closed"]]].map(([k, n, st]) => [k, n, items.filter((x) => st.includes(x.stage))]).filter((p) => p[2].length);
+  const draw = (list) => h("div", { class: "list" }, list.map(storeRow));
+  return parts.length > 1 ? listTabs("stores-" + group, parts, draw) : draw(items);
 }
 
 function stat(ico, value, lbl, meta) {
@@ -81,7 +87,7 @@ export async function storeProfile(el, id) {
   const [data, all] = await Promise.all([api.get(farmPath(`/stores/${id}`)), api.get(farmPath("/stores"))]);
   const x = data.store, compost = x.group === "compost";
   const open = x.stage !== "closed";
-  markNav(x.group);
+  markNav(x.group === "fodder" ? "stock" : "crops");
   el.append(h("div", { class: "page-head" },
     h("div", null, h("a", { href: compost ? "#/compost" : "#/fodder", class: "small" }, compost ? "← Compost" : "← Fodder"),
       h("h1", null, `${x.icon} ${nameAndCode(x)}`),

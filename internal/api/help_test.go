@@ -120,6 +120,11 @@ func TestHelpForAnimalsAndCrops(t *testing.T) {
 	if code != 202 || c.waitHelp(t, base, h)["status"] != "done" || got["subject"].(map[string]any)["count"] != 1.0 || got["language"] != "English" {
 		t.Errorf("species: %d %v", code, got)
 	}
+	// An animal this farm does not keep can be asked about too, as for a friend, and the helper is told so.
+	code, h = c.do("POST", base+"/help", map[string]any{"subject_type": "species", "subject_id": "pig", "question": "He does not eat"}, true)
+	if h = c.waitHelp(t, base, h); code != 202 || h["label"] != "Pig" || !strings.Contains(got["subject"].(map[string]any)["status"].(string), "asked for someone else") {
+		t.Errorf("another's animal: %d %v %v", code, h, got)
+	}
 	code, h = c.do("POST", base+"/help", map[string]any{"subject_type": "crops", "images": []string{pic}}, true)
 	if code != 202 || c.waitHelp(t, base, h)["status"] != "done" {
 		t.Fatalf("crops: %d %v", code, h)

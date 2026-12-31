@@ -2,7 +2,7 @@
 // cost. And the planner: land and animals in, a drawn farm with its feed, water and first steps out.
 
 import { api } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, empty, label, money, toMinor, fmtDate, today, confirmBox, nameAndCode, currencyDigits } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, empty, label, money, toMinor, fmtDate, today, confirmBox, nameAndCode, currencyDigits, listTabs, filled, useful } from "../ui.js";
 import { state, farmPath, isManager, isFish, species, cur, refreshFarmData } from "../state.js";
 import { go, rerender } from "../app.js";
 import { openable, moneyView } from "./correct.js";
@@ -46,14 +46,17 @@ export async function housingPage(el, [sp = ""]) {
     h("div", { class: "row" },
       isManager() ? h("button", { class: "btn primary", onclick: () => placeModal(null, sp) }, "＋ Add a shed, pen or pond") : null,
       sp ? h("a", { class: "btn", href: "#/housing" }, "All sheds and ponds") : h("a", { class: "btn", href: "#/planner" }, "📐 Plan a new farm"))));
-  el.append(h("div", { class: "card" },
-    h("p", { class: "muted small" }, "Each place gets its own code (SHD-01, PND-02…). Print its QR label and stick it on the door or tank.", invested ? ` Invested in ${sp ? "these" : "all of them"}: ${money(invested, d.currency)}.` : ""),
-    list.length ? h("div", { class: "grid cols-3 stagger" }, list.map((l) => h("a", { class: "fact", href: `#/place/${l.id}`, style: { color: "inherit", textDecoration: "none", display: "block" } },
+  const parts = filled([["all", "All", list], ["over", "Crowded", list.filter((l) => l.state === "over")], ["full", "Full", list.filter((l) => l.state === "full")],
+    ["room", "Has room", list.filter((l) => l.state === "room" && l.count)], ["empty", "Nobody in", list.filter((l) => !l.count)]]);
+  const cards = (rows) => h("div", { class: "grid cols-3 stagger" }, rows.map((l) => h("a", { class: "fact", href: `#/place/${l.id}`, style: { color: "inherit", textDecoration: "none", display: "block" } },
       h("div", { class: "row" }, h("span", { style: { fontSize: "1.8rem" } }, placeIcon(l)),
         h("div", { style: { minWidth: 0, flex: 1 } }, h("b", null, nameAndCode(l)), h("div", { class: "faint" }, [label(l.kind), l.length_m && size(l.length_m, l.width_m, feet)].filter(Boolean).join(" · "))),
         h("img", { src: farmPath(`/qr?tag=${encodeURIComponent(l.code)}`), alt: "", style: { width: "48px", height: "48px", borderRadius: "6px", background: "#fff" } })),
       h("div", { style: { marginTop: "8px" } }, roomText(l)), roomBar(l),
-      l.invested_minor ? h("div", { class: "faint small", style: { marginTop: "6px" } }, `Invested: ${money(l.invested_minor, d.currency)}`) : null)))
+      l.invested_minor ? h("div", { class: "faint small", style: { marginTop: "6px" } }, `Invested: ${money(l.invested_minor, d.currency)}`) : null)));
+  el.append(h("div", { class: "card" },
+    h("p", { class: "muted small" }, "Each place gets its own code (SHD-01, PND-02…). Print its QR label and stick it on the door or tank.", invested ? ` Invested in ${sp ? "these" : "all of them"}: ${money(invested, d.currency)}.` : ""),
+    list.length ? useful(parts) ? listTabs("places", parts, cards) : cards(list)
       : empty("🏠", "No sheds, pens or ponds yet.")));
 }
 

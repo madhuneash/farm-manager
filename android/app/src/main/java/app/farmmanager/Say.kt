@@ -1,8 +1,12 @@
 package app.farmmanager
 
+import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -16,9 +20,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -38,7 +45,7 @@ import org.json.JSONObject
 
 /*
  * Saying an entry instead of filling in a form: "Hill flock ate 5 kg today". The phone's own speech service turns the
- * voice into words, the engine (on this phone) reads them, and nothing is saved until the farmer has looked at it.
+ * voice into words (see Listen.kt), the engine (on this phone) reads them, and nothing is saved until the farmer has looked at it.
  */
 
 private val sayGroups = listOf(
@@ -90,7 +97,9 @@ fun SayPanel(m: AppModel) = Panel {
 fun SayForm(m: AppModel, listen: Boolean, close: () -> Unit) {
     val scope = rememberCoroutineScope()
     var text by rememberSaveable { mutableStateOf("") }
-    var speech by rememberSaveable { mutableStateOf(L.lang) }
+    val context = LocalContext.current
+    val kept = remember { context.getSharedPreferences("say", Context.MODE_PRIVATE) }
+    var speech by rememberSaveable { mutableStateOf(kept.getString("language", null) ?: L.lang) }
     var draft by remember { mutableStateOf<JSONObject?>(null) }
     var problem by remember { mutableStateOf("") }
     fun read(words: String) { if (words.isNotBlank()) scope.launch {
@@ -102,11 +111,24 @@ fun SayForm(m: AppModel, listen: Boolean, close: () -> Unit) {
         val heard = if (r.resultCode == Activity.RESULT_OK) r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty() else ""
         if (heard.isNotEmpty()) { text = heard; read(heard) }
     }
-    fun speak() {
-        val tag = when (speech) { "ta" -> "ta-IN"; "hi" -> "hi-IN"; else -> "en-IN" }
+    fun tag() = when (speech) { "ta" -> "ta-IN"; "hi" -> "hi-IN"; else -> "en-IN" }
+    /** The phone's own speech window, for a phone where listening in the app doesn't work. */
+    fun window() {
         val ask = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag).putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, tag)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag()).putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, tag())
         runCatching { hear.launch(ask) }.onFailure { problem = noSpeech }
+    }
+    var missed by rememberSaveable { mutableStateOf(false) }
+    val ears = remember { Listener(context, { problem = ""; text = it.take(300); read(text) }, { problem = t(it); missed = true }) }
+    DisposableEffect(Unit) { onDispose { ears.stop() } }
+    val allow = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { yes ->
+        if (yes) ears.start(tag()) else { problem = t(speechProblem(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS, false)); missed = true }
+    }
+    fun speak() {
+        problem = ""
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) window()
+        else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) ears.start(tag())
+        else allow.launch(Manifest.permission.RECORD_AUDIO)
     }
     var begun by rememberSaveable { mutableStateOf(!listen) }
     LaunchedEffect(Unit) { if (!begun) { begun = true; speak() } }
@@ -114,10 +136,18 @@ fun SayForm(m: AppModel, listen: Boolean, close: () -> Unit) {
     if (d != null) return DraftForm(m, d, { draft = null }, close)
     FormSheet(close, title = { Text("🎤 " + t("Say what you did")) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Segments(L.languages.map { it.first }, speech, listOf { l -> L.languages.first { it.first == l }.second }, { speech = it })
+            Segments(L.languages.map { it.first }, speech, listOf { l -> L.languages.first { it.first == l }.second }, { speech = it; kept.edit().putString("language", it).apply(); if (ears.on) speak() })
             InputField(text, { text = it.take(300) }, label = { Text(t("What happened")) }, modifier = Modifier.fillMaxWidth(), isError = problem.isNotEmpty(),
                 supportingText = if (problem.isEmpty()) null else ({ Text(problem) }), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { read(text) }))
-            GhostButton({ speak() }, Modifier.fillMaxWidth()) { ButtonText("🎤 " + t("Speak")) }
+            if (ears.on) {
+                Text("🎤 " + t("Listening… speak now"), fontWeight = FontWeight.Bold)
+                LinearProgressIndicator(progress = { ears.level }, modifier = Modifier.fillMaxWidth())
+                if (ears.words.isNotEmpty()) Text("“${ears.words}”")
+                PopButton({ ears.finish() }, Modifier.fillMaxWidth()) { ButtonText("✓ " + t("I have finished"), "✓ " + t("Finished")) }
+            } else {
+                GhostButton({ speak() }, Modifier.fillMaxWidth()) { ButtonText("🎤 " + t("Speak")) }
+                if (missed) GhostButton({ problem = ""; window() }, Modifier.fillMaxWidth()) { ButtonText(t("Use the phone's speech window"), t("Speech window")) }
+            }
             Text(t("For example:"), fontSize = 13.sp, color = Muted)
             examples().forEach { Text("“$it”", fontSize = 13.sp, color = Muted) }
         }

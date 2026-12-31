@@ -49,6 +49,10 @@ type Animal struct {
 	OriginBatchID *string `json:"origin_batch_id"`
 	Notes         string  `json:"notes"`
 	CreatedAt     string  `json:"created_at"`
+
+	// Worked out when listed: baby, young or adult, and the species' own word for it.
+	AgeGroup string `json:"age_group,omitempty"`
+	AgeName  string `json:"age_name,omitempty"`
 }
 
 // NewAnimal is the input for registering an animal.
@@ -250,7 +254,11 @@ func (s *Store) ListAnimals(ctx context.Context, farmID string, f AnimalFilter) 
 		}
 		out = append(out, a)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	return out, s.ageAnimals(ctx, farmID, out)
 }
 
 // AnimalPatch holds editable fields; nil means unchanged.
@@ -380,6 +388,9 @@ type Batch struct {
 	ParentBatchID  *string  `json:"parent_batch_id"`
 	ParentBatchTag string   `json:"parent_batch_tag"`
 	SplitFrom      *string  `json:"split_from"`
+
+	AgeGroup string `json:"age_group,omitempty"` // worked out when listed, as for an animal
+	AgeName  string `json:"age_name,omitempty"`
 }
 
 // NewBatch is the input for starting a batch.
@@ -541,6 +552,7 @@ func (s *Store) ListBatches(ctx context.Context, farmID, speciesID, status, quer
 		}
 		out = append(out, b)
 	}
+	s.ageBatches(out)
 	return out, rows.Err()
 }
 

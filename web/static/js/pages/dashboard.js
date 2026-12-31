@@ -53,7 +53,7 @@ export async function dashboardPage(el) {
     return h("a", { class: "stat", href }, h("span", { class: "big-ico" }, ico), num, h("div", { class: "lbl" }, name), h("div", { class: "meta" }, meta || "\u00a0"));
   };
   const farm = h("div", { class: "stats stagger" },
-    animals ? tile("🐄", animals, "Animals", d.pregnancies ? `${d.pregnancies} expecting` : "", "#/animals") : null,
+    animals ? tile("🐾", animals, "Animals", d.pregnancies ? `${d.pregnancies} expecting` : "", "#/animals") : null,
     hives ? tile("🐝", hives, "Hives", "", "#/apiary") : null,
     !home || plots.length ? tile("🌱", plots.length, "Crop plots", growing ? `${growing} growing` : "", "#/crops") : null,
     alive || home ? tile("🪴", alive, "House plants", "", "#/plants") : null,
@@ -73,7 +73,7 @@ export async function dashboardPage(el) {
 function moneyCard(m, c) {
   const inc = h("div", { class: "num" }), cost = h("div", { class: "num" }), prof = h("div", { class: "num" });
   const fmt = (v) => money(v, c);
-  const to = (kind) => "#/money?part=entries&period=12m" + (kind ? "&kind=" + kind : ""); // each figure opens what it is made of
+  const to = "#/money?part=entries&period=12m"; // one page, with money in and money out together
   countMoney(inc, m.totals.income, c);
   countMoney(cost, m.totals.running, c);
   countMoney(prof, m.totals.profit, c);
@@ -84,9 +84,9 @@ function moneyCard(m, c) {
   return h("div", { class: "card" },
     h("h2", null, "💰 Last 12 months", h("span", { class: "spacer" }), h("a", { class: "btn small", href: "#/money" }, "Details")),
     h("div", { class: "stats" },
-      h("a", { class: "stat money income", href: to("income") }, h("div", { class: "lbl" }, "Income"), inc),
-      h("a", { class: "stat money cost", href: to("running") }, h("div", { class: "lbl" }, "Running costs"), cost),
-      h("a", { class: "stat money " + (m.totals.profit >= 0 ? "income" : "cost"), href: to("") }, h("div", { class: "lbl" }, "Profit"), prof)),
+      h("a", { class: "stat money income", href: to }, h("div", { class: "lbl" }, "Income"), inc),
+      h("a", { class: "stat money cost", href: to }, h("div", { class: "lbl" }, "Running costs"), cost),
+      h("a", { class: "stat money " + (m.totals.profit >= 0 ? "income" : "cost"), href: to }, h("div", { class: "lbl" }, "Profit"), prof)),
     m.monthly.length ? h("div", null,
       h("div", { class: "bars" }, m.monthly.map((x) => h("div", { class: "col", title: `${x.month}: income ${fmt(x.income)}, costs ${fmt(x.running)}` },
         h("div", { class: "pair" },

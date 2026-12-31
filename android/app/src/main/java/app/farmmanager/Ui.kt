@@ -26,6 +26,8 @@ internal object Ui {
     var searching by mutableStateOf(false)
 
     var quickAdd by mutableStateOf(false)
+    /** The tab picked on each page that splits its list; see Tabs.kt. */
+    val parts = androidx.compose.runtime.mutableStateMapOf<String, String>()
     /** The form open over the page. Rows of a list open theirs here, so it stays when the row scrolls away. */
     var sheet by mutableStateOf<(@Composable (close: () -> Unit) -> Unit)?>(null)
 

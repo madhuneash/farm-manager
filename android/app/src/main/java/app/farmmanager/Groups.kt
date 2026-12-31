@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -92,7 +93,7 @@ fun shortcuts(m: AppModel): List<Tool> = listOf(
 
 /** Every page of the app, under the tab or subject it belongs to. */
 fun allPages(m: AppModel): List<Pair<String, List<Tool>>> = listOf(
-    "Animals" to listOf(Tool("🐄", "All animals") { m.openSpecies(null) }, Tool("🐝", "Bees") { m.openSpecies("bees") }, Tool("🏠", "Sheds and ponds") { m.open(Page.Places()) },
+    "Animals" to listOf(Tool("🐾", "All animals") { m.openSpecies(null) }, Tool("🐝", "Bees") { m.openSpecies("bees") }, Tool("🏠", "Sheds and ponds") { m.open(Page.Places()) },
         Tool("💉", "Vaccines") { m.open(Page.Vaccines()) }, Tool("🗂️", "Past animals") { m.openPast() }) + tools(m, Improve.Warnings, Improve.Weather, Improve.Deaths),
     "Feed" to listOf(Tool("🌽", "Feed stock") { m.openFeed("feed") }, Tool("🌾", "Fodder") { m.openFeed("fodder") }, Tool("🌿", "Grow your own feed") { m.openFeed("grow") }, Tool("🏷️", "Feed prices") { m.open(Page.Feed) }),
     "Crops" to listOf(Tool("🌱", "Crop plots") { m.openCrops("plots") }, Tool("🪴", "House plants") { m.openCrops("plants") }, Tool("🪱", "Compost") { m.openCrops("compost") },
@@ -101,7 +102,7 @@ fun allPages(m: AppModel): List<Pair<String, List<Tool>>> = listOf(
         Tool("🔔", "Reminders") { m.open(Page.Reminders()) }) + tools(m, Improve.Weekly, Improve.SellTime),
     "Website shop" to listOfNotNull(Tool("🧺", "Products") { m.shop.view = "products"; m.openTab(Tab.Shop) }, Tool("📦", "Orders") { m.shop.view = "orders"; m.openTab(Tab.Shop) },
         Tool("🤖", "Order agent") { m.shop.view = "log"; m.openTab(Tab.Shop) }, Tool("⚙️", "Shop setup") { m.shop.view = "setup"; m.openTab(Tab.Shop) }.takeIf { canSetUp(m) }),
-    "Money and people" to listOfNotNull(Tool("💰", "Money") { m.open(Page.Money()) }.takeIf { canSetUp(m) }) + tools(m, Improve.Earners, Improve.Prices, Improve.Orders, Improve.Workers),
+    "Money and people" to listOfNotNull(Tool("💰", "Money") { m.open(Page.Money) }.takeIf { canSetUp(m) }) + tools(m, Improve.Earners, Improve.Prices, Improve.Orders, Improve.Workers),
     "Health and alerts" to AlertPart.entries.map { p -> Tool(p.icon, p.label) { m.open(Page.Alerts(p)) } } + Tool("🩺", "Ask for help") { m.open(Page.Help("", "", "")) } + Tool("💬", "Ask your farm") { m.open(Page.Ask) },
 )
 
@@ -110,69 +111,56 @@ fun AllPagesScreen(m: AppModel) = LazyColumn(Modifier.fillMaxSize(), contentPadd
     items(allPages(m), key = { it.first }) { (head, list) -> Panel(t(head)) { ToolGrid(list) } }
 }
 
-/** The pages that help to do better with these animals. */
-@Composable
-fun BetterSheet(m: AppModel, species: String?, close: () -> Unit) = FormSheet(
-    onDismissRequest = close,
-    title = { Text("📈 " + t("Do better")) },
-    text = {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            allowed(m, *listOfNotNull(Improve.Warnings, Improve.Earners, Improve.SellTime, Improve.Deaths).toTypedArray()).forEach { p ->
-                OpenRow(p.icon, t(p.label), t(p.sub)) { close(); m.open(Page.Improve(p, species.orEmpty(), species?.let { t(speciesName(it)) }.orEmpty())) }
-            }
-        }
-    },
-    confirmButton = {},
-    dismissButton = { TextButton(close) { ButtonText(t("Close")) } },
-)
-
 // ---------------------------------------------------------------- money
 
 /** The day the money on Home is counted from: the first of the month eleven months ago. */
 fun moneyFrom(d: JSONObject?): String =
     d?.optJSONObject("money")?.optJSONObject("period")?.optString("from")?.ifEmpty { null } ?: YearMonth.now().minusMonths(11).atDay(1).toString()
 
-private val moneyKinds = listOf("" to "All", "running" to "Running costs", "income" to "Income", "setup" to "One-time cost")
+private val moneyKinds = listOf("" to "All", "income" to "Income", "running" to "Running costs", "setup" to "One-time cost")
 
-/** Home's money, each line opening the entries behind it. */
+/** Home's money: one card, opening the one page where money in and money out are listed together. */
 @Composable
 fun MoneyPanel(m: AppModel, totals: JSONObject) {
     val currency = m.farm?.currency ?: "INR"
     val profit = totals.optLong("profit")
-    @Composable fun line(label: String, amount: String, color: androidx.compose.ui.graphics.Color, kind: String) =
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { m.open(Page.Money(kind)) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { LedgerLine(label, amount, color) }
+    Panel(t("Money, last 12 months")) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { m.open(Page.Money) }, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                LedgerLine(t("Income"), "+" + money(totals.optLong("income"), currency), Good)
+                LedgerLine(t("Running costs"), "−" + money(totals.optLong("running"), currency), Bad)
+                LedgerLine(t("Profit"), money(profit, currency), if (profit < 0) Bad else Palette.Text)
+            }
             Chevron()
         }
-    Panel(t("Money, last 12 months")) {
-        line(t("Income"), "+" + money(totals.optLong("income"), currency), Good, "income")
-        line(t("Running costs"), "−" + money(totals.optLong("running"), currency), Bad, "running")
-        line(t("Profit"), money(profit, currency), if (profit < 0) Bad else Palette.Text, "")
     }
 }
 
 /** Every cost and income of the last twelve months, by month. A tap opens one in full. */
 @Composable
-fun MoneyScreen(m: AppModel, page: Page.Money) {
+fun MoneyScreen(m: AppModel) {
     val list = (m.detail ?: return Loading()).optJSONArray("entries").list { getJSONObject(it) }.filter { it.isNull("voided_at") }
-    var kind by rememberSaveable(page) { mutableStateOf(page.kind) }
     val currency = m.farm?.currency ?: "INR"
-    val shown = list.filter { kind.isEmpty() || it.s("kind") == kind }
+    val parts = moneyKinds.map { (k, l) -> Part(k, l, list.filter { k.isEmpty() || it.s("kind") == k }) }.filled()
+    val part = parts.shown("money")
+    val shown = part.rows
     fun sum(of: List<JSONObject>) = of.sumOf { if (it.s("kind") == "income") it.optLong("amount_minor") else -it.optLong("amount_minor") }
     fun signed(v: Long) = (if (v < 0) "−" else "+") + money(Math.abs(v), currency)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 90.dp)) {
         item {
-            Panel { ToolGrid(tools(m, Improve.Earners, Improve.Prices, Improve.Orders, Improve.Workers)) }
-            ChipRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                moneyKinds.forEach { (k, l) -> PickChip(kind == k, { kind = k }, label = { ChipText(t(l)) }) }
-            }
+            val of = list.groupBy { it.s("kind") }
+            fun part(k: String) = of[k].orEmpty().sumOf { it.optLong("amount_minor") }
             Panel(t("Since %s").format(dayText(m.detail?.s("from").orEmpty()))) {
-                val total = sum(shown)
-                Text(signed(total), style = MaterialTheme.typography.headlineMedium, color = if (total < 0) Bad else Good, maxLines = 1)
-                Text(countOf(shown.size, "entry"), fontSize = 13.sp, color = Muted)
-                if (kind.isEmpty() && shown.any { it.s("kind") == "setup" }) Text(t("One-time costs, such as buying animals or building sheds, are in this list but not in Profit."), fontSize = 12.sp, color = Muted)
+                LedgerLine(t("Income"), "+" + money(part("income"), currency), Good)
+                LedgerLine(t("Running costs"), "−" + money(part("running"), currency), Bad)
+                if ("setup" in of) LedgerLine(t("One-time cost"), "−" + money(part("setup"), currency), Bad)
+                HorizontalDivider(Modifier.padding(vertical = 4.dp), color = Palette.Edge)
+                val left = sum(list)
+                LedgerLine(t("Money left"), signed(left), if (left < 0) Bad else Good)
+                if ("setup" in of) Text(t("One-time costs, such as buying animals or building sheds, are in this list but not in Profit."), fontSize = 12.sp, color = Muted)
                 ButtonRow(Modifier.padding(top = 8.dp)) { AddHere(m, Quick.Expense); AddHere(m, Quick.Income) }
             }
+            if (parts.size > 2) PartTabs("money", parts, part)
             if (shown.isEmpty()) Empty(t("Nothing recorded yet."), "💰")
         }
         items(shown.groupBy { it.s("date").take(7) }.toList(), key = { it.first }) { (month, rows) ->

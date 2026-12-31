@@ -1,7 +1,7 @@
 // Feed and stock: what's in store, how fast it's used and how many days are left.
 
 import { api } from "../api.js";
-import { h, modal, field, formData, busy, toast, today, toMinor, empty, label, money, fmtDate, confirmBox, sections } from "../ui.js";
+import { h, modal, field, formData, busy, toast, today, toMinor, empty, label, money, fmtDate, confirmBox, sections, listTabs, filled, useful } from "../ui.js";
 import { farmPath, species, enabledSpecies, isManager, cur } from "../state.js";
 import { rerender } from "../app.js";
 import { feedSuggestions } from "./feed.js";
@@ -17,10 +17,11 @@ export async function stockPage(el) {
     isManager() ? h("button", { class: "btn primary", onclick: () => itemModal() }, "＋ Add item") : null));
 
   const feeds = items.filter((it) => byId[it.id]), rest = items.filter((it) => !byId[it.id]);
+  const low = filled([["all", "All", feeds], ["low", "Running low", feeds.filter((it) => byId[it.id].low || it.on_hand <= 0)]]), cards = (list) => h("div", { class: "grid cols-2 stagger" }, list.map((it) => feedCard(byId[it.id])));
   const plans = h("div"), grow = h("div");
   await Promise.all([upcomingSwitches(plans).then(() => feedSuggestions(plans)), diyFeeds(grow)]);
   el.append(sections([
-    ["feed", "Feed", feeds.length ? h("div", { class: "grid cols-2 stagger" }, feeds.map((it) => feedCard(byId[it.id]))) : items.length ? null : h("div", { class: "card" }, empty("🌾", "Add your feeds and medicines to track stock."))],
+    ["feed", "Feed", feeds.length ? useful(low) ? listTabs("feeds", low, cards) : cards(feeds) : items.length ? null : h("div", { class: "card" }, empty("🌾", "Add your feeds and medicines to track stock."))],
     ["other", "Other stock", rest.length ? h("div", { class: "grid cols-3 stagger" }, rest.map((it) => {
     const days = it.days_left;
     const pct = days == null ? (it.on_hand > 0 ? 100 : 0) : Math.min(100, (days / Math.max(30, it.low_days_threshold * 3)) * 100);

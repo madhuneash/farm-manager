@@ -226,7 +226,9 @@ fun MainScreen(m: AppModel) {
         ) { pad ->
             Row(Modifier.padding(pad).fillMaxSize()) {
                 if (short) SideTabs(m)
-                PullToRefreshBox(isRefreshing = m.busy, onRefresh = { m.refresh(); m.syncNow(quiet = true) }, modifier = Modifier.weight(1f).fillMaxHeight()) {
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                SectionStrip(m)
+                PullToRefreshBox(isRefreshing = m.busy, onRefresh = { m.refresh(); m.syncNow(quiet = true) }, modifier = Modifier.weight(1f).fillMaxWidth()) {
                     PageWidth {
                         // Each new page glides in; the old one is gone at once, so no screen draws with another page's data.
                         val page = m.page
@@ -238,7 +240,7 @@ fun MainScreen(m: AppModel) {
                                     is Page.Identify -> IdentifyScreen(m)
                                     is Page.Reminders -> RemindersScreen(m, page.first)
                                     is Page.Feed -> FeedScreen(m)
-                                    is Page.Money -> key(page) { MoneyScreen(m, page) }
+                                    is Page.Money -> MoneyScreen(m)
                                     is Page.All -> AllPagesScreen(m)
                                     is Page.Animal -> AnimalDetail(m)
                                     is Page.Batch -> BatchDetail(m)
@@ -261,6 +263,7 @@ fun MainScreen(m: AppModel) {
                             }
                         }
                     }
+                }
                 }
             }
         }
@@ -428,6 +431,8 @@ private val speciesIcons = mapOf(
 )
 
 /** Icons from the species catalog (each fish has its own, e.g. 🐠 for ornamental), loaded once per start. */
+/** Every kind of animal the app knows, whether or not this farm keeps it. */
+internal var allSpecies by mutableStateOf<List<JSONObject>>(emptyList())
 internal var catalogIcons by mutableStateOf<Map<String, String>>(emptyMap())
 
 fun speciesIcon(id: String): String = catalogIcons[id]?.takeIf { it.isNotBlank() } ?: speciesIcons[id] ?: "🐟"
@@ -521,7 +526,7 @@ private fun FarmPanel(m: AppModel, d: JSONObject) {
             PopButton({ m.newPlan(); m.open(Page.Planner()) }, Modifier.padding(bottom = 10.dp)) { ButtonText("📐 " + t("Plan a new farm")) }
         }
         TileRow {
-            if (animals > 0) Tile("🐄", "%,d".format(animals), t("Animals")) { m.openSpecies(null) }
+            if (animals > 0) Tile("🐾", "%,d".format(animals), t("Animals")) { m.openSpecies(null) }
             if (hives > 0) Tile("🐝", "$hives", t("Hives")) { m.openSpecies("bees") }
             Tile("🌱", "$plots", t("Crop plots")) { m.openCrops("plots") }
             if (plants > 0) Tile("🪴", "$plants", t("House plants")) { m.openCrops("plants") }
@@ -569,11 +574,15 @@ fun AnimalsScreen(m: AppModel) {
             item { RailItem("🐝", t("Bees"), bees, sel == "bees") { m.species = "bees" } }
         }
         val needle = m.query.trim().lowercase()
-        val animals = m.animals.list { getJSONObject(it) }.filter { sel == null || it.s("species_id") == sel }.filter { it.s("id") !in Ui.hidden }
-        val batches = m.batches.list { getJSONObject(it) }.filter { m.past || it.s("status") == "active" }
+        val everyAnimal = m.animals.list { getJSONObject(it) }.filter { sel == null || it.s("species_id") == sel }.filter { it.s("id") !in Ui.hidden }
+        val everyBatch = m.batches.list { getJSONObject(it) }.filter { m.past || it.s("status") == "active" }
             .filter { sel == null || it.s("species_id") == sel }
             .filter { needle.isEmpty() || it.s("tag").lowercase().contains(needle) || it.s("name").lowercase().contains(needle) }
             .filter { it.s("id") !in Ui.hidden }
+        val parts = animalParts(m.past, everyAnimal, everyBatch, sel != null)
+        val part = parts.shown("animals")
+        val animals = part.rows.filter { it in everyAnimal }
+        val batches = part.rows.filter { it in everyBatch }
         val canRemove = !m.past && m.farm?.role != "worker"
         val allIds = animals.map { "animal|" + it.s("id") } + batches.map { "batch|" + it.s("id") }
         fun labelOf(key: String): String {
@@ -605,26 +614,18 @@ fun AnimalsScreen(m: AppModel) {
                     Spacer(Modifier.width(6.dp))
                     ScanButton(m, compact = true)
                 }
-                ChipRow(Modifier.padding(horizontal = 16.dp)) {
-                    PickChip(selected = !m.past, onClick = { m.showPast(false) }, label = { ChipText(t("On the farm")) })
-                    PickChip(selected = m.past, onClick = { m.showPast(true) }, label = { ChipText("🗂️ " + t("Past animals")) })
-                }
-                if (!m.past) ToolGrid(listOfNotNull(
-                    Tool("🏠", if (sel == null) "Sheds and ponds" else if (isFish(sel)) "Ponds" else "Sheds") { m.open(Page.Places(sel)) },
-                    Tool("💉", "Vaccines") { m.open(Page.Vaccines(sel)) }.takeIf { sel == null || !isFish(sel) },
-                    Tool("📈", "Do better") { Ui.sheet = { close -> BetterSheet(m, sel, close) } }.takeIf { kinds.isNotEmpty() },
-                    Tool("🩺", "Ask for help") { m.open(if (sel == null) Page.Help("", "", "") else Page.Help("species", sel, t(speciesName(sel)))) },
-                ), Modifier.padding(horizontal = 12.dp).padding(top = 4.dp), narrow = true)
+                if (parts.size > 1) PartTabs("animals", parts, part)
                 if (m.past) Text(t("Sold, died, given away or removed. Open one to see its full history: breeding, vaccinations, money and photos."),
                     fontSize = 12.sp, color = Muted, modifier = Modifier.padding(horizontal = 16.dp))
                 val title = if (sel == null) t(if (m.past) "All past animals" else "All animals") else "${speciesIcon(sel)} ${t(speciesName(sel))}"
                 SectionHead("$title · " + listOfNotNull(if (animals.isNotEmpty() || batches.isEmpty()) countOf(animals.size, "animal") else null, if (batches.isNotEmpty()) countOf(batches.size, "group") else null).joinToString(", "))
             }
+            if (m.animals == null) item { Loading() }
             if (m.animals != null && animals.isEmpty() && batches.isEmpty()) item {
                 when {
                     m.query.isNotBlank() -> Empty(t("Nothing matches \"%s\".").format(m.query), "🔍")
                     m.past -> Empty(t("No animals have left the farm yet."), "🗂️")
-                    else -> Empty(t("No animals here yet."), sel?.let { speciesIcon(it) } ?: "🐄")
+                    else -> Empty(t("No animals here yet."), sel?.let { speciesIcon(it) } ?: "🐾")
                 }
             }
             items(animals, key = { "a" + it.s("id") }) { a ->
@@ -692,6 +693,24 @@ private fun RowName(tag: String, name: String) {
     if (name.isNotEmpty()) FitText(tag, style = MaterialTheme.typography.bodySmall, color = Muted, align = Alignment.CenterStart)
 }
 
+/**
+ * The Animals page's tabs. On the farm: by age, in the animal's own words when one [kind] is picked (calves, heifers, adults), then who
+ * is in milk, pregnant or sick. Of those that left: how. A flock counts as its birds. Tabs with nobody in them are left out.
+ */
+internal fun animalParts(past: Boolean, animals: List<JSONObject>, batches: List<JSONObject>, kind: Boolean): List<Part<JSONObject>> {
+    val all = animals + batches
+    fun part(id: String, name: String, rows: List<JSONObject>) = Part(id, name, rows, if (past) rows.size else rows.sumOf { if (it.has("live_count")) it.optInt("live_count") else 1 })
+    fun of(vararg s: String) = all.filter { it.s("status") in s }
+    val whole = part("all", "All", all)
+    if (past) return listOf(whole, part("sold", "Sold", of("sold")), part("dead", "Dead", of("died", "slaughtered")), part("gone", "Given or removed", of("given_away", "removed"))).filled()
+    val ages = listOf("baby" to "Little ones", "young" to "Young ones", "adult" to "Adults", "" to "Age not known").map { (id, name) ->
+        val rows = all.filter { it.s("age_group") == id }
+        part("age $id", if (kind && id.isNotEmpty()) rows.firstOrNull()?.s("age_name")?.ifEmpty { null } ?: name else name, rows)
+    }.filter { it.rows.isNotEmpty() }
+    return listOf(whole) + (if (ages.size > 1) ages else emptyList()) +
+        listOf(part("milk", "In milk", of("lactating")), part("pregnant", "Pregnant", of("pregnant")), part("sick", "Sick or apart", of("sick", "quarantine"))).filter { it.rows.isNotEmpty() }
+}
+
 /** An animal or batch about to leave the lists. */
 data class Gone(val type: String, val id: String, val label: String)
 
@@ -753,7 +772,11 @@ private fun LazyListScope.plantsList(m: AppModel, ctx: android.content.Context) 
         // Open the Identify page on that request, so results are always one tap away.
         RecentIdsLink(m)
     }
-    items(plants, key = { it.s("id") }) { p ->
+    fun care(p: JSONObject) = p.optJSONObject("schedule")
+    val parts = listOf(Part("all", "All", plants), Part("water", "Needs water", plants.filter { care(it)?.s("water_status") in setOf("due", "unknown") }), Part("feed", "Needs feed", plants.filter { care(it)?.s("feed_status") == "due" })).filled()
+    val part = parts.shown("plants")
+    if (parts.useful()) item { PartTabs("plants", parts, part) }
+    items(part.rows, key = { it.s("id") }) { p ->
         val s = p.optJSONObject("schedule")
         val status = s?.s("water_status").orEmpty()
         val name = p.s("nickname").ifEmpty { p.s("name") }
@@ -851,27 +874,19 @@ fun CropsScreen(m: AppModel) {
     if (m.plots == null) return Loading()
     val ctx = LocalContext.current
     LazyColumn(Modifier.fillMaxSize()) {
-        item {
-            ChipRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                listOf("plots" to "🌱 Plots", "plants" to "🪴 House plants", "compost" to "🪱 Compost").forEach { (k, l) ->
-                    PickChip(selected = m.cropsView == k, onClick = { m.cropsView = k }, label = { ChipText(t(l)) })
-                }
-            }
-        }
         if (m.cropsView == "plants") { plantsList(m, ctx); return@LazyColumn }
         if (m.cropsView != "plots") { storesList(m, m.cropsView); return@LazyColumn }
+        val parts = plotParts(plots).filled()
+        val part = parts.shown("plots")
         item {
             LandCard(m)
             if (plots.isEmpty()) Panel(t("Crop plots")) { Text(t("No plots yet. Set how much land you have, then add a plot for each crop."), color = Muted) }
             else {
-                ToolGrid(listOf(
-                    Tool("🔄", "What to plant next") { m.open(Page.Improve(Improve.NextCrop)) }, Tool("🌳", "Past trees") { m.open(Page.PastTrees()) },
-                    Tool("🩺", "Ask for help") { m.open(Page.Help("crops", "", t("Crops"))) },
-                ), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                 SectionHead(t("Crop plots") + " (${plots.size})")
+                if (parts.useful()) PartTabs("plots", parts, part)
             }
         }
-        items(plots) { p ->
+        items(part.rows) { p ->
             Panel {
                 Row(Modifier.fillMaxWidth().clickable { m.open(Page.Plot(p.getString("id"))) }) {
                     Text(p.s("icon").ifEmpty { "🌱" }, fontSize = 30.sp)

@@ -10,6 +10,15 @@
     <!-- The morning irrigation notice: which plots to water, and when rain means skipping. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Only while the farmer says an entry aloud, after tapping Speak. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+
     <!-- The saved sign-in never leaves the phone in backups or device transfers. -->
     <application
         android:allowBackup="false"

@@ -53,7 +53,7 @@ sealed class Page {
     data class Alerts(val part: AlertPart, val first: String = "") : Page()
     data object Feed : Page()
     /** Every cost and income of the last twelve months, or only one [kind]. */
-    data class Money(val kind: String = "") : Page()
+    data object Money : Page()
     /** Every page of the app, group by group. */
     data object All : Page()
     data class FeedItem(val id: String) : Page()
@@ -497,6 +497,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openTab(t: Tab) {
+        Ui.parts.clear()
         tab = t
         past = false
         stack = emptyList()
@@ -538,6 +539,24 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (p is Page.Identify) idRun = null
         if (p is Page.Help) { helpList = null; if (p != helpFor) helpPhotos = emptyList(); helpFor = p; helpError = null }
         work { a -> loadDetail(a) }
+    }
+
+    /** Moves to another page of the same section: it takes the open page's place, so Back leaves the section. */
+    fun swap(p: Page) {
+        if (p == page) return
+        if (page is Page.Identify) idPoll?.cancel()
+        if (page != null) stack = stack.dropLast(1)
+        open(p)
+    }
+
+    /** The Animals tab on one [kind] (null for all): those on the farm, or the ones that have left. */
+    fun showAnimals(kind: String?, gone: Boolean) {
+        val bees = page == null && species == "bees" && !gone
+        if (!bees) species = kind
+        openTab(Tab.Animals)
+        if (past != gone) { animals = null; batches = null } // never the ones on the farm under "Past animals", not even for a moment
+        past = gone
+        refresh()
     }
 
     fun back() {
@@ -756,7 +775,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val f = farm ?: return
         session.farmId = f.id
         dashboard = a.dashboard(f.id) // the top bar's ticker shows its urgent tasks on every tab
-        if (catalogIcons.isEmpty()) catalogIcons = runCatching { a.getArray("/api/farms/${f.id}/species").list { getJSONObject(it) }.associate { it.s("id") to it.s("icon") } }.getOrDefault(emptyMap())
+        if (allSpecies.isEmpty()) runCatching { a.getArray("/api/farms/${f.id}/species").list { getJSONObject(it) } }.onSuccess { allSpecies = it; catalogIcons = it.associate { x -> x.s("id") to x.s("icon") } }
         runCatching { a.getObject("/api/farms/${f.id}/picks") }.onSuccess { Picks.load(it) }
         loadSlides(a)
         planNotes(a)

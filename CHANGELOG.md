@@ -2,10 +2,22 @@
 
 ## Unreleased
 
+- **Tabs in place of long lists and rows of buttons, on the phone and the laptop:** every section has its pages in one strip at the top. Website
+  orders are split into To pack, Packed, On the way, Delivered and Cancelled; the farm's orders into To deliver, To be paid, Finished and
+  Cancelled; workers into Days worked, Wages, Payments and Left work; reminders into Late, Today, Coming up and Done. Plots, products, sheds,
+  hives and compost have tabs too, each with how many are in it.
+- **Animals by age:** calves, heifers and adults, or chicks, growers and adults, each in the animal's own words, with tabs for those in milk,
+  pregnant or sick. Animals move on by themselves as they grow. Past animals are split into sold, dead, and given or removed.
+- **A paw print for all animals** on Home, and a **grey microphone** for "Say what you did".
 - **A shorter Home and grouped pages, on the phone and the laptop:** Home keeps today's tasks, your farm in numbers, money and shortcuts.
   Alerts moved to the bell at the top. Records are split into parts (Overview, Health, Money, History, Notes and so on), related pages
   open from icons, and nothing is listed twice on a page.
-- **Open the money behind a figure:** tap Income, Running costs or Profit to see every entry, by month, and tap one to read it in full.
+- **Money in one place:** tap the money on Home to see income and costs together on one page, by month, with what is left. Tap an entry to
+  read it in full, or a button to see only one kind.
+- **Speaking an entry shows the words as you say them.** The phone app listens itself, and says what went wrong if it can't: the internet, the
+  microphone or the language. The phone's own speech window is still there as a second way.
+- **Ask for help about any animal:** a drop-down lists every kind the app knows, not only those on your farm, so you can ask for a friend.
+- **Arrows, ticks and other signs are drawn by the app,** because some phones showed odd letters in their place.
 - **Logs and costs open in full**, and a cost logged for a plot shows on that plot's own page.
 - **"Say what you did" knows 29 kinds of entry:** harvests in the crop's own unit, medicines, vaccines, sickness, matings, births, sales, watering,
   fertilizer, spraying, honey, compost, feed bought, notes and more, besides feed, eggs, milk, weights, deaths, money and reminders.

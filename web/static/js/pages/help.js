@@ -3,7 +3,7 @@
 
 import { api } from "../api.js";
 import { h, clear, toast, confirmBox, fmtDate } from "../ui.js";
-import { farmPath, isManager, enabledSpecies } from "../state.js";
+import { state, farmPath, isManager, enabledSpecies } from "../state.js";
 import { query } from "../app.js";
 
 // sellCard is the way onto the website shop from a record's own page.
@@ -42,9 +42,13 @@ async function photo(file) {
   throw new Error("That photo is too large. Try a smaller one.");
 }
 
+// What a question can be about: this farm's own kinds first, then every other animal the app knows, as a farmer may ask for a friend.
 function groups() {
-  return [...enabledSpecies().map((s) => ({ type: "species", id: s.id, name: s.name, icon: s.icon })),
-    { type: "species", id: "bees", name: "Bees", icon: "🐝" }, { type: "crops", id: "", name: "Crops", icon: "🌾" }];
+  const kind = (s, group) => ({ type: "species", id: s.id, name: s.name, icon: s.icon, group });
+  const of = (s) => s.category === "poultry" ? "Poultry" : s.category === "livestock" ? "Livestock" : s.category === "fish_ornamental" ? "Ornamental fish" : "Fish and prawns for food";
+  const others = state.species.filter((s) => !s.enabled).map((s) => kind(s, of(s)));
+  return [...enabledSpecies().map((s) => kind(s, "On your farm")), { type: "crops", id: "", name: "Crops", icon: "🌾", group: "On your farm" }, { type: "species", id: "bees", name: "Bees", icon: "🐝", group: "On your farm" },
+    ...["Poultry", "Livestock", "Fish and prawns for food", "Ornamental fish"].flatMap((g) => others.filter((x) => x.group === g))];
 }
 
 const BACK = { animal: (id) => `animal/${id}`, batch: (id) => `batch/${id}`, plot: (id) => `plot/${id}`, hive: (id) => `hive/${id}`, houseplant: (id) => `houseplant/${id}`,
@@ -66,7 +70,9 @@ export async function helpPage(el, [type = "", id = ""]) {
   const add = h("button", { type: "button", class: "btn", onclick: () => file.click() }, "📷 Add photos");
   const send = h("button", { type: "button", class: "btn primary" }, "🔎 Find the cause and remedy");
   const problem = h("p", { class: "error-text" });
-  const chips = h("div", { class: "chips" });
+  const all = groups();
+  const aboutSel = h("select", { "aria-label": "What is it about?", onchange: () => { const g = all[aboutSel.value]; about = g ? { type: g.type, id: g.id } : null; draw(); } }, h("option", { value: "" }, "Choose an animal or crop"),
+    [...new Set(all.map((g) => g.group))].map((name) => h("optgroup", { label: name }, all.map((g, i) => g.group === name ? h("option", { value: i }, `${g.icon} ${g.name}`) : null).filter(Boolean))));
   const answers = h("div", { class: "stack", style: { marginTop: "16px" } });
 
   const fail = (msg) => { problem.textContent = msg ? "⚠️ " + msg : ""; problem.hidden = !msg; };
@@ -76,8 +82,6 @@ export async function helpPage(el, [type = "", id = ""]) {
       h("figcaption", null, h("button", { type: "button", class: "link", onclick: () => { photos = photos.filter((x) => x !== p); draw(); } }, "✕ Remove")))));
     add.disabled = photos.length >= MAX_PHOTOS;
     send.disabled = !about || (!question.value.trim() && !photos.length);
-    clear(chips).append(...groups().map((g) => h("button", { type: "button", class: "chip" + (about?.type === g.type && about.id === g.id ? " on" : ""),
-      onclick: () => { about = { type: g.type, id: g.id }; draw(); } }, g.icon, " ", g.name)));
   };
   question.addEventListener("input", draw);
   file.addEventListener("change", async () => {
@@ -101,7 +105,7 @@ export async function helpPage(el, [type = "", id = ""]) {
   });
 
   el.append(h("div", { class: "card" }, h("div", { class: "form" },
-    type ? null : h("div", null, h("b", null, "What is it about?"), chips,
+    type ? null : h("div", null, h("label", null, "What is it about?", aboutSel),
       h("p", { class: "faint small" }, "For one animal, flock or plot, ask on its own page: its age and treatments then go with the question.")),
     h("label", null, "What do you see, or want to know?", question),
     shots, h("p", { class: "faint small" }, "Up to 3 photos, close and sharp, in daylight: the sore part, the leaf's both sides, or the whole animal."),

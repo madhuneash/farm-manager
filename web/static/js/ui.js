@@ -307,6 +307,29 @@ export function sections(parts) {
   return h("div", { class: "parts" }, h("div", { class: "tabs", role: "tablist" }, tabs), panes);
 }
 
+// strip is the pages of one section side by side, under the top bar: [icon, name, address, open?, how many].
+export const strip = (items) => h("nav", { class: "strip", "aria-label": "Pages of this section" }, items.map(([ico, name, href, on, n]) =>
+  h("a", { href, class: on ? "on" : "", "aria-current": on ? "page" : null }, h("span", { class: "ico" }, ico), name, n ? h("span", { class: "n" }, String(n)) : null)));
+
+// listTabs splits a long list by where each thing stands, one part shown at a time: orders to pack, on the way, delivered.
+// [parts] is [id, name, rows, count?]; the number beside a name says how many are there. [draw] builds what a part shows. The part picked
+// stays picked while the app is open; until then the first with something in it shows.
+const openList = new Map();
+export const pickTab = (page, id) => openList.set(page, id);
+export function listTabs(page, parts, draw) {
+  const body = h("div", { role: "tabpanel" }), row = h("div", { class: "tabs list-tabs", role: "tablist" });
+  const show = (id) => {
+    const p = parts.find((x) => x[0] === id) || parts.find((x) => x[2].length) || parts[0];
+    clear(row).append(...parts.map(([k, name, rows, count]) => h("button", { type: "button", role: "tab", "aria-selected": String(k === p[0]), class: k === p[0] ? "on" : "", onclick: () => { openList.set(page, k); show(k); } }, name, " ", h("span", { class: "n" }, String(count ?? rows.length)))));
+    clear(body).append(...[draw(p[2], p[0])].flat().filter(Boolean));
+  };
+  show(openList.get(page));
+  return h("div", null, row, body);
+}
+// filled leaves out the parts with nothing in them (the first stays); useful says whether tabs would help at all.
+export const filled = (parts) => parts.filter((p, i) => !i || p[2].length);
+export const useful = (parts) => parts.length > 2 || (parts.length === 2 && parts[0][2].length !== parts[1][2].length);
+
 // tools is a row of small pictures with their names, each leading to its page. The same on every page.
 export const tools = (list) => h("div", { class: "tools" }, list.filter(Boolean).map(([ico, name, to]) =>
   h("a", { class: "tool", href: typeof to === "string" ? to : "#", onclick: typeof to === "function" ? (e) => { e.preventDefault(); to(); } : null }, h("span", { class: "ico" }, ico), h("span", null, name))));

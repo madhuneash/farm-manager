@@ -66,7 +66,12 @@ internal fun LazyListScope.storesList(m: AppModel, group: String) {
         }
     }
     if (list.isEmpty()) item { Empty(t(if (group == "fodder") "No fodder recorded yet. Tap + to add silage, hay, straw or green fodder." else "No compost beds yet. Tap + to add a vermicompost bed or compost heap.")) }
-    items(list) { x ->
+    val parts = listOf(Part("use", "Ready to use", list.filter { it.s("stage") in setOf("ready", "in_use") }), Part("making", "Making", list.filter { it.s("stage") == "making" }),
+        Part("done", "Finished", list.filter { it.s("stage") in setOf("empty", "closed") })).filter { it.rows.isNotEmpty() }
+    if (parts.isEmpty()) return
+    val part = parts.shown("stores $group")
+    if (parts.size > 1) item { PartTabs("stores $group", parts, part) }
+    items(part.rows) { x ->
         Panel {
             Row(Modifier.fillMaxWidth().clickable { m.open(Page.Store(x.getString("id"))) }, verticalAlignment = Alignment.CenterVertically) {
                 Text(x.s("icon"), fontSize = 32.sp)

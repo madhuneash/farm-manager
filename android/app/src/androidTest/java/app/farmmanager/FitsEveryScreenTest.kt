@@ -153,7 +153,7 @@ class FitsEveryScreenTest {
             val text = laid.firstOrNull() ?: continue
             if (text.lineCount > 1) problems += "$place: \"$words\" takes ${text.lineCount} lines"
             else if (text.isLineEllipsized(0) || text.multiParagraph.intrinsics.maxIntrinsicWidth > node.size.width + 2) problems += "$place: \"$words\" is cut off"
-            if (generateSequence(node) { it.parent }.any { it.config.getOrNull(SemanticsProperties.TestTag) == "species" }) continue // that row is meant to scroll sideways
+            if (generateSequence(node) { it.parent }.any { it.config.getOrNull(SemanticsProperties.TestTag) in setOf("species", "section") }) continue // that row is meant to scroll sideways
             if (node.positionInRoot.x < -1 || node.positionInRoot.x + node.size.width > root + 1) problems += "$place: \"$words\" runs off the side"
         }
         if (pictures) tools.uiAutomation.takeScreenshot()?.let { b ->
@@ -312,6 +312,7 @@ class FitsEveryScreenTest {
                         on { Ui.quickAdd = true }; at("shop add"); on { Ui.quickAdd = false; m.shop.data = JSONObject(m.shop.data.toString()).put("listings", org.json.JSONArray()).put("alerts", org.json.JSONArray()).put("open", false) }; at("empty shop"); down("empty shop", 2)
                     } else {
                         on { m.shopView("orders") }; compose.waitUntil(10_000) { m.shop.orders != null }; at("orders"); down("orders", 2)
+                        for (x in listOf("ready", "way", "delivered", "off")) { on { Ui.parts["shop"] = x }; at("orders $x") }; on { Ui.parts.remove("shop") }
                         on { m.open(Page.ShopOrder("order-live")) }; at("order"); down("order", 4)
                         val o = m.detail!!
                         form("health check", 1) { StepForm(m, o, "packed", true, it) }; shut()
@@ -347,7 +348,7 @@ class FitsEveryScreenTest {
                         when (p) {
                             Improve.Prices -> { top(); row(t("Village shop").takeIf { L.lang == "en" } ?: "Village shop"); tap("Change my price"); at("price form"); shut() }
                             Improve.Orders -> { top(); tap("New order"); at("order form"); down("order form", 3); shut(); top(); row("🚚 " + t("Delivered")).performClick(); compose.waitForIdle(); Thread.sleep(400); at("delivered"); compose.waitUntil(15_000) { compose.onAllNodesWithText(t("Marked delivered")).fetchSemanticsNodes().isEmpty() } }
-                            Improve.Workers -> { top(); tap("Mark a day"); at("day form"); down("day form", 1); shut(); top(); tap("Pay"); at("pay form"); shut(); top(); tap("Add a worker"); at("worker form"); down("worker form", 2); shut() }
+                            Improve.Workers -> { top(); tap("Mark a day"); at("day form"); down("day form", 1); shut(); on { Ui.parts["workers"] = "paid" }; at("worker payments"); on { Ui.parts["workers"] = "wages" }; at("worker wages"); top(); tap("💵 Pay"); at("pay form"); shut(); top(); tap("Add a worker"); at("worker form"); down("worker form", 2); shut() }
                             Improve.NextCrop -> { on { m.open(Page.Improve(p, ids.s("plot"), "PLT-01")) }; at("plot rotation"); down("plot rotation", 4); top(); tap("What grew before"); at("past crop form"); shut(); on { m.back() } }
                             else -> {}
                         }
@@ -361,9 +362,9 @@ class FitsEveryScreenTest {
                     // A tapped notice opens what it is about, and back goes to the main page.
                     fun alert(kind: String, id: String, want: Page) { on { m.phase = Phase.Main; m.alert = AlertLink(kind, id, ids.s("farm")); m.followAlert() }; assertEquals(want, m.page); at("alert $kind"); on { m.back() }; assertEquals(null, m.page) }
                     alert("plot", ids.s("plot"), Page.Plot(ids.s("plot"))); alert("disease", "none", Page.Alerts(AlertPart.Disease, "none")); alert("reminder", "none", Page.Reminders("none"))
-                    on { m.openTab(Tab.Animals) }; at("animals tools"); tap("Do better"); at("animals better"); shut()
-                    on { m.openTab(Tab.Today) }; row(t("Running costs").uppercase()).performClick(); compose.waitUntil(10_000) { m.detail != null }; compose.waitForIdle()
-                    assertEquals(Page.Money("running"), m.page); at("money spent"); row("Layer feed, 2 bags").performClick(); compose.waitForIdle(); Thread.sleep(400); at("money entry"); shut(); on { m.back() }
+                    on { m.openTab(Tab.Animals) }; at("animals tools"); on { m.showAnimals("chicken", false) }; at("animals ages"); on { m.showAnimals("cow", false) }; at("cow ages"); on { m.showAnimals(null, false) }; at("all ages"); on { m.showAnimals(null, true) }; at("animals past"); assertTrue("only those that left", m.animals.list { getJSONObject(it) }.all { it.s("status") != "active" }); on { m.showAnimals(null, false) }
+                    on { m.openTab(Tab.Today) }; row(t("Profit").uppercase()).performClick(); compose.waitUntil(10_000) { m.detail != null }; compose.waitForIdle()
+                    assertEquals(Page.Money, m.page); at("money spent"); row("Layer feed, 2 bags").performClick(); compose.waitForIdle(); Thread.sleep(400); at("money entry"); shut(); on { m.back() }
                     return
                 }
                 if (sheds) {
@@ -392,7 +393,7 @@ class FitsEveryScreenTest {
                     tools.runOnMainSync { Ui.quickAdd = false }; compose.waitForIdle()
                     add("Medicine or deworming", "treatment"); add("Water test", "water"); add("Weight", "weight", 1); add("Heat seen", "heat", 0); add("Pregnancy check", "preg check", 0)
                     add("Move to another place", "move", 0); add("Money received", "income", 1); add("New house plant", "new plant", 1); add("New shed, pen or pond", "place", 3)
-                    on { m.open(Page.Help("", "", "")) }; at("help anything"); on { m.back() }
+                    on { m.open(Page.Help("", "", "")) }; at("help anything"); tap("Animal or crop"); at("help animals"); compose.onAllNodes(hasText("🐖", substring = true)).onFirst().performScrollTo().performClick(); compose.waitForIdle(); at("help pig"); on { m.back() }
                     on { m.open(Page.Help("animal", ids.s("animal"), "COW-0001 · Lakshmi")) }
                     tools.runOnMainSync { m.helpPhotos = List(2) { HelpPhoto(android.graphics.Bitmap.createBitmap(90, 90, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF557733.toInt()) }, "") } }
                     compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription(t("Remove")).fetchSemanticsNodes().size == 2 }
@@ -505,7 +506,7 @@ class FitsEveryScreenTest {
             for ((name, page) in listOf("animal" to Page.Animal(ids.s("animal")), "batch" to Page.Batch(ids.s("batch")), "plant" to Page.Plant(ids.s("plant")),
                 "plot" to Page.Plot(ids.s("plot")), "hive" to Page.Hive(ids.s("hive")), "store" to Page.Store(ids.s("store")), "feed item" to Page.FeedItem(feed),
                 "reminders" to Page.Reminders(), "feed prices" to Page.Feed, "identify" to Page.Identify, "vaccine list" to Page.Vaccines(), "past trees" to Page.PastTrees(), "help list" to Page.Help("crops", "", "Crops"), "disease alerts" to Page.Alerts(AlertPart.Disease),
-                "vaccination alerts" to Page.Alerts(AlertPart.Vaccination), "schemes" to Page.Alerts(AlertPart.Schemes), "money" to Page.Money(), "all pages" to Page.All, "farm care" to Page.Alerts(AlertPart.Care))) {
+                "vaccination alerts" to Page.Alerts(AlertPart.Vaccination), "schemes" to Page.Alerts(AlertPart.Schemes), "money" to Page.Money, "all pages" to Page.All, "farm care" to Page.Alerts(AlertPart.Care))) {
                 on { m.open(page) }; at(name)
                 val tabs = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasAnyAncestor(hasTestTag("page")))
                 for (i in 1 until tabs.fetchSemanticsNodes().size) {

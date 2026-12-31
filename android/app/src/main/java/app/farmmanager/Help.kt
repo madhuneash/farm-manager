@@ -74,13 +74,19 @@ private fun helpPhoto(ctx: Context, uri: Uri): HelpPhoto {
     error(t("That photo couldn't be read."))
 }
 
-/** What a group question can be about: the kinds of animal on the farm, bees, and the crops. */
-fun helpGroups(m: AppModel): List<Page.Help> {
-    val kinds = m.dashboard?.optJSONObject("counts")?.let { c -> c.keys().asSequence().filter { (c.optJSONObject(it)?.optInt("total") ?: 0) > 0 }.toList() }.orEmpty()
-    return kinds.map { Page.Help("species", it, t(speciesName(it))) } + Page.Help("species", "bees", t("Bees")) + Page.Help("crops", "", t("Crops"))
+/** What a question can be about: the kinds on this farm first, then every other animal the app knows, as a farmer may ask for a friend. */
+internal fun helpChoices(m: AppModel): List<Choice> {
+    val counts = m.dashboard?.optJSONObject("counts")
+    fun here(id: String) = (counts?.optJSONObject(id)?.optInt("total") ?: 0) > 0
+    val bees = Choice("bees", "🐝 " + t("Bees"), t("On your farm").takeIf { (m.apiary?.optJSONObject("apiary")?.optInt("kept") ?: 0) > 0 } ?: t("Bees"))
+    fun choice(x: JSONObject, group: String) = Choice(x.s("id"), speciesIcon(x.s("id")) + " " + t(x.s("name")), t(group))
+    val (mine, others) = allSpecies.partition { here(it.s("id")) }
+    val ownBees = bees.group == t("On your farm")
+    return mine.map { choice(it, "On your farm") } + listOfNotNull(bees.takeIf { ownBees }, Choice("crops", "🌾 " + t("Crops"), t("On your farm"))) +
+        helpKinds.flatMap { (g, words) -> others.filter { it.s("category").ifEmpty { "fish" } == g }.map { choice(it, words) } } + listOfNotNull(bees.takeIf { !ownBees })
 }
 
-private fun groupIcon(p: Page.Help) = when { p.type == "crops" -> "🌾"; p.id == "bees" -> "🐝"; else -> speciesIcon(p.id) }
+private val helpKinds = listOf("poultry" to "Poultry", "livestock" to "Livestock", "fish_edible" to "Fish and prawns for food", "fish_ornamental" to "Ornamental fish", "fish" to "Fish")
 
 /** The way in on a record's own page. */
 @Composable
@@ -139,8 +145,8 @@ private fun AskPanel(m: AppModel, start: Page.Help, about: Page.Help?, pick: (Pa
         }
         if (start.type.isEmpty()) {
             Text(t("What is it about?"), fontWeight = FontWeight.Bold)
-            ChipRow {
-                helpGroups(m).forEach { g -> PickChip(selected = about == g, onClick = { pick(g) }, label = { ChipText("${groupIcon(g)} ${g.label}") }) }
+            PickField(t("Animal or crop"), about?.let { it.id.ifEmpty { it.type } }.orEmpty(), helpChoices(m)) { id ->
+                pick(if (id == "crops") Page.Help("crops", "", t("Crops")) else Page.Help("species", id, t(speciesName(id))))
             }
             Text(t("For one animal, flock or plot, ask on its own page: its age and treatments then go with the question."), fontSize = 13.sp, color = Muted)
             Spacer(Modifier.height(8.dp))

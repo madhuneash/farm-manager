@@ -19,7 +19,8 @@ export async function healthPage(el) {
     h("div", null, h("h1", null, "💉 Health & alerts"),
       h("p", { class: "sub" }, "Each finding is kept once, under what it is about, with the day it was published.")),
     tab === "meds" && isManager() ? h("button", { class: "btn primary", onclick: addProductModal }, "＋ Add medicine / vaccine") : helpLink()));
-  el.append(h("div", { class: "tabs", role: "tablist" }, TABS.map(([k, l]) =>
+  // Opened from the animals, the strip on top is theirs, so these tabs would only be a second row.
+  if (query().get("in") !== "animals") el.append(h("div", { class: "tabs", role: "tablist" }, TABS.map(([k, l]) =>
     h("button", { class: k === tab ? "on" : "", role: "tab", onclick: () => go("health?tab=" + k) }, l))));
   if (tab === "disease") return alertsTab(el);
   if (tab === "scheme") return helpTab(el);
@@ -61,7 +62,7 @@ async function planTab(el) {
       h("b", null, `${species(kind).icon} ${(one && callName(one)) || `This ${type}`}: its own vaccine schedule`)));
   } else if (kinds.length > 1 || kind) {
     el.append(h("div", { class: "chips", style: { marginBottom: "14px" } }, [["", "All animals"], ...[...new Set([...kinds, ...(kind ? [kind] : [])])].map((k) => [k, `${species(k).icon} ${species(k).name}`])].map(([k, l]) =>
-      h("button", { type: "button", class: "chip" + (k === kind ? " on" : ""), onclick: () => go("health?tab=vaccination" + (k ? "&species=" + k : "")) }, l))));
+      h("button", { type: "button", class: "chip" + (k === kind ? " on" : ""), onclick: () => go("health?tab=vaccination" + (query().get("in") ? "&in=animals" : "") + (k ? "&species=" + k : "")) }, l))));
   }
   const sched = plan.schedule;
 

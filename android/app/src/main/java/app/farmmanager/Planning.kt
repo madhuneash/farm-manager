@@ -43,17 +43,11 @@ fun PlanningScreen(m: AppModel) {
     val d = m.planning ?: return Loading()
     val plans = d.optJSONArray("plans").list { getJSONObject(it) }
     val soon = d.optJSONArray("coming_up").list { getJSONObject(it) }
-    var kind by remember { mutableStateOf("") }
     val kinds = soonKinds.keys.filter { k -> soon.any { it.s("kind") == k } }
-    val shown = soon.filter { kind !in kinds || it.s("kind") == kind }
+    val parts = listOf(Part("all", "All", soon)) + kinds.map { k -> Part(k, soonKinds[k]!!.second, soon.filter { it.s("kind") == k }) }
+    val part = parts.shown("coming")
+    val shown = part.rows
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 90.dp)) {
-        item {
-            Panel(t("Make a plan")) {
-                ToolGrid(listOf(
-                    Tool("📐", "Plan a farm") { m.newPlan(); m.open(Page.Planner()) }, Tool("🐣", "Plan breeding") { m.open(Page.Breeding) }, Tool("🔔", "Reminders") { m.open(Page.Reminders()) },
-                ) + allowed(m, Improve.NextCrop, Improve.SellTime).map { p -> Tool(p.icon, p.label) { m.open(Page.Improve(p)) } })
-            }
-        }
         if (plans.isNotEmpty()) item {
             FoldPanel("plans", "🗺️ " + t("Your farm plans") + " (${plans.size})") {
                 plans.forEach { p ->
@@ -63,10 +57,7 @@ fun PlanningScreen(m: AppModel) {
         }
         item {
             SectionHead(t("Coming up in %d days").format(d.optInt("days")))
-            if (kinds.size > 1) ChipRow(Modifier.padding(horizontal = 16.dp)) {
-                PickChip(kind !in kinds, { kind = "" }, label = { ChipText(t("All")) })
-                kinds.forEach { k -> PickChip(kind == k, { kind = if (kind == k) "" else k }, label = { ChipText(soonKinds[k]!!.first + " " + t(soonKinds[k]!!.second)) }) }
-            }
+            if (parts.size > 2) PartTabs("coming", parts, part)
             if (soon.isEmpty()) Empty(t("Nothing coming up yet. Births, vaccines, harvests and your reminders show here."), "🗓️")
         }
         items(soonGroups(shown), key = { it.first }) { (head, list) ->

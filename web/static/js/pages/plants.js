@@ -3,7 +3,7 @@
 // a searchable care guide anyone can read, and identification from a photo through the local agent.
 
 import { api, newId, postQueued } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, nameAndCode, sections } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, nameAndCode, sections, listTabs, filled, useful } from "../ui.js";
 import { state, farmPath, isManager, cur, enabledSpecies } from "../state.js";
 import { notesCard } from "./notes.js";
 import { writtenCard } from "./written.js";
@@ -66,14 +66,13 @@ function mineTab(el, book, data, active, thirsty) {
     stat("🧪", String(feedDue), "Feeding due", data.season === "rest" ? "resting: no feeding" : ""),
     stat("🌱", String(data.propagations.filter((p) => p.stage !== "closed").reduce((a, p) => a + p.available, 0)), "Young plants", "in propagation")));
 
-  const byRoom = {};
-  for (const p of data.plants) (byRoom[p.status === "gone" ? "~ Gone" : p.room || "Other"] ||= []).push(p);
-  const shelf = h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, "🪴 My plants"));
-  for (const room of Object.keys(byRoom).sort()) {
-    shelf.append(h("h3", { class: "muted", style: { margin: "12px 0 6px" } }, room.replace(/^~ /, "")),
-      h("div", { class: "pot-shelf" }, byRoom[room].map((p, i) => potCard(p, i))));
-  }
-  el.append(shelf);
+  const shelf = (list) => {
+    const byRoom = {};
+    for (const p of list) (byRoom[p.room || "Other"] ||= []).push(p);
+    return Object.keys(byRoom).sort().map((room) => [h("h3", { class: "muted", style: { margin: "12px 0 6px" } }, room), h("div", { class: "pot-shelf" }, byRoom[room].map((p, i) => potCard(p, i)))]).flat();
+  };
+  const parts = filled([["all", "All", active], ["water", "Needs water", thirsty], ["feed", "Needs feed", active.filter((p) => p.schedule?.feed_status === "due")], ["gone", "No longer kept", data.plants.filter((p) => p.status !== "active")]]);
+  el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, "🪴 My plants"), useful(parts) ? listTabs("plants", parts, shelf) : shelf(data.plants)));
 }
 
 // waterNow logs a watering today in one tap (queued if offline).

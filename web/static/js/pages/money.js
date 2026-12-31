@@ -1,7 +1,7 @@
 // Money: setup costs, running costs and income; profit per species; investment and payback.
 
 import { api, postQueued } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate, empty, sections, tools, promptBox, countMoney, nameAndCode } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate, empty, sections, promptBox, countMoney, nameAndCode } from "../ui.js";
 import { state, farmPath, species, enabledSpecies, isManager, moneyFor, cur } from "../state.js";
 import { rerender, query } from "../app.js";
 import { openable, moneyView } from "./correct.js";
@@ -33,7 +33,7 @@ export async function moneyPage(el) {
     h("div", { class: "row" }, periodSel,
       csv,
       h("button", { class: "btn primary", onclick: () => addMoneyModal() }, "＋ Add entry"))),
-    h("div", { class: "page-tools" }, tools([["🏆", "What earns most", "#/earners"], ["🏷️", "Selling prices", "#/market"], ["📦", "Orders & dues", "#/orders"], ["👷", "Workers & wages", "#/workers"]])), body);
+    body);
 
   async function load() {
     const [from, to] = periodRange(period);
@@ -51,10 +51,11 @@ export async function moneyPage(el) {
       ["Profit", rep.totals.profit, rep.totals.profit >= 0 ? "income" : "cost", "📈"],
     ];
     const stats = h("div", { class: "stats stagger" }, tiles.map(([l, v, cls, ico]) => {
-      const n = h("div", { class: "num" }), only = { "Income": "income", "Running costs": "running", "Profit": "" }[l];
+      const n = h("div", { class: "num" });
       countMoney(n, v, c);
-      const see = only == null ? null : (e) => { e.preventDefault(); kind = only; drawEntries(); parts.querySelectorAll('[role="tab"]')[1].click(); parts.scrollIntoView({ block: "start" }); };
-      return h(see ? "a" : "div", { class: "stat money " + cls, href: see ? "#/money" : null, onclick: see }, h("span", { class: "big-ico", style: { fontSize: "1.5rem" } }, ico), n, h("div", { class: "lbl" }, l));
+      const see = (e) => { e.preventDefault(); kind = ""; drawEntries(); // money in and money out, listed together
+        parts.querySelectorAll('[role="tab"]')[1].click(); parts.scrollIntoView({ block: "start" }); };
+      return h("a", { class: "stat money " + cls, href: "#/money", onclick: see }, h("span", { class: "big-ico", style: { fontSize: "1.5rem" } }, ico), n, h("div", { class: "lbl" }, l));
     }));
 
     const payback = h("div", { class: "card" }, h("h2", null, "🏗️ Investment and payback"),
@@ -101,8 +102,8 @@ export async function moneyPage(el) {
       const rows = entries.filter((e) => !kind || e.kind === kind), kept = rows.filter((e) => !e.voided_at);
       const sum = kept.reduce((n, e) => n + (e.kind === "income" ? e.amount_minor : -e.amount_minor), 0);
       clear(list).append(h("div", { class: "row between" }, h("h2", { style: { margin: 0 } }, `📒 Transactions (${kept.length})`), h("b", { class: sum < 0 ? "neg" : "pos" }, (sum < 0 ? "−" : "+") + fmt(Math.abs(sum)))),
-        h("div", { class: "chips", style: { margin: "12px 0" } }, [["", "All"], ["running", "Running costs"], ["income", "Income"], ["setup", "One-time costs"]].map(([k, l]) =>
-          h("button", { type: "button", class: "chip" + (k === kind ? " on" : ""), "aria-pressed": String(k === kind), onclick: () => { kind = k; drawEntries(); } }, l))),
+        h("div", { class: "tabs list-tabs", role: "tablist", style: { margin: "12px 0" } }, [["", "All"], ["income", "Income"], ["running", "Running costs"], ["setup", "One-time costs"]].map(([k, l]) =>
+          h("button", { type: "button", role: "tab", class: k === kind ? "on" : "", "aria-selected": String(k === kind), onclick: () => { kind = k; drawEntries(); } }, l, " ", h("span", { class: "n" }, String(entries.filter((e) => !e.voided_at && (!k || e.kind === k)).length))))),
         kind || !kept.some((e) => e.kind === "setup") ? "" : h("p", { class: "hint" }, "One-time costs, such as buying animals or building sheds, are in this list but not in Profit."),
         rows.length ? h("div", { class: "table-wrap" }, h("table", null,
         h("thead", null, h("tr", null, ["Date", "", "Category", "For", "Description", "Amount", ""].map((t, i) => h("th", { class: i === 5 ? "num" : "" }, t)))),

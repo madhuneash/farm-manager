@@ -37,6 +37,8 @@ Speech uses your phone's or browser's own service, which may send the sound to i
 Track cows and goats one by one, and hens or fish as a flock or batch. Each has a page with only its own details: family, vaccines,
 health, money, notes and history.
 
+The strip at the top opens the pages about animals. Tabs under it split the list by age, and show who is in milk, pregnant or sick.
+
 - **Numbers and names.** Each gets a fixed number such as `COW-26-0001`, and any name you like. Print its QR label and scan it later.
 - **Family tree.** Mark breeding birds and their flocks, and the app warns before you pair close relatives.
 - **Vaccines.** Each animal and flock has its own schedule from its birth or hatch date. Change one without touching the others.
@@ -100,7 +102,8 @@ These pages work from your own entries, with plain sums and no AI.
 
 ## 8. Money, orders and workers
 
-Income, running costs and set-up costs, with profit for each kind of animal. **Orders and dues** shows who still owes you. **Workers and
+Income, running costs and set-up costs, with profit for each kind of animal. **Orders and dues** has tabs for what to deliver, what
+is still to be paid and what is finished. **Workers and
 wages** counts days, advances and pay. **Selling prices** puts what you get beside prices found near you, each with its market and date.
 
 ![Selling prices](images/laptop-prices.png)

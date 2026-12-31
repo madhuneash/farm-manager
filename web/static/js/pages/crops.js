@@ -2,7 +2,7 @@
 // farm-made inputs from the herd), work logs, and optional research from the local agent.
 
 import { api, newId, postQueued } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, sections, tools } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, sections, listTabs, filled, useful } from "../ui.js";
 import { state, farmPath, isManager, conv, species } from "../state.js";
 import { notesCard } from "./notes.js";
 import { plotRotation } from "./improve.js";
@@ -55,7 +55,6 @@ export async function cropsPage(el) {
     return;
   }
 
-  el.append(h("div", { class: "page-tools" }, tools([["🔄", "What to plant next", "#/rotations"], ["🌳", "Past trees", "#/past-trees"], ["🪴", "House plants", "#/plants"], ["🪱", "Compost", "#/compost"], ["🩺", "Ask for help", "#/help/crops/?name=Crops"]])));
   const stats = h("div", { class: "stats stagger" },
     stat("🗺️", land.total_area_m2 ? fmtArea(land.total_area_m2, unit) : "Not set", "Total land", land.latitude != null ? "📍 Location set" : "📍 No location yet"),
     stat("🌾", fmtArea(land.used_area_m2, unit), "In plots", `${plots.length} plot${plots.length === 1 ? "" : "s"}`),
@@ -70,10 +69,17 @@ export async function cropsPage(el) {
   }
 
   el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, "📋 Plots"),
-    plots.length ? h("div", { class: "list" }, plots.map((p) => plotItem(p, unit))) : empty("🌱", "No plots yet.")));
+    plots.length ? plotTabs(plots, (list) => h("div", { class: "list" }, list.map((p) => plotItem(p, unit)))) : empty("🌱", "No plots yet.")));
   el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, "🗺️ Land map"),
     h("p", { class: "muted small" }, "Each block is sized by its area. Tap a plot to open its care plan."),
     landMap(plots, land)));
+}
+
+// plotTabs splits the plots by what grows there, and first shows which have work today.
+function plotTabs(plots, draw) {
+  const parts = filled([["all", "All", plots], ["care", "Work today", plots.filter((p) => p.water_status === "water_today" || p.due_doses > 0)],
+    ...[["growing", "Growing"], ["planned", "Planned"], ["harvested", "Harvested"], ["fallow", "Empty"]].map(([s, n]) => [s, n, plots.filter((p) => p.status === s)])]);
+  return useful(parts) ? listTabs("plots", parts, draw) : draw(plots);
 }
 
 function stat(ico, value, lbl, meta) {

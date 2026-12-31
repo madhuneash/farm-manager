@@ -1,9 +1,9 @@
 // Animals: list by species, add animal / batch, and the profile page for one animal or batch.
 
 import { api } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate, age, relDays, daysFromToday, empty, confirmBox, callName, nameAndCode, sections, tools } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate, age, relDays, daysFromToday, empty, confirmBox, callName, nameAndCode, sections, listTabs, filled, pickTab } from "../ui.js";
 import { state, farmPath, species, enabledSpecies, isManager, locationOptions, locationLabel, conv, cur } from "../state.js";
-import { go, query, rerender } from "../app.js";
+import { go, query, rerender, showKind } from "../app.js";
 import { notesCard } from "./notes.js";
 import { writtenCard } from "./written.js";
 import { helpCard, sellCard } from "./help.js";
@@ -27,7 +27,7 @@ async function withGrowth(el, id, body) {
 export async function animalsPage(el) {
   const q = query();
   let sp = q.get("species") || "";
-  let status = q.get("status") || "";
+  const status = q.get("status") || "";
   const enabled = enabledSpecies();
   const counts = (await api.get(farmPath("/dashboard"))).counts;
 
@@ -38,18 +38,21 @@ export async function animalsPage(el) {
       h("button", { class: "btn primary", onclick: () => addAnimalModal(sp) }, "＋ Add animal")));
 
   const chips = h("div", { class: "chips", style: { marginBottom: "14px" } });
-  const ways = h("div", { class: "page-tools" }); // the pages about the kind of animal picked, or about all of them
   const body = h("div", { class: "stack" });
   const search = h("input", { type: "search", placeholder: "Filter by ID, name or breed…", style: { maxWidth: "320px" } });
-  const statusSel = h("select", { style: { maxWidth: "200px" } },
-    h("option", { value: "" }, "On the farm"), h("option", { value: "past" }, "No longer on the farm"), h("option", { value: "all" }, "All, including sold/dead"),
-    ["pregnant", "served", "lactating", "dry", "sick", "quarantine", "sold", "died", "slaughtered", "given_away", "removed"].map((s) => h("option", { value: s }, label(s))));
-  statusSel.value = status;
+  const left = status === "past", FIRST = { quarantine: "sick", lactating: "milk", died: "dead", slaughtered: "dead", given_away: "gone", removed: "gone" }[status] || status;
+  let first = FIRST && !left; // a link to one status opens its tab once
+  // Of those on the farm: by age, in the animal's own words when one kind is picked, then who is in milk, pregnant or sick. Of those
+  // that left: how. A flock counts as its birds. Tabs with nobody in them are left out.
+  const partsOf = (animals, batches) => {
+    const all = [...batches, ...animals], of = (...st) => all.filter((x) => st.includes(x.status)), heads = (l) => l.reduce((n, x) => n + (x.live_count ?? 1), 0);
+    if (left) return filled([["all", "All", all], ["sold", "Sold", of("sold")], ["dead", "Dead", of("died", "slaughtered")], ["gone", "Given or removed", of("given_away", "removed")]]);
+    const ages = [["baby", "Little ones"], ["young", "Young ones"], ["adult", "Adults"], ["", "Age not known"]].map(([id, name]) => { const l = all.filter((x) => (x.age_group || "") === id); return ["age-" + id, (sp && id && l[0]?.age_name) || name, l]; }).filter((p) => p[2].length);
+    return filled([["all", "All", all], ...(ages.length > 1 ? ages : []), ["milk", "In milk", of("lactating")], ["pregnant", "Pregnant", of("pregnant")], ["sick", "Sick or apart", of("sick", "quarantine")]]).map((p) => [...p, heads(p[2])]);
+  };
 
   const drawChips = () => {
-    const q = sp ? "?species=" + sp : "", fish = (species(sp)?.category || "").startsWith("fish");
-    clear(ways).append(tools([["🏠", sp ? (fish ? "Ponds" : "Sheds") : "Sheds & ponds", "#/housing"], fish ? ["🌡️", "Water", "#/fish"] : ["💉", "Vaccines", "#/health?tab=vaccination" + (sp ? "&species=" + sp : "")],
-      fish ? null : ["💞", "Mating & births", "#/breeding"], ["📈", "Do better", "#/warnings" + q], ["🩺", "Ask for help", sp ? `#/help/species/${sp}?name=${encodeURIComponent(species(sp).name)}` : "#/help"]]));
+    showKind(sp);
     clear(chips).append(h("button", { class: "chip" + (!sp ? " on" : ""), onclick: () => { sp = ""; drawChips(); load(); } }, "All"),
       ...enabled.map((s) => h("button", { class: "chip" + (sp === s.id ? " on" : ""), onclick: () => { sp = s.id; drawChips(); load(); } },
         s.icon, " ", s.name, h("span", { class: "count" }, counts[s.id]?.total || 0))));
@@ -57,25 +60,27 @@ export async function animalsPage(el) {
 
   let timer;
   search.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(load, 200); });
-  statusSel.addEventListener("change", () => { status = statusSel.value; load(); });
 
   async function load() {
     const qs = new URLSearchParams();
     if (sp) qs.set("species", sp);
     if (search.value.trim()) qs.set("q", search.value.trim());
     const aqs = new URLSearchParams(qs);
-    if (status) aqs.set("status", status);
     const bqs = new URLSearchParams(qs);
-    if (status === "all" || status === "past") bqs.set("status", status);
-    const [animals, batches, pics] = await Promise.all([api.get(farmPath("/animals?" + aqs)), api.get(farmPath("/batches?" + bqs)),
+    if (left) { aqs.set("status", "past"); bqs.set("status", "past"); }
+    const [allAnimals, allBatches, pics] = await Promise.all([api.get(farmPath("/animals?" + aqs)), api.get(farmPath("/batches?" + bqs)),
       api.get(farmPath("/photos/latest")).catch(() => ({}))]);
     // The profile picture (newest photo) beside each row, or the species icon.
     const pic = (key, icon) => pics[key] ? h("img", { class: "list-pic", src: farmPath(`/photos/${pics[key]}`), alt: "", loading: "lazy" }) : icon;
     clear(body);
-    if (!animals.length && !batches.length) {
-      body.append(h("div", { class: "card" }, empty(sp ? species(sp).icon : "🌱", "No animals here yet.")));
+    if (!allAnimals.length && !allBatches.length) {
+      body.append(h("div", { class: "card" }, empty(sp ? species(sp).icon : "🐾", left ? "No animals have left the farm yet." : "No animals here yet.")));
       return;
     }
+    const parts = partsOf(allAnimals, allBatches), key = left ? "animals-past" : "animals";
+    if (first) { pickTab(key, FIRST); first = false; }
+    const show = (rows) => {
+      const body = h("div", { class: "stack" }), animals = rows.filter((x) => allAnimals.includes(x)), batches = rows.filter((x) => allBatches.includes(x));
     if (batches.length) {
       body.append(h("div", { class: "card" }, h("h2", null, "👥 Batches, flocks and fish lots"),
         h("div", { class: "list stagger" }, batches.map((b) => {
@@ -95,7 +100,7 @@ export async function animalsPage(el) {
             const s = species(a.species_id);
             return h("tr", { style: { cursor: "pointer" }, onclick: () => go(`animal/${a.id}`) },
               h("td", { style: { fontSize: "1.4rem" } }, pic(`animal|${a.id}`, s.icon)),
-              h("td", null, h("a", { href: `#/animal/${a.id}`, style: { fontWeight: 700 } }, callName(a))),
+              h("td", null, h("a", { href: `#/animal/${a.id}`, style: { fontWeight: 700, whiteSpace: "nowrap" } }, callName(a))),
               h("td", null, [a.nickname && a.tag, a.own_tag].filter(Boolean).join(" · ") || "—"),
               h("td", null, a.breed || "—"),
               h("td", null, a.sex === "female" ? "♀" : a.sex === "male" ? "♂" : "?"),
@@ -104,9 +109,12 @@ export async function animalsPage(el) {
               h("td", null, h("span", { class: "pill " + a.status }, label(a.status)), soldWaiting("animal", a.id, true)));
           }))))));
     }
+      return body;
+    };
+    body.append(parts.length > 1 ? listTabs(key, parts, show) : show(parts[0][2]));
   }
 
-  el.append(head, h("div", { class: "row", style: { marginBottom: "12px" } }, search, statusSel), chips, ways, body);
+  el.append(head, h("div", { class: "row", style: { marginBottom: "12px" } }, search), chips, body);
   drawChips();
   await load();
 }

@@ -255,7 +255,7 @@ private fun blockColour(kind: String) = when (kind) { "pond" -> 0xFF2FA8C9; "sto
 @Composable
 internal fun LandDrawing(piece: PlanPiece, blocks: List<JSONObject>, feet: Boolean, road: String = "", numbers: Boolean = false) {
     val ink = Palette.Text.toArgb(); val muted = Muted.toArgb(); val ground = Palette.CardHigh.toArgb(); val good = Good.toArgb()
-    val roadWord = t("Road"); val north = "↑ " + t("N")
+    val roadWord = t("Road"); val north = t("N")
     val said = t("Blueprint, %1\$s east to west and %2\$s north to south.").format(lengthWords(piece.wide, feet), lengthWords(piece.high, feet)) + " " + blocks.joinToString(", ") { "${it.optInt("number")} ${blockName(it)}" }
     // The drawing keeps the land's shape, but never grows taller than it can be seen on one screen.
     Canvas(Modifier.fillMaxWidth().aspectRatio((piece.wide / piece.high).toFloat().coerceIn(0.8f, 2.4f)).semantics { contentDescription = said }) {
@@ -298,7 +298,12 @@ internal fun LandDrawing(piece: PlanPiece, blocks: List<JSONObject>, feet: Boole
                 disc("${b.optInt("number")}", r.centerX(), r.centerY(), 0xCC0A1128.toInt())
             }
             if (numbers) piece.points.forEachIndexed { i, q -> disc("${i + 1}", x(q[0]), y(q[1]), 0xFFE11D48.toInt()) }
-            g.drawText(north, size.width - words.measureText(north) / 2, -words.ascent(), Paint(words).apply { color = ink; typeface = Typeface.DEFAULT_BOLD })
+            // The arrow is drawn, not typed: some phones' fonts show a letter in its place.
+            val compass = Paint(words).apply { color = ink; typeface = Typeface.DEFAULT_BOLD }; val em = compass.textSize
+            val letter = size.width - compass.measureText(north) / 2; val ax = letter - compass.measureText(north) / 2 - em * 0.6f
+            g.drawText(north, letter, -compass.ascent(), compass)
+            val pen = Paint(compass).apply { style = Paint.Style.STROKE; strokeWidth = em * 0.14f; strokeCap = Paint.Cap.ROUND }
+            g.drawLine(ax, em * 0.15f, ax, em, pen); g.drawLine(ax, em * 0.15f, ax - em * 0.28f, em * 0.45f, pen); g.drawLine(ax, em * 0.15f, ax + em * 0.28f, em * 0.45f, pen)
         }
     }
 }

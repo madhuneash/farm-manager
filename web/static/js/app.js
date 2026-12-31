@@ -1,9 +1,9 @@
 // Farm Manager web app: boot, router and the app shell (side nav, search, quick-add button).
 
 import { api, ApiError, flushOutbox, outboxCount } from "./api.js";
-import { h, clear, toast, modal, tools, formTouched, confirmLeave, closeModals } from "./ui.js";
+import { h, clear, toast, modal, tools, strip, formTouched, confirmLeave, closeModals } from "./ui.js";
 import { initScene, cycleTheme, getThemeChoice, getLook, applyLook } from "./scene.js";
-import { state, loadMeta, loadMe, openFarm, savedFarmId, farmPath, isManager, isOwner, enabledSpecies } from "./state.js";
+import { state, loadMeta, loadMe, openFarm, savedFarmId, farmPath, isManager, isOwner, enabledSpecies, species } from "./state.js";
 
 // Pages load when they're first opened. [page] gives a function that loads its file and calls one of its functions.
 const files = new Map();
@@ -18,27 +18,67 @@ const app = document.getElementById("app");
 // On the public demo there are no accounts and nothing is kept for offline use: its own start page takes over.
 const DEMO = !!document.querySelector("meta[name=farm-demo]");
 
-// The menu: one entry for each part of the farm. The pages inside a part show under it while it is open, and all of them
-// under "More" on a phone. [short] is the label in the narrow bottom bar.
+// The menu: one entry for each part of the farm. The pages inside a part are tabs on top of each other (SECTIONS), and all of
+// them are under "More" on a phone. [short] is the label in the narrow bottom bar.
 const NAV = [
-  { path: "dashboard", label: "Home", ico: "🏡", sub: [["ask", "Ask your farm", "💬"], ["weekly", "Weekly report", "📊"]] },
-  { path: "animals", label: "Animals", ico: "🐄", sub: [["apiary", "Bees", "🐝"], ["fish", "Fish & water", "🐟"], ["housing", "Sheds & ponds", "🏠"], ["breeding", "Mating & births", "💞"], ["warnings", "Do better", "📈"]] },
+  { path: "dashboard", label: "Home", ico: "🏡", sub: [["ask", "Ask your farm", "💬"], ["help", "Ask for help", "🩺"]] },
+  { path: "animals", label: "Animals", ico: "🐄" },
   { path: "health", label: "Health & alerts", ico: "💉" },
-  { path: "stock", label: "Feed & stock", ico: "🌽", short: "Feed", sub: [["fodder", "Fodder", "🌾"]] },
-  { path: "crops", label: "Crops & land", ico: "🌱", short: "Crops", sub: [["plants", "House plants", "🪴"], ["compost", "Compost", "🪱"], ["rotations", "What to plant next", "🔄"]] },
-  { path: "planning", label: "Planning", ico: "🗓️", sub: [["planner", "Plan a farm", "📐"], ["breeding/plan", "Plan breeding", "🐣"], ["reminders", "Reminders", "🔔"]] },
+  { path: "stock", label: "Feed & stock", ico: "🌽", short: "Feed" },
+  { path: "crops", label: "Crops & land", ico: "🌱", short: "Crops" },
+  { path: "planning", label: "Planning", ico: "🗓️" },
   { path: "shop", label: "Website shop", ico: "🛒" },
-  { path: "money", label: "Money", ico: "💰", manager: true, sub: [["market", "Selling prices", "🏷️"], ["orders", "Orders & dues", "📦"], ["workers", "Workers & wages", "👷"]] },
+  { path: "money", label: "Money", ico: "💰", manager: true },
   { path: "farm", label: "Farm setup", ico: "⚙️", short: "Farm" },
 ];
+// The pages of each section, side by side in the strip on top of every one of them: [address, name, icon, who, when]. who: "boss" for
+// owners and managers. when: "one" only for a kind of animal that was picked, "all" only when none is, "land" not for fish.
+const SECTIONS = {
+  animals: [["animals", "On the farm", "🐾"], ["animals?status=past", "Past animals", "🗂️"], ["apiary", "Bees", "🐝", "", "all"], ["fish", "Fish & water", "🐟", "", "all"], ["housing", "Sheds & ponds", "🏠"], ["health?tab=vaccination&in=animals", "Vaccines", "💉", "", "land"],
+    ["breeding", "Mating & births", "💞", "", "all"], ["warnings", "Early warnings", "🚨"], ["deaths", "Deaths", "🕊️"], ["animal-weather", "Weather", "🌦️", "", "all"], ["earners", "What earns most", "🏆", "boss", "one"], ["sell-time", "Best time to sell", "⚖️", "boss", "one"], ["help/species", "Ask for help", "🩺", "", "one"]],
+  stock: [["stock", "Feed & stock", "🌽"], ["fodder", "Fodder", "🌾"]],
+  crops: [["crops", "Plots", "🌱"], ["plants", "House plants", "🪴"], ["compost", "Compost", "🪱"], ["rotations", "What to plant next", "🔄"], ["past-trees", "Past trees", "🌳"], ["help/crops/?name=Crops", "Ask for help", "🩺"]],
+  planning: [["planning", "Coming up", "🗓️"], ["reminders", "Reminders", "🔔"], ["planner", "Plan a farm", "📐"], ["breeding/plan", "Plan breeding", "🐣"], ["sell-time", "Best time to sell", "⚖️", "boss"], ["weekly", "Weekly report", "📊"]],
+  money: [["money", "Money", "💰", "boss"], ["orders", "Orders & dues", "📦", "boss"], ["workers", "Workers & wages", "👷", "boss"], ["market", "Selling prices", "🏷️", "boss"], ["earners", "What earns most", "🏆", "boss"]],
+};
+// sectionOf names the section a page belongs to, and which of its pages is open. One record's own page is in its section, on no tab.
+const RECORD = { animal: "animals", batch: "animals", hive: "animals", place: "animals", plot: "crops", houseplant: "crops", "plant-guide": "crops", store: "crops", stores: "crops" };
+function sectionOf(route, args) {
+  const q = query();
+  if (RECORD[route]) return [RECORD[route], ""];
+  if (route === "animals") return ["animals", q.get("status") === "past" ? "animals?status=past" : "animals"];
+  if (route === "breeding") return args[0] === "plan" ? ["planning", "breeding/plan"] : ["animals", "breeding"];
+  if (route === "help") return args[0] === "species" ? ["animals", "help/species"] : args[0] === "crops" ? ["crops", "help/crops/?name=Crops"] : [args[0] ? "health" : "dashboard", "help"];
+  if (route === "health") return q.get("in") === "animals" ? ["animals", "health?tab=vaccination&in=animals"] : ["health", ""];
+  if (route === "past-trees" && args[0]) return ["crops", ""];
+  if (route === "earners") return [q.get("species") ? "animals" : "money", route];
+  if (route === "sell-time") return [q.get("species") ? "animals" : "planning", route];
+  for (const [name, list] of Object.entries(SECTIONS)) if (list.some(([p]) => p === route)) return [name, route];
+  return [NAV.some((n) => n.path === route) ? route : "dashboard", route];
+}
+// sectionTabs builds that strip for the kind of animal [sp] it is about, so moving along it keeps to that kind.
+function sectionTabs(route, args, sp = "") {
+  const [name, open] = sectionOf(route, args), fish = (species(sp)?.category || "").startsWith("fish");
+  if (!SECTIONS[name] || !open) return null;
+  const href = (p) => "#/" + (name !== "animals" || !sp ? p : p === "housing" ? "housing/" + sp : p === "help/species" ? `help/species/${sp}?name=${encodeURIComponent(species(sp).name)}` : p + (p.includes("?") ? "&" : "?") + "species=" + sp);
+  return strip(SECTIONS[name].filter(([p, , , who, when]) => (!who || isManager()) && !(homeMode() && HOME_HIDE.includes(p)) && (name !== "animals" || (when === "one" ? sp : when === "all" ? !sp : when === "land" ? !sp || !fish : true)))
+    .map(([p, label, ico]) => [ico, p === "housing" && sp ? (fish ? "Ponds" : "Sheds") : label, href(p), p === open]));
+}
+// showKind redraws the strip when a page changes the kind of animal it shows.
+export function showKind(sp) {
+  const { route, args } = routeNow(), now = document.querySelector("#strip"), tabs = sectionTabs(route, args, sp);
+  if (now && tabs) { clear(now).append(tabs); showOpenTab(); }
+}
+function showOpenTab() {
+  const row = document.querySelector("#strip .strip"), on = row?.querySelector(".on");
+  if (on) row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - 60);
+}
 const MOBILE_NAV = ["dashboard", "animals", "crops", "planning"];
 // A home with no animals (house plants only) gets a plant-first menu.
 const HOME_NAV = ["dashboard", "plants", "money", "farm"];
 const HOME_HIDE = ["animals", "health", "stock", "weekly", "rotations", "market", "orders", "workers"];
 const MONEY_PAGES = ["money", "earners", "sell-time", "market", "orders", "workers"];
 const homeMode = () => !enabledSpecies().length;
-// SECTION maps a detail route to the menu entry it belongs to.
-const SECTION = { animal: "animals", batch: "animals", plot: "crops", "past-trees": "crops", houseplant: "plants", "plant-guide": "plants", hive: "apiary", store: "compost", stores: "compost", help: "health", place: "housing", earners: "warnings", "sell-time": "warnings", deaths: "warnings", "animal-weather": "warnings" };
 
 // Each route's file and page; a "$" before the name passes the first part of the route (an id) on its own.
 const ROUTES = {
@@ -164,9 +204,6 @@ async function render(asked = false) {
   if (MONEY_PAGES.includes(route) && !isManager()) { go("dashboard"); return; }
   try {
     await openPage(route, main, args, () => ticket === rendering);
-    // What the open menu already lists isn't repeated on the page beside it.
-    const listed = new Set([...document.querySelectorAll(".side .nav a")].map((a) => a.getAttribute("href")));
-    for (const t of main.querySelectorAll(".page-tools .tool")) t.classList.toggle("in-menu", listed.has(t.getAttribute("href")));
     // A page with its own add button doesn't need the floating one beside it.
     const own = [...main.querySelectorAll(".page-head .btn.primary")].some((b) => b.textContent.startsWith("＋"));
     if (ticket === rendering) document.querySelector(".fab")?.toggleAttribute("hidden", own);
@@ -199,23 +236,23 @@ function showActive() {
 function shell(route, args = []) {
   clear(app);
   document.querySelector(".fab-back")?.remove(); // it belongs to the page it was opened on
-  const section = route === "breeding" && args[0] === "plan" ? "breeding/plan" : SECTION[route] || route;
+  const [section] = sectionOf(route, args), sp = query().get("species") || (["housing", "help"].includes(route) && section === "animals" ? args[route === "help" ? 1 : 0] || "" : "");
   // The menu as this farm and person see it. A home with only plants gets those first, and no animal pages.
   const parts = () => {
     let list = NAV.filter((n) => !n.manager || isManager());
     if (homeMode()) {
-      list = list.map((n) => n.path === "crops" ? { path: "plants", label: "House plants", ico: "🪴", short: "Plants", sub: [["crops", "Crops & land", "🌱"], ["compost", "Compost", "🪱"]] } : n)
+      list = list.map((n) => n.path === "crops" ? { path: "plants", label: "House plants", ico: "🪴", short: "Plants", section: "crops" } : n)
         .filter((n) => !HOME_HIDE.includes(n.path)).map((n) => ({ ...n, sub: (n.sub || []).filter(([p]) => !HOME_HIDE.includes(p)) }));
     }
     return list;
   };
-  const inside = (n) => n.path === section || (n.sub || []).some(([p]) => p === section);
-  const navLinks = () => parts().flatMap((n) => [
-    h("a", { href: "#/" + n.path, class: section === n.path ? "active" : "" }, h("span", { class: "ico" }, n.ico), h("span", null, n.label)),
-    ...(inside(n) ? (n.sub || []).map(([p, name, ico]) => h("a", { href: "#/" + p, class: "sub" + (section === p ? " active" : "") }, h("span", { class: "ico" }, ico), h("span", null, name))) : []),
-  ]);
-  const allPages = (close) => h("div", { class: "more-groups", onclick: (ev) => { if (ev.target.closest("a")) close(); } }, parts().map((n) => h("div", null,
-    n.sub?.length ? h("h3", null, n.label) : null, tools([[n.ico, n.sub?.length && n.path === "animals" ? "All animals" : n.label, "#/" + n.path], ...(n.sub || []).map(([p, name, ico]) => [ico, name, "#/" + p])]))));
+  const inside = (n) => (n.section || n.path) === section;
+  const navLinks = () => parts().map((n) => h("a", { href: "#/" + n.path, class: inside(n) ? "active" : "" }, h("span", { class: "ico" }, n.ico), h("span", null, n.label)));
+  const allPages = (close) => h("div", { class: "more-groups", onclick: (ev) => { if (ev.target.closest("a")) close(); } }, parts().map((n) => {
+    const list = (SECTIONS[n.section || n.path] || []).filter(([p, , , who, when]) => (!who || isManager()) && when !== "one" && !(homeMode() && HOME_HIDE.includes(p)));
+    const all = list.length ? list.map(([p, name, ico]) => [ico, name, "#/" + p]) : [[n.ico, n.label, "#/" + n.path], ...(n.sub || []).map(([p, name, ico]) => [ico, name, "#/" + p])];
+    return h("div", null, all.length > 1 ? h("h3", null, n.label) : null, tools(all));
+  }));
   const openAll = () => { const m = modal({ title: "All pages", icon: "🧭", body: allPages(() => m.close()) }); };
 
   const farmSelect = h("select", { class: "farm-select", "aria-label": "Farm", onchange: async (e) => {
@@ -253,7 +290,7 @@ function shell(route, args = []) {
         h("div", null, `Role: ${state.farm.role}`),
         h("a", { href: "#", onclick: async (e) => { e.preventDefault(); await api.post("/api/auth/logout"); if (window.caches) for (const k of await caches.keys()) if (k.endsWith("-data")) await caches.delete(k); state.user = null; state.farm = null; location.hash = ""; render(); } }, "Sign out"),
         h("div", { style: { marginTop: "8px" } }, h("a", { href: "https://github.com/madhuneash/farm-manager", target: "_blank", rel: "noopener" }, "Open source on GitHub")))),
-    h("main", { class: "main" }, topbar, view));
+    h("main", { class: "main" }, topbar, h("div", { id: "strip" }, sectionTabs(route, args, sp)), view));
   app.append(layout);
   const pick = homeMode() ? HOME_NAV : MOBILE_NAV;
   const mobile = parts().filter((n) => pick.includes(n.path)).sort((a, b) => pick.indexOf(a.path) - pick.indexOf(b.path)).slice(0, 4);
@@ -265,6 +302,7 @@ function shell(route, args = []) {
   } }, h("span", { class: "ico" }, "☰"), "More")));
   app.append(fab());
   showActive();
+  showOpenTab();
   return view;
 }
 

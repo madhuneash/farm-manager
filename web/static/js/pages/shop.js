@@ -1,7 +1,7 @@
 // The website shop, from the farm's side: what is for sale and how many, the orders, the order agent's log, and setup.
 
 import { api } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, empty, money, toMinor, fmtDate, confirmBox, currencyDigits } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, empty, money, toMinor, fmtDate, confirmBox, currencyDigits, listTabs, strip } from "../ui.js";
 import { farmPath, isManager, cur } from "../state.js";
 import { query, rerender } from "../app.js";
 
@@ -49,7 +49,7 @@ export async function shopPage(el) {
   const q = query(), tab = q.get("tab") || "", d = await api.get(at());
   el.append(h("div", { class: "page-head" }, h("div", null, h("h1", null, "🛒 Website shop"), h("p", { class: "sub" }, d.open ? "Open to customers" : "Closed: customers see nothing yet")),
     h("div", { class: "row" }, d.open && d.running ? h("a", { class: "btn", href: d.url, target: "_blank", rel: "noopener" }, "↗ See the shop") : null, isManager() ? h("button", { class: "btn primary", onclick: () => publish(d) }, "＋ Sell something") : null)));
-  el.append(h("div", { class: "chips", style: { marginBottom: "14px" } }, TABS.filter((t) => !t[2] || isManager()).map(([k, name]) => h("a", { class: "chip" + (k === tab ? " on" : ""), href: "#/shop" + (k ? "?tab=" + k : "") }, name, k === "orders" && d.open_orders ? h("span", { class: "count" }, " " + d.open_orders) : null))));
+  el.before(strip(TABS.filter((t) => !t[2] || isManager()).map(([k, name]) => [name.slice(0, name.indexOf(" ")), name.slice(name.indexOf(" ") + 1), "#/shop" + (k ? "?tab=" + k : ""), k === tab, k === "orders" ? d.open_orders : 0])));
   if (!d.running) el.append(note(d.url.startsWith("http://127.") ? "The website isn't running. Its address may be in use by another program." : "The website is off until a payment service is set up, because test payments would give everything away."));
   if (d.payments === "sandbox") el.append(note("Test payments are on, so no money is taken. A test order still changes your stock, orders and money: refund it with “put back in stock” to undo it."));
   if (d.alerts.length && tab !== "log") el.append(alerts(d.alerts, d));
@@ -78,7 +78,9 @@ const body = (l, change) => { const o = {}; for (const k of ["title", "descripti
 
 function products(el, d) {
   if (!d.listings.length) return void el.append(h("div", { class: "card" }, empty("🛒", "Nothing is on the website yet. Choose an animal, a crop, eggs or anything else, and say how many to sell.")));
-  el.append(h("div", { class: "grid cols-3" }, d.listings.map((l) => {
+  const live = d.listings.filter((l) => l.status === "live"), sale = live.filter((l) => l.available && !l.expired && !l.reserved_note && l.price);
+  const parts = [["sale", "For sale", sale], ["out", "Can't be bought", live.filter((l) => !sale.includes(l))], ["paused", "Paused", d.listings.filter((l) => l.status !== "live")]].filter((p) => p[2].length);
+  const cards = (list) => h("div", { class: "grid cols-3" }, list.map((l) => {
     const on = l.status === "live", put = (change) => () => api.put(at("/listings/" + l.id), body(l, change));
     return h("div", { class: "card" }, h("div", { class: "row" }, thumb(l, ICONS[l.category]), h("div", { style: { flex: 1, minWidth: 0 } }, h("h3", { style: { margin: 0 } }, l.title), h("div", { class: "faint small" }, perUnit(l)), l.per_kg && l.price ? h("div", { class: "faint small" }, `${l.unit_label === "each" ? "Each" : l.unit_label} about ${kg(l.unit_g)}, ${money(l.price, cur())}`) : null, l.stage_name || forWhat(l) ? h("div", { class: "small" }, [l.stage_name, forWhat(l)].filter(Boolean).join(" · ")) : null),
       h("span", { class: "pill plain" + (!on ? " sold" : l.available ? " active" : " served") }, !on ? "Paused" : l.expired ? "Expired" : l.reserved_note ? "Reserved" : l.available ? "For sale" : "Sold out")),
@@ -88,7 +90,8 @@ function products(el, d) {
       isManager() ? h("div", { class: "row", style: { marginTop: "10px", flexWrap: "wrap" } }, l.parts.length === 1 ? h("button", { class: "btn small primary", onclick: () => stockModal(l) }, "🔢 How many") : null, h("button", { class: "btn small", onclick: () => editModal(d, l) }, "✏️ Edit"),
         act(on ? "⏸ Pause" : "▶ Put on sale", put({ status: on ? "paused" : "live" }), on ? "Taken off the website" : "On the website"),
         l.reserved_note ? act("Free again", put({ reserved_note: "" }), "For sale again") : h("button", { class: "btn small", onclick: () => formModal("Reserve " + l.title, "🔖", [field("note", "Who is it kept for?", { picks: "reserved_for", required: true })], "Reserve", (f) => put({ reserved_note: f.note })(), "Reserved: nobody else can buy it") }, "🔖 Reserve")) : null);
-  })));
+  }));
+  el.append(parts.length > 1 ? listTabs("products", parts, cards) : cards(d.listings));
 }
 
 function stockModal(l) {
@@ -309,12 +312,16 @@ const NEXT = { preparing: "🧑‍🌾 Start preparing", packed: "📦 Packed", 
 const tone = (s) => ({ delivered: " active", cancelled: " sold", refunded: " sold", awaiting_payment: " served" }[s] || " dry");
 
 async function orders(el, d, openID) {
-  const show = query().get("status") || "open", list = await api.get(at("/orders?status=" + (show === "all" ? "" : show)));
-  el.append(h("div", { class: "chips", style: { marginBottom: "14px" } }, [["open", "To do"], ["delivered", "Delivered"], ["all", "All"]].map(([k, n]) => h("a", { class: "chip" + (k === show ? " on" : ""), href: "#/shop?tab=orders&status=" + k }, n))));
-  el.append(list.length ? h("div", { class: "list" }, list.map((o) => h("button", { class: "item", onclick: () => orderModal(o.id) }, h("div", { class: "main-text" }, h("div", { class: "title" }, `${o.number} · ${o.name}`), h("div", { class: "meta wrap" }, `${o.items.map((i) => `${i.qty} × ${i.title}`).join(", ")} · ${when(o.created_ms)}`), h("div", { class: "meta wrap" }, o.mode === "pickup" ? "🏠 Collects from the farm" : `📍 ${[o.address.name || o.name, o.address.line1, o.address.city, o.address.postcode].filter(Boolean).join(", ")}`), h("div", { class: "row", style: { marginTop: "4px" } }, h("span", { class: "pill plain" + tone(o.status) }, o.status_label), h("b", null, money(o.total_minor, o.currency)))))))
-    : h("div", { class: "card" }, empty("📦", show === "open" ? "No orders are waiting." : "No orders here yet.")));
+  const all = await api.get(at("/orders")), of = (...st) => all.filter((o) => st.includes(o.status)), next = (l) => l.sort((a, b) => a.created_ms - b.created_ms), unpaid = of("awaiting_payment");
+  // By stage, as selling sites do. What still needs work is oldest first, so the one to do next is on top.
+  if (!all.length) el.append(h("div", { class: "card" }, empty("📦", "No orders here yet.")));
+  else el.append(listTabs("shop-orders", [["pack", "To pack", next(of("paid", "preparing"))], ["ready", "Packed", next(of("packed"))], ["way", "On the way", next(of("out_for_delivery"))], ["delivered", "Delivered", of("delivered")],
+    ...(unpaid.length ? [["unpaid", "Not paid", unpaid]] : []), ["off", "Cancelled", of("cancelled", "refunded")]], orderList));
   if (openID) orderModal(openID);
 }
+
+const orderList = (list) =>  list.length ? h("div", { class: "list" }, list.map((o) => h("button", { class: "item", onclick: () => orderModal(o.id) }, h("div", { class: "main-text" }, h("div", { class: "title" }, `${o.number} · ${o.name}`), h("div", { class: "meta wrap" }, `${o.items.map((i) => `${i.qty} × ${i.title}`).join(", ")} · ${when(o.created_ms)}`), h("div", { class: "meta wrap" }, o.mode === "pickup" ? "🏠 Collects from the farm" : `📍 ${[o.address.name || o.name, o.address.line1, o.address.city, o.address.postcode].filter(Boolean).join(", ")}`), h("div", { class: "row", style: { marginTop: "4px" } }, h("span", { class: "pill plain" + tone(o.status) }, o.status_label), h("b", null, money(o.total_minor, o.currency)))))))
+    : h("div", { class: "card" }, empty("📦", "No orders here now."));
 
 // weighModal takes the real weight of what is sold by weight; the price follows.
 function weighModal(o, m) {

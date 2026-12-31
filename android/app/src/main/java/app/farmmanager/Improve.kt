@@ -484,11 +484,11 @@ private fun LazyListScope.prices(m: AppModel, d: JSONObject) {
         }
     }
     if (list.isEmpty()) item { Empty(t("Add your animals or crops, and what you can sell shows here."), "🏷️") }
-    listOf("animals" to "From your animals", "crops" to "From your crops").forEach { (g, head) ->
-        val part = list.filter { it.s("group") == g }
-        if (part.isNotEmpty()) item { SectionHead(t(head)) }
-        items(part) { x -> PriceCard(m, x, cur) }
-    }
+    val parts = listOf("animals" to "Animals", "crops" to "Crops").map { (g, n) -> Part(g, n, list.filter { it.s("group") == g }) }.filter { it.rows.isNotEmpty() }
+    if (parts.isEmpty()) return
+    val part = parts.shown("prices")
+    if (parts.size > 1) item { PartTabs("prices", parts, part) }
+    items(part.rows) { x -> PriceCard(m, x, cur) }
 }
 
 @Composable
@@ -568,14 +568,16 @@ private fun CallRow(phone: String, text: String) {
 private fun LazyListScope.orders(m: AppModel, d: JSONObject) {
     val cur = d.s("currency")
     val all = d.rows("orders")
-    val open = all.filter { it.s("status") == "open" }
-    val owing = all.filter { it.s("status") == "delivered" && it.optLong("owed") > 0 }
-    val done = all.filter { it !in open && it !in owing }
     if (all.isEmpty()) { item { Empty(t("Write down who wants what and by when. The app reminds you, and keeps count of who still owes you."), "📦", "＋ " + t("New order")) { Ui.sheet = { c -> OrderForm(m, null, c) } } }; return }
     item {
         ButtonRow(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { PopButton({ Ui.sheet = { c -> OrderForm(m, null, c) } }) { ButtonText("＋ " + t("New order")) } }
-        val dues = d.rows("dues")
-        if (dues.isNotEmpty()) Panel(t("Still to be paid")) {
+    }
+    val parts = orderParts(all)
+    val part = parts.shown("orders")
+    item { PartTabs("orders", parts, part) }
+    val dues = d.rows("dues")
+    if (part.id == "due" && dues.isNotEmpty()) item {
+        Panel(t("Still to be paid")) {
             LedgerLine(t("In all"), money(d.optLong("total_owed"), cur), Warn)
             dues.forEach { x ->
                 Column(Modifier.padding(top = 10.dp)) {
@@ -586,9 +588,8 @@ private fun LazyListScope.orders(m: AppModel, d: JSONObject) {
             }
         }
     }
-    listOf("To deliver" to open, "Delivered, not fully paid" to owing, "Finished" to done).forEach { (head, list) ->
-        if (list.isNotEmpty()) { item { SectionHead(t(head)) }; items(list) { o -> OrderCard(m, o, cur) } }
-    }
+    if (part.rows.isEmpty()) item { Empty(t("No orders here now."), "📦") }
+    items(part.rows) { o -> OrderCard(m, o, cur) }
 }
 
 @Composable
@@ -691,22 +692,56 @@ private fun LazyListScope.workers(m: AppModel, d: JSONObject) {
         }
         SectionHead(monthText(month))
     }
-    items(list) { w ->
-        Panel {
-            Column(Modifier.fillMaxWidth().clickable { Ui.sheet = { c -> WorkerForm(m, w, c) } }) {
-                Text("👷 " + w.s("name"), fontWeight = FontWeight.Bold)
-                Text(money(w.optLong("rate_minor"), cur) + " " + t(if (w.s("pay") == "month") "a month" else "a day") + if (w.s("left_on").isNotEmpty()) " · " + t("left %s").format(shortDay(w.s("left_on"))) else "", fontSize = 13.sp, color = Muted)
+    val (gone, here) = list.partition { it.s("left_on").isNotEmpty() && it.s("left_on") < LocalDate.now().toString() }
+    val paid = list.flatMap { w -> w.rows("payments").map { w to it } }.sortedByDescending { it.second.s("date") }
+    val parts = listOfNotNull(Part("days", "Days worked", here), Part("wages", "Wages", list.filter { it in here || it.optLong("owed") != 0L }),
+        Part("paid", "Payments", paid), Part("left", "Left work", gone).takeIf { gone.isNotEmpty() })
+    val part = parts.shown("workers")
+    item { PartTabs("workers", parts, part) }
+    when (part.id) {
+        "paid" -> item {
+            if (paid.isEmpty()) Empty(t("No payments in this month."), "💵")
+            else Panel {
+                LedgerLine(t("In all"), money(paid.sumOf { it.second.optLong("amount_minor") }, cur))
+                paid.forEach { (w, p) -> HoldRow(m, true, t("Remove this payment? Its money entry goes too."), "worker-payments/" + p.s("id")) {
+                    LedgerLine(w.s("name") + " · " + shortDay(p.s("date")), money(p.optLong("amount_minor"), cur), strong = false) } }
             }
-            LedgerLine(t("Days worked"), fmtQty(w.optDouble("month_days")), strong = false)
-            LedgerLine(t("Earned"), money(w.optLong("month_earned"), cur), strong = false)
-            LedgerLine(t("Paid"), money(w.optLong("month_paid"), cur), strong = false)
-            val owed = w.optLong("owed")
-            LedgerLine(t(if (owed < 0) "Paid ahead, in all" else "You owe, in all"), money(kotlin.math.abs(owed), cur), if (owed > 0) Warn else Good)
-            w.rows("payments").forEach { p -> HoldRow(m, true, t("Remove this payment? Its money entry goes too."), "worker-payments/" + p.s("id")) { LedgerLine(t("Paid %s").format(shortDay(p.s("date"))), money(p.optLong("amount_minor"), cur), Muted, strong = false) } }
-            ButtonRow(Modifier.padding(top = 8.dp)) {
-                PopButton({ Ui.sheet = { c -> PayForm(m, t("Pay %s").format(w.s("name")), maxOf(0, owed), "workers/${w.s("id")}/payments", t("Saved as a labour cost too."), c) } }) { ButtonText("💵 " + t("Pay")) }
-                if (w.s("phone").isNotEmpty()) { val ctx = LocalContext.current; GhostButton({ runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", w.s("phone"), null))) } }) { ButtonText("📞 " + t("Call")) } }
-            }
+        }
+        "wages" -> {
+            val owed = list.sumOf { maxOf(0L, it.optLong("owed")) }
+            if (owed > 0) item { Panel { LedgerLine(t("You owe, in all"), money(owed, cur), Warn) } }
+            items(part.rows.map { it as JSONObject }) { w -> WorkerCard(m, w, cur, wages = true) }
+        }
+        else -> items(part.rows.map { it as JSONObject }) { w -> WorkerCard(m, w, cur, wages = part.id == "left") }
+    }
+}
+
+/** One worker: the days of the month, or the money. A tap on the name changes the details. */
+@Composable
+private fun WorkerCard(m: AppModel, w: JSONObject, cur: String, wages: Boolean) = Panel {
+    Row(Modifier.fillMaxWidth().clickable { Ui.sheet = { c -> WorkerForm(m, w, c) } }, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("👷 " + w.s("name"), fontWeight = FontWeight.Bold)
+            Text(money(w.optLong("rate_minor"), cur) + " " + t(if (w.s("pay") == "month") "a month" else "a day") + if (w.s("left_on").isNotEmpty()) " · " + t("left %s").format(shortDay(w.s("left_on"))) else "", fontSize = 13.sp, color = Muted)
+        }
+        Chevron()
+    }
+    LedgerLine(t("Days worked"), fmtQty(w.optDouble("month_days")), strong = false)
+    if (!wages) {
+        val parts = w.rows("days").groupingBy { it.optDouble("part") }.eachCount()
+        val half = parts[0.5] ?: 0
+        val off = parts[0.0] ?: 0
+        if (half > 0) LedgerLine(t("Half day"), "$half", Muted, strong = false)
+        if (off > 0) LedgerLine(t("Absent"), "$off", Muted, strong = false)
+    }
+    LedgerLine(t("Earned"), money(w.optLong("month_earned"), cur), strong = false)
+    if (wages) {
+        LedgerLine(t("Paid"), money(w.optLong("month_paid"), cur), strong = false)
+        val owed = w.optLong("owed")
+        LedgerLine(t(if (owed < 0) "Paid ahead, in all" else "You owe, in all"), money(kotlin.math.abs(owed), cur), if (owed > 0) Warn else Good)
+        ButtonRow(Modifier.padding(top = 8.dp)) {
+            PopButton({ Ui.sheet = { c -> PayForm(m, t("Pay %s").format(w.s("name")), maxOf(0, owed), "workers/${w.s("id")}/payments", t("Saved as a labour cost too."), c) } }) { ButtonText("💵 " + t("Pay")) }
+            if (w.s("phone").isNotEmpty()) { val ctx = LocalContext.current; GhostButton({ runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", w.s("phone"), null))) } }) { ButtonText("📞 " + t("Call")) } }
         }
     }
 }

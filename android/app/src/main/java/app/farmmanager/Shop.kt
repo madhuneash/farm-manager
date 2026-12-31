@@ -63,7 +63,6 @@ internal class ShopDesk {
     var problem by mutableStateOf<String?>(null)
     var unpaired by mutableStateOf(false)
     var view by mutableStateOf("products") // products, orders, log or setup
-    var show by mutableStateOf("open") // which orders
     var orders by mutableStateOf<List<JSONObject>?>(null)
     var log by mutableStateOf<JSONObject?>(null)
     val pictures = mutableMapOf<String, ImageBitmap>()
@@ -83,7 +82,7 @@ internal suspend fun AppModel.loadShop() {
         val d = JSONObject(a.shop("GET", f.id, ""))
         if (farm?.id != f.id) return
         when (shop.view) {
-            "orders" -> shop.orders = JSONArray(a.shop("GET", f.id, "/orders?status=" + if (shop.show == "all") "" else shop.show)).list { getJSONObject(it) }
+            "orders" -> shop.orders = JSONArray(a.shop("GET", f.id, "/orders")).list { getJSONObject(it) }
             "log" -> shop.log = JSONObject(a.shop("GET", f.id, "/log"))
         }
         shop.data = d; shop.problem = null; shop.unpaired = false
@@ -235,12 +234,6 @@ fun ShopScreen(m: AppModel) {
             }
             return@LazyColumn
         }
-        item {
-            ChipRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                listOfNotNull("products" to "🧺 " + t("Products"), "orders" to "📦 " + t("Orders") + if (m.shop.openOrders > 0) " (${m.shop.openOrders})" else "",
-                    "log" to "🤖 " + t("Order agent"), ("setup" to "⚙️ " + t("Shop setup")).takeIf { manager }).forEach { (k, l) -> PickChip(m.shop.view == k, { m.shopView(k) }, label = { ChipText(l) }) }
-            }
-        }
         m.shop.problem?.let { p -> item { Panel { Text("📡 $p", color = Warn) } } }
         val front = m.shop.view == "products" // the shop's state and warnings are on its first page only
         if (front) item { ShopState(m, d, manager) }
@@ -301,7 +294,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.shopProducts(m: AppMo
         }
         return
     }
-    items(m.shop.listings, key = { it.s("id") }) { l -> ProductCard(m, d, l, manager, cur) }
+    val parts = productParts(m.shop.listings).filter { it.rows.isNotEmpty() }
+    val part = parts.shown("products")
+    if (parts.size > 1) item { PartTabs("products", parts, part) }
+    items(part.rows, key = { it.s("id") }) { l -> ProductCard(m, d, l, manager, cur) }
 }
 
 @Composable
@@ -347,7 +343,7 @@ private fun ProductCard(m: AppModel, d: JSONObject, l: JSONObject, manager: Bool
         ButtonRow {
             if (parts.size == 1) PopButton({ Ui.sheet = { StockSheet(m, l, it) } }) { ButtonText("🔢 " + t("How many")) }
             GhostButton({ Ui.sheet = { ProductForm(m, l, null, it) } }) { ButtonText("✏️ " + t("Edit")) }
-            GhostButton({ m.shopDo("PUT", "/listings/$id", listingBody(l, "status" to if (live) "paused" else "live"), t(if (live) "Taken off the website" else "On the website")) }) { ButtonText(if (live) "⏸ " + t("Pause") else "▶ " + t("Put on sale")) }
+            GhostButton({ m.shopDo("PUT", "/listings/$id", listingBody(l, "status" to if (live) "paused" else "live"), t(if (live) "Taken off the website" else "On the website")) }) { ButtonText(if (live) "⏸️ " + t("Pause") else "▶️ " + t("Put on sale")) }
             if (l.s("reserved_note").isNotEmpty()) GhostButton({ m.shopDo("PUT", "/listings/$id", listingBody(l, "reserved_note" to ""), t("For sale again")) }) { ButtonText(t("Free again")) }
             else GhostButton({ Ui.sheet = { ReserveForm(m, l, it) } }) { ButtonText("🔖 " + t("Reserve")) }
             if (!d.optBoolean("local") && d.optBoolean("open") && live) GhostButton({ shareText(ctx, l.s("title"), listOf(d.s("url").trimEnd('/') + "/p/" + l.s("slug"))) }) { ButtonText("📤 " + t("Share")) }
@@ -358,14 +354,14 @@ private fun ProductCard(m: AppModel, d: JSONObject, l: JSONObject, manager: Bool
 // ---------------------------------------------------------------- orders
 
 private fun androidx.compose.foundation.lazy.LazyListScope.shopOrders(m: AppModel) {
-    item {
-        ChipRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-            listOf("open" to "To do", "delivered" to "Delivered", "all" to "All").forEach { (k, l) -> PickChip(m.shop.show == k, { m.shop.show = k; m.shopView("orders") }, label = { ChipText(t(l)) }) }
-        }
-    }
-    val list = m.shop.orders
-    if (list == null) { item { Loading() }; return }
-    if (list.isEmpty()) { item { EmptyState("📦", t(if (m.shop.show == "open") "No orders are waiting." else "No orders here yet.")) }; return }
+    val all = m.shop.orders
+    if (all == null) { item { Loading() }; return }
+    if (all.isEmpty()) { item { EmptyState("📦", t("No orders here yet.")) }; return }
+    val parts = shopOrderParts(all)
+    val part = parts.shown("shop")
+    item { PartTabs("shop", parts, part) }
+    val list = part.rows
+    if (list.isEmpty()) { item { EmptyState("📦", t("No orders here now.")) }; return }
     items(list, key = { it.s("id") }) { o ->
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).card().clickable { m.open(Page.ShopOrder(o.s("id"))) }.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -309,15 +309,16 @@ func (s *Service) MyOrder(ctx context.Context, c Customer, id string) (*Order, e
 
 // FarmOrders are a farm's orders, for its staff.
 func (s *Service) FarmOrders(ctx context.Context, farmID, status string) ([]*Order, error) {
-	where, args := `o.farm_id=?`, []any{farmID}
+	where, args, first := `o.farm_id=?`, []any{farmID}, ``
 	switch status {
 	case "open":
 		where += ` AND o.status IN ('paid','preparing','packed','out_for_delivery')`
 	case "":
+		first = `o.status IN ('paid','preparing','packed','out_for_delivery') DESC, ` // the ones with work to do are never left out of a long list
 	default:
 		where, args = where+` AND o.status=?`, append(args, status)
 	}
-	return s.orders(ctx, s.DB, false, where+` ORDER BY o.created_ms DESC LIMIT 300`, args...)
+	return s.orders(ctx, s.DB, false, where+` ORDER BY `+first+`o.created_ms DESC LIMIT 300`, args...)
 }
 
 // FarmOrder is one of them with its whole history.

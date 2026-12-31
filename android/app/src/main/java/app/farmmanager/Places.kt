@@ -97,7 +97,11 @@ fun PlacesScreen(m: AppModel, page: Page.Places) {
             }
         }
         if (list.isEmpty()) item { Empty(t("No sheds, pens or ponds yet."), "🏠") }
-        items(list) { l ->
+        val parts = listOf(Part("all", "All", list), Part("over", "Crowded", list.filter { it.s("state") == "over" }), Part("full", "Full", list.filter { it.s("state") == "full" }),
+            Part("room", "Has room", list.filter { it.s("state") == "room" && it.optInt("count") > 0 }), Part("empty", "Nobody in", list.filter { it.optInt("count") == 0 })).filled()
+        val part = parts.shown("places")
+        if (parts.useful()) item { PartTabs("places", parts, part) }
+        items(part.rows) { l ->
             Panel {
                 Row(Modifier.fillMaxWidth().clickable { m.open(Page.Place(l.s("id"))) }, verticalAlignment = Alignment.CenterVertically) {
                     Text(placeIcon(l), fontSize = 32.sp)

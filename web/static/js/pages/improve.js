@@ -2,7 +2,7 @@
 // weather for the animals and the next crop. And the farm's business: selling prices, orders, and workers.
 
 import { api, newId } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, empty, label, money, toMinor, fmtDate, today, confirmBox, currencyDigits, callName } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, empty, label, money, toMinor, fmtDate, today, confirmBox, currencyDigits, callName, listTabs } from "../ui.js";
 import { state, farmPath, isManager, species, cur } from "../state.js";
 import { go, query, rerender } from "../app.js";
 
@@ -20,12 +20,6 @@ const cardHead = (x, more) => h("div", { class: "row" }, h("span", { style: { fo
 async function send(btn, fn, done) { await busy(btn, async () => { try { await fn(); toast(done); rerender(); } catch (ex) { toast(ex.message, "bad"); } }); }
 const act = (text, fn, done, kind = "") => { const b = h("button", { class: "btn small " + kind }, text); b.onclick = () => send(b, fn, done); return b; };
 
-// The pages about animals sit side by side under one row of chips, for all animals or one kind.
-const BETTER = [["warnings", "🚨 Early warnings"], ["earners", "🏆 What earns most", true], ["sell-time", "⚖️ Best time to sell", true], ["deaths", "🕊️ Deaths"], ["animal-weather", "🌦️ Weather"]];
-function chips(at) {
-  const sp = query().get("species") || "", q = sp ? "?species=" + sp : "";
-  return h("div", { class: "chips", style: { marginBottom: "14px" } }, BETTER.filter((b) => !b[2] || isManager()).map(([path, name]) => h("a", { class: "chip" + (path === at ? " on" : ""), href: `#/${path}${q}` }, name)));
-}
 const only = (list) => { const sp = query().get("species"); return sp ? list.filter((x) => x.species_id === sp) : list; };
 const forKind = () => { const sp = query().get("species"); return sp ? ` · ${species(sp).name}` : ""; };
 const spans = (path, on) => h("div", { class: "chips", style: { marginBottom: "14px" } }, [[30, "30 days"], [90, "90 days"], [365, "1 year"]].map(([n, name]) => {
@@ -38,7 +32,7 @@ const SIGNAL = { eggs: "🥚 Eggs", milk: "🥛 Milk", feed: "🌾 Feed" };
 export async function warningsPage(el) {
   const d = await api.get(farmPath("/warnings"));
   const list = only(d.warnings || []), learning = (d.watched || []).filter((w) => w.days_needed > 0);
-  el.append(head("🚨 Early warnings" + forKind(), "Eggs, milk or feed below the usual, often before an animal looks sick"), chips("warnings"));
+  el.append(head("🚨 Early warnings" + forKind(), "Eggs, milk or feed below the usual, often before an animal looks sick"));
   el.append(list.length ? h("div", { class: "grid cols-2 loose" }, list.map((w) => h("div", { class: "card" }, cardHead(w),
     w.signals.map((g) => h("div", null, line(SIGNAL[g.what], `−${g.pct}%`, w.level === "alert" ? "bad-text" : "warn-text"), h("div", { class: "faint small" }, `Now ${fmt(g.recent)} a day, usually ${fmt(g.usual)}`))),
     h("h4", null, "Check now"), steps(w.checks))))
@@ -50,7 +44,7 @@ const VERDICT = { breed: ["⭐ Breed from", "ok-text"], keep: ["✅ Keep", "ok-t
 
 export async function earnersPage(el) {
   const days = Number(query().get("days")) || 90, d = await api.get(farmPath("/earners?days=" + days)), c = d.currency, list = only(d.items || []);
-  el.append(head("🏆 What earns most" + forKind(), "Which to keep, breed from or sell"), chips("earners"), spans("earners", days));
+  el.append(head("🏆 What earns most" + forKind(), "Which to keep, breed from or sell"), spans("earners", days));
   if (d.loose_income) el.append(h("p", { class: "muted small" }, `${money(d.loose_income, c)} of milk and egg money isn't counted for any animal, because no eggs or milk were logged.`));
   el.append(list.length ? h("div", { class: "grid cols-2 loose" }, list.map((e) => h("div", { class: "card" }, cardHead(e, h("b", { class: VERDICT[e.verdict][1] }, VERDICT[e.verdict][0])),
     line(e.net < 0 ? "Loss" : "Profit", money(e.net, c), e.net < 0 ? "bad-text" : "ok-text"), line("Brought in", money(e.income, c)), line("Costs", money(e.costs, c)),
@@ -64,7 +58,7 @@ const NEED = { price: "Say what you get for it", feed_price: "Log what the feed 
 
 export async function sellTimePage(el) {
   const d = await api.get(farmPath("/sell-time")), c = d.currency, list = only(d.items || []);
-  el.append(head("⚖️ Best time to sell" + forKind(), "When more feed costs more than it adds"), chips("sell-time"));
+  el.append(head("⚖️ Best time to sell" + forKind(), "When more feed costs more than it adds"));
   el.append(list.length ? h("div", { class: "grid cols-2 loose" }, list.map((x) => h("div", { class: "card" }, cardHead(x, h("b", { class: SELL[x.verdict][1] }, SELL[x.verdict][0])),
     x.detail ? h("p", null, x.detail) : null, x.sell_by ? line("Best sold by", day(x.sell_by)) : null, x.worth ? line("Worth now", money(x.worth, c)) : null,
     x.day_value || x.day_cost ? [line("A day adds", money(x.day_value || 0, c)), line("A day's feed costs", money(x.day_cost || 0, c))] : null,
@@ -81,7 +75,7 @@ function bars(list, name = (x) => x.name) {
 
 export async function deathsPage(el) {
   const days = Number(query().get("days")) || 90, d = await api.get(farmPath(`/deaths?days=${days}&species=${query().get("species") || ""}`));
-  el.append(head("🕊️ Deaths" + forKind(), "What they have in common, and what to do"), chips("deaths"), spans("deaths", days));
+  el.append(head("🕊️ Deaths" + forKind(), "What they have in common, and what to do"), spans("deaths", days));
   const month = (x) => new Date(x.name + "-01T00:00:00").toLocaleDateString(undefined, { month: "short", year: "numeric" });
   el.append(h("div", { class: "grid cols-2 loose" },
     h("div", { class: "card" }, h("h2", null, "In numbers"), line("Died", fmt(d.total), d.total ? "bad-text" : "ok-text"), line("Kept in that time", fmt(d.kept)), line("Share that died", fmt(d.pct) + "%")),
@@ -94,7 +88,7 @@ const SKY = { heat: "🥵", rain: "🌧️", cold: "🥶", wind: "💨" }, HEAT 
 
 export async function animalWeatherPage(el) {
   const d = await api.get(farmPath("/animal-weather")), days = d.days || [], warns = d.warnings || [];
-  el.append(head("🌦️ Weather for animals", "Heat, rain and cold in the days ahead"), chips("animal-weather"));
+  el.append(head("🌦️ Weather for animals", "Heat, rain and cold in the days ahead"));
   if (!d.place) return void el.append(h("div", { class: "card" }, empty("📍", "Set where your farm is, and the app warns you before heat, heavy rain or cold.", h("a", { class: "btn primary", href: "#/crops" }, "Set the place"))));
   if (!days.length) return void el.append(h("div", { class: "card" }, empty("🌦️", "No forecast right now. Try again when the laptop is online.")));
   el.append(h("div", { class: "grid cols-2 loose" },
@@ -180,17 +174,16 @@ export async function marketPage(el) {
   el.append(h("p", { class: "muted" }, looking ? "🔎 Looking for prices now. This can take up to half an hour." : !last ? "Not looked for yet." : last.status === "failed" ? "⚠️ The last look didn't work. " + (last.error || "") : `Looked on ${day(last.started_at)}${last.found ? "" : ": no recent price found for what you sell"}.`,
     d.scheduled ? " This laptop looks once a week." : "", " Every price shows its market, date and page."));
   if (!items.length) el.append(h("div", { class: "card" }, empty("🏷️", "Add your animals or crops, and what you can sell shows here.")));
-  for (const [g, title] of [["animals", "From your animals"], ["crops", "From your crops"]]) {
-    const part = items.filter((x) => x.group === g);
-    if (part.length) el.append(h("h2", { class: "part" }, title), h("div", { class: "grid cols-3" }, part.map((x) => h("div", { class: "card" },
+  const groups = [["animals", "Animals"], ["crops", "Crops"]].map(([g, n]) => [g, n, items.filter((x) => x.group === g)]).filter((p) => p[2].length);
+  const cards = (list) => h("div", { class: "grid cols-3" }, list.map((x) => h("div", { class: "card" },
       h("div", { class: "row" }, h("span", { style: { fontSize: "1.8rem" } }, x.icon), h("div", null, h("h3", { style: { margin: 0 } }, x.name), h("div", { class: "faint small" }, PER[x.unit]))),
       x.own ? [line("You get", money(x.own.price_minor, c)), h("div", { class: "faint small" }, [x.own.market, day(x.own.price_on)].filter(Boolean).join(" · "))] : null,
       x.sale ? [line("Your last sale", money(x.sale.price_minor, c)), h("div", { class: "faint small" }, day(x.sale.price_on))] : null,
       (x.web || []).map((w) => h("div", null, line(/^https?:/.test(w.url) ? h("a", { href: w.url, target: "_blank", rel: "noopener noreferrer" }, w.market) : w.market, money(w.price_minor, c) + (w.before_minor && w.before_minor !== w.price_minor ? w.price_minor > w.before_minor ? " ▲" : " ▼" : "")),
         h("div", { class: "faint small" }, day(w.price_on), w.high_minor > w.low_minor ? ` · ${money(w.low_minor, c)} – ${money(w.high_minor, c)}` : ""))),
       x.advice ? h("p", { class: "small" }, "💡 " + x.advice) : null,
-      h("button", { class: "btn small", onclick: () => priceModal(x.item, x.name, x.unit) }, x.own ? "✏️ Change my price" : "✏️ Set my price")))));
-  }
+      h("button", { class: "btn small", onclick: () => priceModal(x.item, x.name, x.unit) }, x.own ? "✏️ Change my price" : "✏️ Set my price"))));
+  if (groups.length) el.append(groups.length > 1 ? listTabs("prices", groups, cards) : cards(items));
 }
 
 function payModal(title, owed, path, note) {
@@ -198,7 +191,7 @@ function payModal(title, owed, path, note) {
   formModal(title, "💵", [field("amount", `Amount (${cur()})`, { picks: "money", required: true, value: plain(Math.max(0, owed)), inputmode: "decimal" }), field("date", "Day", { type: "date", value: today(), max: today() }), h("p", { class: "faint small" }, note)], "Save",
     (f) => api.post(farmPath(path), { id, amount_minor: amount(f.amount), date: f.date }), "💵 Payment saved");
 }
-const payments = (list, path, c) => (list || []).map((p) => line(`Paid ${day(p.date)}`, h("span", null, money(p.amount_minor, c), h("button", { class: "btn ghost small", "aria-label": "Remove this payment", onclick: async () => {
+const payments = (list, path, c, name = "Paid") => (list || []).map((p) => line(`${name} ${name === "Paid" ? "" : "· "}${day(p.date)}`, h("span", null, money(p.amount_minor, c), h("button", { class: "btn ghost small", "aria-label": "Remove this payment", onclick: async () => {
   if (await confirmBox("Remove this payment?", "Its money entry goes too.", "Remove")) try { await api.del(farmPath(`/${path}/${p.id}`)); rerender(); } catch (ex) { toast(ex.message, "bad"); }
 } }, "✕"))));
 
@@ -226,11 +219,12 @@ const website = (o, deliver) => async () => (await import("./shop.js")).orderMod
 export async function ordersPage(el) {
   const d = await api.get(farmPath("/orders")), c = d.currency, all = d.orders || [];
   const status = (o, s, done) => () => api.post(farmPath(`/orders/${o.id}/status`), { status: s });
-  const open = all.filter((o) => o.status === "open"), owing = all.filter((o) => o.status === "delivered" && o.owed > 0), rest = all.filter((o) => !open.includes(o) && !owing.includes(o));
+  const open = all.filter((o) => o.status === "open"), owing = all.filter((o) => o.status === "delivered" && o.owed > 0);
   el.append(head("📦 Orders and dues", "Who ordered what, and who owes you", h("button", { class: "btn primary", onclick: () => orderModal() }, "＋ New order")));
   if (!all.length) return void el.append(h("div", { class: "card" }, empty("📦", "Write down who wants what and by when. The app reminds you, and keeps count of who still owes you.")));
-  if (d.dues?.length) el.append(h("div", { class: "card" }, h("h2", null, "Still to be paid"), line("In all", money(d.total_owed, c), "warn-text"), d.dues.map((x) => h("div", null, line(x.customer, money(x.owed, c)), h("div", { class: "faint small" }, `Since ${day(x.since)}`, x.phone ? [" · ", h("a", { href: "tel:" + x.phone.replace(/[^\d+]/g, "") }, x.phone)] : null)))));
-  for (const [title, list] of [["To deliver", open], ["Delivered, not fully paid", owing], ["Finished", rest]]) if (list.length) el.append(h("h2", { class: "part" }, title), h("div", { class: "grid cols-3" }, list.map((o) => h("div", { class: "card" },
+  const dues = d.dues?.length ? h("div", { class: "card", style: { marginBottom: "14px" } }, h("h2", null, "Still to be paid"), line("In all", money(d.total_owed, c), "warn-text"), d.dues.map((x) => h("div", null, line(x.customer, money(x.owed, c)), h("div", { class: "faint small" }, `Since ${day(x.since)}`, x.phone ? [" · ", h("a", { href: "tel:" + x.phone.replace(/[^\d+]/g, "") }, x.phone)] : null)))) : null;
+  const parts = [["deliver", "To deliver", open], ["due", "To be paid", owing], ["done", "Finished", all.filter((o) => o.status === "delivered" && !owing.includes(o))], ["off", "Cancelled", all.filter((o) => o.status === "cancelled")]];
+  el.append(listTabs("orders", parts, (list, id) => [id === "due" ? dues : null, !list.length ? h("div", { class: "card" }, empty("📦", "No orders here now.")) : h("div", { class: "grid cols-3" }, list.map((o) => h("div", { class: "card" },
     line(o.customer, o.amount_minor ? money(o.amount_minor, c) : ""), h("div", null, orderText(o)),
     h("div", { class: "small " + (o.status === "open" && o.due_on < today() ? "bad-text" : "faint") }, o.status === "open" ? `Due ${day(o.due_on)}` : o.status === "delivered" ? `✅ Delivered ${day(o.delivered_on)}` : "Cancelled"),
     o.notes ? h("div", { class: fromWebsite(o) ? "small" : "faint small", style: { overflowWrap: "anywhere" } }, o.notes) : null, fromWebsite(o) ? o.payments?.map((p) => line(`Paid ${day(p.date)}`, money(p.amount_minor, c))) : payments(o.payments, "order-payments", c), o.paid && o.owed > 0 ? line("Still to pay", money(o.owed, c), "warn-text") : null,
@@ -240,7 +234,7 @@ export async function ordersPage(el) {
       o.status !== "cancelled" && o.owed > 0 ? h("button", { class: "btn small", onclick: () => payModal(`Paid by ${o.customer}`, o.owed, `/orders/${o.id}/payments`, "Saved as income too.") }, "💵 Paid") : null,
       h("button", { class: "btn small", onclick: () => orderModal(o) }, "✏️ Edit"),
       o.status === "open" && !o.paid ? act("Cancel the order", status(o, "cancelled"), "Order cancelled") : null,
-      o.status !== "open" ? act("Open again", status(o, "open"), "Open again") : null)))));
+      o.status !== "open" ? act("Open again", status(o, "open"), "Open again") : null))))]));
 }
 
 function workerModal(w = null) {
@@ -269,12 +263,19 @@ export async function workersPage(el) {
   el.append(head("👷 Workers and wages", new Date(month + "-01T00:00:00").toLocaleDateString(undefined, { month: "long", year: "numeric" }),
     list.length ? h("button", { class: "btn primary", onclick: () => dayModal(list) }, "✅ Mark a day") : null, h("button", { class: "btn" + (list.length ? "" : " primary"), onclick: () => workerModal() }, "＋ Add a worker"),
     list.length ? h("a", { class: "btn", href: "#/workers?month=" + before }, "← Month before") : null, next <= today().slice(0, 7) ? h("a", { class: "btn", href: "#/workers?month=" + next }, "Month after →") : null));
-  el.append(list.length ? h("div", { class: "grid cols-3" }, list.map((w) => h("div", { class: "card" }, h("h3", { style: { margin: 0 } }, "👷 " + w.name),
+  if (!list.length) return void el.append(h("div", { class: "card" }, empty("👷", "Add the people who work for you. Mark their days with one tap, and the app works out what you owe.")));
+  const gone = list.filter((w) => w.left_on && w.left_on < today()), here = list.filter((w) => !gone.includes(w));
+  const paid = list.flatMap((w) => (w.payments || []).map((p) => ({ ...p, name: w.name }))).sort((a, b) => b.date.localeCompare(a.date)), owed = list.reduce((n, w) => n + Math.max(0, w.owed), 0);
+  const days = (w, part) => (w.days || []).filter((x) => x.part === part).length;
+  const card = (w, wages) => h("div", { class: "card" }, h("h3", { style: { margin: 0 } }, "👷 " + w.name),
     h("div", { class: "faint small" }, `${money(w.rate_minor, c)} ${w.pay === "month" ? "a month" : "a day"}`, w.phone ? [" · ", h("a", { href: "tel:" + w.phone.replace(/[^\d+]/g, "") }, w.phone)] : null, w.left_on ? ` · left ${day(w.left_on)}` : ""),
-    line("Days worked", fmt(w.month_days)), line("Earned", money(w.month_earned, c)), line("Paid", money(w.month_paid, c)), line(w.owed < 0 ? "Paid ahead, in all" : "You owe, in all", money(Math.abs(w.owed), c), w.owed > 0 ? "warn-text" : "ok-text"),
-    payments(w.payments, "worker-payments", c),
-    h("div", { class: "row", style: { marginTop: "10px" } }, h("button", { class: "btn small primary", onclick: () => payModal(`Pay ${w.name}`, w.owed, `/workers/${w.id}/payments`, "Saved as a labour cost too.") }, "💵 Pay"), h("button", { class: "btn small", onclick: () => workerModal(w) }, "✏️ Edit")))))
-    : h("div", { class: "card" }, empty("👷", "Add the people who work for you. Mark their days with one tap, and the app works out what you owe.")));
+    line("Days worked", fmt(w.month_days)), !wages && days(w, 0.5) ? line("Half days", String(days(w, 0.5))) : null, !wages && days(w, 0) ? line("Absent", String(days(w, 0))) : null, line("Earned", money(w.month_earned, c)),
+    wages ? [line("Paid", money(w.month_paid, c)), line(w.owed < 0 ? "Paid ahead, in all" : "You owe, in all", money(Math.abs(w.owed), c), w.owed > 0 ? "warn-text" : "ok-text")] : null,
+    h("div", { class: "row", style: { marginTop: "10px" } }, wages ? h("button", { class: "btn small primary", onclick: () => payModal(`Pay ${w.name}`, w.owed, `/workers/${w.id}/payments`, "Saved as a labour cost too.") }, "💵 Pay") : null, h("button", { class: "btn small", onclick: () => workerModal(w) }, "✏️ Edit")));
+  const cards = (l, wages) => h("div", { class: "grid cols-3" }, l.map((w) => card(w, wages)));
+  el.append(listTabs("workers", [["days", "Days worked", here], ["wages", "Wages", list.filter((w) => here.includes(w) || w.owed)], ["paid", "Payments", paid], ...(gone.length ? [["left", "Left work", gone]] : [])], (rows, id) =>
+    id === "paid" ? h("div", { class: "card" }, rows.length ? [line("In all", money(rows.reduce((n, p) => n + p.amount_minor, 0), c)), rows.map((p) => payments([p], "worker-payments", c, p.name))] : empty("💵", "No payments in this month."))
+      : id === "wages" ? [owed ? h("div", { class: "card", style: { marginBottom: "14px" } }, line("You owe, in all", money(owed, c), "warn-text")) : null, cards(rows, true)] : cards(rows, id === "left")));
 }
 
 // ---- say what you did

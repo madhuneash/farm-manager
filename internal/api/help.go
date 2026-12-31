@@ -263,8 +263,10 @@ func (s *Server) helpSubject(ctx context.Context, f account.Farm, typ, id string
 			return out, "", err
 		}
 		out = agent.HelpSubject{Kind: "all animals of a kind", Name: sp.Name, Scientific: sp.ScientificName}
-		if c := counts[id]; c != nil {
+		if c := counts[id]; c != nil && c.Total > 0 {
 			out.Count = c.Total
+		} else {
+			out.Status = "not kept on this farm: asked for someone else, whose animals and care are not known here"
 		}
 		return out, sp.Name, nil
 	case "plot":

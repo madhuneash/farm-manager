@@ -2,7 +2,7 @@
 // house plant, compost bed or fodder store, or on the farm. Done, snoozed and cancelled ones stay in the history.
 
 import { api } from "../api.js";
-import { h, clear, modal, confirmBox, toast, field, formData, busy, empty, fmtDate, relDays, today } from "../ui.js";
+import { h, clear, modal, confirmBox, toast, field, formData, busy, empty, fmtDate, relDays, today, listTabs } from "../ui.js";
 import { farmPath } from "../state.js";
 
 const SUGGEST = {
@@ -121,30 +121,20 @@ export function notesCard(subject) {
 
 // remindersPage lists every reminder on the farm: open ones soonest first, then the history.
 export async function remindersPage(el) {
-  let history = false;
   const body = h("div");
-  const tabs = h("div", { class: "chips" });
+  const past = (n) => h("div", { class: "rem info" }, h("span", { class: "ico" }, n.status === "done" ? "✅" : "✖️"),
+    h("div", { style: { flex: 1 } }, h("div", { style: { fontWeight: 700 } }, n.title),
+      h("div", { class: "faint" }, [n.subject_type !== "farm" ? n.subject_label : "", `due ${fmtDate(n.due_on)}`, n.status === "done" ? `done ${fmtDate((n.done_at || "").slice(0, 10))}` : "cancelled"].filter(Boolean).join(" · ")),
+      n.note ? h("div", { class: "faint" }, n.note) : null));
   const load = async () => {
-    const notes = await api.get(farmPath(`/notes?status=${history ? "done" : "open"}`));
-    clear(tabs).append(
-      h("button", { class: "chip" + (history ? "" : " on"), onclick: () => { history = false; load(); } }, "Open"),
-      h("button", { class: "chip" + (history ? " on" : ""), onclick: () => { history = true; load(); } }, "Done and cancelled"));
-    clear(body);
-    if (!notes.length) {
-      body.append(empty(history ? "📭" : "🔔", history ? "Nothing finished yet." : "No reminders. Add one here or on any animal, hive, plot or plant."));
-      return;
-    }
-    body.append(h("div", { class: "list" }, notes.map((n) => history
-      ? h("div", { class: "rem info" },
-          h("span", { class: "ico" }, n.status === "done" ? "✅" : "✖️"),
-          h("div", { style: { flex: 1 } }, h("div", { style: { fontWeight: 700 } }, n.title),
-            h("div", { class: "faint" }, [n.subject_type !== "farm" ? n.subject_label : "", `due ${fmtDate(n.due_on)}`, n.status === "done" ? `done ${fmtDate((n.done_at || "").slice(0, 10))}` : "cancelled"].filter(Boolean).join(" · ")),
-            n.note ? h("div", { class: "faint" }, n.note) : null))
-      : noteRow(n, load, true))));
+    const [open, done] = await Promise.all([api.get(farmPath("/notes?status=open")), api.get(farmPath("/notes?status=done"))]), d = today();
+    clear(body).append(open.length || done.length ? listTabs("reminders", [["late", "Late", open.filter((n) => n.due_on < d)], ["today", "Today", open.filter((n) => n.due_on === d)], ["coming", "Coming up", open.filter((n) => n.due_on > d)], ["done", "Done", done]],
+      (rows, id) => rows.length ? h("div", { class: "list" }, rows.map((n) => id === "done" ? past(n) : noteRow(n, load, true))) : empty(id === "done" ? "📭" : "🔔", id === "done" ? "Nothing finished yet." : "Nothing here now."))
+      : empty("🔔", "No reminders. Add one here or on any animal, hive, plot or plant."));
   };
   el.append(h("div", { class: "page-head" },
     h("div", null, h("h1", null, "🔔 Reminders"), h("p", { class: "sub" }, "Jobs for you and the team, with a day and time. The phone tells you when it is time.")),
     h("button", { class: "btn primary", onclick: () => noteModal({ type: "farm", id: "", label: "" }, null, load) }, "＋ Add a reminder")),
-    h("div", { class: "card" }, tabs, body));
+    h("div", { class: "card" }, body));
   await load();
 }
