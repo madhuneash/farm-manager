@@ -10,7 +10,11 @@
   tabs with how many are in each, not separate buttons. The same for alerts, vaccines, past trees, time spans and farm setup.
 - **Swipe between tabs:** swipe left or right to go to the next or the previous tab, first inside the page and then along its section. A
   short swipe on a row still shows its own button. Pages where you have typed something don't move. On the phone, and on the web pages
-  with a touch screen.
+  with a touch screen. The page follows the finger with the next one beside it, glides on when let go, and goes back after a short drag.
+- **Trees by age:** trees of one kind planted in different years are separate age groups under a plot's Trees, each with its own planting
+  day, number and stage: sapling, growing, yielding (for timber, ready to cut) or old. The stage comes from the age and that kind's first
+  harvest, or the farmer chooses it. More planted trees, and saplings in place of dead ones, can start a new group.
+- **House plants by age:** each can have the day it was planted or rooted and a stage: young, growing, full grown or old.
 
 ## 1.1.0
 

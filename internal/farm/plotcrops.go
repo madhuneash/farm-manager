@@ -35,6 +35,9 @@ type PlotCrop struct {
 	Trees         *int `json:"trees"`     // standing now; null until counted
 	TreesLost     int  `json:"trees_lost"`
 	TreesReplaced int  `json:"trees_replaced"`
+
+	TreeStage *string `json:"tree_stage"` // the stage the farmer chose; "" goes by age
+	TreeAge
 }
 
 func infoJSON(i *catalog.CropInfo) string {
@@ -72,7 +75,7 @@ func infoFor(cropID, name string, own *catalog.CropInfo) catalog.CropInfo {
 
 func (c *PlotCrop) growing() bool { return c.Status == "growing" || c.Status == "planned" }
 
-const plotCropCols = `id, plot_id, crop_id, crop_name, crop_info, variety, status, planted_on, area_m2, notes, created_at`
+const plotCropCols = `id, plot_id, crop_id, crop_name, crop_info, variety, status, planted_on, area_m2, notes, created_at, tree_stage`
 
 // attachCrops adds the further crops to the plots and shares out the ground.
 func (s *Store) attachCrops(ctx context.Context, farmID string, plots []*Plot) error {
@@ -92,7 +95,7 @@ func (s *Store) attachCrops(ctx context.Context, farmID string, plots []*Plot) e
 	for rows.Next() {
 		var c PlotCrop
 		var info string
-		if err := rows.Scan(&c.ID, &c.PlotID, &c.CropID, &c.CropName, &info, &c.Variety, &c.Status, &c.PlantedOn, &c.AreaM2, &c.Notes, &c.CreatedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.PlotID, &c.CropID, &c.CropName, &info, &c.Variety, &c.Status, &c.PlantedOn, &c.AreaM2, &c.Notes, &c.CreatedAt, &c.TreeStage); err != nil {
 			return err
 		}
 		c.CropInfo = readInfo(info)
@@ -210,11 +213,14 @@ func (s *Store) AddPlotCrop(ctx context.Context, farmID, userID, plotID string, 
 		return c, Invalid("a plot can have at most 12 more crops; remove a finished one first")
 	}
 	c.ID, c.PlotID = NewID(), plotID
+	if c.TreeStage, err = keepStage(c.TreeStage, nil, false); err != nil {
+		return c, err
+	}
 	if err := s.checkPlotCrop(p, &c); err != nil {
 		return c, err
 	}
-	if _, err := s.DB.ExecContext(ctx, `INSERT INTO plot_crops(farm_id, `+plotCropCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-		farmID, c.ID, plotID, c.CropID, c.CropName, infoJSON(c.CropInfo), c.Variety, c.Status, c.PlantedOn, c.AreaM2, c.Notes, s.stamp()); err != nil {
+	if _, err := s.DB.ExecContext(ctx, `INSERT INTO plot_crops(farm_id, `+plotCropCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		farmID, c.ID, plotID, c.CropID, c.CropName, infoJSON(c.CropInfo), c.Variety, c.Status, c.PlantedOn, c.AreaM2, c.Notes, s.stamp(), *c.TreeStage); err != nil {
 		return c, err
 	}
 	if err := s.setTrees(ctx, farmID, userID, plotID, c.ID, c.Trees, c.PlantedOn); err != nil {
@@ -257,8 +263,11 @@ func (s *Store) UpdatePlotCrop(ctx context.Context, farmID, userID, id string, c
 	if err := s.checkPlotCrop(p, &c); err != nil {
 		return err
 	}
-	if _, err := s.DB.ExecContext(ctx, `UPDATE plot_crops SET crop_id=?, crop_name=?, crop_info=?, variety=?, status=?, planted_on=?, area_m2=?, notes=? WHERE id=? AND farm_id=?`,
-		c.CropID, c.CropName, infoJSON(c.CropInfo), c.Variety, c.Status, c.PlantedOn, c.AreaM2, c.Notes, id, farmID); err != nil {
+	if c.TreeStage, err = keepStage(c.TreeStage, cur.TreeStage, CropKey(c.CropID, c.CropName) == CropKey(cur.CropID, cur.CropName)); err != nil {
+		return err
+	}
+	if _, err := s.DB.ExecContext(ctx, `UPDATE plot_crops SET crop_id=?, crop_name=?, crop_info=?, variety=?, status=?, planted_on=?, area_m2=?, notes=?, tree_stage=? WHERE id=? AND farm_id=?`,
+		c.CropID, c.CropName, infoJSON(c.CropInfo), c.Variety, c.Status, c.PlantedOn, c.AreaM2, c.Notes, *c.TreeStage, id, farmID); err != nil {
 		return err
 	}
 	if cropLeft(cur.CropID, cur.CropName, cur.Status, cur.PlantedOn, c.CropID, c.CropName, c.PlantedOn) {
@@ -282,7 +291,7 @@ func (s *Store) RemovePlotCrop(ctx context.Context, farmID, userID, id string) e
 	}
 	var n int
 	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM plot_logs WHERE farm_id=? AND plot_id=? AND voided_at IS NULL AND json_extract(data,'$.plot_crop_id')=?
-		AND NOT (type='trees' AND json_extract(data,'$.change')='count')`, farmID, p.ID, id).Scan(&n); err != nil {
+		AND NOT (type='trees' AND json_extract(data,'$.change') IN ('count','planted'))`, farmID, p.ID, id).Scan(&n); err != nil {
 		return err
 	}
 	if n > 0 {
@@ -336,12 +345,19 @@ func (s *Store) PlotCropPlans(ctx context.Context, farmID string, p Plot, method
 // growingInfos lists what grows (or is planned) in a plot, leaving one crop out.
 func (p Plot) growingInfos(except string) []catalog.CropInfo {
 	var out []catalog.CropInfo
+	seen := map[string]bool{} // trees of one kind and different ages are one crop here
+	add := func(id, name string, own *catalog.CropInfo) {
+		if k := CropKey(id, name); !seen[k] {
+			seen[k] = true
+			out = append(out, infoFor(id, name, own))
+		}
+	}
 	if p.CropID != "" && except != "main" && (p.Status == "growing" || p.Status == "planned") {
-		out = append(out, infoFor(p.CropID, p.CropName, p.CropInfo))
+		add(p.CropID, p.CropName, p.CropInfo)
 	}
 	for _, c := range p.Crops {
 		if c.growing() && c.ID != except {
-			out = append(out, infoFor(c.CropID, c.CropName, c.CropInfo))
+			add(c.CropID, c.CropName, c.CropInfo)
 		}
 	}
 	return out
@@ -375,6 +391,9 @@ func (s *Store) CheckCropFor(ctx context.Context, farmID, plotID, cropID, name s
 	}
 	out, add := []catalog.Mix{}, infoFor(cropID, strings.TrimSpace(name), info)
 	for _, have := range p.growingInfos("") {
+		if strings.EqualFold(have.Name, add.Name) {
+			continue // more of the same
+		}
 		out = append(out, catalog.CheckMix(have, add))
 	}
 	return out, nil

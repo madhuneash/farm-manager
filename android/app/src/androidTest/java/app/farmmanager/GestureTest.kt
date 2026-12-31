@@ -1,5 +1,12 @@
 package app.farmmanager
 
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -141,6 +148,38 @@ class GestureTest {
         left("A row"); assertEquals("b", list()) // a long one is for the tabs
         right("A row"); assertEquals("a", list())
         right(); assertEquals("Overview", part)
+    }
+
+    /** The page keeps to the finger with the next one beside it; a slow short drag goes back, a slow long one and a quick flick go on. */
+    @Test
+    fun thePageFollowsTheFinger() {
+        val red = Color(0xFFFF0000); val blue = Color(0xFF0000FF); val green = Color(0xFF00FF00)
+        val parts = listOf(Part("a", "Harvest", listOf(1)), Part("b", "Labour", listOf(1)))
+        val opened = mutableListOf<Int>()
+        Ui.parts.remove("test"); Ui.typed = false; Ui.openRow = null
+        rule.setContent { FarmTheme { SwipeTabs("page", { by -> if (by > 0) ({ opened += by }) else null }) {
+            Column {
+                Box(Modifier.fillMaxWidth().height(60.dp).background(green))
+                val open = parts.shown("test")
+                PartTabs("test", parts, open)
+                Box(Modifier.testTag("below").fillMaxWidth().height(300.dp).background(if (open.id == "a") red else blue))
+            }
+        } } }
+        val below = rule.onNodeWithTag("below")
+        fun seen(x: Float, y: Float = 0.6f): Color { val p = rule.onRoot().captureToImage().toPixelMap(); val b = below.fetchSemanticsNode().boundsInRoot; return p[(p.width * x).toInt().coerceIn(0, p.width - 1), (if (y == 0f) 30f else b.top + b.height * y).toInt()] }
+        fun drag(by: Float) = below.performTouchInput { down(center); repeat(20) { moveBy(androidx.compose.ui.geometry.Offset(width * by / 20, 0f), 30) } }
+        fun rest() = below.performTouchInput { repeat(6) { move(40) }; up() }.also { rule.waitForIdle() }
+
+        drag(-0.3f); rule.waitForIdle()
+        assertEquals("the old page is still on the left", red, seen(0.3f)); assertEquals("the next one follows on the right", blue, seen(0.9f))
+        assertEquals("what is above the tabs stays", green, seen(0.02f, 0f)); assertEquals(green, seen(0.98f, 0f))
+        rest(); assertEquals("a", Ui.parts["test"]); assertEquals(red, seen(0.9f))
+        drag(-0.6f); rest(); assertEquals("b", Ui.parts["test"]); assertEquals(blue, seen(0.1f))
+        below.performTouchInput { swipe(center, center + androidx.compose.ui.geometry.Offset(width * 0.25f, 0f), 90) }; rule.waitForIdle()
+        assertEquals("a quick flick is enough", "a", Ui.parts["test"])
+        below.performTouchInput { swipeLeft() }; below.performTouchInput { swipeLeft() }; rule.waitForIdle()
+        assertEquals("b", Ui.parts["test"]); assertEquals("two quick swipes are two steps", listOf(1), opened)
+        drag(-0.2f); rest(); assertEquals("another page opens only once let go", listOf(1), opened)
     }
 
     @Test

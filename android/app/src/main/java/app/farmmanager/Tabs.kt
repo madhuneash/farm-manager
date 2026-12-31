@@ -46,8 +46,7 @@ internal fun <T> List<Part<T>>.useful(): Boolean = size > 2 || size == 2 && this
 /** The tabs over a list: one row, slimmer than the pages of the section above it, that slides sideways where it does not fit. */
 @Composable
 internal fun PartTabs(page: String, parts: List<Part<*>>, open: Part<*>, pick: (String) -> Unit = { Ui.parts[page] = it }) {
-    SwipesAlong(parts.map { it.id }, open.id, parts = false, pick)
-    Column(Modifier.padding(bottom = 6.dp)) { SlideRow(open.id, 4) { mark -> parts.forEach { p -> PartTab(p, p.id == open.id, if (p.id == open.id) mark else Modifier, pick) } } }
+    Column(swipesAlong(parts.map { it.id }, open.id, parts = false, pick).padding(bottom = 6.dp)) { SlideRow(open.id, 4) { mark -> parts.forEach { p -> PartTab(p, p.id == open.id, if (p.id == open.id) mark else Modifier, pick) } } }
 }
 
 @Composable

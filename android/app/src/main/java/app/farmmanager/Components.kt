@@ -365,6 +365,7 @@ fun SwipeRow(key: Any, startAction: SwipeAction?, endAction: SwipeAction?, conte
     val full = with(LocalDensity.current) { 104.dp.toPx() }
     val mine = remember(key) { Any() }
     val side = LocalSideSwipe.current
+    val glide = LocalGlide.current
     val wide = LocalWindowInfo.current.containerSize.width
     var travel by remember(key) { mutableFloatStateOf(0f) }
     var asking by remember(key) { mutableStateOf<SwipeAction?>(null) }
@@ -388,7 +389,12 @@ fun SwipeRow(key: Any, startAction: SwipeAction?, endAction: SwipeAction?, conte
             val by = if (travel < 0) 1 else -1
             val long = abs(travel) > wide * 0.5f || abs(travel) > full * 0.6f && (if (by > 0) endAction else startAction) == null
             val go = if (long && offset.value.let { it == 0f || (it < 0) == (by > 0) }) side?.step(by) else null
-            if (go != null) { if (Ui.openRow === mine) Ui.openRow = null; settle(0f); go(); return@draggable }
+            if (go != null && glide != null) {
+                if (Ui.openRow === mine) Ui.openRow = null
+                glide.start(go) { side!! }; glide.release(0f, true) // the page takes the row along as it stands
+                offset.snapTo(0f)
+                return@draggable
+            }
             val open = abs(offset.value) > full * 0.35f
             if (open) { haptic.performHapticFeedback(HapticFeedbackType.SegmentTick); Ui.openRow = mine }
             else if (Ui.openRow === mine) Ui.openRow = null

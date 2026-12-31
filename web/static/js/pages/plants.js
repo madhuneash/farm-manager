@@ -2,6 +2,7 @@
 // My plants (care schedule from season, light and pot size), propagation batches to multiply and sell,
 // a searchable care guide anyone can read, and identification from a photo through the local agent.
 
+import { stageName, stageOptions, ageText } from "./trees.js";
 import { api, newId, postQueued } from "../api.js";
 import { h, clear, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, nameAndCode, sections, listTabs, filled, useful } from "../ui.js";
 import { state, farmPath, isManager, cur, enabledSpecies } from "../state.js";
@@ -69,7 +70,7 @@ function mineTab(el, book, data, active, thirsty) {
     for (const p of list) (byRoom[p.room || "Other"] ||= []).push(p);
     return Object.keys(byRoom).sort().map((room) => [h("h3", { class: "muted", style: { margin: "12px 0 6px" } }, room), h("div", { class: "pot-shelf" }, byRoom[room].map((p, i) => potCard(p, i)))]).flat();
   };
-  const parts = filled([["all", "All", active], ["water", "Needs water", thirsty], ["feed", "Needs feed", active.filter((p) => p.schedule?.feed_status === "due")], ["gone", "No longer kept", data.plants.filter((p) => p.status !== "active")]]);
+  const parts = filled([["all", "All", active], ["water", "Needs water", thirsty], ["feed", "Needs feed", active.filter((p) => p.schedule?.feed_status === "due")], ...["sapling", "growing", "yielding", "old"].map((k) => [k, stageName(k, false, true), active.filter((p) => p.age_stage === k)]), ["gone", "No longer kept", data.plants.filter((p) => p.status !== "active")]]);
   el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, "🪴 My plants"), useful(parts) ? listTabs("plants", parts, shelf) : shelf(data.plants)));
 }
 
@@ -87,11 +88,12 @@ function potCard(p, i) {
   const next = !s ? (p.status === "gone" ? "No longer kept" : "No care guide") :
     s.water_status === "unknown" ? "Log a watering to start the schedule" :
     s.water_status === "due" ? "Check water today" : `Water ${relDays(s.next_water)}`;
+  const age = p.age_stage ? h("div", { class: "faint small" }, stageName(p.age_stage, false, true)) : null;
   return h("a", { class: `pot-card ${thirsty ? "thirsty" : ""} ${p.status}`, href: `#/houseplant/${p.id}`, style: { animationDelay: `${i * 60}ms` } },
     h("div", { class: "pot-plant", "aria-hidden": "true" }, h("span", { class: "leafy" }, p.icon), h("span", { class: "pot" })),
     h("div", { class: "pot-name" }, p.nickname || p.name),
     h("div", { class: "faint small" }, `${nameAndCode(p)}`),
-    h("div", { class: "small", style: { marginTop: "4px" } }, s?.water_status === "due" ? "💧 " : "", next),
+    age, h("div", { class: "small", style: { marginTop: "4px" } }, s?.water_status === "due" ? "💧 " : "", next),
     s?.feed_status === "due" ? h("div", { class: "small" }, "🧪 Feed due") : null,
     s?.light_match && s.light_match !== "good" ? h("div", { class: "small warn-text" }, s.light_match === "too_dark" ? "🌑 Too dark here" : "☀️ Too sunny here") : null,
     h("div", { style: { marginTop: "8px" } }, waterBtn));
@@ -127,6 +129,9 @@ export function plantModal(existing, book, preset = {}) {
       field("feed", "Fertilizer you prefer", { options: [["inorganic", "🧪 Shop-bought (inorganic)"], ["organic", "🍃 Organic"]], value: p.feed || (enabledSpecies().length ? "organic" : "inorganic") })),
     h("div", { class: "two" },
       field("acquired_on", "Got it on", { type: "date", value: p.acquired_on || today(), max: today() }),
+      field("planted_on", "Planted or rooted on (optional)", { type: "date", value: p.planted_on || "", max: today(), hint: "Any day in the right year will do." })),
+    h("div", { class: "two" },
+      field("growth", "Stage", { options: stageOptions(false, true), value: p.growth || "" }),
       existing ? field("status", "Status", { options: [["active", "Still have it"], ["gone", "Gone (sold, given away, died)"]], value: p.status }) : h("span")),
     field("notes", "Notes", { type: "textarea", value: p.notes || "" }),
     err,
@@ -136,7 +141,7 @@ export function plantModal(existing, book, preset = {}) {
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const d = formData(form);
-    const body = { ...d, pot_cm: Number(d.pot_cm) || 0, acquired_on: d.acquired_on || null, care: d.plant_id ? null : care };
+    const body = { ...d, pot_cm: Number(d.pot_cm) || 0, acquired_on: d.acquired_on || null, planted_on: d.planted_on || null, care: d.plant_id ? null : care };
     if (!existing) delete body.status;
     try {
       const saved = await busy(form.querySelector("button[type=submit]"), () =>
@@ -187,6 +192,10 @@ export async function houseplantProfile(el, id) {
       s.tips?.length ? [h("h3", null, "💡 Tips"), h("ul", { class: "small tips" }, s.tips.map((t) => h("li", null, t)))] : null) : null,
       alive ? helpCard("houseplant", p.id, subject.label) : null, alive && isManager() ? sellCard("houseplant", p.id) : null],
     ["work", "Work log", plantWork(data.logs, data.paid_labour || [], alive ? (k) => logModal(p, k) : null)],
+    ["age", "Age", h("div", { class: "card" }, h("h2", null, "🌿 Age and stage"),
+      h("div", { class: "facts" }, fact("Stage", stageName(p.age_stage, false, true)), fact("Age", ageText(p.age_days) || "—"), fact("Planted", p.planted_on ? fmtDate(p.planted_on) : "—"), fact("With you since", p.acquired_on ? fmtDate(p.acquired_on) : "—")),
+      h("p", { class: "hint" }, "By age: a young plant for about half a year, growing until about two years, then full grown. Kinds differ, so choose the stage yourself if you know better."),
+      isManager() ? h("button", { class: "btn small", onclick: () => plantModal(p, book) }, "✏️ Change") : null)],
     ["guide", "Plant guide", g ? [guideFacts(g, book), guideDetails(g, book)] : null],
     ["notes", "Notes", alive ? notesCard(subject) : null, writtenCard(subject)],
   ]));

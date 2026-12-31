@@ -133,7 +133,9 @@ type Plot struct {
 	Trees         *int              `json:"trees"`               // standing now; null until counted
 	TreesLost     int               `json:"trees_lost"`
 	TreesReplaced int               `json:"trees_replaced"`
-	extra         string            // set when this stands for one of its further crops
+	TreeStage     *string           `json:"tree_stage"` // the stage the farmer chose; "" goes by age
+	TreeAge
+	extra string // set when this stands for one of its further crops
 }
 
 var (
@@ -142,12 +144,12 @@ var (
 	irrigations  = map[string]bool{"drip": true, "sprinkler": true, "flood": true, "manual": true, "rainfed": true}
 )
 
-const plotCols = `id, code, name, area_m2, crop_id, crop_name, variety, status, planted_on, method, irrigation, soil, notes, created_at, emitter_lph, emitters, sprinkler_mmh, crop_info`
+const plotCols = `id, code, name, area_m2, crop_id, crop_name, variety, status, planted_on, method, irrigation, soil, notes, created_at, emitter_lph, emitters, sprinkler_mmh, crop_info, tree_stage`
 
 func scanPlot(sc interface{ Scan(...any) error }) (Plot, error) {
 	var p Plot
 	var info string
-	err := sc.Scan(&p.ID, &p.Code, &p.Name, &p.AreaM2, &p.CropID, &p.CropName, &p.Variety, &p.Status, &p.PlantedOn, &p.Method, &p.Irrigation, &p.Soil, &p.Notes, &p.CreatedAt, &p.EmitterLPH, &p.Emitters, &p.Sprinkler, &info)
+	err := sc.Scan(&p.ID, &p.Code, &p.Name, &p.AreaM2, &p.CropID, &p.CropName, &p.Variety, &p.Status, &p.PlantedOn, &p.Method, &p.Irrigation, &p.Soil, &p.Notes, &p.CreatedAt, &p.EmitterLPH, &p.Emitters, &p.Sprinkler, &info, &p.TreeStage)
 	if err != nil {
 		return p, err
 	}
@@ -270,8 +272,12 @@ func (s *Store) CreatePlot(ctx context.Context, farmID, userID string, p Plot) (
 	if err := checkTrees(p.Trees); err != nil {
 		return p, err
 	}
+	var err error
+	if p.TreeStage, err = keepStage(p.TreeStage, nil, false); err != nil {
+		return p, err
+	}
 	p.ID = NewID()
-	err := s.withTx(ctx, func(tx *sql.Tx) error {
+	err = s.withTx(ctx, func(tx *sql.Tx) error {
 		_, code, err := freeNumber(ctx, tx, farmID, "plot", 0, "plots", "code", func(n int) string { return LocationCode("PLT", n) })
 		if err != nil {
 			return err
@@ -280,9 +286,9 @@ func (s *Store) CreatePlot(ctx context.Context, farmID, userID string, p Plot) (
 		if p.Name == "" {
 			p.Name = p.Code
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO plots(farm_id, `+plotCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, farmID,
+		_, err = tx.ExecContext(ctx, `INSERT INTO plots(farm_id, `+plotCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, farmID,
 			p.ID, p.Code, p.Name, p.AreaM2, p.CropID, p.CropName, p.Variety, p.Status, p.PlantedOn, p.Method, p.Irrigation, p.Soil, strings.TrimSpace(p.Notes), s.stamp(),
-			p.EmitterLPH, p.Emitters, p.Sprinkler, infoJSON(p.CropInfo))
+			p.EmitterLPH, p.Emitters, p.Sprinkler, infoJSON(p.CropInfo), *p.TreeStage)
 		if err != nil {
 			return err
 		}
@@ -317,9 +323,12 @@ func (s *Store) UpdatePlot(ctx context.Context, farmID, userID, id string, p Plo
 	if p.Name == "" {
 		p.Name = cur.Code
 	}
+	if p.TreeStage, err = keepStage(p.TreeStage, cur.TreeStage, CropKey(p.CropID, p.CropName) == CropKey(cur.CropID, cur.CropName)); err != nil {
+		return p, err
+	}
 	_, err = s.DB.ExecContext(ctx, `UPDATE plots SET name=?, area_m2=?, crop_id=?, crop_name=?, variety=?, status=?, planted_on=?, method=?, irrigation=?, soil=?, notes=?,
-		emitter_lph=?, emitters=?, sprinkler_mmh=?, crop_info=? WHERE id=? AND farm_id=?`, p.Name, p.AreaM2, p.CropID, p.CropName, p.Variety, p.Status, p.PlantedOn, p.Method,
-		p.Irrigation, p.Soil, strings.TrimSpace(p.Notes), p.EmitterLPH, p.Emitters, p.Sprinkler, infoJSON(p.CropInfo), id, farmID)
+		emitter_lph=?, emitters=?, sprinkler_mmh=?, crop_info=?, tree_stage=? WHERE id=? AND farm_id=?`, p.Name, p.AreaM2, p.CropID, p.CropName, p.Variety, p.Status, p.PlantedOn, p.Method,
+		p.Irrigation, p.Soil, strings.TrimSpace(p.Notes), p.EmitterLPH, p.Emitters, p.Sprinkler, infoJSON(p.CropInfo), *p.TreeStage, id, farmID)
 	if err != nil {
 		return p, err
 	}
@@ -449,6 +458,11 @@ func (s *Store) AddPlotLog(ctx context.Context, farmID, userID, currency string,
 	}
 	if l.Data == nil {
 		l.Data = map[string]any{}
+	}
+	if l.Type == treeLog {
+		if plot, err = s.newTreeGroup(ctx, farmID, userID, plot, &l); err != nil {
+			return l, err
+		}
 	}
 	whole := plot
 	extra := dataStr(l.Data, "plot_crop_id")

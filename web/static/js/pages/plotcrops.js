@@ -5,12 +5,12 @@ import { h, clear, modal, field, formData, busy, toast, today, fmtDate, label, c
 import { state, farmPath, isManager } from "../state.js";
 import { rerender } from "../app.js";
 import { holdable } from "./correct.js";
-import { treesField } from "./trees.js";
+import { treesField, isTree, stageName, stageOptions, ageText } from "./trees.js";
 
 const guide = () => state.meta.crops || [];
 const inUse = (c) => c.status === "growing" || c.status === "planned";
 export const extraCrops = (p) => (p.crops || []).filter(inUse);
-export const cropNames = (p) => [p.crop_name, ...extraCrops(p).map((c) => c.crop_name)].filter(Boolean).join(" + ");
+export const cropNames = (p) => [...new Set([p.crop_name, ...extraCrops(p).map((c) => c.crop_name)])].filter(Boolean).join(" + ");
 
 // harvestWait says how long the first harvest takes, in words.
 export function harvestWait(i) {
@@ -105,7 +105,7 @@ export function cropsCard(p, data, editMain) {
   const row = (c, plan, open) => {
     const el = h("div", { class: "item" }, h("span", { class: "ico" }, c.icon || "🌱"), h("div", { class: "main-text" },
       h("div", { class: "title" }, [c.crop_name, c.variety].filter(Boolean).join(" · ")),
-      h("div", { class: "meta" }, [label(c.status), c.planted_on ? `planted ${fmtDate(c.planted_on)}` : "", c.status !== "harvested" && c.share_m2 > 0 ? `${Math.round(c.share_m2).toLocaleString()} m²` : ""].filter(Boolean).join(" · ")),
+      h("div", { class: "meta" }, [c.tree_crop && c.status === "growing" && c.age_stage ? stageName(c.age_stage, c.timber) : label(c.status), c.planted_on ? `planted ${fmtDate(c.planted_on)}` : "", c.tree_crop ? ageText(c.age_days) : "", c.tree_crop && c.trees != null ? `${c.trees.toLocaleString()} trees` : "", c.status !== "harvested" && c.share_m2 > 0 ? `${Math.round(c.share_m2).toLocaleString()} m²` : ""].filter(Boolean).join(" · ")),
       c.status === "growing" && plan ? h("div", { class: "small" }, [plan.stage?.name, plan.harvest ? `🧺 ${plan.harvest.label} ${plan.harvest.days_left > 0 ? "from " + fmtDate(plan.harvest.from) : "now"}` : ""].filter(Boolean).join(" · ")) : null));
     return isManager() ? holdable(el, open) : el;
   };
@@ -122,7 +122,9 @@ export function cropsCard(p, data, editMain) {
 function plotCropModal(p, c = null) {
   let crop = c ? { crop_id: c.crop_id, crop_name: c.crop_name, icon: c.icon, crop_info: c.crop_info || null } : null;
   const err = h("p", { class: "error-text" }), advice = h("div"), trees = treesField(c);
-  trees.sync(crop);
+  const stage = field("tree_stage", "Stage of the trees", { options: stageOptions(!!c?.timber), value: c?.tree_stage || "" });
+  const sync = (k) => { trees.sync(k); stage.style.display = isTree(k) ? "" : "none"; };
+  sync(crop);
   let round = 0;
   const compare = async (k) => {
     const mine = ++round;
@@ -131,9 +133,9 @@ function plotCropModal(p, c = null) {
     if (mine === round) clear(advice).append(...(r.mix || []).map(mixView));
   };
   const form = h("form", { class: "form" },
-    cropPicker(crop, (k) => { crop = k; trees.sync(k); compare(k); }), advice, trees.el,
+    cropPicker(crop, (k) => { crop = k; sync(k); compare(k); }), advice, trees.el,
     h("div", { class: "two" }, field("status", "Status", { options: [["growing", "🌱 Growing"], ["planned", "📝 Planned"], ...(c ? [["harvested", "🧺 Harvested"]] : [])], value: c?.status || "growing" }),
-      field("planted_on", "Sown or planted on", { type: "date", value: c ? c.planted_on || "" : today() })),
+      field("planted_on", "Sown or planted on", { type: "date", value: c ? c.planted_on || "" : today() })), stage,
     h("div", { class: "two" }, field("variety", "Variety (optional)", { picks: "variety", value: c?.variety }),
       field("area_m2", "Ground it takes (m², optional)", { picks: "area", type: "number", min: 0, step: "any", value: c?.area_m2 || "", hint: "Empty: the field is shared evenly." })),
     err,
@@ -148,7 +150,7 @@ function plotCropModal(p, c = null) {
     if (!crop) { err.textContent = "Choose a crop first."; return; }
     if (d.status !== "planned" && !d.planted_on) { err.textContent = "Add the day it was planted."; return; }
     const body = { crop_id: crop.crop_id, crop_name: crop.crop_name, crop_info: crop.crop_id === "custom" ? crop.crop_info : null, status: d.status, planted_on: d.planted_on || null,
-      variety: d.variety.trim(), area_m2: Number(d.area_m2) || 0, notes: c?.notes || "", trees: trees.value() };
+      variety: d.variety.trim(), area_m2: Number(d.area_m2) || 0, notes: c?.notes || "", trees: trees.value(), tree_stage: isTree(crop) ? d.tree_stage : "" };
     try {
       await busy(form.querySelector("button.primary"), () => c ? api.put(farmPath(`/plot-crops/${c.id}`), body) : api.post(farmPath(`/plots/${p.id}/crops`), body));
       m.close(); toast(`🌱 ${crop.crop_name} saved`); rerender();

@@ -16,6 +16,18 @@ class TreesTest {
         assertEquals(emptyList<TreeCrop>(), treeCrops(JSONObject("""{"crop_id":"rice","crop_name":"Rice"}""")))
     }
 
+    @Test fun treesOfTwoAgesStayApart() {
+        L.lang = "en"
+        val p = JSONObject("""{"crop_id":"custom","crop_name":"Coconut","tree_crop":true,"trees":20,"status":"growing","planted_on":"2023-04-01","age_days":1370,"age_stage":"growing",
+            "crops":[{"id":"o","crop_id":"custom","crop_name":"Coconut","tree_crop":true,"trees":14,"status":"growing","planted_on":"2000-12-01","age_days":9526,"age_stage":"yielding","tree_stage":""}]}""")
+        assertEquals(listOf(20 to "growing", 14 to "yielding"), treeCrops(p).map { it.have to it.stage })
+        assertEquals("one crop, not Coconut + Coconut", "Coconut", cropNames(p))
+        assertEquals("Coconut (2000)", cropOfLog(p, JSONObject("""{"data":{"plot_crop_id":"o"}}""")))
+        assertEquals(listOf("26 years", "3 years", "3 months", "12 days", ""), listOf(9526, 1370, 100, 12, null).map(::treeAgeText))
+        assertEquals("🪓 Ready to cut", stageWord("yielding", timber = true))
+        assertEquals("🪴 Full grown", stageWord("yielding", plant = true))
+    }
+
     @Test fun entriesReadAsWords() {
         L.lang = "en"
         fun log(d: String) = JSONObject().put("data", JSONObject(d))

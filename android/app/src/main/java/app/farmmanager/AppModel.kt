@@ -1245,6 +1245,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         plotsChanged(a, if (id == null) "🌱 " + t("%s added").format(t(body.optString("crop_name"))) else "✅ " + t("Saved"))
     }
 
+    fun setTreeAge(plotId: String, crop: String, planted: String, stage: String) = work { a ->
+        a.put("/api/farms/${farm!!.id}/plots/$plotId/tree-age", JSONObject().put("plot_crop_id", crop).put("planted_on", planted).put("tree_stage", stage))
+        plotsChanged(a, "✅ " + t("Saved"))
+    }
+
     fun removePlotCrop(id: String) = work { a ->
         a.delete("/api/farms/${farm!!.id}/plot-crops/$id")
         plotsChanged(a, "🗑️ " + t("Crop removed"))

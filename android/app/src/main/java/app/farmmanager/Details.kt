@@ -336,6 +336,9 @@ fun PlantDetail(m: AppModel) {
                     Field(t("Pot"), if (p.optDouble("pot_cm") > 0) "${fmtQty(p.optDouble("pot_cm"))} cm" else "")
                     Field(t("Kept for"), when (p.s("purpose")) { "mother" -> "Mother plant (cuttings)"; "sale" -> "Selling"; else -> "Home" })
                     Field(t("Feeding"), p.s("feed"))
+                    Field(t("Stage"), stageWord(p.s("age_stage"), plant = true))
+                    Field(t("Age"), if (p.isNull("age_days")) "" else treeAgeText(p.optInt("age_days")))
+                    Field(t("Planted on"), dayText(p.s("planted_on")))
                     Field(t("Got it on"), p.s("acquired_on"))
                 }
                 PhotosPanel(m, "houseplant", p.getString("id"))
@@ -389,10 +392,12 @@ fun PlantDetail(m: AppModel) {
         EditField("light", "Light where it is", p.s("light"), choices = lights),
         EditField("pot_cm", "Pot size (cm)", if (p.optDouble("pot_cm") > 0) fmtQty(p.optDouble("pot_cm")) else "", number = true, picks = "pot_cm"),
         EditField("purpose", "Kept for", p.s("purpose"), choices = listOf("home", "mother", "sale")),
+        EditField("planted_on", "Planted or rooted on (optional)", p.s("planted_on"), date = true),
+        EditField("growth", "Stage", p.s("growth"), choices = listOf("") + treeStages, word = { if (it.isEmpty()) "📅 " + t("Go by the age") else stageWord(it, plant = true) }),
         EditField("notes", "Notes", p.s("notes"), lines = 3),
     ), { edit = false }) { changed ->
         val whole = JSONObject(p.toString())
-        listOf("schedule", "name", "scientific", "icon").forEach { whole.remove(it) }
+        listOf("schedule", "name", "scientific", "icon", "age_stage", "age_stage_auto", "age_days").forEach { whole.remove(it) }
         changed.keys().forEach { k -> whole.put(k, if (k == "pot_cm") changed.optString(k).toDoubleOrNull() ?: 0.0 else changed.get(k)) }
         m.savePlant(p.getString("id"), whole)
     }
@@ -595,7 +600,7 @@ internal fun LogRow(m: AppModel, kind: String, l: JSONObject, title: String, cos
 }
 
 /** One field of the edit dialog; choices show as buttons instead of a text box. */
-data class EditField(val key: String, val label: String, val value: String, val choices: List<String> = emptyList(), val lines: Int = 1, val number: Boolean = false, val date: Boolean = false, val picks: String = "")
+data class EditField(val key: String, val label: String, val value: String, val choices: List<String> = emptyList(), val lines: Int = 1, val number: Boolean = false, val date: Boolean = false, val picks: String = "", val word: ((String) -> String)? = null)
 
 /** Edits some fields and saves only the ones that changed. */
 @Composable
@@ -613,7 +618,7 @@ fun EditDialog(title: String, fields: List<EditField>, dismiss: () -> Unit, prob
                     else if (f.choices.isNotEmpty()) {
                         Text(t(f.label), fontSize = 13.sp, color = Muted)
                         ChipRow {
-                            f.choices.forEach { c -> PickChip(selected = v.value == c, onClick = { v.value = c }, label = { ChipText(t(c.replace('_', ' '))) }) }
+                            f.choices.forEach { c -> PickChip(selected = v.value == c, onClick = { v.value = c }, label = { ChipText(f.word?.invoke(c) ?: t(c.replace('_', ' '))) }) }
                         }
                     } else {
                         InputField(v.value, { v.value = it }, label = { Text(t(f.label)) }, singleLine = f.lines == 1, minLines = f.lines, isError = wrong[f.key] != null,

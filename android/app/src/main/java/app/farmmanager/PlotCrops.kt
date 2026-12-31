@@ -49,12 +49,16 @@ private fun growing(c: JSONObject) = c.s("status") == "growing" || c.s("status")
 
 /** "Maize + Black gram": everything growing in a plot. */
 fun cropNames(p: JSONObject): String =
-    (listOf(p.s("crop_name")) + extras(p).filter(::growing).map { it.s("crop_name") }).filter { it.isNotEmpty() }.joinToString(" + ") { t(it) }
+    (listOf(p.s("crop_name")) + extras(p).filter(::growing).map { it.s("crop_name") }).filter { it.isNotEmpty() }.distinct().joinToString(" + ") { t(it) }
+
+/** The crop's name, with its planting year when the plot has more than one planting of that kind. */
+fun plantingName(p: JSONObject, c: JSONObject): String = t(c.s("crop_name")) +
+    if ((extras(p) + p).count { it.s("crop_name") == c.s("crop_name") } > 1 && c.s("planted_on").isNotEmpty()) " (${c.s("planted_on").take(4)})" else ""
 
 /** Which of the plot's further crops a work entry was for; empty for the main crop or the whole field. */
 fun cropOfLog(p: JSONObject, l: JSONObject): String {
     val id = l.optJSONObject("data")?.optString("plot_crop_id").orEmpty()
-    return if (id.isEmpty()) "" else extras(p).firstOrNull { it.s("id") == id }?.s("crop_name")?.let { t(it) } ?: ""
+    return if (id.isEmpty()) "" else extras(p).firstOrNull { it.s("id") == id }?.let { plantingName(p, it) } ?: ""
 }
 
 /** The time to the first harvest, in words. */
@@ -229,7 +233,7 @@ fun LazyListScope.cropsSection(m: AppModel, d: JSONObject, p: JSONObject) {
         val change = { Ui.sheet = { close -> PlotCropForm(m, p, p, main = true, close = close) } }
         Panel(t("Crops in this field")) {
             if (p.s("crop_id").isEmpty()) Text(t("Nothing growing here now."), color = Muted)
-            else CropRow(m, p.s("icon"), p.s("crop_name"), p.s("variety"), p.s("status"), p.s("planted_on"), p.optDouble("share_m2"), d.optJSONObject("plan"), change)
+            else CropRow(m, p.s("icon"), p.s("crop_name"), p.s("variety"), p.s("status"), p.s("planted_on"), p.optDouble("share_m2"), d.optJSONObject("plan"), p, change)
             if (canSetUp(m)) {
                 if (p.s("crop_id").isNotEmpty() || more.isNotEmpty()) Text(t("Hold a crop to change or remove it."), fontSize = 12.sp, color = Muted)
                 Spacer(Modifier.height(8.dp))
@@ -240,7 +244,7 @@ fun LazyListScope.cropsSection(m: AppModel, d: JSONObject, p: JSONObject) {
     }
     items(more.size) { i ->
         val c = more[i].getJSONObject("crop")
-        Panel { CropRow(m, c.s("icon"), c.s("crop_name"), c.s("variety"), c.s("status"), c.s("planted_on"), c.optDouble("share_m2"), more[i].optJSONObject("plan")) { Ui.sheet = { close -> PlotCropForm(m, p, c, close = close) } } }
+        Panel { CropRow(m, c.s("icon"), c.s("crop_name"), c.s("variety"), c.s("status"), c.s("planted_on"), c.optDouble("share_m2"), more[i].optJSONObject("plan"), c) { Ui.sheet = { close -> PlotCropForm(m, p, c, close = close) } } }
     }
     if (mix.isNotEmpty()) item {
         Panel(t("Do they suit each other?")) {
@@ -251,13 +255,14 @@ fun LazyListScope.cropsSection(m: AppModel, d: JSONObject, p: JSONObject) {
 }
 
 @Composable
-private fun CropRow(m: AppModel, icon: String, name: String, variety: String, status: String, planted: String, area: Double, plan: JSONObject?, change: () -> Unit) {
+private fun CropRow(m: AppModel, icon: String, name: String, variety: String, status: String, planted: String, area: Double, plan: JSONObject?, crop: JSONObject, change: () -> Unit) {
+    val tree = crop.optBoolean("tree_crop") && status == "growing" && crop.s("age_stage").isNotEmpty()
     Row(Modifier.fillMaxWidth().correctable(m) { change() }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(icon.ifEmpty { "🌱" }, fontSize = 30.sp)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(listOf(t(name), variety).filter { it.isNotEmpty() }.joinToString(" · "), fontWeight = FontWeight.Bold)
-            Text(listOf(t(status), if (planted.isNotEmpty()) t("planted %s").format(dayText(planted)) else "", if (status != "harvested" && area > 0) m.area(area) else "").filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 13.sp, color = Muted)
+            Text(listOf(if (tree) stageWord(crop.s("age_stage"), crop.optBoolean("timber")) else t(status), if (tree && !crop.isNull("trees")) t("Trees: %d").format(crop.optInt("trees")) else "", if (planted.isNotEmpty()) t("planted %s").format(dayText(planted)) else "", if (status != "harvested" && area > 0) m.area(area) else "").filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 13.sp, color = Muted)
             if (status == "growing") {
                 plan?.optJSONObject("stage")?.s("name")?.ifEmpty { null }?.let { Text(t(it), fontSize = 13.sp) }
                 plan?.optJSONObject("harvest")?.let { hv -> harvestLine(hv)?.let { Text("🧺 $it", fontSize = 13.sp) } }
@@ -277,6 +282,7 @@ private fun PlotCropForm(m: AppModel, p: JSONObject, c: JSONObject?, main: Boole
     var variety by remember { mutableStateOf(if (empty) "" else c!!.s("variety")) }
     var area by remember { mutableStateOf(c?.optDouble("area_m2", 0.0)?.takeIf { it > 0 && !main }?.let { areaInput(it, unit) } ?: "") }
     var trees by remember { mutableStateOf("") }
+    var treeStage by remember { mutableStateOf(if (empty) "" else c!!.s("tree_stage")) }
     // Asked for a new crop only: afterwards the count is kept on the Trees part of the page.
     val counts = isTree(m, crop) && (empty || crop?.id != c?.s("crop_id") || crop?.name != c?.s("crop_name"))
     var mix by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
@@ -310,6 +316,7 @@ private fun PlotCropForm(m: AppModel, p: JSONObject, c: JSONObject?, main: Boole
                 }
                 DateField(t(if (status == "planned") "To be planted on" else "Sown or planted on"), date, { date = it }, optional = status == "planned", future = status == "planned")
                 InputField(variety, { variety = it.take(60) }, label = { Text(t("Variety (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "variety")
+                if (isTree(m, crop)) StageChips(treeStage, c?.optBoolean("timber") == true) { treeStage = it }
                 if (counts) TreesField(trees) { trees = it }
                 if (!main) InputField(area, { area = it.take(10) }, label = { Text(t("Ground it takes (%s, optional)").format(t(unitName(unit)))) }, singleLine = true, isError = tooBig || (area.isNotEmpty() && m2 == null),
                     supportingText = { Text(if (tooBig) t("This plot's area is exhausted: its crops can't cover more than %s.").format(m.area(p.optDouble("area_m2"))) else t("Empty: the field is shared evenly.")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "area")
@@ -322,10 +329,11 @@ private fun PlotCropForm(m: AppModel, p: JSONObject, c: JSONObject?, main: Boole
                 val planted: Any = date.ifEmpty { null } ?: JSONObject.NULL
                 if (main) {
                     val whole = JSONObject(p.toString())
-                    listOf("icon", "category", "crops", "share_m2", "trees", "trees_lost", "trees_replaced", "tree_crop").forEach { whole.remove(it) }
+                    listOf("icon", "category", "crops", "share_m2", "trees", "trees_lost", "trees_replaced", "tree_crop", "age_stage", "age_stage_auto", "age_days", "timber").forEach { whole.remove(it) }
+                    whole.put("tree_stage", if (isTree(m, crop)) treeStage else "")
                     m.savePlot(p.getString("id"), crop!!.put(whole).put("trees", standing).put("status", status).put("planted_on", planted).put("variety", variety.trim()))
                 } else m.savePlotCrop(p.getString("id"), c?.s("id"), crop!!.put(JSONObject()).put("trees", standing).put("status", status).put("planted_on", planted).put("variety", variety.trim())
-                    .put("area_m2", m2 ?: 0.0).put("notes", c?.s("notes") ?: ""))
+                    .put("tree_stage", if (isTree(m, crop)) treeStage else "").put("area_m2", m2 ?: 0.0).put("notes", c?.s("notes") ?: ""))
                 close()
             }, enabled = crop != null && !tooBig && (area.isEmpty() || m2 != null) && (status == "planned" || date.isNotEmpty())) { ButtonText(t("Save")) }
         },
@@ -371,7 +379,8 @@ fun PlotWorkForm(m: AppModel, start: String = "harvest", close: () -> Unit) {
     var type by remember { mutableStateOf(start) }
     var people by remember { mutableStateOf("1") }
     var job by remember { mutableStateOf(if (start == "labour") labourWork[0] else "Harvesting") }
-    var crop by remember { mutableStateOf("") }
+    // A harvest starts on the trees that bear, when the field's first ones of that kind are still too young.
+    var crop by remember { mutableStateOf(if (start != "harvest" || !p.optBoolean("tree_crop") || p.s("age_stage") !in setOf("sapling", "growing")) "" else crops.firstOrNull { it.s("crop_name") == p.s("crop_name") && it.s("age_stage") in setOf("yielding", "old") }?.s("id").orEmpty()) }
     var date by remember { mutableStateOf(LocalDate.now().toString()) }
     var qty by remember { mutableStateOf("") }
     var product by remember { mutableStateOf("") }
@@ -398,7 +407,7 @@ fun PlotWorkForm(m: AppModel, start: String = "harvest", close: () -> Unit) {
                 if (crops.isNotEmpty() && type != "watering") {
                     Text(t("Which crop"), fontSize = 13.sp, color = Muted)
                     ChipRow {
-                        (listOf("" to t(p.s("crop_name"))) + crops.map { it.s("id") to t(it.s("crop_name")) }).forEach { (k, l) -> PickChip(crop == k, { crop = k }, label = { ChipText(l) }) }
+                        (listOf("" to plantingName(p, p)) + crops.map { it.s("id") to plantingName(p, it) }).forEach { (k, l) -> PickChip(crop == k, { crop = k }, label = { ChipText(l) }) }
                     }
                 }
                 DateField(t("Day"), date, { date = it })

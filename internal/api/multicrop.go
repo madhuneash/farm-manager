@@ -245,3 +245,16 @@ func (s *Server) editVaccine(w http.ResponseWriter, r *http.Request, u account.U
 	}
 	s.done(w, r, s.Farms.UpdateFarmVaccine(r.Context(), f.ID, u.ID, r.PathValue("id"), in))
 }
+
+// setTreeAge says when a group of trees was planted, and its stage if the farmer chose one.
+func (s *Server) setTreeAge(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	var in struct {
+		Crop      string  `json:"plot_crop_id"`
+		PlantedOn *string `json:"planted_on"`
+		Stage     string  `json:"tree_stage"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	s.done(w, r, s.Farms.SetTreeAge(r.Context(), f.ID, u.ID, r.PathValue("id"), in.Crop, in.PlantedOn, in.Stage))
+}

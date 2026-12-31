@@ -519,6 +519,11 @@ class FitsEveryScreenTest {
                 tab("Irrigation"); at("plot irrigation"); tab("All"); at("plot all work"); top()
                 tab("Money"); row("Labour for picking and loading").performClick(); compose.waitForIdle(); Thread.sleep(400); at("cost entry"); shut()
                 top(); tab("Trees"); at("trees"); down("trees", 4)
+                on { Ui.parts["tree ages"] = "yielding" }; top(); at("trees yielding")
+                assertTrue("the old trees are a group of their own", row("2001").isDisplayed())
+                tap("Age and stage"); at("tree age"); shut()
+                tap("More planted"); at("more trees"); down("more trees", 2); shut()
+                on { Ui.parts.remove("tree ages") }
                 on { Ui.quickAdd = true }; tap("Trees died or replaced"); at("trees died"); tap("Another plant"); down("trees died", 3); shut(); tools.runOnMainSync { Ui.quickAdd = false }
                 on { m.open(Page.PastTrees()) }; at("past trees"); down("past trees", 2)
                 assertTrue("lost trees keep their cause", compose.onAllNodesWithText("Stem borer", substring = true).fetchSemanticsNodes().isNotEmpty())

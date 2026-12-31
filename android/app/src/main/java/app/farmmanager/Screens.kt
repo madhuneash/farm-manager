@@ -229,7 +229,7 @@ fun MainScreen(m: AppModel) {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                 SectionStrip(m)
                 PullToRefreshBox(isRefreshing = m.busy, onRefresh = { m.refresh(); m.syncNow(quiet = true) }, modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    PageWidth {
+                    PageWidth { GlideHost {
                         // Each new page glides in; the old one is gone at once, so no screen draws with another page's data.
                         val page = m.page
                         if (page == null) TabPages(m) else key(page.toString()) {
@@ -262,7 +262,7 @@ fun MainScreen(m: AppModel) {
                                 }
                             } }
                         }
-                    }
+                    } }
                 }
                 }
             }
@@ -302,7 +302,8 @@ private fun pageKey(m: AppModel): String = m.page?.toString() ?: ("tab:" + m.tab
 /** A short rise-and-fade the first time a screen is drawn. */
 @Composable
 internal fun Modifier.enterMotion(): Modifier {
-    val p = remember { Animatable(if (Look.scene) 0f else 0.6f) }
+    val glide = LocalGlide.current
+    val p = remember { Animatable(if (glide?.busy == true) 1f else if (Look.scene) 0f else 0.6f) } // swiped to: it comes in from the side
     LaunchedEffect(Unit) { p.animateTo(1f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)) }
     return graphicsLayer { alpha = p.value; translationY = (1f - p.value) * 24.dp.toPx() }
 }
@@ -773,7 +774,7 @@ private fun LazyListScope.plantsList(m: AppModel, ctx: android.content.Context) 
         RecentIdsLink(m)
     }
     fun care(p: JSONObject) = p.optJSONObject("schedule")
-    val parts = listOf(Part("all", "All", plants), Part("water", "Needs water", plants.filter { care(it)?.s("water_status") in setOf("due", "unknown") }), Part("feed", "Needs feed", plants.filter { care(it)?.s("feed_status") == "due" })).filled()
+    val parts = listOf(Part("all", "All", plants), Part("water", "Needs water", plants.filter { care(it)?.s("water_status") in setOf("due", "unknown") }), Part("feed", "Needs feed", plants.filter { care(it)?.s("feed_status") == "due" })).filled() + treeStages.map { k -> Part(k, when (k) { "sapling" -> "Young plants"; "growing" -> "Still growing"; "yielding" -> "Full grown"; else -> "Old" }, plants.filter { it.s("age_stage") == k }) }.filter { it.rows.isNotEmpty() }
     val part = parts.shown("plants")
     if (parts.useful()) item { PartTabs("plants", parts, part) }
     items(part.rows, key = { it.s("id") }) { p ->
@@ -790,6 +791,7 @@ private fun LazyListScope.plantsList(m: AppModel, ctx: android.content.Context) 
                 Column(Modifier.weight(1f)) {
                     Text(name, style = MaterialTheme.typography.titleMedium)
                     Text(listOf(p.s("code"), p.s("room")).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 12.sp, color = Muted)
+                    if (p.s("age_stage").isNotEmpty()) Text(listOf(stageWord(p.s("age_stage"), plant = true), if (p.isNull("age_days")) "" else treeAgeText(p.optInt("age_days"))).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 13.sp)
                     Text(waterStatus(s), fontSize = 13.sp)
                     SoldWaiting(m, "houseplant", p.s("id"), inList = true)
                     if (s?.s("feed_status") == "due") Text("🧪 " + t("Feed due"), fontSize = 13.sp)

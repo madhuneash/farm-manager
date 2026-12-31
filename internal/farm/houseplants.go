@@ -37,6 +37,8 @@ type HousePlant struct {
 	Purpose    string              `json:"purpose"`
 	Feed       string              `json:"feed"`
 	AcquiredOn *string             `json:"acquired_on"`
+	PlantedOn  *string             `json:"planted_on"` // when it was sown, rooted or planted, if known
+	Growth     *string             `json:"growth"`     // the stage the farmer chose; "" goes by age
 	Status     string              `json:"status"`
 	Notes      string              `json:"notes"`
 	CreatedAt  string              `json:"created_at"`
@@ -45,6 +47,10 @@ type HousePlant struct {
 	Scientific string              `json:"scientific"`
 	Icon       string              `json:"icon"`
 	Schedule   *plantcare.Schedule `json:"schedule,omitempty"`
+
+	AgeStage string `json:"age_stage"`      // sapling | growing | yielding (full grown) | old; "" when not known
+	ByAge    string `json:"age_stage_auto"` // what the age alone says
+	AgeDays  *int   `json:"age_days"`
 }
 
 // guide returns the care guide for the plant: the catalog entry, or the stored one.
@@ -137,12 +143,12 @@ func CleanCare(c *catalog.HousePlant) *catalog.HousePlant {
 
 var hpLights = map[string]bool{"": true, "low": true, "medium": true, "bright_indirect": true, "direct": true}
 
-const hpCols = `id, code, plant_id, custom_name, care, nickname, room, light, pot_cm, purpose, feed, acquired_on, status, notes, created_at`
+const hpCols = `id, code, plant_id, custom_name, care, nickname, room, light, pot_cm, purpose, feed, acquired_on, status, notes, created_at, planted_on, growth`
 
 func scanHousePlant(sc interface{ Scan(...any) error }) (HousePlant, error) {
 	var h HousePlant
 	var care string
-	err := sc.Scan(&h.ID, &h.Code, &h.PlantID, &h.CustomName, &care, &h.Nickname, &h.Room, &h.Light, &h.PotCm, &h.Purpose, &h.Feed, &h.AcquiredOn, &h.Status, &h.Notes, &h.CreatedAt)
+	err := sc.Scan(&h.ID, &h.Code, &h.PlantID, &h.CustomName, &care, &h.Nickname, &h.Room, &h.Light, &h.PotCm, &h.Purpose, &h.Feed, &h.AcquiredOn, &h.Status, &h.Notes, &h.CreatedAt, &h.PlantedOn, &h.Growth)
 	if err != nil {
 		return h, err
 	}
@@ -210,6 +216,14 @@ func (s *Store) validateHousePlant(h *HousePlant) error {
 			return Invalid("the date can't be in the future")
 		}
 	}
+	if h.PlantedOn = nilIfEmpty(h.PlantedOn); h.PlantedOn != nil {
+		if _, err := ParseDate(*h.PlantedOn); err != nil {
+			return err
+		}
+		if *h.PlantedOn > s.today() {
+			return Invalid("the date can't be in the future")
+		}
+	}
 	return nil
 }
 
@@ -226,15 +240,19 @@ func (s *Store) CreateHousePlant(ctx context.Context, farmID, userID string, h H
 	if err := s.validateHousePlant(&h); err != nil {
 		return h, err
 	}
+	var err error
+	if h.Growth, err = keepStage(h.Growth, nil, false); err != nil {
+		return h, err
+	}
 	h.ID = NewID()
-	err := s.withTx(ctx, func(tx *sql.Tx) error {
+	err = s.withTx(ctx, func(tx *sql.Tx) error {
 		_, code, err := freeNumber(ctx, tx, farmID, "houseplant", 0, "houseplants", "code", func(n int) string { return LocationCode("HP", n) })
 		if err != nil {
 			return err
 		}
 		h.Code = code
-		if _, err := tx.ExecContext(ctx, `INSERT INTO houseplants(farm_id, `+hpCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, farmID,
-			h.ID, h.Code, h.PlantID, h.CustomName, careJSON(h.Care), h.Nickname, h.Room, h.Light, h.PotCm, h.Purpose, h.Feed, h.AcquiredOn, h.Status, strings.TrimSpace(h.Notes), s.stamp()); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO houseplants(farm_id, `+hpCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, farmID,
+			h.ID, h.Code, h.PlantID, h.CustomName, careJSON(h.Care), h.Nickname, h.Room, h.Light, h.PotCm, h.Purpose, h.Feed, h.AcquiredOn, h.Status, strings.TrimSpace(h.Notes), s.stamp(), h.PlantedOn, *h.Growth); err != nil {
 			return err
 		}
 		return s.Audit(ctx, tx, farmID, userID, "houseplant.create", "houseplant", h.ID, h.Code)
@@ -254,11 +272,14 @@ func (s *Store) UpdateHousePlant(ctx context.Context, farmID, userID, id string,
 	if h.PlantID == "" && h.Care == nil {
 		h.Care = cur.Care // keep the stored guide unless a new one is given
 	}
+	if h.Growth, err = keepStage(h.Growth, cur.Growth, true); err != nil {
+		return h, err
+	}
 	if err := s.validateHousePlant(&h); err != nil {
 		return h, err
 	}
-	if _, err := s.DB.ExecContext(ctx, `UPDATE houseplants SET plant_id=?, custom_name=?, care=?, nickname=?, room=?, light=?, pot_cm=?, purpose=?, feed=?, acquired_on=?, status=?, notes=?
-		WHERE id=? AND farm_id=?`, h.PlantID, h.CustomName, careJSON(h.Care), h.Nickname, h.Room, h.Light, h.PotCm, h.Purpose, h.Feed, h.AcquiredOn, h.Status, strings.TrimSpace(h.Notes), id, farmID); err != nil {
+	if _, err := s.DB.ExecContext(ctx, `UPDATE houseplants SET plant_id=?, custom_name=?, care=?, nickname=?, room=?, light=?, pot_cm=?, purpose=?, feed=?, acquired_on=?, status=?, notes=?, planted_on=?, growth=?
+		WHERE id=? AND farm_id=?`, h.PlantID, h.CustomName, careJSON(h.Care), h.Nickname, h.Room, h.Light, h.PotCm, h.Purpose, h.Feed, h.AcquiredOn, h.Status, strings.TrimSpace(h.Notes), h.PlantedOn, *h.Growth, id, farmID); err != nil {
 		return h, err
 	}
 	_ = s.Audit(ctx, s.DB, farmID, userID, "houseplant.update", "houseplant", id, cur.Code)
@@ -321,6 +342,16 @@ func (s *Store) homeSeason(ctx context.Context, farmID string) (*float64, bool, 
 
 // schedule fills in each active plant's care schedule from its last logged care.
 func (s *Store) schedule(ctx context.Context, farmID string, plants []*HousePlant) error {
+	for _, h := range plants {
+		if h.PlantedOn != nil {
+			if d := daysBetween(*h.PlantedOn, s.today()); d >= 0 {
+				h.AgeDays, h.ByAge = &d, plantGrowth(d)
+			}
+		}
+		if h.AgeStage = h.ByAge; h.Growth != nil && *h.Growth != "" {
+			h.AgeStage = *h.Growth
+		}
+	}
 	if len(plants) == 0 {
 		return nil
 	}

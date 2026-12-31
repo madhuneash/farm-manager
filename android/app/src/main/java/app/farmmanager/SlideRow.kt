@@ -48,13 +48,13 @@ import androidx.compose.ui.unit.dp
  * [content] gets the modifier the open tab must carry.
  */
 @Composable
-internal fun SlideRow(open: String, gap: Int, content: @Composable RowScope.(Modifier) -> Unit) {
+internal fun SlideRow(open: String, gap: Int, modifier: Modifier = Modifier, content: @Composable RowScope.(Modifier) -> Unit) {
     val scroll = rememberScrollState()
     val edge = with(LocalDensity.current) { 28.dp.toPx() }
     val before = with(LocalDensity.current) { 44.dp.roundToPx() } // a little of the tab before it stays in view
     var at by remember { mutableIntStateOf(-1) }
     LaunchedEffect(open, at) { if (at >= 0) scroll.animateScrollTo((at - before).coerceAtLeast(0)) }
-    Row(Modifier.fillMaxWidth().testTag("slide").graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    Row(modifier.fillMaxWidth().testTag("slide").graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
         drawContent()
         if (scroll.canScrollBackward) drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), 0f, edge), Offset.Zero, Size(edge, size.height), blendMode = BlendMode.DstIn)
         if (scroll.canScrollForward) drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - edge, size.width), Offset(size.width - edge, 0f), Size(edge, size.height), blendMode = BlendMode.DstIn)
@@ -65,8 +65,7 @@ internal fun SlideRow(open: String, gap: Int, content: @Composable RowScope.(Mod
 @Composable
 internal fun Sections(names: List<String>, selected: String, pick: (String) -> Unit) {
     val haptic = rememberHaptic()
-    SwipesAlong(names.map { it.substringBefore(" (") }, selected.substringBefore(" ("), parts = true, pick)
-    SlideRow(selected.substringBefore(" ("), 4) { mark ->
+    SlideRow(selected.substringBefore(" ("), 4, swipesAlong(names.map { it.substringBefore(" (") }, selected.substringBefore(" ("), parts = true, pick)) { mark ->
         names.forEach { n ->
             val on = n == selected
             Column((if (on) mark else Modifier).width(IntrinsicSize.Max).heightIn(min = 48.dp)

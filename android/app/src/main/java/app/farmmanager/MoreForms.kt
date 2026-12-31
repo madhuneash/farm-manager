@@ -374,6 +374,8 @@ internal fun NewPlantForm(m: AppModel, close: () -> Unit) {
     var nickname by remember { mutableStateOf("") }
     var room by remember { mutableStateOf("") }
     var light by remember { mutableStateOf("medium") }
+    var planted by remember { mutableStateOf("") }
+    var stage by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { book = m.ask { a, _ -> a.getJson("/api/houseplant-catalog") }.optJSONArray("plants").list { getJSONObject(it) } }
     val q = name.trim()
     val found = if (q.length < 2 || guide != null) emptyList() else book.filter { it.s("name").contains(q, true) || it.s("scientific").contains(q, true) }.take(6)
@@ -397,11 +399,14 @@ internal fun NewPlantForm(m: AppModel, close: () -> Unit) {
                 ChipRow {
                     listOf("low", "medium", "bright_indirect", "direct").forEach { l -> PickChip(light == l, { light = l }, label = { ChipText(t(l.replace('_', ' '))) }) }
                 }
+                DateField(t("Planted or rooted on (optional)"), planted, { planted = it }, optional = true)
+                StageChips(stage, plant = true) { stage = it }
             }
         },
         confirmButton = {
             PopButton({
-                m.addPlant(JSONObject().put("plant_id", guide?.s("id") ?: "").put("custom_name", if (guide == null) q else "").put("nickname", nickname.trim()).put("room", room.trim()).put("light", light))
+                m.addPlant(JSONObject().put("plant_id", guide?.s("id") ?: "").put("custom_name", if (guide == null) q else "").put("nickname", nickname.trim()).put("room", room.trim()).put("light", light)
+                    .put("planted_on", planted.ifEmpty { null } ?: JSONObject.NULL).put("growth", stage))
                 close()
             }, enabled = q.length >= 2) { ButtonText(t("Add")) }
         },

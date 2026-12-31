@@ -950,3 +950,10 @@ a.stat.money .lbl::after { content: " ›"; color: var(--text-faint); }
   .topbar > :not(.farm-select, .look-switch, .btn) { flex: 1 1 calc(100% - 178px); }
   .topbar .search { min-width: 0; }
 }
+
+/* swiping between tabs: up and down is the browser's, sideways is ours (js/swipe.js) */
+.main { touch-action: pan-y pinch-zoom; }
+html.swiping .main { overflow-x: clip; }
+html.swiping .main * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; } /* blurring what moves costs frames */
+.main.swipe-picture { position: fixed; z-index: 5; margin: 0; padding: 0; overflow: visible; pointer-events: none; will-change: transform; }
+.still .card, .still .stagger > *, .still .wx-day, .still .irr-day, .swipe-picture * { animation: none !important; }

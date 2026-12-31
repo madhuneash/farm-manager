@@ -10,7 +10,7 @@ import { writtenCard } from "./written.js";
 import { helpCard, sellCard } from "./help.js";
 import { correctable, holdHint, openable, moneyView } from "./correct.js";
 import { cropsCard, cropPicker, cropNames, extraCrops } from "./plotcrops.js";
-import { treesCard, treesField, treesIn, treeLine, treeSwap } from "./trees.js";
+import { treesCard, treesField, treesIn, treeLine, treeSwap, cropLabel } from "./trees.js";
 import { rerender, go } from "../app.js";
 
 // A plot by the farmer's own name, then its crops and its number.
@@ -620,12 +620,15 @@ function harvestFields(p, crop) {
   return box;
 }
 
+// bearing is the planting a harvest most likely came from: when the field's first trees are too young, the older ones of that kind.
+const bearing = (p, more) => p.tree_crop && ["sapling", "growing"].includes(p.age_stage) ? more.find((c) => c.crop_name === p.crop_name && ["yielding", "old"].includes(c.age_stage))?.id || "" : "";
+
 export function logModal(p, type, dose = null) {
   const cur = state.farm.currency;
   const err = h("p", { class: "error-text" });
   const typeSel = field("type", "What was done", { options: state.meta.plot_log_types.map((t) => [t, `${LOG_ICON[t] || ""} ${label(t)}`]), value: type });
   const more = extraCrops(p);
-  const cropSel = more.length ? field("plot_crop_id", "Which crop", { options: [["", p.crop_name], ...more.map((c) => [c.id, c.crop_name])] }) : null;
+  const cropSel = more.length ? field("plot_crop_id", "Which crop", { options: [["", cropLabel(p, p)], ...more.map((c) => [c.id, cropLabel(p, c)])], value: type === "harvest" ? bearing(p, more) : "" }) : null;
   const extra = h("div");
   const build = () => {
     clear(extra);
@@ -721,7 +724,7 @@ function historyCard(p, logs, spent) {
   const describe = (l) => {
     const d = l.data || {};
     if (l.type === "trees") return [treeLine(l), treeSwap(l), d.cause, l.notes].filter(Boolean).join(" · ");
-    return [(p.crops || []).find((c) => c.id === d.plot_crop_id)?.crop_name, d.work, d.people && `${d.people} ${d.people === 1 ? "person" : "people"}`, d.product, (d.kg || (l.type === "fertilizer" && d.qty_kg)) && `${Math.round((d.kg || d.qty_kg) * 10) / 10} kg or L`, d.litres && `${d.litres} L`, l.type === "harvest" && harvestText(d), d.price_minor && `sold ${money(d.price_minor, cur)}`, d.cost_minor && `cost ${money(d.cost_minor, cur)}`, d.end_season && "season over", l.notes].filter(Boolean).join(" · ");
+    return [(p.crops || []).filter((c) => c.id === d.plot_crop_id).map((c) => cropLabel(p, c))[0], d.work, d.people && `${d.people} ${d.people === 1 ? "person" : "people"}`, d.product, (d.kg || (l.type === "fertilizer" && d.qty_kg)) && `${Math.round((d.kg || d.qty_kg) * 10) / 10} kg or L`, d.litres && `${d.litres} L`, l.type === "harvest" && harvestText(d), d.price_minor && `sold ${money(d.price_minor, cur)}`, d.cost_minor && `cost ${money(d.cost_minor, cur)}`, d.end_season && "season over", l.notes].filter(Boolean).join(" · ");
   };
   const entry = (l) => l.amount_minor ? openable(h("div", { class: "tl", "data-ico": LOG_ICON.labour }, h("div", { class: "what" }, "Labour", h("span", { class: "faint small" }, ` · ${fmtDate(l.date)} · ${l.created_by_name || ""}`)), h("div", { class: "small" }, [money(l.amount_minor, cur), l.description].filter(Boolean).join(" · "))), () => moneyView(l))
     : correctable(h("div", { class: "tl", "data-ico": LOG_ICON[l.type] || "📝", style: l.voided_at ? { opacity: ".5", textDecoration: "line-through" } : null },

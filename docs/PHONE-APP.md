@@ -130,6 +130,12 @@ plot's **Trees** page. When some die or are replaced, tap **Died or replaced**: 
 kind, another crop of the plot, or a new plant). The number goes down by itself and nothing is deleted: **🗂️ Past trees** on the Crops tab
 lists every lost tree of the farm by kind, day, plot and cause. Hold an entry to correct or delete it, and the number follows.
 
+**Trees by age.** Trees of one kind planted in different years are kept apart. Each planting is an age group with its own number, planting day and
+stage: **sapling**, **still growing**, **yielding** (timber: **ready to cut**) or **old**. The stage follows the age and that kind's first harvest;
+**Age and stage** changes the day or sets the stage by hand. **More planted** starts a new group, or adds to one of the same age, and saplings that
+replace dead trees can be a new group too. With several stages, tabs show each one and how many trees it has. A coconut counts as old from 60
+years; for other kinds only you can say so. House plants have a planting day and a stage as well, changed under **Edit**.
+
 **Any crop by name.** Type a name to search the app's list of 88 crops, fruit, spices, flowers and timber trees. For
 others, **Search the web** finds the plant's name and family (Wikipedia, Wikidata, GBIF and, with a key, Pl@ntNet), and **Look up how
 it grows** asks your AI helper for its growing time and needs. Without one, type the days to harvest yourself. (Pl@ntNet

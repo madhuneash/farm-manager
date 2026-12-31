@@ -69,7 +69,11 @@ func tallyTrees(logs []PlotLog) map[string]*treeTally {
 					t.n, t.short = 0, true
 				}
 			}
-			if to := at(dataStr(l.Data, "replanted_key")); again > 0 && to.known {
+			to := at(dataStr(l.Data, "replanted_key"))
+			if l.Data["replanted_new"] == true {
+				to.known = true // a group planted with these trees starts at their number
+			}
+			if again > 0 && to.known {
 				to.n += again
 			}
 		}
@@ -111,9 +115,11 @@ func (s *Store) attachTrees(ctx context.Context, farmID string, plots []*Plot) e
 	}
 	for _, p := range plots {
 		tally := tallyTrees(byPlot[p.ID])
-		fill := func(key string, tree *bool, n **int, lost, replaced *int, i catalog.CropInfo) {
+		fill := func(key string, tree *bool, n **int, lost, replaced *int, i catalog.CropInfo, age *TreeAge, planted, chosen *string) {
 			t := tally[key]
-			*tree = catalog.IsTree(i) || t != nil
+			if *tree = catalog.IsTree(i) || t != nil; *tree {
+				*age = s.treeAge(i, planted, chosen)
+			}
 			if t == nil {
 				return
 			}
@@ -124,11 +130,11 @@ func (s *Store) attachTrees(ctx context.Context, farmID string, plots []*Plot) e
 			}
 		}
 		if p.CropID != "" {
-			fill(p.treeKey(), &p.TreeCrop, &p.Trees, &p.TreesLost, &p.TreesReplaced, infoFor(p.CropID, p.CropName, p.CropInfo))
+			fill(p.treeKey(), &p.TreeCrop, &p.Trees, &p.TreesLost, &p.TreesReplaced, infoFor(p.CropID, p.CropName, p.CropInfo), &p.TreeAge, p.PlantedOn, p.TreeStage)
 		}
 		for i := range p.Crops {
 			c := &p.Crops[i]
-			fill(c.treeKey(), &c.TreeCrop, &c.Trees, &c.TreesLost, &c.TreesReplaced, infoFor(c.CropID, c.CropName, c.CropInfo))
+			fill(c.treeKey(), &c.TreeCrop, &c.Trees, &c.TreesLost, &c.TreesReplaced, infoFor(c.CropID, c.CropName, c.CropInfo), &c.TreeAge, c.PlantedOn, c.TreeStage)
 		}
 	}
 	return nil
@@ -190,6 +196,9 @@ func (s *Store) checkTreeLog(p Plot, l *PlotLog) error {
 				d["replanted_with"], d["replanted_name"], d["replanted_key"] = "same", name, key
 			case here:
 				d["replanted_with"], d["replanted_name"], d["replanted_key"] = with, to[1], to[0]
+				if l.Data["replanted_new"] == true {
+					d["replanted_new"] = true
+				}
 			case with == "other":
 				other := clipRunes(dataStr(l.Data, "replanted_name"), 60)
 				if other == "" {

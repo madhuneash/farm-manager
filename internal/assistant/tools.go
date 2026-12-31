@@ -1065,6 +1065,9 @@ func (s *Server) crops(ctx context.Context, f account.Farm, want string, out map
 		if p.Trees != nil {
 			row["trees"], row["trees_lost"], row["trees_replaced"] = *p.Trees, p.TreesLost, p.TreesReplaced
 		}
+		if p.TreeCrop && p.Stage != "" {
+			row["tree_age_group"] = p.TreeAge.Stage
+		}
 		more := []any{}
 		for _, c := range p.Crops {
 			if c.Status == "harvested" {
@@ -1073,6 +1076,9 @@ func (s *Server) crops(ctx context.Context, f account.Farm, want string, out map
 			x := map[string]any{"crop": c.CropName, "variety": c.Variety, "status": c.Status, "planted_on": c.PlantedOn}
 			if c.Trees != nil {
 				x["trees"], x["trees_lost"], x["trees_replaced"] = *c.Trees, c.TreesLost, c.TreesReplaced
+			}
+			if c.TreeCrop && c.Stage != "" {
+				x["tree_age_group"] = c.Stage
 			}
 			more = append(more, x)
 		}

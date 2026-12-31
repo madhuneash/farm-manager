@@ -66,7 +66,8 @@ It shows when each feed runs out and warns three days before. With a model conne
 Enter your total land and split it into plots until it is used up. A plot can hold several crops, and the app says whether they suit
 each other. Each crop gets a stage, a harvest window, a fertilizer plan and a watering day that follows your local weather.
 
-For orchards and timber, enter the number of trees, then record each one that dies or is replaced. **What to plant next** suggests crops that
+For orchards and timber, enter the number of trees, then record each one that dies or is replaced. Trees planted in different years are separate
+age groups, each a sapling, growing, yielding or old. **What to plant next** suggests crops that
 follow well what grew there.
 
 <img src="images/phone-work-log.png" width="260" align="right" alt="The work log of a plot">
