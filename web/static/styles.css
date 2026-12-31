@@ -486,6 +486,11 @@ html[data-time="night"] .banner.warn { color: #ffc46b; }
 .bars .bar { width: 42%; max-width: 18px; border-radius: 6px 6px 2px 2px; transform-origin: bottom; animation: grow 1s var(--ease) both; }
 .bars .bar.inc { background: var(--income); }
 .bars .bar.cos { background: var(--cost); }
+.bars .bar.one { background: var(--info); width: 70%; max-width: 54px; }
+.work-chart { margin: 4px 0 14px; max-width: 560px; }
+.work-chart .lbl { font-size: .74rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); }
+.work-chart .big { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.work-chart .bars { height: 116px; } .work-chart .bars .pair { height: 88px; }
 .bars .m { font-size: .7rem; color: var(--text-faint); }
 .legend { display: flex; gap: 14px; font-size: .85rem; color: var(--text-soft); }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
@@ -681,6 +686,12 @@ body:has(.auth:not(.sign-in)) :is(.walker, .peck, .pond) { visibility: hidden; }
 .hbar-track { height: 8px; }
 .hbar-track span { display: block; height: 8px; min-width: 3px; border-radius: 0 4px 4px 0; background: var(--info); }
 .tabs { flex-wrap: wrap; }
+/* the sections of one record: a slim row that slides sideways where it does not fit */
+.parts > .tabs { gap: 4px; padding: 0 6px; background: var(--bg-card-solid); border-radius: 14px; }
+.parts > .tabs button { flex: none; min-height: 46px; padding: 3px 12px 0; border-radius: 0; border-bottom: 3px solid transparent; font-weight: 600; white-space: nowrap; }
+.parts > .tabs button.on { background: transparent; box-shadow: none; font-weight: 800; border-bottom-color: var(--primary); }
+.parts > .tabs button:focus-visible { outline-offset: -3px; }
+@media (max-width: 860px) { .tabs.slide { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .tabs.slide::-webkit-scrollbar { display: none; } .tabs.slide button { flex: none; } }
 .pot-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .pot-card {
   display: flex; flex-direction: column; align-items: center; text-align: center; padding: 12px 10px 14px;
@@ -930,5 +941,4 @@ a.stat.money .lbl::after { content: " ›"; color: var(--text-faint); }
 @media (max-width: 600px) {
   .topbar > :not(.farm-select, .look-switch, .btn) { flex: 1 1 calc(100% - 178px); }
   .topbar .search { min-width: 0; }
-  .parts > .tabs { display: grid; grid-template-columns: repeat(3, 1fr); }
 }

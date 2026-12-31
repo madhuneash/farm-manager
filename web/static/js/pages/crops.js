@@ -22,7 +22,7 @@ const UNIT_LABEL = { m2: "m²", sqft: "sq ft", cent: "cents", guntha: "guntha", 
 const SOILS = [["", "Not sure"], ["sandy", "Sandy / light"], ["loam", "Loam / medium"], ["clay", "Clay / heavy"]];
 const IRRIGATION = [["drip", "💧 Drip"], ["sprinkler", "🌦️ Sprinkler"], ["flood", "🌊 Flood / furrow"], ["manual", "🪣 Hose / can"], ["rainfed", "🌧️ Rain only"]];
 const METHODS = [["organic", "🍃 Organic"], ["inorganic", "🧪 Inorganic (chemical)"], ["mixed", "⚖️ Mixed"]];
-const LOG_ICON = { watering: "💧", fertilizer: "🧪", spray: "🫧", weeding: "🌿", sowing: "🌱", harvest: "🧺", observation: "👀", note: "📝", trees: "🌳" };
+const LOG_ICON = { watering: "💧", fertilizer: "🧪", spray: "🫧", weeding: "🌿", pruning: "✂️", ploughing: "🚜", labour: "👷", sowing: "🌱", harvest: "🧺", observation: "👀", note: "📝", trees: "🌳" };
 
 const unitM2 = (u) => state.meta.area_units[u] || 1;
 function fmtArea(m2, unit) {
@@ -636,6 +636,9 @@ export function logModal(p, type, dose = null) {
       field("product", "Product", { picks: t === "spray" ? "spray" : "fertilizer", first: dose ? [dose.items.map((i) => i.name).join(" + ")] : [], value: dose ? dose.items.map((i) => i.name).join(" + ") : "", placeholder: t === "spray" ? "e.g. Neem oil 3%" : "e.g. Compost, Urea" }),
       field("kg", "Amount (kg or L)", { picks: "kg_day", type: "number", step: "any", min: 0, value: dose ? +dose.items.reduce((a, i) => a + (i.kg || i.litres || 0), 0).toFixed(1) : "" })),
     isManager() ? field("cost", `Cost (${cur}, optional)`, { picks: "money", type: "number", step: "any", min: 0, hint: "Added to this plot's costs" }) : null);
+    if (t === "labour") extra.append(h("div", { class: "two" }, field("work", "Which work", { options: ["Harvesting", "Weeding", "Pruning", "Planting", "Ploughing", "Spraying", "Watering", "Carrying", "Other"] }),
+      field("people", "How many people", { type: "number", step: 1, min: 1, value: 1 })));
+    if ((t === "labour" || t === "ploughing") && isManager()) extra.append(field("cost", `Paid (${cur}, optional)`, { picks: "money", type: "number", step: "any", min: 0, hint: "Added to this plot's costs" }));
     if (t === "sowing" && isManager()) extra.append(field("cost", `Seed / seedling cost (${cur}, optional)`, { picks: "money", type: "number", step: "any", min: 0 }));
     if (t === "harvest") extra.append(harvestFields(p, cropSel?.querySelector("select").value),
       isManager() ? field("price", `Sold for (${cur}, optional)`, { picks: "money", type: "number", step: "any", min: 0, hint: "Adds income for this crop" }) : "",
@@ -660,6 +663,8 @@ export function logModal(p, type, dose = null) {
       data.unit = d.unit === "~other" ? d.unit_name.trim() : d.unit;
       if (Number(d.one_kg) > 0) data.unit_g = Number(d.one_kg) * 1000;
     }
+    if (d.people) data.people = Number(d.people);
+    if (d.work) data.work = d.work;
     if (d.cost) data.cost_minor = toMinor(d.cost, cur);
     if (d.price) data.price_minor = toMinor(d.price, cur);
     if (d.end_season) data.end_season = true;
@@ -676,20 +681,58 @@ export function logModal(p, type, dose = null) {
   };
 }
 
+// The work on a plot, split by kind. The first four always show, so it is clear they can be logged.
+const WORK = [["harvest", "Harvest", ["harvest"]], ["labour", "Labour", ["labour"]], ["fertilizer", "Fertilizer", ["fertilizer"]], ["watering", "Irrigation", ["watering"]], ["spray", "Spraying", ["spray"]],
+  ["weeding", "Weeding", ["weeding"]], ["pruning", "Pruning", ["pruning"]], ["ploughing", "Ploughing", ["ploughing"]], ["sowing", "Sowing", ["sowing"]], ["trees", "Trees", ["trees"]], ["note", "Notes", ["note", "observation"]]];
+
+// workParts puts each entry in its tab. Labour paid for as a cost of the plot, without an entry of work, counts as labour too.
+export function workParts(logs, spent) {
+  const paid = spent.filter((m) => m.kind === "running" && m.category === "labour" && !m.source_event_id && !m.voided_at);
+  const newest = (a, b) => b.date.localeCompare(a.date);
+  const parts = WORK.map(([id, name, types]) => [id, name, [...logs.filter((l) => types.includes(l.type)), ...(id === "labour" ? paid : [])].sort(newest)]).filter((x, i) => i < 4 || x[2].length);
+  return [...parts, ["all", "All", [...logs, ...paid].sort(newest)]];
+}
+
+// workMonths adds up one kind of work for each of the last six months, in what it is measured in: the crop's own unit, money, kg, litres, or times.
+export function workMonths(kind, rows, now = new Date()) {
+  const live = rows.filter((l) => !l.voided_at), d = (l) => l.data || {}, sum = (f) => live.reduce((a, l) => a + f(l), 0);
+  const kg = (l) => d(l).qty_kg || d(l).kg || 0, cost = (l) => l.amount_minor || d(l).cost_minor || 0, units = new Set(live.map((l) => d(l).unit || "kg"));
+  let of = () => 1, unit = "times";
+  if (kind === "harvest" && units.size === 1 && !units.has("kg")) { of = (l) => d(l).qty || 0; unit = [...units][0]; }
+  else if (kind === "harvest" || (kind === "fertilizer" && sum(kg))) { of = kg; unit = "kg"; }
+  else if (kind === "labour" && sum(cost)) { of = cost; unit = "money"; }
+  else if (kind === "watering" && sum((l) => d(l).litres || 0)) { of = (l) => d(l).litres || 0; unit = "litres"; }
+  const months = [5, 4, 3, 2, 1, 0].map((n) => { const m = new Date(now.getFullYear(), now.getMonth() - n, 1); return { key: `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}`, name: m.toLocaleDateString(undefined, { month: "short" }), value: 0 }; });
+  for (const l of live) { const m = months.find((x) => l.date.startsWith(x.key)); if (m) m.value += of(l); }
+  return { unit, months, total: months.reduce((a, m) => a + m.value, 0) };
+}
+
+function workChart(kind, rows) {
+  const { unit, months, total } = workMonths(kind, rows), max = Math.max(...months.map((m) => m.value));
+  if (!total) return null;
+  const say = (v) => unit === "money" ? money(v, state.farm.currency) : `${v.toLocaleString(undefined, { maximumFractionDigits: 1 })} ${unit === "times" && v === 1 ? "time" : unit}`;
+  return h("div", { class: "work-chart" }, h("div", { class: "lbl" }, "Last 6 months"), h("div", { class: "big" }, say(total)),
+    h("div", { class: "bars" }, months.map((m) => h("div", { class: "col", title: `${m.name}: ${say(m.value)}` }, h("div", { class: "pair" }, m.value ? h("div", { class: "bar one", style: { height: `${Math.max(3, m.value / max * 100)}%` } }) : null), h("div", { class: "m" }, m.name)))));
+}
+
 function historyCard(p, logs, spent) {
   const cur = state.farm.currency;
   const describe = (l) => {
     const d = l.data || {};
     if (l.type === "trees") return [treeLine(l), treeSwap(l), d.cause, l.notes].filter(Boolean).join(" · ");
-    return [(p.crops || []).find((c) => c.id === d.plot_crop_id)?.crop_name, d.product, d.kg && `${Math.round(d.kg * 10) / 10} kg or L`, d.litres && `${d.litres} L`, harvestText(d), d.price_minor && `sold ${money(d.price_minor, cur)}`, d.cost_minor && `cost ${money(d.cost_minor, cur)}`, d.end_season && "season ended", l.notes].filter(Boolean).join(" · ");
+    return [(p.crops || []).find((c) => c.id === d.plot_crop_id)?.crop_name, d.work, d.people && `${d.people} ${d.people === 1 ? "person" : "people"}`, d.product, (d.kg || (l.type === "fertilizer" && d.qty_kg)) && `${Math.round((d.kg || d.qty_kg) * 10) / 10} kg or L`, d.litres && `${d.litres} L`, l.type === "harvest" && harvestText(d), d.price_minor && `sold ${money(d.price_minor, cur)}`, d.cost_minor && `cost ${money(d.cost_minor, cur)}`, d.end_season && "season over", l.notes].filter(Boolean).join(" · ");
   };
-  return h("div", { class: "card", style: { marginTop: "16px" } },
-    h("div", { class: "row between" }, h("h2", null, "📜 Work on this plot"),
-      h("button", { class: "btn small", onclick: () => logModal(p, "observation") }, "＋ Add entry")),
-    logs.length ? h("div", { class: "timeline" }, holdHint(), logs.map((l) => correctable(h("div", { class: "tl", "data-ico": LOG_ICON[l.type] || "📝", style: l.voided_at ? { opacity: ".5", textDecoration: "line-through" } : null },
+  const entry = (l) => l.amount_minor ? openable(h("div", { class: "tl", "data-ico": LOG_ICON.labour }, h("div", { class: "what" }, "Labour", h("span", { class: "faint small" }, ` · ${fmtDate(l.date)} · ${l.created_by_name || ""}`)), h("div", { class: "small" }, [money(l.amount_minor, cur), l.description].filter(Boolean).join(" · "))), () => moneyView(l))
+    : correctable(h("div", { class: "tl", "data-ico": LOG_ICON[l.type] || "📝", style: l.voided_at ? { opacity: ".5", textDecoration: "line-through" } : null },
       h("div", { class: "what" }, label(l.type), h("span", { class: "faint small" }, ` · ${fmtDate(l.date)} · ${l.created_by_name}`)),
       h("div", { class: "small" }, describe(l)),
-      l.voided_at ? h("div", { class: "faint small" }, `Void: ${l.void_reason}`) : null), "plot", l, `${label(l.type)} · ${fmtDate(l.date)}`, spent.filter((m) => m.date === l.date && m.kind !== "income")))) : empty("📜", "Nothing logged yet. Log watering, fertilizer, sprays and harvests to keep the plan up to date."));
+      l.voided_at ? h("div", { class: "faint small" }, `Void: ${l.void_reason}`) : null), "plot", l, `${label(l.type)} · ${fmtDate(l.date)}`, spent.filter((m) => m.date === l.date && m.kind !== "income"));
+  const first = { trees: "note", all: "harvest" };
+  return h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, "📜 Work on this plot"),
+    listTabs("work", workParts(logs, spent), (rows, kind) => [
+      h("div", { class: "row", style: { margin: "10px 0" } }, h("button", { class: "btn", onclick: () => logModal(p, first[kind] || kind) }, "＋ Add to the log")),
+      kind === "all" || kind === "note" || kind === "trees" ? null : workChart(kind, rows),
+      rows.length ? h("div", { class: "timeline" }, holdHint(), rows.map(entry)) : empty(LOG_ICON[kind] || "📜", "Nothing logged yet.")]));
 }
 
 // herdName names a species id, or a fish category, for recipe lists.

@@ -452,6 +452,8 @@ func (s *Store) editLogMoney(ctx context.Context, tx *sql.Tx, farmID, userID, cu
 		m.Category = "fertilizer"
 	case "plot spray":
 		m.Category = "crop_protection"
+	case "plot labour", "plot ploughing":
+		m.Category = "labour"
 	case "plot sowing":
 		m.Category = "seeds"
 	case "hive harvest":

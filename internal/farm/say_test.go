@@ -53,6 +53,8 @@ func TestUnderstandMore(t *testing.T) {
 		{"टमाटर में खाद डाली", "fertilizer", "tomato", 0, "", "", 0},
 		{"Sprayed neem oil on tomato", "spray", "tomato", 0, "", "Neem oil", 0},
 		{"Weeded the east field", "weeding", "coconut", 0, "", "", 0},
+		{"Pruned the east field", "pruning", "coconut", 0, "", "", 0},
+		{"Ploughed the east field", "ploughing", "coconut", 0, "", "", 0},
 		{"Took 4 kg honey", "honey", "hive", 4, "kg", "", 0},
 		{"தேன் 3 கிலோ எடுத்தேன்", "honey", "hive", 3, "kg", "", 0},
 		{"Inspected box one", "inspection", "hive", 0, "", "", 0},

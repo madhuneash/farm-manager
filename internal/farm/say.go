@@ -68,6 +68,8 @@ var saidWords = map[string][]string{
 	"fertilizer":  {"fertili", "manure", "urea", "dap", "potash", "npk", "உரம்", "உரத்த", "யூரியா", "खाद", "यूरिया", "उर्वरक"},
 	"spray":       {"spray", "pesticide", "தெளி", "அடிச்ச", "அடித்த", "छिड़क"},
 	"weeding":     {"weed", "களை", "निराई", "खरपतवार"},
+	"pruning":     {"prune", "pruning", "கவாத்து", "छंटाई", "छँटाई"},
+	"ploughing":   {"plough", "plowed", "plowing", "tilled", "உழுத", "உழவு", "जुताई", "जोता", "जोती"},
 	"sowing":      {"sowed", "sown", "sowing", "planted", "transplant", "விதைச்ச", "விதைத்த", "நட்ட", "நடவு", "बोया", "बोई", "बोए", "बुवाई", "बुआई", "रोपा"},
 	"inspection":  {"inspect", "ஆய்வு", "निरीक्षण"},
 	"vaccination": {"vaccin", "தடுப்பூசி", "टीका", "टीके"},
@@ -454,6 +456,10 @@ func (s *Store) Understand(ctx context.Context, farmID, text string) (Said, erro
 		d.Kind = "weight"
 	case has("weeding"):
 		d.Kind = "weeding"
+	case has("pruning"):
+		d.Kind = "pruning"
+	case has("ploughing"):
+		d.Kind = "ploughing"
 	case has("fertilizer") || has("compost"):
 		d.Kind = "fertilizer"
 	case has("harvest"):

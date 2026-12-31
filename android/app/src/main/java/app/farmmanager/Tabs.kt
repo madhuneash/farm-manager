@@ -40,21 +40,26 @@ internal fun <T> List<Part<T>>.filled(): List<Part<T>> = filterIndexed { i, p ->
 /** Whether tabs would help: not when there is only one, or when "all" and the other are the same. */
 internal fun <T> List<Part<T>>.useful(): Boolean = size > 2 || size == 2 && this[0].rows.size != this[1].rows.size
 
+/** The tabs over a list. They wrap where they must, or with [slide] stay on one row that slides sideways. */
 @Composable
-internal fun PartTabs(page: String, parts: List<Part<*>>, open: Part<*>, pick: (String) -> Unit = { Ui.parts[page] = it }) {
+internal fun PartTabs(page: String, parts: List<Part<*>>, open: Part<*>, slide: Boolean = false, pick: (String) -> Unit = { Ui.parts[page] = it }) {
+    if (slide) Column(Modifier.padding(vertical = 6.dp)) { SlideRow(open.id, 6) { mark -> parts.forEach { p -> PartTab(p, p.id == open.id, if (p.id == open.id) mark else Modifier, pick) } } }
+    else FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        parts.forEach { p -> PartTab(p, p.id == open.id, Modifier, pick) }
+    }
+}
+
+@Composable
+private fun PartTab(p: Part<*>, on: Boolean, modifier: Modifier, pick: (String) -> Unit) {
     val haptic = rememberHaptic()
-    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        parts.forEach { p ->
-            val on = p.id == open.id
-            val shape = RoundedCornerShape(14.dp)
-            Column(Modifier.widthIn(min = 60.dp).heightIn(min = 52.dp).clip(shape).background(if (on) Palette.CardHigh else Color.Transparent)
-                .border(if (on) 2.dp else 1.dp, if (on) Palette.EdgeBright else Palette.Edge, shape)
-                .selectable(on, role = Role.Tab) { if (!on) haptic(HapticFeedbackType.SegmentTick); pick(p.id) }.padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                p.count?.let { Text("$it", style = MaterialTheme.typography.titleMedium, color = if (it > 0) Palette.Text else Muted) }
-                FitText(t(p.name), style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Medium), color = if (on) Palette.Text else Muted)
-            }
-        }
+    val shape = RoundedCornerShape(14.dp)
+    Column(modifier.widthIn(min = 60.dp).heightIn(min = 52.dp).clip(shape).background(if (on) Palette.CardHigh else Color.Transparent)
+        .border(if (on) 2.dp else 1.dp, if (on) Palette.EdgeBright else Palette.Edge, shape)
+        .selectable(on, role = Role.Tab) { if (!on) haptic(HapticFeedbackType.SegmentTick); pick(p.id) }.padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        p.count?.let { Text("$it", style = MaterialTheme.typography.titleMedium, color = if (it > 0) Palette.Text else Muted) }
+        val style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
+        FitText(t(p.name), style = style, color = if (on) Palette.Text else Muted)
     }
 }
 

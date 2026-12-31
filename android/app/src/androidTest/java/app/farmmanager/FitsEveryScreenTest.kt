@@ -153,7 +153,7 @@ class FitsEveryScreenTest {
             val text = laid.firstOrNull() ?: continue
             if (text.lineCount > 1) problems += "$place: \"$words\" takes ${text.lineCount} lines"
             else if (text.isLineEllipsized(0) || text.multiParagraph.intrinsics.maxIntrinsicWidth > node.size.width + 2) problems += "$place: \"$words\" is cut off"
-            if (generateSequence(node) { it.parent }.any { it.config.getOrNull(SemanticsProperties.TestTag) in setOf("species", "section") }) continue // that row is meant to scroll sideways
+            if (generateSequence(node) { it.parent }.any { it.config.getOrNull(SemanticsProperties.TestTag) in setOf("species", "section", "slide") }) continue // that row is meant to scroll sideways
             if (node.positionInRoot.x < -1 || node.positionInRoot.x + node.size.width > root + 1) problems += "$place: \"$words\" runs off the side"
         }
         if (pictures) tools.uiAutomation.takeScreenshot()?.let { b ->
@@ -242,7 +242,13 @@ class FitsEveryScreenTest {
                     val i = n.fetchSemanticsNodes().indexOfLast { it.buttonAbove() || it.config.getOrNull(SemanticsActions.OnClick) != null }
                     assertTrue("no button \"$words\"", i >= 0)
                     runCatching { n[i].performScrollTo() }
-                    n[i].performClick(); compose.waitForIdle(); Thread.sleep(500)
+                    // The round + button floats over the bottom of a page: what is under it is scrolled clear first, as a farmer would.
+                    val x = n.fetchSemanticsNodes()[i]
+                    if (generateSequence(x) { it.parent }.any { it.config.getOrNull(SemanticsProperties.TestTag) == "page" } && x.positionInRoot.y > 0.6f * generateSequence(x) { it.parent }.last().size.height) {
+                        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and hasAnyAncestor(hasTestTag("page"))).onFirst().performTouchInput { swipe(Offset(centerX, height * 0.6f), Offset(centerX, height * 0.4f), 300) }
+                        compose.waitForIdle()
+                    }
+                    n[n.fetchSemanticsNodes().indexOfLast { it.buttonAbove() || it.config.getOrNull(SemanticsActions.OnClick) != null }].performClick(); compose.waitForIdle(); Thread.sleep(500)
                 }
                 /** Answers the [n]th drop-down: with one of its answers, or with "Other" and typing. */
                 fun say(n: Int, words: String, other: Boolean = false, look: String = "") {
@@ -268,8 +274,16 @@ class FitsEveryScreenTest {
                 fun tab(words: String) {
                     top()
                     val tabs = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasAnyAncestor(hasTestTag("page")))
-                    val i = tabs.fetchSemanticsNodes().indexOfFirst { n -> generateSequence(listOf(n)) { l -> l.flatMap { it.children }.ifEmpty { null } }.flatten().any { x ->
+                    fun find() = tabs.fetchSemanticsNodes().indexOfFirst { n -> generateSequence(listOf(n)) { l -> l.flatMap { it.children }.ifEmpty { null } }.flatten().any { x ->
                         (x.config.getOrNull(SemanticsProperties.Text)?.any { t(words) in it.text } ?: false) || (x.config.getOrNull(SemanticsProperties.ContentDescription)?.any { t(words) in it } ?: false) } }
+                    var i = find()
+                    // Under a tall heading on a small screen the tabs start further down: a few swipes bring them clear of the bottom bar.
+                    for (n in 1..4) {
+                        val low = tabs.fetchSemanticsNodes().getOrNull(i)?.let { x -> x.positionInRoot.y > 0.55f * generateSequence(x) { it.parent }.last().size.height } ?: true
+                        if (!low) break
+                        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and hasAnyAncestor(hasTestTag("page"))).onFirst().performTouchInput { swipe(Offset(centerX, height * 0.7f), Offset(centerX, height * 0.35f), 300) }
+                        compose.waitForIdle(); i = find()
+                    }
                     assertTrue("no tab \"$words\"", i >= 0)
                     runCatching { tabs[i].performScrollTo() }; tabs[i].performClick(); compose.waitForIdle()
                 }
@@ -354,6 +368,16 @@ class FitsEveryScreenTest {
                         }
                         on { m.back() }
                     }
+                    // Speaking, with a stand-in for the microphone: it stays through a pause, counts down when quiet, and the button goes on.
+                    lateinit var ears: Listener
+                    Listener.stand = { l -> ears = l; object : Mic { override fun open(language: String, onPhone: Boolean) {}; override fun end() { ears.result("ate 5 kg today") }; override fun close() {} } }
+                    try {
+                        tools.runOnMainSync { Ui.sheet = { c -> SayForm(m, true, c) } }; compose.waitForIdle(); Thread.sleep(400); at("say listening")
+                        tools.runOnMainSync { ears.result("Hill flock") }; Thread.sleep(600); compose.waitForIdle(); assertTrue("a pause does not end it", ears.on); at("say paused")
+                        Thread.sleep(5_500); compose.waitForIdle(); assertTrue("still listening", ears.on); at("say counting down")
+                        tap("I have finished"); compose.waitUntil(5_000) { !ears.on }; Thread.sleep(500); at("say finished")
+                    } finally { Listener.stand = null }
+                    tools.runOnMainSync { Ui.sheet = null }; compose.waitForIdle(); Thread.sleep(300)
                     tools.runOnMainSync { Ui.sheet = { c -> SayForm(m, false, c) } }; compose.waitForIdle(); Thread.sleep(400); at("say")
                     compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Hill flock ate 5 kg today"); compose.waitForIdle(); Thread.sleep(900); at("say typed"); closeKeyboard(); tap("Next")
                     compose.waitUntil(5_000) { compose.onAllNodesWithText(t("Is this right?")).fetchSemanticsNodes().isNotEmpty() }; at("say check"); down("say check", 3)
@@ -466,6 +490,9 @@ class FitsEveryScreenTest {
                 assertTrue("tonnes need no weight of one", compose.onAllNodesWithText(t("About what one weighs (kg)"), substring = true).fetchSemanticsNodes().isEmpty()); at("log tonnes"); shut(); tools.runOnMainSync { Ui.quickAdd = false }
                 top(); tab("Work log"); at("plot log"); row("From the first two rows").performClick(); compose.waitForIdle(); Thread.sleep(400); at("log entry")
                 assertTrue("its cost shows with the harvest", compose.onAllNodesWithText("Labour for picking and loading", substring = true).fetchSemanticsNodes().isNotEmpty()); shut()
+                tab("Labour"); at("plot labour"); down("plot labour", 1); assertTrue("labour lists only labour", compose.onAllNodesWithText("From the first two rows", substring = true).fetchSemanticsNodes().isEmpty())
+                top(); tap("Log work"); row(t("How many people")); at("log labour"); down("log labour", 1); shut()
+                tab("Irrigation"); at("plot irrigation"); tab("All"); at("plot all work"); top()
                 tab("Money"); row("Labour for picking and loading").performClick(); compose.waitForIdle(); Thread.sleep(400); at("cost entry"); shut()
                 top(); tab("Trees"); at("trees"); down("trees", 4)
                 on { Ui.quickAdd = true }; tap("Trees died or replaced"); at("trees died"); tap("Another plant"); down("trees died", 3); shut(); tools.runOnMainSync { Ui.quickAdd = false }

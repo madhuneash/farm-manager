@@ -282,7 +282,7 @@ export async function workersPage(el) {
 
 const SAY = [
   ["Animals", [["feed", "🌾 Feed used"], ["eggs", "🥚 Eggs"], ["milk", "🥛 Milk"], ["weight", "⚖️ Weight"], ["treatment", "💊 Medicine given"], ["vaccination", "💉 Vaccine given"], ["deworming", "🪱 Deworming"], ["sick", "🤒 Fell sick"], ["heat", "🌡️ In heat"], ["mating", "💞 Mating"], ["birth", "🍼 A birth"], ["hatch", "🐣 Chicks hatched"], ["death", "🕊️ A death"], ["sale", "🤝 Animals sold"]]],
-  ["Crops and plants", [["harvest", "🧺 Harvest"], ["watering", "💧 Watering"], ["fertilizer", "🌱 Fertilizer"], ["spray", "🧴 Spraying"], ["weeding", "🌿 Weeding"], ["sowing", "🌰 Sowing or planting"], ["compost", "🟤 Compost taken out"], ["turning", "🔄 Compost turned"]]],
+  ["Crops and plants", [["harvest", "🧺 Harvest"], ["watering", "💧 Watering"], ["fertilizer", "🌱 Fertilizer"], ["spray", "🧴 Spraying"], ["weeding", "🌿 Weeding"], ["pruning", "✂️ Pruning"], ["ploughing", "🚜 Ploughing"], ["sowing", "🌰 Sowing or planting"], ["compost", "🟤 Compost taken out"], ["turning", "🔄 Compost turned"]]],
   ["Bees", [["honey", "🍯 Honey"], ["inspection", "🔍 Hive checked"]]],
   ["Money and the rest", [["feed_bought", "🛍️ Feed bought"], ["expense", "💸 An expense"], ["income", "💵 Money received"], ["note", "📝 A note"], ["reminder", "🔔 A reminder"]]]];
 const SAY_WHO = { batch: "Flocks and batches", animal: "Animals", plot: "Crops", hive: "Beehives", houseplant: "House plants", store: "Compost and fodder" };
@@ -296,12 +296,31 @@ export function sayModal() {
   const form = formModal("Say what you did", "🎤", [field("text", "What happened", { required: true, placeholder: "The chickens ate 5 kg today" }), Speech ? h("div", { class: "row" }, langs, mic) : null,
     h("p", { class: "faint small" }, "In English, Tamil or Hindi. For example: “12 eggs yesterday”, “கோழி இன்று 5 கிலோ தீவனம் சாப்பிட்டது”, “दवा खरीदी 350 रुपये”. Harvests, medicines, watering, honey, sales and notes work too.")], "Next",
   async (f) => { draftModal(await api.post(farmPath("/say"), { text: f.text })); }, "Check it, then save", () => {});
-  mic.onclick = () => {
-    const ear = new Speech(); ear.lang = tongue; mic.textContent = "👂 Listening…"; mic.disabled = true;
-    ear.onresult = (e) => { form.elements.text.value = e.results[0][0].transcript; form.requestSubmit(); };
-    ear.onerror = () => toast("Couldn't hear that. Try again, or type it.", "warn");
-    ear.onend = () => { mic.textContent = "🎤 Speak"; mic.disabled = false; };
+  // Browsers stop at a pause, so listening starts again and the words are joined, until the button is pressed or ten seconds pass
+  // without a new word. Closing the form ends it too.
+  const QUIET = 10, hint = h("p", { class: "faint small", role: "status" }), box = form.elements.text;
+  mic.closest(".row")?.after(hint);
+  let ear = null, before = "", last = 0, done = false, timer = 0;
+  const stop = () => { clearInterval(timer); const e = ear; ear = null; if (e) { e.onend = e.onresult = e.onerror = null; e.abort(); } mic.textContent = "🎤 Speak"; mic.classList.remove("primary"); hint.textContent = ""; };
+  const send = () => { stop(); if (box.value.trim()) form.requestSubmit(); else toast("Nothing was heard. Check the microphone, or type it.", "warn"); };
+  const finish = () => { if (done || !ear) return; done = true; ear.stop(); setTimeout(() => { if (done && ear) send(); }, 2500); };
+  const listen = () => {
+    ear = new Speech(); ear.lang = tongue; ear.continuous = true; ear.interimResults = true;
+    ear.onresult = (e) => { const all = [before, ...[...e.results].map((r) => r[0].transcript.trim())].filter(Boolean).join(" "); if (all !== box.value) { box.value = all; last = Date.now(); } };
+    ear.onerror = (e) => { if (e.error === "no-speech" || e.error === "aborted" || done) return; stop(); toast(e.error === "network" ? "Speaking needs the internet, and it could not be reached. Try again, or type it." : e.error === "not-allowed" || e.error === "service-not-allowed" ? "The microphone is not allowed. Allow it for this page in the browser." : "Couldn't hear that. Try again, or type it.", "warn"); };
+    ear.onend = () => { if (done) return send(); before = box.value.trim(); setTimeout(() => { if (ear && !done) listen(); }, 100); };
     ear.start();
+  };
+  mic.onclick = () => {
+    if (ear) return finish();
+    before = ""; box.value = ""; done = false; last = Date.now(); mic.textContent = "✓ I have finished"; mic.classList.add("primary");
+    timer = setInterval(() => {
+      if (!form.isConnected) return stop();
+      const left = Math.ceil(QUIET - (Date.now() - last) / 1000);
+      hint.textContent = left > 5 ? "👂 Listening. Take your time, pauses are fine. Press the button when you have finished." : `Nothing more heard. It finishes by itself in ${Math.max(0, left)} seconds.`;
+      if (left <= 0) finish();
+    }, 300);
+    listen();
   };
 }
 

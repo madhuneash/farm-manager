@@ -44,15 +44,16 @@ private fun usualKeys(kind: String, type: String): List<String> = when ("$kind $
     "event death", "event cull" -> listOf("cause")
     "event sale", "event harvest", "event slaughter" -> listOf("price_minor", "buyer", "buyer_phone")
     "plot harvest" -> listOf("qty_kg", "price_minor")
-    "plot fertilizer", "plot spray", "plot sowing", "hive feed", "hive treatment", "hive queen", "store add" -> listOf("cost_minor")
+    "plot fertilizer", "plot spray", "plot sowing", "plot ploughing", "hive feed", "hive treatment", "hive queen", "store add" -> listOf("cost_minor")
     "plot watering" -> listOf("litres")
+    "plot labour" -> listOf("people", "cost_minor")
     "hive harvest" -> listOf("honey_kg", "wax_kg", "price_minor")
     "store sell" -> listOf("price_minor")
     else -> emptyList()
 }
 
 private fun keyLabel(key: String): String = when (key) {
-    "count" -> t("How many"); "cause" -> t("Cause"); "price_minor" -> t("Price received"); "cost_minor" -> t("Cost"); "buyer" -> t("Buyer")
+    "people" -> t("How many people"); "work" -> t("Which work"); "count" -> t("How many"); "cause" -> t("Cause"); "price_minor" -> t("Price received"); "cost_minor" -> t("Cost"); "buyer" -> t("Buyer")
     "buyer_phone" -> t("Buyer phone"); "buyer_email" -> t("Buyer email"); "qty" -> t("Quantity"); "qty_kg" -> t("How many kg"); "litres" -> t("Litres")
     "weight_kg" -> t("Weight (kg)"); "avg_weight_g" -> t("Average weight (g)"); "honey_kg" -> t("Honey (kg)"); "wax_kg" -> t("Wax (kg)")
     "reason" -> t("Reason"); "sire_note" -> t("Father"); "for" -> t("For"); "withdrawal_days" -> t("Days to wait before using milk, meat, eggs or honey")
@@ -73,7 +74,7 @@ fun entryFields(kind: String, type: String, data: JSONObject): List<EntryField> 
         val sort = when {
             k.endsWith("_minor") -> Kept.Money
             v is Boolean -> Kept.YesNo
-            v is Number || k.endsWith("_kg") || k == "litres" || k == "replanted" -> Kept.Number
+            v is Number || k.endsWith("_kg") || k == "litres" || k == "people" || k == "replanted" -> Kept.Number
             else -> Kept.Text
         }
         EntryField(k, if (unit.isNotEmpty() && k == "qty") t("How many") + " (${t(unit)})" else if (unit.isNotEmpty() && k == "qty_kg") t("Weight of all of it (kg)") else keyLabel(k), sort)

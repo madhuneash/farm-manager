@@ -44,6 +44,8 @@ var SaidKinds = []SaidKind{
 	{Kind: "fertilizer", On: []string{"plot", "houseplant"}, Who: true, Qty: "may", Unit: "kg", Product: "may"},
 	{Kind: "spray", On: []string{"plot", "houseplant"}, Who: true, Qty: "may", Unit: "kg", Product: "may"},
 	{Kind: "weeding", On: []string{"plot"}, Who: true},
+	{Kind: "pruning", On: []string{"plot"}, Who: true},
+	{Kind: "ploughing", On: []string{"plot"}, Who: true},
 	{Kind: "sowing", On: []string{"plot"}, Who: true},
 	{Kind: "compost", On: []string{"store"}, Who: true, Qty: "need", Unit: "kg"},
 	{Kind: "turning", On: []string{"store"}, Who: true},
@@ -780,7 +782,7 @@ func (s *Store) saveSaidMore(ctx context.Context, farmID, userID, currency strin
 			return pot("pest")
 		}
 		return plot("spray", amount("kg"))
-	case "weeding", "sowing":
+	case "weeding", "pruning", "ploughing", "sowing":
 		return plot(d.Kind, map[string]any{})
 	case "compost":
 		return heap("harvest", d.Qty)

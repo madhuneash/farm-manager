@@ -194,6 +194,9 @@ func (s *Server) addPlotLog(w http.ResponseWriter, r *http.Request, u account.Us
 	in.PlotID = r.PathValue("id")
 	if f.Role == "worker" {
 		delete(in.Data, "price_minor") // workers record the harvest; managers add the sale money
+		if in.Type == "labour" {
+			delete(in.Data, "cost_minor") // nor what they are paid
+		}
 	}
 	l, err := s.Farms.AddPlotLog(r.Context(), f.ID, u.ID, f.Currency, in)
 	if err != nil {

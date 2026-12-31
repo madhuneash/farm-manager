@@ -333,7 +333,9 @@ private fun PlotCropForm(m: AppModel, p: JSONObject, c: JSONObject?, main: Boole
     )
 }
 
-private val workTypes = listOf("harvest" to "🧺 Harvest", "watering" to "💧 Watering", "fertilizer" to "🧪 Fertilizer", "spray" to "🫧 Spraying", "weeding" to "🌿 Weeding", "sowing" to "🌱 Sowing", "note" to "📝 Note")
+private val workTypes = listOf("harvest" to "🧺 Harvest", "labour" to "👷 Labour", "watering" to "💧 Watering", "fertilizer" to "🧪 Fertilizer", "spray" to "🫧 Spraying", "weeding" to "🌿 Weeding", "pruning" to "✂️ Pruning", "ploughing" to "🚜 Ploughing", "sowing" to "🌱 Sowing", "note" to "📝 Note")
+
+private val labourWork = listOf("Harvesting", "Weeding", "Pruning", "Planting", "Ploughing", "Spraying", "Watering", "Carrying", "Other")
 
 /** One way a crop's harvest is counted. [grams] is about what one weighs, 0 when nobody knows. */
 data class HarvestUnit(val label: String, val grams: Double, val weight: Boolean = false, val own: Boolean = false, val guess: Boolean = false)
@@ -362,11 +364,13 @@ private fun fmtCount(q: Double): String = java.text.DecimalFormat("#,##0.##", ja
 
 /** Work done in the plot whose page is open: a harvest, watering, fertilizer… on any past day, for any of its crops. */
 @Composable
-fun PlotWorkForm(m: AppModel, close: () -> Unit) {
+fun PlotWorkForm(m: AppModel, start: String = "harvest", close: () -> Unit) {
     val p = m.detail?.optJSONObject("plot") ?: return
     val crops = extras(p).filter(::growing)
     val currency = m.farm?.currency ?: "INR"
-    var type by remember { mutableStateOf("harvest") }
+    var type by remember { mutableStateOf(start) }
+    var people by remember { mutableStateOf("1") }
+    var job by remember { mutableStateOf(if (start == "labour") labourWork[0] else "Harvesting") }
     var crop by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(LocalDate.now().toString()) }
     var qty by remember { mutableStateOf("") }
@@ -384,7 +388,7 @@ fun PlotWorkForm(m: AppModel, close: () -> Unit) {
     val counted = type != "harvest" || ((chosen != null || unitName.isNotBlank()) && (one.isBlank() || oneKg != null))
     val minor = if (price.isBlank()) 0L else toMinor(price, currency)
     val sells = type == "harvest"
-    val costs = type in setOf("fertilizer", "spray", "sowing")
+    val costs = type in setOf("fertilizer", "spray", "sowing", "labour", "ploughing")
     FormSheet(
         onDismissRequest = close,
         title = { Text("📝 " + t("Log work")) },
@@ -416,10 +420,15 @@ fun PlotWorkForm(m: AppModel, close: () -> Unit) {
                     if (unit != "kg" && amount != null && amount > 0 && oneKg != null && oneKg > 0)
                         Text("= ${if (chosen?.weight == true) "" else t("about") + " "}${fmtQty(amount * oneKg)} kg", fontWeight = FontWeight.Bold)
                 }
+                if (type == "labour") {
+                    PickField(t("Which work"), job, labourWork.map { Choice(it, t(it)) }) { job = it }
+                    InputField(people, { people = it.filter(Char::isDigit).take(4) }, label = { Text(t("How many people")) }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                }
                 if (type in setOf("fertilizer", "watering")) InputField(qty, { qty = it.take(10) }, label = { Text(t(if (type == "watering") "Litres (optional)" else "How many kg")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = if (type == "watering") "litres" else "kg_day")
                 if (type == "fertilizer" || type == "spray") InputField(product, { product = it.take(80) }, label = { Text(t("What was used")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = if (type == "spray") "spray" else "fertilizer")
-                if (canSetUp(m) && (sells || costs)) InputField(price, { price = it.take(12) }, label = { Text(t(if (sells) "Sold for (optional)" else "Cost (optional)") + " ($currency)") }, singleLine = true, isError = minor == null,
+                if (canSetUp(m) && (sells || costs)) InputField(price, { price = it.take(12) }, label = { Text(t(if (sells) "Sold for (optional)" else if (type == "labour") "Paid (optional)" else "Cost (optional)") + " ($currency)") }, singleLine = true, isError = minor == null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "price")
                 if (sells) ChipRow {
                     PickChip(!end, { end = false }, label = { ChipText(t("More to pick")) })
@@ -435,9 +444,10 @@ fun PlotWorkForm(m: AppModel, close: () -> Unit) {
                 if (type == "harvest") {
                     d.put("qty", amount).put("unit", if (chosen == null) unitName.trim() else unit)
                     if (oneKg != null && oneKg > 0) d.put("unit_g", oneKg * 1000)
-                } else if (amount != null && amount > 0) d.put(if (type == "watering") "litres" else "qty_kg", amount)
-                if (product.isNotBlank()) d.put("product", product.trim())
-                if (minor != null && minor > 0) d.put(if (sells) "price_minor" else "cost_minor", minor)
+                } else if (amount != null && amount > 0 && type in setOf("watering", "fertilizer")) d.put(if (type == "watering") "litres" else "qty_kg", amount)
+                if (type == "labour") { d.put("work", job); people.toIntOrNull()?.takeIf { it > 0 }?.let { d.put("people", it) } }
+                if (product.isNotBlank() && type in setOf("fertilizer", "spray")) d.put("product", product.trim())
+                if (minor != null && minor > 0 && (sells || costs)) d.put(if (sells) "price_minor" else "cost_minor", minor)
                 if (sells && end) d.put("end_season", true)
                 m.logPlot(p.getString("id"), type, d, notes, date)
                 close()

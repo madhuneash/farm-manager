@@ -52,14 +52,6 @@ import org.json.JSONObject
 
 private val Dark: Color @Composable @ReadOnlyComposable get() = Look.ink
 
-/** The sections of a detail page, as chips that wrap to a second line where they must. */
-@Composable
-internal fun Sections(names: List<String>, selected: String, pick: (String) -> Unit) {
-    ChipRow(Modifier.padding(horizontal = 16.dp)) {
-        names.forEach { n -> PickChip(selected = n == selected, onClick = { pick(n) }, label = { ChipText(t(n.substringBefore(" (")) + n.removePrefix(n.substringBefore(" ("))) }) }
-    }
-}
-
 /** A heading card: big icon, title lines and an Edit button. */
 @Composable
 internal fun Header(icon: String, title: String, lines: List<String>, onEdit: (() -> Unit)?, m: AppModel? = null, photoOf: Pair<String, String>? = null, unnamed: Boolean = false) {
@@ -454,7 +446,7 @@ fun PlotDetail(m: AppModel) {
     val spent = d.optJSONArray("money_entries").list { getJSONObject(it) } // none for workers
     var section by rememberSaveable(p.s("id")) { mutableStateOf("Overview") }
     var edit by remember { mutableStateOf(false) }
-    var work by remember { mutableStateOf(false) }
+    var work by remember { mutableStateOf("") } // the kind of work being logged
     val manager = m.farm?.role != "worker"
     val currency = m.farm?.currency ?: "INR"
     LazyColumn(Modifier.fillMaxSize()) {
@@ -523,13 +515,18 @@ fun PlotDetail(m: AppModel) {
                 }
             }
             "Work log" -> {
-                item { Panel(t("Work log") + " (${logs.size})") {
-                    if (logs.isEmpty()) Text(t("Nothing logged yet."), color = Muted) else HoldHint(m)
-                    Spacer(Modifier.height(6.dp))
-                    GhostButton({ work = true }) { ButtonText("📝 " + t("Log work")) }
+                val parts = workParts(logs, spent)
+                val part = parts.shown("work")
+                item { PartTabs("work", parts, part, slide = true) }
+                item { Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    GhostButton({ work = if (part.id in listOf("all", "trees")) "harvest" else part.id }, Modifier.fillMaxWidth()) { ButtonText("＋ " + t("Log work")) }
+                    if (part.rows.isNotEmpty()) HoldHint(m)
                 } }
-                items(logs.take(200), key = { it.s("id") }) { l ->
-                    LogRow(m, "plot", l, plotLogLine(l, currency), spent.filter { it.s("date") == l.s("date") && it.s("kind") != "income" }) {
+                if (part.id !in listOf("all", "trees", "note")) item { WorkChart(part.id, part.rows, currency) }
+                if (part.rows.isEmpty()) item { Panel { Text(t("Nothing logged yet."), color = Muted) } }
+                items(part.rows.take(200), key = { it.s("id") }) { l ->
+                    if (isMoney(l)) MoneyRow(m, l, currency)
+                    else LogRow(m, "plot", l, plotLogLine(l, currency), spent.filter { it.s("date") == l.s("date") && it.s("kind") != "income" }) {
                         val of = cropOfLog(p, l)
                         Text("${shortDay(l.s("date"))} · ${plotLogLine(l, currency)}${if (of.isEmpty() || l.s("type") == "trees") "" else " · $of"}", fontWeight = FontWeight.Bold)
                         if (l.s("type") == "trees" && treeSwap(l).isNotEmpty()) Text(treeSwap(l), fontSize = 13.sp)
@@ -601,19 +598,24 @@ fun PlotDetail(m: AppModel) {
         changed.keys().forEach { k -> whole.put(k, when (k) { "emitters" -> changed.optString(k).toIntOrNull() ?: 0; "area_m2" -> m2Of(changed.optString(k)); else -> changed.get(k) }) }
         m.savePlot(p.getString("id"), whole)
     }
-    if (work) PlotWorkForm(m) { work = false }
+    if (work.isNotEmpty()) PlotWorkForm(m, work) { work = "" }
 }
 
 private fun plotLogLine(l: JSONObject, currency: String): String {
     val d = l.optJSONObject("data") ?: JSONObject()
+    val kg = d.optDouble("qty_kg", d.optDouble("kg", 0.0))
+    fun line(name: String, vararg more: String) = name + more.filter { it.isNotEmpty() }.joinToString(", ").let { if (it.isEmpty()) "" else ": $it" }
+    val cost = if (d.optLong("cost_minor") > 0) money(d.optLong("cost_minor"), currency) else ""
+    val used = arrayOf(d.optString("product").ifEmpty { d.optString("name") }, if (kg > 0) "${fmtQty(kg)} kg" else "")
     return when (l.s("type")) {
-        "watering" -> "💧 Watered" + if (d.optDouble("litres") > 0) ", ${"%,.0f".format(d.optDouble("litres"))} L" else ""
-        "harvest" -> "🧺 Harvest" + harvestText(d).let { if (it.isEmpty()) "" else " $it" } + if (d.optLong("price_minor") > 0) " for ${money(d.optLong("price_minor"), currency)}" else ""
-        "fertilizer" -> "🧪 Fertilizer" + if (d.optString("name").isNotEmpty()) ": ${d.optString("name")}" else ""
-        "spray" -> "🫧 Spray" + if (d.optString("name").isNotEmpty()) ": ${d.optString("name")}" else ""
-        "sowing" -> "🌱 Sown"
+        "watering" -> "💧 " + line(t("Watered"), if (d.optDouble("litres", 0.0) > 0) "${"%,.0f".format(d.optDouble("litres"))} L" else "")
+        "harvest" -> "🧺 " + t("Harvest") + harvestText(d).let { if (it.isEmpty()) "" else " $it" } + if (d.optLong("price_minor") > 0) " · ${money(d.optLong("price_minor"), currency)}" else ""
+        "labour" -> "👷 " + line(t(d.optString("work").ifEmpty { "Labour" }), d.optInt("people").let { if (it > 0) t(if (it == 1) "%d person" else "%d people").format(it) else "" }, cost)
+        "fertilizer" -> "🧪 " + line(t("Fertilizer"), *used)
+        "spray" -> "🫧 " + line(t("Spraying"), *used)
+        "pruning" -> "✂️ " + t("Pruning"); "ploughing" -> "🚜 " + line(t("Ploughing"), cost); "weeding" -> "🌿 " + t("Weeding"); "sowing" -> "🌱 " + t("Sowing")
         "trees" -> treeLine(l)
-        else -> l.s("type").replace('_', ' ').replaceFirstChar { it.uppercase() }
+        else -> "📝 " + t("Note")
     }
 }
 

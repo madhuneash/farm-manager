@@ -54,11 +54,11 @@ const FIXED = new Set(["_undo", "undo", "created", "opening", "count_after", "pr
 const USUAL = {
   "event death": ["cause"], "event cull": ["cause"],
   "event sale": ["price_minor", "buyer", "buyer_phone"], "event harvest": ["price_minor", "buyer", "buyer_phone"], "event slaughter": ["price_minor", "buyer", "buyer_phone"],
-  "plot harvest": ["qty_kg", "price_minor"], "plot fertilizer": ["cost_minor"], "plot spray": ["cost_minor"], "plot sowing": ["cost_minor"], "plot watering": ["litres"],
+  "plot harvest": ["qty_kg", "price_minor"], "plot fertilizer": ["cost_minor"], "plot spray": ["cost_minor"], "plot sowing": ["cost_minor"], "plot labour": ["people", "cost_minor"], "plot ploughing": ["cost_minor"], "plot watering": ["litres"],
   "hive feed": ["cost_minor"], "hive treatment": ["cost_minor"], "hive queen": ["cost_minor"], "hive harvest": ["honey_kg", "wax_kg", "price_minor"],
   "store add": ["cost_minor"], "store sell": ["price_minor"],
 };
-const NAMES = { count: "How many", price_minor: "Price received", cost_minor: "Cost", buyer_phone: "Buyer phone", buyer_email: "Buyer email", qty: "Quantity", qty_kg: "How many kg",
+const NAMES = { people: "How many people", work: "Which work", count: "How many", price_minor: "Price received", cost_minor: "Cost", buyer_phone: "Buyer phone", buyer_email: "Buyer email", qty: "Quantity", qty_kg: "How many kg",
   weight_kg: "Weight (kg)", avg_weight_g: "Average weight (g)", honey_kg: "Honey (kg)", wax_kg: "Wax (kg)", sire_note: "Father", for: "For",
   withdrawal_days: "Days to wait before using milk, meat, eggs or honey", dead: "Born dead", replanted: "How many were replaced", kg: "Amount (kg or L)" };
 
@@ -70,7 +70,7 @@ export function entryFields(kind, type, data) {
   const skip = counted ? ["unit", "unit_g", ...(WEIGHTS.includes(data.unit) ? ["qty_kg"] : [])] : [];
   const has = Object.keys(data).filter((k) => !FIXED.has(k) && !k.endsWith("_id") && !k.endsWith("_code") && ["number", "string", "boolean"].includes(typeof data[k]));
   return [...new Set([...(counted ? ["qty"] : []), ...has, ...(USUAL[`${kind} ${type}`] || []), ...(type === "trees" && (data.change === "died" || data.change === "removed") ? ["cause", "replanted"] : [])])].filter((k) => !skip.includes(k)).map((key) => ({ key, label: counted && key === "qty" ? `How many (${data.unit})` : counted && key === "qty_kg" ? "Weight of all of it (kg)" : NAMES[key] || label(key),
-    sort: key.endsWith("_minor") ? "money" : typeof data[key] === "boolean" ? "yesno" : typeof data[key] === "number" || key.endsWith("_kg") || key === "litres" || key === "replanted" ? "number" : "text" }));
+    sort: key.endsWith("_minor") ? "money" : typeof data[key] === "boolean" ? "yesno" : typeof data[key] === "number" || key.endsWith("_kg") || key === "litres" || key === "people" || key === "replanted" ? "number" : "text" }));
 }
 
 export function minorText(minor) { return minor ? String(+(minor / 10 ** currencyDigits(cur())).toFixed(currencyDigits(cur()))) : ""; }

@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -51,7 +52,7 @@ import org.json.JSONObject
 private val sayGroups = listOf(
     "Animals" to listOf("feed" to "🌾 Feed used", "eggs" to "🥚 Eggs", "milk" to "🥛 Milk", "weight" to "⚖️ Weight", "treatment" to "💊 Medicine given", "vaccination" to "💉 Vaccine given",
         "deworming" to "🪱 Deworming", "sick" to "🤒 Fell sick", "heat" to "🌡️ In heat", "mating" to "💞 Mating", "birth" to "🍼 A birth", "hatch" to "🐣 Chicks hatched", "death" to "🕊️ A death", "sale" to "🤝 Animals sold"),
-    "Crops and plants" to listOf("harvest" to "🧺 Harvest", "watering" to "💧 Watering", "fertilizer" to "🌱 Fertilizer", "spray" to "🧴 Spraying", "weeding" to "🌿 Weeding", "sowing" to "🌰 Sowing or planting",
+    "Crops and plants" to listOf("harvest" to "🧺 Harvest", "watering" to "💧 Watering", "fertilizer" to "🌱 Fertilizer", "spray" to "🧴 Spraying", "weeding" to "🌿 Weeding", "pruning" to "✂️ Pruning", "ploughing" to "🚜 Ploughing", "sowing" to "🌰 Sowing or planting",
         "compost" to "🟤 Compost taken out", "turning" to "🔄 Compost turned"),
     "Bees" to listOf("honey" to "🍯 Honey", "inspection" to "🔍 Hive checked"),
     "Money and the rest" to listOf("feed_bought" to "🛍️ Feed bought", "expense" to "💸 An expense", "income" to "💵 Money received", "note" to "📝 A note", "reminder" to "🔔 A reminder"),
@@ -109,7 +110,7 @@ fun SayForm(m: AppModel, listen: Boolean, close: () -> Unit) {
     val noSpeech = t("This phone has no speech service. Type it instead.")
     val hear = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val heard = if (r.resultCode == Activity.RESULT_OK) r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty() else ""
-        if (heard.isNotEmpty()) { text = heard; read(heard) }
+        if (heard.isNotEmpty()) text = heard // to look at, or say more; Next goes on
     }
     fun tag() = when (speech) { "ta" -> "ta-IN"; "hi" -> "hi-IN"; else -> "en-IN" }
     /** The phone's own speech window, for a phone where listening in the app doesn't work. */
@@ -119,15 +120,19 @@ fun SayForm(m: AppModel, listen: Boolean, close: () -> Unit) {
         runCatching { hear.launch(ask) }.onFailure { problem = noSpeech }
     }
     var missed by rememberSaveable { mutableStateOf(false) }
-    val ears = remember { Listener(context, { problem = ""; text = it.take(300); read(text) }, { problem = t(it); missed = true }) }
+    var cut by rememberSaveable { mutableStateOf(false) } // something went wrong halfway: speaking again adds to what was understood
+    val ears = remember { Listener.on(context, { problem = ""; cut = false; text = it; read(it) }, { why, said -> problem = t(why); missed = true; if (said.isNotEmpty()) { text = said; cut = true } }) }
     DisposableEffect(Unit) { onDispose { ears.stop() } }
+    val view = LocalView.current
+    DisposableEffect(ears.on) { view.keepScreenOn = ears.on; onDispose { view.keepScreenOn = false } }
     val allow = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { yes ->
-        if (yes) ears.start(tag()) else { problem = t(speechProblem(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS, false)); missed = true }
+        if (yes) ears.start(tag(), if (cut) text else "") else { problem = t(speechProblem(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS, false)); missed = true }
     }
     fun speak() {
         problem = ""
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) window()
-        else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) ears.start(tag())
+        if (Listener.stand != null) ears.start(tag())
+        else if (!SpeechRecognizer.isRecognitionAvailable(context)) window()
+        else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) ears.start(tag(), if (cut) text else "")
         else allow.launch(Manifest.permission.RECORD_AUDIO)
     }
     var begun by rememberSaveable { mutableStateOf(!listen) }
@@ -137,21 +142,25 @@ fun SayForm(m: AppModel, listen: Boolean, close: () -> Unit) {
     FormSheet(close, title = { Text("🎤 " + t("Say what you did")) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Segments(L.languages.map { it.first }, speech, listOf { l -> L.languages.first { it.first == l }.second }, { speech = it; kept.edit().putString("language", it).apply(); if (ears.on) speak() })
-            InputField(text, { text = it.take(300) }, label = { Text(t("What happened")) }, modifier = Modifier.fillMaxWidth(), isError = problem.isNotEmpty(),
+            if (!ears.on) InputField(text, { text = it.take(300) }, label = { Text(t("What happened")) }, modifier = Modifier.fillMaxWidth(), isError = problem.isNotEmpty(),
                 supportingText = if (problem.isEmpty()) null else ({ Text(problem) }), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { read(text) }))
             if (ears.on) {
                 Text("🎤 " + t("Listening… speak now"), fontWeight = FontWeight.Bold)
                 LinearProgressIndicator(progress = { ears.level }, modifier = Modifier.fillMaxWidth())
                 if (ears.words.isNotEmpty()) Text("“${ears.words}”")
-                PopButton({ ears.finish() }, Modifier.fillMaxWidth()) { ButtonText("✓ " + t("I have finished"), "✓ " + t("Finished")) }
+                Text(if (ears.left > 5) t("Take your time, pauses are fine. Press the button when you have finished.") else t("Nothing more heard. It finishes by itself in %d seconds.").format(ears.left),
+                    fontSize = 13.sp, color = if (ears.left > 5) Muted else Warn)
             } else {
                 GhostButton({ speak() }, Modifier.fillMaxWidth()) { ButtonText("🎤 " + t("Speak")) }
                 if (missed) GhostButton({ problem = ""; window() }, Modifier.fillMaxWidth()) { ButtonText(t("Use the phone's speech window"), t("Speech window")) }
             }
-            Text(t("For example:"), fontSize = 13.sp, color = Muted)
-            examples().forEach { Text("“$it”", fontSize = 13.sp, color = Muted) }
+            if (ears.words.isEmpty() || !ears.on) Text(t("For example:"), fontSize = 13.sp, color = Muted)
+            if (ears.words.isEmpty() || !ears.on) examples().forEach { Text("“$it”", fontSize = 13.sp, color = Muted) }
         }
-    }, confirmButton = { PopButton({ read(text) }, enabled = text.isNotBlank()) { ButtonText(t("Next")) } }, dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } })
+    }, confirmButton = {
+        if (ears.on) PopButton({ ears.finish() }) { ButtonText("✓ " + t("I have finished"), "✓ " + t("Finished")) }
+        else PopButton({ read(text) }, enabled = text.isNotBlank()) { ButtonText(t("Next")) }
+    }, dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } })
 }
 
 /** What was understood, as a small form: everything can be put right before it is saved. */

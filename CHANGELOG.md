@@ -14,6 +14,12 @@
   open from icons, and nothing is listed twice on a page.
 - **Money in one place:** tap the money on Home to see income and costs together on one page, by month, with what is left. Tap an entry to
   read it in full, or a button to see only one kind.
+- **Tabs in place of buttons:** the parts of an animal, flock, plot, plant, hive, shed, feed or store are one slim row of tabs that slides
+  sideways, instead of rows of buttons.
+- **The work log is split by kind of work:** harvest, labour, fertilizer and irrigation, then spraying, weeding, pruning, ploughing and sowing
+  once used. Each shows its last six months. Labour keeps the work done, how many people and what was paid, which goes to Money.
+- **Speaking waits for you:** pauses no longer end an entry. Press **I have finished** when you are done; after 10 seconds without a word it
+  goes on by itself with what you said. On the phone and the laptop.
 - **Speaking an entry shows the words as you say them.** The phone app listens itself, and says what went wrong if it can't: the internet, the
   microphone or the language. The phone's own speech window is still there as a second way.
 - **Ask for help about any animal:** a drop-down lists every kind the app knows, not only those on your farm, so you can ask for a friend.

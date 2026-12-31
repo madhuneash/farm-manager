@@ -233,7 +233,7 @@ fun QuickAdd(m: AppModel, c: QuickContext, start: Quick? = null, close: () -> Un
     if (k == Quick.PlanBreeding) { LaunchedEffect(Unit) { close(); m.open(Page.Breeding) }; return }
     if (k == Quick.PlanFarm) { LaunchedEffect(Unit) { close(); m.newPlan(); m.open(Page.Planner()) }; return }
     if (k == Quick.NewHive) return NewHiveForm(m, close = close)
-    if (k == Quick.Work) return PlotWorkForm(m, close)
+    if (k == Quick.Work) return PlotWorkForm(m, close = close)
     if (k == Quick.Trees) return TreeForm(m, "died", close = close)
     if (k == Quick.Expense || k == Quick.Income) return MoneyForm(m, c, k == Quick.Income, close)
     if (k == Quick.NewPlot) return PlotDialog(m, close)

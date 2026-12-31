@@ -296,15 +296,18 @@ export async function busy(btn, fn) {
 // sections splits a long page into parts, one shown at a time under a row of tabs. [parts] is [id, label, ...what it holds];
 // a part with nothing in it is left out. The part that was open stays open when the page is drawn again.
 const openPart = new Map();
+// keepInView slides a row of tabs so the open one shows, with a little of the one before it.
+const keepInView = (row) => requestAnimationFrame(() => { const on = row.querySelector(".on"); if (on) row.scrollLeft = on.offsetLeft - row.offsetLeft - 44; });
 export function sections(parts) {
   const list = parts.map(([id, name, ...body]) => [id, name, body.flat(Infinity).filter(Boolean)]).filter((p) => p[2].length);
   const at = location.hash, asked = new URLSearchParams(location.hash.split("?")[1] || "").get("part");
   const panes = list.map(([id, , body]) => h("div", { class: "stack part", role: "tabpanel", "data-part": id }, body));
   const tabs = list.map(([id, name]) => h("button", { type: "button", role: "tab", onclick: () => { openPart.set(at, id); show(id); } }, name));
-  const show = (id) => list.forEach((p, i) => { const on = p[0] === id; panes[i].hidden = !on; tabs[i].classList.toggle("on", on); tabs[i].setAttribute("aria-selected", String(on)); });
+  const row = h("div", { class: "tabs slide", role: "tablist" }, tabs);
+  const show = (id) => { list.forEach((p, i) => { const on = p[0] === id; panes[i].hidden = !on; tabs[i].classList.toggle("on", on); tabs[i].setAttribute("aria-selected", String(on)); }); keepInView(row); };
   const first = openPart.get(at) || asked;
   if (list.length) show(list.some((p) => p[0] === first) ? first : list[0][0]);
-  return h("div", { class: "parts" }, h("div", { class: "tabs", role: "tablist" }, tabs), panes);
+  return h("div", { class: "parts" }, row, panes);
 }
 
 // strip is the pages of one section side by side, under the top bar: [icon, name, address, open?, how many].
@@ -317,11 +320,12 @@ export const strip = (items) => h("nav", { class: "strip", "aria-label": "Pages 
 const openList = new Map();
 export const pickTab = (page, id) => openList.set(page, id);
 export function listTabs(page, parts, draw) {
-  const body = h("div", { role: "tabpanel" }), row = h("div", { class: "tabs list-tabs", role: "tablist" });
+  const body = h("div", { role: "tabpanel" }), row = h("div", { class: "tabs list-tabs" + (page === "work" ? " slide" : ""), role: "tablist" });
   const show = (id) => {
     const p = parts.find((x) => x[0] === id) || parts.find((x) => x[2].length) || parts[0];
     clear(row).append(...parts.map(([k, name, rows, count]) => h("button", { type: "button", role: "tab", "aria-selected": String(k === p[0]), class: k === p[0] ? "on" : "", onclick: () => { openList.set(page, k); show(k); } }, name, " ", h("span", { class: "n" }, String(count ?? rows.length)))));
     clear(body).append(...[draw(p[2], p[0])].flat().filter(Boolean));
+    keepInView(row);
   };
   show(openList.get(page));
   return h("div", null, row, body);

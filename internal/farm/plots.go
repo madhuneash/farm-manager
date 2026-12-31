@@ -393,7 +393,7 @@ type PlotLog struct {
 }
 
 // PlotLogTypes are the kinds of work that can be logged.
-var PlotLogTypes = []string{"watering", "fertilizer", "spray", "weeding", "sowing", "harvest", "observation", "note"}
+var PlotLogTypes = []string{"harvest", "labour", "fertilizer", "watering", "spray", "weeding", "pruning", "ploughing", "sowing", "observation", "note"}
 
 func num(d map[string]any, k string) float64 {
 	switch v := d[k].(type) {
@@ -463,7 +463,7 @@ func (s *Store) AddPlotLog(ctx context.Context, farmID, userID, currency string,
 			return l, Invalid("that crop isn't in this plot")
 		}
 	}
-	for _, k := range []string{"qty_kg", "litres", "kg", "price_minor", "cost_minor"} {
+	for _, k := range []string{"qty_kg", "litres", "kg", "people", "price_minor", "cost_minor"} {
 		if num(l.Data, k) < 0 {
 			return l, Invalid("%s can't be negative", k)
 		}
@@ -472,6 +472,9 @@ func (s *Store) AddPlotLog(ctx context.Context, farmID, userID, currency string,
 		if err := checkHarvest(l.Data); err != nil {
 			return l, err
 		}
+	}
+	if l.Type == "labour" && num(l.Data, "people") > 1000 {
+		return l, Invalid("that is too many people")
 	}
 	if l.Type == treeLog {
 		if err := s.checkTreeLog(whole, &l); err != nil {
@@ -516,6 +519,14 @@ func (s *Store) AddPlotLog(ctx context.Context, farmID, userID, currency string,
 			}
 		case "spray":
 			if err := addMoney("running", "crop_protection", int64(num(l.Data, "cost_minor")), fmt.Sprintf("Spray for %s: %s", plot.Code, dataStr(l.Data, "product"))); err != nil {
+				return err
+			}
+		case "labour":
+			if err := addMoney("running", "labour", int64(num(l.Data, "cost_minor")), strings.TrimSuffix(fmt.Sprintf("Labour for %s: %s", plot.Code, dataStr(l.Data, "work")), ": ")); err != nil {
+				return err
+			}
+		case "ploughing":
+			if err := addMoney("running", "labour", int64(num(l.Data, "cost_minor")), "Ploughing for "+plot.Code); err != nil {
 				return err
 			}
 		case "sowing":
