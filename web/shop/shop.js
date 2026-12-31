@@ -89,7 +89,9 @@ export const priceLine = (p, small) => [h("p", null, h("span", { class: "price n
 const FOR = { meat: "For meat", breeding: "For breeding", grow: "To grow out" };
 const forWhat = (p) => p.purpose ? (p.category === "eggs" ? "For hatching" : FOR[p.purpose]) : p.grow_out ? FOR.grow : "";
 const tags = (p) => [p.stage, forWhat(p)].filter(Boolean).map((x) => h("span", { class: "badge" }, x));
-export const weighed = (i) => i.rate_minor ? `${i.weighed_g ? kg(i.weighed_g) + " weighed" : "about " + kg(i.unit_g * i.qty)} at ${money(i.rate_minor)} a kg` : "";
+export const weighed = (i) => i.rate_minor ? `${i.weighed_g ? kg(i.weighed_g) + " weighed" : "about " + kg(i.unit_g * i.qty)}${i.qty > 1 ? " in total," : ""} at ${money(i.rate_minor)} a kg` : "";
+// What one of an ordered item is, and its weight. "each" says nothing beside a weight.
+export const sized = (i) => [i.rate_minor && i.unit_label === "each" ? "" : i.unit_label, weighed(i)].filter(Boolean).join(", ");
 
 export async function add(p, qty, btn) {
   await busy(btn, async () => {
@@ -172,7 +174,7 @@ function cartItem(i) {
   const p = i.product, late = i.expired || i.gone, btn = (text, cls, fn) => h("button", { class: "btn " + cls, onclick: (e) => fn(e.currentTarget) }, text);
   return h("article", { class: "card item" + (late ? " late" : "") }, pic(p, true), h("div", { class: "info" },
     h("div", { class: "row between" }, h("h3", null, h("a", { href: "/p/" + p.slug, style: "color:inherit" }, p.title)), h("span", { class: "price num" }, money(p.price * i.qty))),
-    h("p", { class: "small soft" }, p.rate ? `About ${kg(p.unit_g * i.qty)} at ${money(p.rate)} a kg` : `${money(p.price)} / ${p.unit_label}`, p.deposit ? ` · ${money(p.deposit * i.qty)} now to reserve` : ""),
+    h("p", { class: "small soft" }, p.rate ? `About ${kg(p.unit_g * i.qty)}${i.qty > 1 ? " in total," : ""} at ${money(p.rate)} a kg` : `${money(p.price)} / ${p.unit_label}`, p.deposit ? ` · ${money(p.deposit * i.qty)} now to reserve` : ""),
     i.gone ? h("p", { class: "keep" }, h("span", { class: "badge bad" }, "No longer for sale")) : i.expired ? h("p", { class: "keep" }, h("span", { class: "badge bad" }, "Expired — reservation released"))
       : h("p", { class: "small" }, "Held for you ", h("span", { class: "timer", "data-ends": i.expires_ms }, clock(left(i)))),
     h("div", { class: "row keep" },
@@ -236,7 +238,7 @@ async function order(id) {
     o.test ? h("p", { class: "note", style: "border-radius:12px;margin-bottom:14px" }, "Test order. No money was taken.") : null,
     h("div", { class: "cart" }, h("div", { class: "stack" }, h("section", { class: "card" }, h("h2", { style: "margin-bottom:14px" }, "Progress"), h("ol", { class: "steps" }, steps.map((s, n) => h("li", { class: (at[s] || !ended && n < steps.indexOf(o.status) ? "done" : "") + (ended && s === o.status ? " stop" : ""), "aria-current": s === o.status ? "step" : null }, stepName(o, s), at[s] ? h("small", null, when(at[s])) : null)))),
       o.notes.length ? h("section", { class: "card stack" }, h("h2", null, "What to expect"), o.notes.map((n) => h("p", null, n))) : null,
-      h("section", { class: "card" }, h("h2", null, "Items"), o.items.map((i) => h("div", { class: "row between", style: "padding:10px 0;border-top:1px solid var(--edge);margin-top:8px" }, h("span", null, `${i.qty} × ${i.title} `, h("span", { class: "soft small" }, [i.unit_label, weighed(i)].filter(Boolean).join(", "))), h("b", { class: "num" }, money(i.line_minor)))), h("p", { class: "small", style: "margin-top:8px" }, h("a", { href: "/trace/" + o.trace_code }, "See where these came from")))),
+      h("section", { class: "card" }, h("h2", null, "Items"), o.items.map((i) => h("div", { class: "row between", style: "padding:10px 0;border-top:1px solid var(--edge);margin-top:8px" }, h("span", null, `${i.qty} × ${i.title} `, h("span", { class: "soft small" }, sized(i))), h("b", { class: "num" }, money(i.line_minor)))), h("p", { class: "small", style: "margin-top:8px" }, h("a", { href: "/trace/" + o.trace_code }, "See where these came from")))),
     h("aside", { class: "card stack" }, h("div", null, h("h2", null, o.mode === "pickup" ? "Pickup" : "Delivery"), h("p", null, o.slot_on ? `${day(o.slot_on)}, ${o.slot}` : "We'll contact you to arrange a time."), sent(o)),
       h("div", null, h("h3", null, o.mode === "pickup" ? "Your details" : "Delivery address"), h("p", { class: "small" }, o.address.name || o.name, h("br"), placed(o.address), o.address.phone || o.phone)),
       o.mode === "pickup" ? null : h("div", null, h("h3", null, "Billing address"), h("p", { class: "small" }, o.billing ? [o.billing.name || o.name, h("br"), placed(o.billing)] : "Same as delivery")),

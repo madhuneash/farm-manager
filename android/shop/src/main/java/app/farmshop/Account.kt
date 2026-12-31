@@ -99,7 +99,7 @@ fun OrderScreen(m: ShopModel, shop: Shop, id: String) {
             o.strings("notes").takeIf { it.isNotEmpty() }?.let { Card { Heading("What to expect"); it.forEach { n -> Text(n) } } }
             Card {
                 Heading("Items")
-                o.objects("items").forEach { i -> Column { Line("${i.optInt("qty")} × ${i.str("title")}", shop.money(i.optLong("line_minor"))); Small(listOf(i.str("unit_label"), weighed(shop, i)).filter { it.isNotEmpty() }.joinToString(", ")) } }
+                o.objects("items").forEach { i -> Column { Line("${i.optInt("qty")} × ${i.str("title")}", shop.money(i.optLong("line_minor"))); Small(sized(shop, i)) } }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 if (o.optLong("fee_minor") > 0) Line("Delivery", shop.money(o.optLong("fee_minor")))
                 Line("Total", shop.money(o.optLong("total_minor")), strong = true)

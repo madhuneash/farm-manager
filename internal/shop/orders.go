@@ -92,12 +92,24 @@ func (i OrderItem) line() int64 {
 	return i.Price * i.Qty
 }
 
-// weight says what a line sold by weight weighs, or about what.
+// weight says what a line sold by weight weighs, or about what. For several it says that it is all of them together.
 func (i OrderItem) weight() string {
-	if i.Weighed > 0 {
-		return kgText(i.Weighed) + " weighed"
+	all := ""
+	if i.Qty > 1 {
+		all = " in total"
 	}
-	return "about " + kgText(i.UnitG*i.Qty) + ", weighed before it leaves"
+	if i.Weighed > 0 {
+		return kgText(i.Weighed) + " weighed" + all
+	}
+	return "about " + kgText(i.UnitG*i.Qty) + all + ", weighed before it leaves"
+}
+
+// sizedWeight is the weight after what one is, such as a pack of two fish. "each" says nothing beside a weight.
+func (i OrderItem) sizedWeight(sep string) string {
+	if i.UnitLabel == "" || i.UnitLabel == "each" {
+		return i.weight()
+	}
+	return i.UnitLabel + sep + i.weight()
 }
 func (i OrderItem) dueNow() int64 {
 	if i.Deposit > 0 {

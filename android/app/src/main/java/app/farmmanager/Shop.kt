@@ -188,7 +188,9 @@ internal fun itemLine(i: JSONObject, cur: String): String {
     if (i.optLong("rate_minor") == 0L) return "${i.optLong("qty")} × ${i.s("title")} ($unit)"
     val g = i.optLong("weighed_g")
     val w = if (g > 0) t("%s weighed").format(poolAmount(g, "g")) else t("about %s").format(poolAmount(i.optLong("unit_g") * i.optLong("qty"), "g"))
-    return "${i.optLong("qty")} × ${i.s("title")} ($unit, ${t("%s at %s a kg").format(w, money(i.optLong("rate_minor"), cur))})"
+    // "each" would read as the weight of one, and the weight is of all of them
+    val size = if (unit == "each") "" else "$unit, "
+    return "${i.optLong("qty")} × ${i.s("title")} ($size${t(if (i.optLong("qty") > 1) "%s in total, at %s a kg" else "%s at %s a kg").format(w, money(i.optLong("rate_minor"), cur))})"
 }
 
 /** An amount of a pool in words: 42, 1.5 kg, 3 litres. */

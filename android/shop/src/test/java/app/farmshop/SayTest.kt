@@ -40,8 +40,10 @@ class SayTest {
         assertEquals("/ 6 eggs", shop.per(o("""{"category":"eggs","price":4200,"unit_label":"6 eggs"}""")))
         assertEquals("For hatching", useName(o("""{"category":"eggs","purpose":"breeding"}""")))
         assertEquals("950 g", weight(950)); assertEquals("1.25 kg", weight(1250)); assertEquals("10 kg", weight(10000))
-        assertEquals("about 3 kg at ₹450 a kg", weighed(shop, o("""{"rate_minor":45000,"unit_g":1500,"qty":2}""")))
-        assertEquals("2.9 kg weighed at ₹450 a kg", weighed(shop, o("""{"rate_minor":45000,"unit_g":1500,"qty":2,"weighed_g":2900}""")))
+        assertEquals("about 3 kg in total, at ₹450 a kg", weighed(shop, o("""{"rate_minor":45000,"unit_g":1500,"qty":2}""")))
+        assertEquals("2.9 kg weighed in total, at ₹450 a kg", weighed(shop, o("""{"rate_minor":45000,"unit_g":1500,"qty":2,"weighed_g":2900}""")))
+        assertEquals("about 1.5 kg at ₹450 a kg", sized(shop, o("""{"rate_minor":45000,"unit_g":1500,"qty":1,"unit_label":"each"}""")))
+        assertEquals("6 eggs", sized(shop, o("""{"qty":2,"unit_label":"6 eggs"}""")))
     }
 
     @Test fun awaitingPaymentShowsOnlyWhenNoneIsLeft() {

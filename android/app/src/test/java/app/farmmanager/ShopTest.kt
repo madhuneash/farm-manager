@@ -65,7 +65,10 @@ class ShopTest {
 
     @Test fun weightOnAnOrder() {
         val i = JSONObject().put("qty", 2).put("title", "Hens").put("unit_label", "each").put("rate_minor", 45000).put("unit_g", 1500)
-        assertTrue(itemLine(i, "INR").contains("about 3 kg at")); assertTrue(itemLine(i.put("weighed_g", 3200), "INR").contains("3.2 kg weighed at"))
+        assertEquals("2 × Hens (about 3 kg in total, at ₹450 a kg)", itemLine(i, "INR"))
+        assertEquals("1 × Hens (about 1.5 kg at ₹450 a kg)", itemLine(JSONObject(i.toString()).put("qty", 1), "INR"))
+        assertEquals("2 × Hens (about 1 kg (2 fish), about 3 kg in total, at ₹450 a kg)", itemLine(JSONObject(i.toString()).put("unit_label", "about 1 kg (2 fish)"), "INR"))
+        assertEquals("2 × Hens (3.2 kg weighed in total, at ₹450 a kg)", itemLine(i.put("weighed_g", 3200), "INR"))
         assertEquals("2 × Hens (each)", itemLine(i.put("rate_minor", 0), "INR"))
     }
 

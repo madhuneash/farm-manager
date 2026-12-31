@@ -83,7 +83,7 @@ func (s *Service) invoice(ctx context.Context, sh Shop, o *Order) (invoice, erro
 	for _, i := range o.Items {
 		l := invoiceLine{Title: i.Title, Unit: i.UnitLabel, HSN: i.HSN, Qty: i.Qty, Price: money(i.Price), Total: money(i.line())}
 		if i.Rate > 0 {
-			l.Unit, l.Price = l.Unit+" · "+i.weight(), money(i.Rate)+"/kg"
+			l.Unit, l.Price = i.sizedWeight(" · "), money(i.Rate)+"/kg"
 		}
 		if i.TaxBP > 0 { // prices include tax
 			t := i.line() - round(float64(i.line())*10000/float64(10000+i.TaxBP))

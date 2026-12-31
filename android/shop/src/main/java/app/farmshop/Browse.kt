@@ -183,7 +183,7 @@ private fun CartItem(m: ShopModel, shop: Shop, i: JSONObject) {
             Photo(m, p, Modifier.size(64.dp).clip(MaterialTheme.shapes.small), sticker = 34.dp)
             Column(Modifier.weight(1f)) {
                 Text(p.str("title"), style = MaterialTheme.typography.titleMedium)
-                Small(if (p.optLong("rate") > 0) "About ${weight(p.optLong("unit_g") * qty)} at ${shop.money(p.optLong("rate"))} a kg" else "${shop.money(p.getLong("price"))} / ${p.str("unit_label")}")
+                Small(if (p.optLong("rate") > 0) "About ${weight(p.optLong("unit_g") * qty)}${if (qty > 1) " in total," else ""} at ${shop.money(p.optLong("rate"))} a kg" else "${shop.money(p.getLong("price"))} / ${p.str("unit_label")}")
                 if (p.optLong("deposit") > 0) Small("${shop.money(p.optLong("deposit") * qty)} now to reserve")
                 Text(shop.money(p.getLong("price") * qty), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
             }

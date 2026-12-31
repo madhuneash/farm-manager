@@ -38,6 +38,7 @@ internal object WordsShop {
         "About %s, %s" to ("சுமார் %s, %s" to "लगभग %s, %s"),
         "about %s" to ("சுமார் %s" to "लगभग %s"),
         "%s weighed" to ("எடை %s" to "तौला %s"),
+        "%s in total, at %s a kg" to ("மொத்தம் %s, கிலோ %s" to "कुल %s, %s किलो"),
         "%s at %s a kg" to ("%s, கிலோ %s" to "%s, %s किलो"),
         "Weigh" to ("எடை போடு" to "तौलें"),
         "Weigh again" to ("மீண்டும் எடை போடு" to "फिर तौलें"),

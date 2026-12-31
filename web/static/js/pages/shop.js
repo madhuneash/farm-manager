@@ -72,7 +72,8 @@ const forWhat = (l) => l.purpose ? (l.category === "eggs" ? "For hatching" : PUR
 const kg = (g) => g < 1000 ? g + " g" : +(g / 1000).toFixed(2) + " kg";
 const perUnit = (l) => !l.price ? "No price yet / " + (l.per_kg ? "kg" : l.unit_label) : l.per_kg ? `${money(l.rate, cur())} / kg` : `${money(l.price, cur())} / ${l.unit_label}`;
 const weight = (i) => i.weighed_g ? kg(i.weighed_g) + " weighed" : "about " + kg(i.unit_g * i.qty);
-const itemText = (i, c) => `${i.qty} × ${i.title} (${i.unit_label}${i.rate_minor ? `, ${weight(i)} at ${money(i.rate_minor, c)} a kg` : ""})`;
+// By weight, "each" is left out and several say "in total", so that nobody reads the weight of all as the weight of one.
+const itemText = (i, c) => `${i.qty} × ${i.title} (${i.rate_minor ? `${i.unit_label === "each" ? "" : i.unit_label + ", "}${weight(i)}${i.qty > 1 ? " in total," : ""} at ${money(i.rate_minor, c)} a kg` : i.unit_label})`;
 const body = (l, change) => { const o = {}; for (const k of ["title", "description", "care", "category", "unit_label", "price_minor", "deposit_minor", "tax_bp", "hsn", "max_per_cart", "status", "preorder_on", "subject_type", "subject_id", "reserved_note", "purpose", "stage", "per_kg", "unit_g"]) o[k] = l[k]; return { ...o, ...change }; };
 
 function products(el, d) {

@@ -18,7 +18,7 @@ type Scale struct {
 func (o *Order) text(i OrderItem) string {
 	unit := i.UnitLabel
 	if i.Rate > 0 {
-		unit += ", " + i.weight() + ", " + farm.FormatMoney(i.Rate, o.Currency) + " a kg"
+		unit = i.sizedWeight(", ") + ", " + farm.FormatMoney(i.Rate, o.Currency) + " a kg"
 	}
 	return fmt.Sprintf("%d × %s (%s): %s", i.Qty, i.Title, unit, farm.FormatMoney(i.line(), o.Currency))
 }

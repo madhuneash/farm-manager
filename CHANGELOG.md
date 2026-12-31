@@ -21,7 +21,8 @@
   about new orders, and about food that is close to expiring.
 - **Shop stock:** choose how many to sell, never more than you have logged. Food comes off the website by itself when it expires.
 - **Animals by live weight:** sell for a price per kg. Customers see about what it costs, you weigh before it leaves, and the rest is
-  paid or refunded. Choose chicks, young ones or adults, and whether adults are for meat or breeding.
+  paid or refunded. Choose chicks, young ones or adults, and whether adults are for meat or breeding. An
+  order for several says that the weight is for all of them together.
 - **What a crop is sold as:** choose from what the plant really gives, such as coconuts, copra or coir pith, and the unit it is usually
   sold in. The AI agent looks each plant up once; without it there is a built-in list. See [docs/SHOP.md](docs/SHOP.md#how-crops-are-sold).
 - **Crop weights you can trust:** the built-in weight of one coconut, bunch and so on wins over the agent's. A weight only the agent

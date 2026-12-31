@@ -74,7 +74,13 @@ fun matches(shop: Shop, p: JSONObject, category: String, use: String, find: Stri
 fun weighed(shop: Shop, i: JSONObject): String {
     val rate = i.optLong("rate_minor"); if (rate == 0L) return ""
     val real = i.optLong("weighed_g")
-    return (if (real > 0) "${weight(real)} weighed" else "about ${weight(i.optLong("unit_g") * i.optLong("qty"))}") + " at ${shop.money(rate)} a kg"
+    return (if (real > 0) "${weight(real)} weighed" else "about ${weight(i.optLong("unit_g") * i.optLong("qty"))}") + (if (i.optLong("qty") > 1) " in total," else "") + " at ${shop.money(rate)} a kg"
+}
+
+/** What one of an ordered item is, and its weight. "each" says nothing beside a weight. */
+fun sized(shop: Shop, i: JSONObject): String {
+    val w = weighed(shop, i)
+    return listOf(if (w.isNotEmpty() && i.str("unit_label") == "each") "" else i.str("unit_label"), w).filter { it.isNotEmpty() }.joinToString(", ")
 }
 
 /** The steps an order goes through, each with when it happened (0: not yet) and whether it is done. */
