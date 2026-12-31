@@ -1,6 +1,8 @@
 # Changes
 
-## Unreleased
+## 1.1.0
+
+Released on 31 December 2026.
 
 - **Tabs in place of long lists and rows of buttons, on the phone and the laptop:** every section has its pages in one strip at the top. Website
   orders are split into To pack, Packed, On the way, Delivered and Cancelled; the farm's orders into To deliver, To be paid, Finished and

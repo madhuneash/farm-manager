@@ -18,7 +18,7 @@ Farm Manager keeps running in the background after you close the browser. **Stop
 |---|---|
 | Your data | `%LOCALAPPDATA%\Farm Manager\farm.db` |
 | Back up | Choose **Stop Farm Manager**, then copy that folder somewhere safe |
-| Update | Open the newer setup file. Your data stays |
+| Update | Open the newer setup file. Your data stays. Update the phone too, so both keep syncing |
 | Remove | Windows Settings, under Apps. Your data stays in the folder above until you delete it |
 
 ## Android
@@ -43,7 +43,7 @@ of ours. The steps are in [PHONE-APP.md](PHONE-APP.md#first-start).
 `SHA256SUMS.txt` on the release page lists the fingerprint of each file. In PowerShell:
 
 ```powershell
-Get-FileHash .\FarmManager-1.0.0-setup.exe
+Get-FileHash .\FarmManager-1.1.0-setup.exe
 ```
 
 The result should match the line for that file. Letter case doesn't matter.
