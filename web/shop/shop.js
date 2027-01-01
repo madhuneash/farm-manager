@@ -1,5 +1,6 @@
 // The farm's shop: products, cart with 20-minute holds, orders and origin pages.
 
+import { account } from "./me.js";
 import { BASE, h, api, Problem, setCurrency, money, day, when, toast, dialog, busy, form, input } from "./lib.js";
 import { checkout, signIn, askPassword } from "./checkout.js";
 import { chatButton, forgetChat } from "./chat.js";
@@ -30,7 +31,7 @@ let turn = 0, live = null;
 export async function draw(moved) {
   const mine = ++turn, [, page = "", arg = ""] = location.pathname.slice(BASE.length).split("/"), q = new URLSearchParams(location.search);
   live = null;
-  const view = { "": home, p: product, cart, orders, order, trace, about, reset, unsubscribe }[page] || missing;
+  const view = { "": home, p: product, cart, orders, order, trace, about, account, reset, unsubscribe }[page] || missing;
   let out;
   try { out = await view(decodeURIComponent(arg), q); } catch (ex) {
     if (!(ex instanceof Problem)) throw ex;
@@ -53,13 +54,8 @@ function header() {
   document.getElementById("top").replaceChildren(h("div", { class: "bar" },
     h("a", { class: "brand", href: "/" }, h("span", { class: "ico", "aria-hidden": "true" }, "🌱"), h("span", null, S.shop.name)),
     S.me ? h("a", { class: "link", href: "/orders" }, glyph(G.box), h("span", { class: "word" }, "My orders")) : null,
-    h("button", { class: "link", onclick: () => S.me ? account() : signIn(() => draw()) }, glyph(G.me), h("span", { class: "word" }, S.me ? S.me.name.split(" ")[0] || "Account" : "Sign in")),
+    h("button", { class: "link", onclick: () => S.me ? go("/account") : signIn(() => draw()) }, glyph(G.me), h("span", { class: "word" }, S.me ? S.me.name.split(" ")[0] || "Account" : "Sign in")),
     h("a", { class: "link", href: "/cart" }, glyph(G.cart), h("span", { class: "word" }, "Cart"), h("span", { class: "count", "aria-label": `${n} items` }, n))));
-}
-
-function account() {
-  const d = dialog("Your account", h("div", { class: "stack" }, h("p", null, S.me.name, h("br"), h("span", { class: "soft" }, S.me.email)), h("a", { class: "btn", href: "/orders", onclick: () => d.close() }, "📦 My orders"),
-    h("button", { class: "btn", onclick: (e) => busy(e.target, async () => { await api("POST", "/logout"); forgetChat(); d.close(); await setMe(null); toast("Signed out"); go("/"); }) }, "Sign out")));
 }
 
 function footer() {
@@ -145,7 +141,7 @@ async function product(slug) {
   live = async () => { const f = await api("GET", "/products/" + encodeURIComponent(slug)); if (JSON.stringify([f.available, f.awaiting_payment, f.price]) !== seen && !main.contains(document.activeElement?.closest("form"))) draw(); };
   const policy = p.category === "ornamental" ? S.shop.live_fish_policy : liveItem(p) ? S.shop.live_animal_policy : "";
   return [h("p", { style: "margin-bottom:14px" }, h("a", { href: "/?c=" + p.category }, "← " + catName(p.category))),
-    h("div", { class: "detail" + (p.available ? "" : " out") }, h("div", null, big, thumbs), h("div", { class: "stack" },
+    h("div", { class: "detail" + (p.available ? "" : " out") }, h("div", null, big, thumbs, p.credits?.length ? h("p", { class: "small" }, "Sample picture. " + p.credits.join(" · ")) : null), h("div", { class: "stack" },
       h("div", { class: "tags" }, h("span", { class: "badge" }, catName(p.category)), p.preorder_on ? h("span", { class: "badge sun" }, "Pre-order · around " + day(p.preorder_on)) : null, tags(p)),
       h("h1", null, p.title), priceLine(p), p.rate ? h("p", { class: "small" }, "We weigh it before it leaves. You pay for the real weight, so the price can change a little.") : null,
       p.deposit ? h("p", { class: "small" }, `Pay ${money(p.deposit)} now to reserve, and the rest when you collect.`) : null, stockLine(p), p.use_by ? h("p", { class: "small soft" }, "Best before " + day(p.use_by) + ", or later") : null,

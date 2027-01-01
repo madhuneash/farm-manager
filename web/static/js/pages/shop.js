@@ -2,8 +2,9 @@
 
 import { api } from "../api.js";
 import { h, clear, modal, field, formData, busy, toast, empty, money, toMinor, fmtDate, confirmBox, currencyDigits, listTabs, strip } from "../ui.js";
-import { farmPath, isManager, cur } from "../state.js";
+import { farmPath, isManager, isOwner, cur } from "../state.js";
 import { query, rerender } from "../app.js";
+import { markets } from "./markets.js";
 
 const at = (p = "") => farmPath("/shop" + p);
 const plain = (minor) => minor ? String(minor / 10 ** currencyDigits(cur())) : "";
@@ -43,17 +44,20 @@ function howMany(most, all, value, lots, unit = "") {
 }
 function act(text, fn, done, cls = "") { const b = h("button", { class: "btn small " + cls }, text); b.onclick = () => busy(b, async () => { try { await fn(); toast(done); rerender(); } catch (ex) { toast(ex.message, "bad"); } }); return b; }
 
-const TABS = [["", "🧺 Products"], ["orders", "📦 Orders"], ["log", "🤖 Order agent"], ["setup", "⚙️ Setup", true]];
+const TABS = [["", "🧺 Products"], ["orders", "📦 Orders"], ["elsewhere", "🌐 Sell elsewhere", true], ["log", "🤖 Order agent"], ["setup", "⚙️ Setup", true]];
 
 export async function shopPage(el) {
   const q = query(), tab = q.get("tab") || "", d = await api.get(at());
+  if (d.locked) return locked(el);
   el.append(h("div", { class: "page-head" }, h("div", null, h("h1", null, "🛒 Website shop"), h("p", { class: "sub" }, d.open ? "Open to customers" : "Closed: customers see nothing yet")),
     h("div", { class: "row" }, d.open && d.running ? h("a", { class: "btn", href: d.url, target: "_blank", rel: "noopener" }, "↗ See the shop") : null, isManager() ? h("button", { class: "btn primary", onclick: () => publish(d) }, "＋ Sell something") : null)));
   el.before(strip(TABS.filter((t) => !t[2] || isManager()).map(([k, name]) => [name.slice(0, name.indexOf(" ")), name.slice(name.indexOf(" ") + 1), "#/shop" + (k ? "?tab=" + k : ""), k === tab, k === "orders" ? d.open_orders : 0])));
   if (!d.running) el.append(note(d.url.startsWith("http://127.") ? "The website isn't running. Its address may be in use by another program." : "The website is off until a payment service is set up, because test payments would give everything away."));
   if (d.payments === "sandbox") el.append(note("Test payments are on, so no money is taken. A test order still changes your stock, orders and money: refund it with “put back in stock” to undo it."));
+  if (!d.key_saved && d.open && isOwner() && tab !== "setup") el.append(h("div", { class: "card row between", style: { marginBottom: "14px" } }, h("p", null, "🔑 Write down the recovery key. Without it, a lost or broken computer means customers' details can't be read again."), h("a", { class: "btn small", href: "#/shop?tab=setup" }, "See the key")));
   if (d.alerts.length && tab !== "log") el.append(alerts(d.alerts, d));
   if (tab === "orders") await orders(el, d, q.get("order"));
+  else if (tab === "elsewhere" && isManager()) await markets(el, { shrink, sell: (plot) => publish(d, "plot:" + plot) });
   else if (tab === "log") await log(el, d);
   else if (tab === "setup" && isManager()) setup(el, d);
   else { if (d.sales?.orders) el.append(sales(d.sales)); products(el, d); }
@@ -411,6 +415,41 @@ async function log(el, d) {
     h("div", { class: "card" }, h("h2", null, "Emails to customers"), r.emails.length ? h("div", { class: "list" }, r.emails.map((m) => h("details", { class: "item", style: { display: "block" } }, h("summary", null, h("b", null, m.subject), h("div", { class: "meta wrap" }, `${m.to} · ${when(m.created_ms)} · ${mail[m.status] || m.status}${m.error ? ": " + m.error : ""}`)), h("p", { class: "small", style: { whiteSpace: "pre-line", overflowWrap: "anywhere" } }, m.body)))) : empty("✉️", "No emails yet."))));
 }
 
+// ---------- The key to customers' details ----------
+
+// locked is all there is to see until the recovery key is entered: nothing about customers can be read.
+function locked(el) {
+  const owner = isOwner();
+  el.append(h("div", { class: "page-head" }, h("h1", null, "🛒 Website shop")), h("div", { class: "card", style: { maxWidth: "560px" } }, h("h2", null, "🔒 Customers' details are locked"),
+    h("p", null, "They are encrypted, and the key isn't on this computer. The website is closed until it is back. The rest of the farm works as usual."),
+    owner ? unlockForm() : h("p", { class: "muted" }, "Ask the farm's owner to enter the recovery key here.")));
+}
+
+function unlockForm() {
+  const err = h("p", { class: "error-text", role: "alert" }), btn = h("button", { class: "btn primary" }, "Open");
+  const form = h("form", { class: "form", onsubmit: (e) => { e.preventDefault(); err.textContent = ""; busy(btn, async () => { try { await api.post(at("/unlock"), { key: formData(form).key }); toast("Customers' details are open again"); rerender(); } catch (ex) { err.textContent = ex.message; } }); } },
+    field("key", "Recovery key", { required: true, autocomplete: "off", hint: "14 groups of 4 letters and numbers" }), err, btn);
+  return form;
+}
+
+function keyCard(d) {
+  const show = () => {
+    const err = h("p", { class: "error-text", role: "alert" }), btn = h("button", { class: "btn primary" }, "Show the key");
+    const form = h("form", { class: "form", onsubmit: (e) => { e.preventDefault(); err.textContent = ""; busy(btn, async () => { try { const r = await api.post(at("/recovery-key"), { password: formData(form).password }); reveal(r.key); } catch (ex) { err.textContent = ex.message; } }); } },
+      field("password", "Your Farm Manager password", { type: "password", required: true, autocomplete: "current-password" }), err, btn);
+    const m = modal({ title: "Recovery key", icon: "🔑", body: form });
+    const reveal = (key) => {
+      const kept = h("button", { class: "btn primary", type: "button" }, "I have written it down");
+      kept.onclick = () => busy(kept, async () => { try { await api.post(at("/recovery-key/saved"), {}); m.close(); toast("Good. Keep it somewhere safe"); rerender(); } catch (ex) { toast(ex.message, "bad"); } });
+      form.replaceWith(h("div", { class: "form" }, h("p", null, "Write this on paper, or keep it in a password manager. Don't keep it only on this computer, and don't send it to anyone."),
+        h("p", { style: { fontFamily: "ui-monospace, Consolas, monospace", fontSize: "1.1rem", lineHeight: "1.9", wordSpacing: ".4em", padding: "12px", border: "1px solid var(--border)", borderRadius: "12px", userSelect: "all" } }, key.split("-").join(" ")), kept));
+    };
+  };
+  return h("div", { class: "card" }, h("h2", null, "Customers' details"), line("Encrypted", "✅ Yes", "ok-text"), line("Recovery key written down", d.key_saved ? "✅ Yes" : "Not yet", d.key_saved ? "ok-text" : "muted"),
+    h("p", { class: "muted small" }, "Names, phone numbers, emails and addresses are encrypted with a key that only this computer's user can open. If the computer is lost or replaced, the recovery key is the only way to read them from a backup."),
+    isOwner() ? h("button", { class: "btn", type: "button", onclick: show }, "🔑 Show the recovery key") : null);
+}
+
 // ---------- Setup ----------
 
 function setup(el, d) {
@@ -433,7 +472,7 @@ function setup(el, d) {
   const read = (box) => [...box.querySelectorAll("fieldset")].map((f) => formData({ elements: f.elements }));
   const go2 = h("button", { class: "btn primary", type: "button" }, "Save delivery");
   go2.onclick = () => save(go2, () => api.put(at("/delivery"), { zones: read(zones).map((z) => ({ id: "", category: z.category, prefixes: z.prefixes, fee_minor: amount(z.fee), free_minor: amount(z.free) })), slots: read(slots).map((x) => ({ id: "", mode: x.mode, weekday: Number(x.weekday), from: x.from, to: x.to, capacity: whole(x.capacity, "the most orders") })) }), "Delivery saved");
-  el.append(h("div", { class: "grid cols-2 loose" }, form, h("div", { class: "stack" },
+  el.append(h("div", { class: "grid cols-2 loose" }, form, h("div", { class: "stack" }, keyCard(d),
     h("div", { class: "card" }, h("h2", null, "Connections"), yes(d.payments !== "sandbox", "Real payments (Razorpay)"), yes(d.email_ready, "Email"), yes(d.google, "Sign in with Google"), yes(d.instagram, "Sign in with Instagram"), yes(d.chat_model, "AI model for the shop's assistant"), d.chat_model ? null : h("p", { class: "muted small" }, "Without a model the assistant still answers the usual questions, by fixed rules."), h("p", { class: "muted small" }, "Keys go in the settings file on this computer, never here. The guide docs/SHOP.md lists them."), line("Address", d.url)),
     h("div", { class: "card" }, h("h2", null, "Where you deliver"), h("p", { class: "muted small" }, "Anything not covered here can still be collected from the farm."), zones, h("button", { class: "btn small", type: "button", style: { margin: "10px 0" }, onclick: () => zone() }, "＋ Add an area"), h("h2", null, "Delivery and pickup times"), slots, h("button", { class: "btn small", type: "button", style: { margin: "10px 0" }, onclick: () => slot() }, "＋ Add a time"), h("div", null, go2)), foodCard())));
 }

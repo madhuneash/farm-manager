@@ -84,6 +84,21 @@ separate opinions:
    animal. A disease most looks agree on is always kept. One seen less often is listed as something to check.
 4. **The main answer** gets all of this with its uncertainty, then searches the web for causes and remedies.
 
+### Product photos and other markets
+
+For [Sell elsewhere](SHOP.md#selling-in-other-markets) the agent does three more jobs, with a local model or a cloud one:
+
+- **Which market takes it:** the fixed rules answer first. The agent looks the product up and can only make an answer stricter, never turn a no
+  into a yes.
+- **Is this the product:** it says what the photo shows before it compares that with the name. A "no" blocks the photo.
+- **The words:** it writes from the facts it is given. Sentences that claim organic, cures or anything else the farm didn't state are dropped.
+
+Only the product's own details are sent: never the farm's name, place, stock or customers.
+
+**A white background** is made by a small model on the computer ([setup](../recogniser/README.md#cutting-out-products)). OpenAI and Gemini can do it
+too, for a fee. They draw a new picture, so only the outline is taken from it: the product's own pixels always come from the farmer's photo, and an
+answer whose outline doesn't line up is refused.
+
 ### The small models
 
 [DINOv2](https://github.com/facebookresearch/dinov2), used as it is, turns a photo into 1,536 numbers. A logistic regression per

@@ -96,7 +96,7 @@ internal fun sectionTabs(m: AppModel): List<SectionTab> {
             listOf(to("🌳", "Past trees", Page.PastTrees(), page is Page.PastTrees), to("📷", "Identify a plant", Page.Identify, page is Page.Identify), to("🩺", "Ask for help", Page.Help("crops", "", t("Crops")), page is Page.Help))
         Section.Planning -> listOf(SectionTab("🗓️", "Coming up", page == null) { m.openTab(Tab.Planning) }, to("🔔", "Reminders", Page.Reminders(), page is Page.Reminders),
             SectionTab("📐", "Plan a farm", page is Page.Planner) { m.newPlan(); m.swap(Page.Planner()) }, to("🐣", "Plan breeding", Page.Breeding, page is Page.Breeding)) + improve(Improve.SellTime) + improve(Improve.Weekly)
-        Section.Shop -> if (m.shop.data == null) emptyList() else listOfNotNull(shop("products", "🧺", "Products"), shop("orders", "📦", "Orders", m.shop.openOrders), shop("log", "🤖", "Order agent"), shop("setup", "⚙️", "Shop setup").takeIf { canSetUp(m) })
+        Section.Shop -> if (m.shop.data == null) emptyList() else listOfNotNull(shop("products", "🧺", "Products"), shop("orders", "📦", "Orders", m.shop.openOrders), shop("elsewhere", "🌐", "Sell elsewhere").takeIf { canSetUp(m) }, shop("log", "🤖", "Order agent"), shop("setup", "⚙️", "Shop setup").takeIf { canSetUp(m) })
         Section.Money -> listOf(to("💰", "Money", Page.Money, page is Page.Money)).filter { canSetUp(m) } + improve(Improve.Orders) + improve(Improve.Workers) + improve(Improve.Prices) + improve(Improve.Earners)
     }
 }

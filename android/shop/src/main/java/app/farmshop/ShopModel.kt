@@ -161,6 +161,12 @@ class ShopModel(app: Application) : AndroidViewModel(app) {
         loadCart()
     }
     suspend fun loadMe() { me = api!!.get("/me").optJSONObject("customer") }
+    suspend fun saveDetails(d: JSONObject) { me = api!!.send("PUT", "/me/details", d).optJSONObject("customer"); say("Saved") }
+    suspend fun forgetDetails() { me = api!!.send("DELETE", "/me/details").optJSONObject("customer"); say("Removed") }
+    suspend fun deleteAccount(password: String) {
+        api!!.send("POST", "/me/delete", JSONObject().put("password", password))
+        me = null; chat.clear(); home(); loadCart(); say("Your account is deleted")
+    }
     fun signOut() = act { api!!.send("POST", "/logout"); me = null; chat.clear(); home(); loadCart(); say("Signed out") }
 
     // ---------- The assistant ----------

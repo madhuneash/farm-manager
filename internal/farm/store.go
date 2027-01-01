@@ -22,6 +22,8 @@ type Store struct {
 	Now func() time.Time
 	// Weather gives local weather for crop advice; nil turns it off.
 	Weather *weather.Client
+	// WebBuyers reads the website shop's customers; nil where there is no shop.
+	WebBuyers func(ctx context.Context, farmID string) ([]WebBuy, error)
 }
 
 // New returns a Store using the real clock.

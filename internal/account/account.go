@@ -10,14 +10,12 @@ import (
 	"errors"
 	"net/mail"
 	"strings"
-	"sync"
 	"time"
-
-	"golang.org/x/crypto/bcrypt"
 
 	"github.com/madhuneash/farm-manager/internal/catalog"
 	"github.com/madhuneash/farm-manager/internal/farm"
 	"github.com/madhuneash/farm-manager/internal/geo"
+	"github.com/madhuneash/farm-manager/internal/password"
 )
 
 // SessionTTL is how long a sign-in lasts.
@@ -45,19 +43,8 @@ var (
 	ErrNoSession  = errors.New("not signed in")
 )
 
-var (
-	dummyOnce sync.Once
-	dummy     []byte
-)
-
-// dummyHash is a real bcrypt hash, so a login for an unknown email takes as long as a real check.
-func dummyHash() []byte {
-	dummyOnce.Do(func() { dummy, _ = bcrypt.GenerateFromPassword([]byte("not-a-real-password"), 12) })
-	return dummy
-}
-
-// Register creates a user. Passwords are hashed with bcrypt.
-func (s *Service) Register(ctx context.Context, email, name, password string) (User, error) {
+// Register creates a user. Passwords are hashed with Argon2id.
+func (s *Service) Register(ctx context.Context, email, name, pw string) (User, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	name = strings.TrimSpace(name)
 	if _, err := mail.ParseAddress(email); err != nil || !strings.Contains(email, "@") {
@@ -66,19 +53,19 @@ func (s *Service) Register(ctx context.Context, email, name, password string) (U
 	if name == "" {
 		return User{}, farm.Invalid("enter your name")
 	}
-	if len(password) < 8 {
+	if len(pw) < 8 {
 		return User{}, farm.Invalid("password must be at least 8 characters")
 	}
-	if len(password) > 72 {
+	if len(pw) > 72 {
 		return User{}, farm.Invalid("password must be 72 characters or fewer")
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), 12)
+	hash, err := password.Hash(pw)
 	if err != nil {
 		return User{}, err
 	}
 	u := User{ID: farm.NewID(), Email: email, Name: name}
 	_, err = s.DB.ExecContext(ctx, `INSERT INTO users(id,email,name,password_hash,created_at) VALUES (?,?,?,?,?)`,
-		u.ID, u.Email, u.Name, string(hash), s.Now().UTC().Format(time.RFC3339))
+		u.ID, u.Email, u.Name, hash, s.Now().UTC().Format(time.RFC3339))
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			return User{}, ErrEmailTaken
@@ -89,24 +76,44 @@ func (s *Service) Register(ctx context.Context, email, name, password string) (U
 }
 
 // Login checks a password and returns a new session token.
-func (s *Service) Login(ctx context.Context, email, password string) (User, string, error) {
+func (s *Service) Login(ctx context.Context, email, pw string) (User, string, error) {
 	var u User
 	var hash string
 	err := s.DB.QueryRowContext(ctx, `SELECT id,email,name,password_hash FROM users WHERE email=?`, strings.ToLower(strings.TrimSpace(email))).
 		Scan(&u.ID, &u.Email, &u.Name, &hash)
 	if errors.Is(err, sql.ErrNoRows) {
 		// Spend the same time as a real check so response time doesn't reveal which emails exist.
-		_ = bcrypt.CompareHashAndPassword(dummyHash(), []byte(password))
+		password.Pretend(pw)
 		return User{}, "", ErrBadLogin
 	}
 	if err != nil {
 		return User{}, "", err
 	}
-	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil {
+	ok, old := password.Check(hash, pw)
+	if !ok {
 		return User{}, "", ErrBadLogin
+	}
+	if old { // from before Argon2id: now is the only time it can be replaced
+		fresh, err := password.Hash(pw)
+		if err != nil {
+			return User{}, "", err
+		}
+		if _, err := s.DB.ExecContext(ctx, `UPDATE users SET password_hash=? WHERE id=? AND password_hash=?`, fresh, u.ID, hash); err != nil {
+			return User{}, "", err
+		}
 	}
 	token, err := s.newSession(ctx, u.ID)
 	return u, token, err
+}
+
+// CheckPassword asks a signed-in user for their password again, before something only they should see.
+func (s *Service) CheckPassword(ctx context.Context, userID, pw string) (bool, error) {
+	var hash string
+	if err := s.DB.QueryRowContext(ctx, `SELECT password_hash FROM users WHERE id=?`, userID).Scan(&hash); err != nil {
+		return false, err
+	}
+	ok, _ := password.Check(hash, pw)
+	return ok, nil
 }
 
 func hashToken(t string) string {

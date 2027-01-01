@@ -33,7 +33,7 @@ func TestPlantSalesAskTheAgent(t *testing.T) {
 	defer conn.Close()
 	farms := farm.New(conn)
 	ag, _ := agent.New(fake.URL, "")
-	s := &Server{Accounts: account.New(conn), Farms: farms, Shop: shop.New(farms), ShopLocal: true, Agent: ag}
+	s := &Server{Accounts: account.New(conn), Farms: farms, Shop: openShop(t, farms), ShopLocal: true, Agent: ag}
 	ts := httptest.NewServer(s.Handler())
 	defer ts.Close()
 	c := newClient(t, ts)
@@ -134,7 +134,7 @@ func TestShopRoles(t *testing.T) {
 	}
 	defer conn.Close()
 	farms := farm.New(conn)
-	s := &Server{Accounts: account.New(conn), Farms: farms, Shop: shop.New(farms), ShopLocal: true}
+	s := &Server{Accounts: account.New(conn), Farms: farms, Shop: openShop(t, farms), ShopLocal: true}
 	ts := httptest.NewServer(s.Handler())
 	defer ts.Close()
 	sign := func(email string) *client {
@@ -186,6 +186,30 @@ func TestShopRoles(t *testing.T) {
 	if !found {
 		t.Fatal("the stock change isn't in the activity log:", log)
 	}
+	// The key to customers' details: only the owner, and only with their password.
+	want(worker, "POST", "/recovery-key", map[string]any{"password": "longpassword"}, 403)
+	want(other, "POST", "/recovery-key", map[string]any{"password": "longpassword"}, 404)
+	want(owner, "POST", "/recovery-key", map[string]any{"password": "wrong-password"}, 400)
+	key := want(owner, "POST", "/recovery-key", map[string]any{"password": "longpassword"}, 200)["key"].(string)
+	if want(owner, "GET", "", nil, 200)["key_saved"] != false {
+		t.Fatal("seeing the key isn't saying it was written down")
+	}
+	want(owner, "POST", "/recovery-key/saved", map[string]any{}, 200)
+	if want(owner, "GET", "", nil, 200)["key_saved"] != true {
+		t.Fatal("not kept")
+	}
+	// On a computer without the key everything of the shop is closed until it is entered.
+	s.Shop = shop.New(farms)
+	if out := want(owner, "GET", "", nil, 200); out["locked"] != true || out["listings"] != nil {
+		t.Fatal(out)
+	}
+	want(worker, "POST", "/unlock", map[string]any{"key": key}, 403)
+	want(owner, "POST", "/unlock", map[string]any{"key": "AAAA-BBBB"}, 400)
+	want(owner, "POST", "/unlock", map[string]any{"key": key}, 200)
+	if out := want(owner, "GET", "", nil, 200); out["locked"] == true {
+		t.Fatal("still locked")
+	}
+
 	open := map[string]any{"name": "Shop", "open": true, "settings": map[string]any{}}
 	want(owner, "PUT", "/settings", open, 200)
 	s.ShopLocal = false

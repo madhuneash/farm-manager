@@ -88,7 +88,7 @@ func (s *Service) Weigh(ctx context.Context, sh Shop, userID, userName, id strin
 			body += "It weighed less than expected, so we'll refund " + farm.FormatMoney(o.Over, o.Currency) + ".\n"
 		}
 		body += "\nFollow your order: " + s.BaseURL + "/order/" + o.ID + "\n\n" + sh.Name
-		if err := s.email(ctx, tx, sh.FarmID, id, o.Email, "Order "+o.Number+": weighed", body, true); err != nil {
+		if err := s.email(ctx, tx, sh.FarmID, o.CustomerID, id, o.Email, "Order "+o.Number+": weighed", body, true); err != nil {
 			return err
 		}
 		return s.Farms.Audit(ctx, tx, sh.FarmID, userID, "shop.weigh", "shop_order", id, o.Number+": "+farm.FormatMoney(o.Total, o.Currency))

@@ -8,6 +8,7 @@ internal object WordsShop {
         "%d sold on the website, waiting for handover" to ("%d இணையதளத்தில் விற்றாயிற்று, இன்னும் ஒப்படைக்கவில்லை" to "%d वेबसाइट पर बिके, सौंपना बाकी है"),
         "%s kg sold on the website, waiting for handover" to ("%s கிலோ இணையதளத்தில் விற்றாயிற்று, இன்னும் ஒப்படைக்கவில்லை" to "%s किलो वेबसाइट पर बिका, सौंपना बाकी है"),
         "They leave the farm's count when the order is handed over." to ("ஆர்டரை ஒப்படைத்ததும் பண்ணையின் எண்ணிக்கையிலிருந்து குறையும்." to "ऑर्डर सौंपने पर ये फ़ार्म की गिनती से घटेंगे।"),
+        "Customers' details are locked. The farm's owner can enter the recovery key in Website shop on the laptop." to ("வாடிக்கையாளர் விவரங்கள் பூட்டப்பட்டுள்ளன. பண்ணை உரிமையாளர் மடிக்கணினியில் Website shop பக்கத்தில் மீட்புச் சாவியை உள்ளிடலாம்." to "ग्राहकों की जानकारी बंद है। फ़ार्म के मालिक लैपटॉप पर Website shop में रिकवरी की डाल सकते हैं।"),
         // live weight, purpose and age
         "For meat" to ("இறைச்சிக்கு" to "मांस के लिए"),
         "For breeding" to ("இனப்பெருக்கத்திற்கு" to "प्रजनन के लिए"),

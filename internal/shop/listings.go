@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -83,10 +84,11 @@ type Listing struct {
 	Held        int64    `json:"held"` // units in carts now
 	Why         string   `json:"why,omitempty"`
 	Photos      []string `json:"photos"`
-	Waiting     int      `json:"waiting"` // people who asked to be told
-	OnShow      bool     `json:"on_show"` // customers can see it
-	Icon        string   `json:"icon"`    // the sticker shown when there is no photo
-	OnFarm      int64    `json:"on_farm"` // the most the farm's records allow, in this listing's units
+	Credits     []string `json:"credits,omitempty"` // who made the openly licensed photos: the licence asks for it to be shown
+	Waiting     int      `json:"waiting"`           // people who asked to be told
+	OnShow      bool     `json:"on_show"`           // customers can see it
+	Icon        string   `json:"icon"`              // the sticker shown when there is no photo
+	OnFarm      int64    `json:"on_farm"`           // the most the farm's records allow, in this listing's units
 	UseBy       string   `json:"use_by,omitempty"`
 	Soon        int64    `json:"soon,omitempty"`
 	Expired     bool     `json:"expired,omitempty"`
@@ -198,15 +200,18 @@ func (s *Service) listings(ctx context.Context, q queryer, farmID, where string,
 		}
 	}
 	err = each(ctx, q, func(scan func(...any) error) error {
-		var id, photo string
-		if err := scan(&id, &photo); err != nil {
+		var id, photo, credit string
+		if err := scan(&id, &photo, &credit); err != nil {
 			return err
 		}
 		if l := at[id]; l != nil {
 			l.Photos = append(l.Photos, photo)
+			if credit != "" && !slices.Contains(l.Credits, credit) {
+				l.Credits = append(l.Credits, credit)
+			}
 		}
 		return nil
-	}, `SELECT p.listing_id,p.id FROM shop_photos p JOIN shop_listings l ON l.id=p.listing_id WHERE l.farm_id=? ORDER BY p.pos,p.created_at`, farmID)
+	}, `SELECT p.listing_id,p.id,p.credit FROM shop_photos p JOIN shop_listings l ON l.id=p.listing_id WHERE l.farm_id=? ORDER BY p.pos,p.created_at`, farmID)
 	if err != nil {
 		return nil, err
 	}

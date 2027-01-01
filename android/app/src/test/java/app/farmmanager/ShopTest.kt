@@ -103,4 +103,14 @@ class ShopTest {
         assertEquals("600", b.getJSONArray("zones").getJSONObject(0).getString("prefixes"))
         assertFalse(b.getJSONArray("slots").getJSONObject(0).has("dates"))
     }
+
+    @Test fun whatIsPastedIntoAMarket() {
+        assertEquals("Coconut oil\n\nPressed from copra.\nBrand: Generic\nPhoto: A Person, CC BY 4.0", marketText(" Coconut oil ", "Pressed from copra.\n", listOf("Brand" to "Generic", "Barcode number, if it has one" to ""), listOf("", "Photo: A Person, CC BY 4.0", "Photo: A Person, CC BY 4.0")))
+    }
+
+    @Test fun thePageAsksAgainOnlyWhileTheAgentWorks() {
+        fun page(photo: String, ask: Boolean) = org.json.JSONObject("""{"can_ask":$ask,"ideas":[],"products":[{"status":"done","posts":[],"photos":[{"status":"$photo"}]}]}""")
+        assertTrue(marketsBusy(page("looking", true)) && marketsBusy(page("", true)))
+        assertFalse(marketsBusy(page("done", true)) || marketsBusy(page("failed", true)) || marketsBusy(page("", false)))
+    }
 }

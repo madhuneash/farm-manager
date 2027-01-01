@@ -101,7 +101,7 @@ fun allPages(m: AppModel): List<Pair<String, List<Tool>>> = listOf(
     "Planning" to listOf(Tool("🗓️", "Coming up") { m.openTab(Tab.Planning) }, Tool("📐", "Plan a farm") { m.newPlan(); m.open(Page.Planner()) }, Tool("🐣", "Plan breeding") { m.open(Page.Breeding) },
         Tool("🔔", "Reminders") { m.open(Page.Reminders()) }) + tools(m, Improve.Weekly, Improve.SellTime),
     "Website shop" to listOfNotNull(Tool("🧺", "Products") { m.shop.view = "products"; m.openTab(Tab.Shop) }, Tool("📦", "Orders") { m.shop.view = "orders"; m.openTab(Tab.Shop) },
-        Tool("🤖", "Order agent") { m.shop.view = "log"; m.openTab(Tab.Shop) }, Tool("⚙️", "Shop setup") { m.shop.view = "setup"; m.openTab(Tab.Shop) }.takeIf { canSetUp(m) }),
+        Tool("🌐", "Sell elsewhere") { m.shop.view = "elsewhere"; m.openTab(Tab.Shop) }.takeIf { canSetUp(m) }, Tool("🤖", "Order agent") { m.shop.view = "log"; m.openTab(Tab.Shop) }, Tool("⚙️", "Shop setup") { m.shop.view = "setup"; m.openTab(Tab.Shop) }.takeIf { canSetUp(m) }),
     "Money and people" to listOfNotNull(Tool("💰", "Money") { m.open(Page.Money) }.takeIf { canSetUp(m) }) + tools(m, Improve.Earners, Improve.Prices, Improve.Orders, Improve.Workers),
     "Health and alerts" to AlertPart.entries.map { p -> Tool(p.icon, p.label) { m.open(Page.Alerts(p)) } } + Tool("🩺", "Ask for help") { m.open(Page.Help("", "", "")) } + Tool("💬", "Ask your farm") { m.open(Page.Ask) },
 )

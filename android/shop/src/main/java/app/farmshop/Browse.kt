@@ -120,6 +120,7 @@ fun ProductScreen(m: ShopModel, shop: Shop, slug: String) = Fetched("p/$slug", {
             if (photos.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 photos.forEachIndexed { i, id -> Photo(m, p, Modifier.size(64.dp).clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Show photo ${i + 1}") { shown = id }.then(if (id == shown) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small) else Modifier), id, 30.dp, "Photo ${i + 1}") }
             }
+            p.strings("credits").takeIf { it.isNotEmpty() }?.let { Text("Sample picture. " + it.joinToString(" · "), style = MaterialTheme.typography.bodySmall) }
         }
     }
     val words = @Composable {

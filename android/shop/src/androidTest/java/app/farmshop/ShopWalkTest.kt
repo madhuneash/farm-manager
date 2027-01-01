@@ -63,7 +63,9 @@ class ShopWalkTest {
     }
 
     private fun walk(name: String, wide: Int, high: Int, text: Float = 1f, night: Boolean = false) = on(name, wide, high, text, night) {
-        at("home"); boxes(); down("home", 2); boxes(); assertTrue("there are products to compare", seen.size > 1)
+        at("home"); boxes(); down("home", 2); boxes()
+        repeat(5) { if (seen.size < 2) { down("home further", 1); boxes() } } // one box can fill the screen when the text is huge
+        assertTrue("there are products to compare", seen.size > 1)
         // Something to be handed over by weight, something plain; and something sold out, if there is any.
         val some = m.products!!.filter { it.optInt("available") > 0 }
         val plain = some.filter { it.str("category") in listOf("eggs", "dairy") }.maxBy { it.optInt("available") }; val live = some.first { it.optLong("rate") > 0 && it.optLong("deposit") == 0L }
@@ -93,6 +95,9 @@ class ShopWalkTest {
         tap("See where these came from"); see("· order "); at("came from"); ui { m.back() }
         ui { m.back() }; see("Order "); at("orders")
         ui { m.tab(Page.Account) }; see("Sign out"); at("account")
+        // The saved addresses can be changed, and both ways of removing things ask first.
+        see("Saved details"); down("saved details", 5)
+        tap("Change"); see("Your details"); at("change details"); row("My billing address is the same").performClick(); row("Billing address"); at("change billing"); ui { m.back() }
         ui { m.go(Page.About) }; type("PIN code", "600001"); shut(); tap("Check"); at("about")
         ui { m.tab(Page.Ask) }; see("Hello!"); at("ask"); tap("Where is my order?"); wait { m.chat.size == 2 && !m.asking }; at("answer"); assertTrue(m.chat[1].text.isNotEmpty())
         ui { m.tab(Page.Account) }; tap("Sign out"); wait { m.me == null }; assertEquals("nothing said stays behind", 0, m.chat.size)
@@ -102,7 +107,7 @@ class ShopWalkTest {
     private val seen = mutableMapOf<Int, androidx.compose.ui.unit.IntSize>()
     private fun boxes() {
         val all = compose.onAllNodesWithTag("product").fetchSemanticsNodes()
-        all.forEach { seen[it.id] = it.size }
+        all.filter { it.layoutInfo.isPlaced }.forEach { seen[it.id] = it.size } // one made ready ahead has no size yet
         if (seen.values.distinct().size > 1) problems += "$name: boxes of different sizes ${seen.values.distinct()}"
         // Only what is on the screen: the grid also keeps boxes ready that it has not put anywhere yet.
         val on = all.filter { it.layoutInfo.isPlaced }.map { it.positionInRoot.x.toInt() to it.positionInRoot.y.toInt() }

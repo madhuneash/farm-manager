@@ -960,3 +960,29 @@ html.swiping .main { overflow-x: clip; }
 html.swiping .main * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; } /* blurring what moves costs frames */
 .main.swipe-picture { position: fixed; z-index: 5; margin: 0; padding: 0; overflow: visible; pointer-events: none; will-change: transform; }
 .still .card, .still .stagger > *, .still .wx-day, .still .irr-day, .swipe-picture * { animation: none !important; }
+
+/* Sell elsewhere */
+.market-list { margin: 10px 0; }
+.market-row { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); }
+.market-row > div { min-width: 0; overflow-wrap: anywhere; }
+.market-icon { font-size: 1.3rem; }
+.market-steps { padding-left: 20px; margin: 8px 0; }
+.market-steps li { margin: 8px 0; }
+.market-steps label { display: flex; gap: 10px; align-items: flex-start; }
+.market-steps input { flex: none; margin-top: 4px; }
+.idea { border-top: 1px solid var(--border); padding: 10px 0; }
+.idea summary { display: flex; justify-content: space-between; gap: 10px; align-items: center; cursor: pointer; list-style: none; }
+.idea summary::-webkit-details-marker { display: none; }
+.idea-name { min-width: 0; }
+.idea-marks { display: flex; gap: 6px; flex: none; }
+.mark { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--ok, #2e7d32); }
+.mark.check { border-color: var(--warn); border-style: dashed; }
+.mark.no { border-color: transparent; opacity: .35; filter: grayscale(1); }
+.market-photos { display: grid; gap: 14px; margin: 8px 0; }
+.market-photo { display: grid; grid-template-columns: 120px 1fr; gap: 12px; align-items: start; }
+.market-photo > div { min-width: 0; overflow-wrap: anywhere; }
+.market-photo img { width: 120px; height: 120px; object-fit: cover; border-radius: 12px; }
+.market-before, .market-open { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin: 10px 0; }
+.market-before figure, .market-open figure { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.market-before img, .market-open img { width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: 12px; background: rgba(128, 128, 128, .15); }
+@media (max-width: 480px) { .market-photo { grid-template-columns: 84px 1fr; } .market-photo img { width: 84px; height: 84px; } }

@@ -48,7 +48,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 .btn { border: 1px solid var(--edge); background: var(--card); border-radius: 12px; padding: 10px 16px; min-height: 44px; cursor: pointer; font-weight: 600; text-decoration: none; color: var(--ink); display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-align: center; }
 .btn:hover { border-color: var(--leaf-2); } .btn.go { background: var(--leaf); border-color: var(--leaf); color: #fff; } .btn.go:hover { background: var(--leaf-2); }
-.btn.bad { color: var(--bad); } .btn.wide { width: 100%; } .btn:disabled { opacity: .5; cursor: default; }
+.btn.bad { color: var(--bad); } .btn.danger { background: var(--bad); border-color: var(--bad); color: #fff; } .btn.wide { width: 100%; } .btn:disabled { opacity: .5; cursor: default; }
 input:not([type=checkbox], [type=radio]), select, textarea { border: 1px solid #b9c2b3; background: #fff; border-radius: 12px; padding: 10px 12px; min-height: 46px; width: 100%; }
 label { display: grid; gap: 4px; font-weight: 600; font-size: .92rem; } label > * { font-weight: 400; font-size: 1rem; }
 label.tick { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; } label.tick input { width: 22px; height: 22px; flex: none; margin: 1px 0 0; }

@@ -212,7 +212,10 @@ const orderCols = `o.id,o.farm_id,o.number,o.trace_code,o.customer_id,o.cart_id,
 
 // orders reads orders with their items; events too when full.
 func (s *Service) orders(ctx context.Context, q queryer, full bool, where string, args ...any) ([]*Order, error) {
-	list := []*Order{}
+	if s.Locked() {
+		return nil, ErrLocked
+	}
+	list, sealed := []*Order{}, [][2]string{}
 	err := each(ctx, q, func(scan func(...any) error) error {
 		o := &Order{Items: []OrderItem{}, Events: []Event{}, Notes: []string{}}
 		var addr, bill string
@@ -225,19 +228,22 @@ func (s *Service) orders(ctx context.Context, q queryer, full bool, where string
 			o.Over = max(0, min(o.Paid-o.overBack-o.Total, o.Paid-o.Refunded))
 		}
 		o.TrackURL = trackURL(o.Courier, o.Tracking)
-		list = append(list, o)
-		if bill != "" {
-			if err := json.Unmarshal([]byte(bill), &o.Billing); err != nil {
-				return err
-			}
-		}
-		return json.Unmarshal([]byte(addr), &o.Address)
+		list, sealed = append(list, o), append(sealed, [2]string{addr, bill})
+		return nil
 	}, `SELECT `+orderCols+` FROM shop_orders o WHERE `+where, args...)
 	if err != nil {
 		return nil, err
 	}
-	for _, o := range list {
-		err := each(ctx, q, func(scan func(...any) error) error {
+	ks := s.keyring(q)
+	for n, o := range list {
+		k, err := ks.of(ctx, o.CustomerID)
+		if err == nil {
+			err = openOrder(k, o, sealed[n][0], sealed[n][1])
+		}
+		if err != nil {
+			return nil, fmt.Errorf("order %s: %w", o.Number, err)
+		}
+		err = each(ctx, q, func(scan func(...any) error) error {
 			var i OrderItem
 			var origin string
 			if err := scan(&i.ID, &i.ListingID, &i.CartItemID, &i.Title, &i.Category, &i.UnitLabel, &i.Qty, &i.Price, &i.Deposit, &i.TaxBP, &i.HSN, &i.PreorderOn, &origin, &i.FarmOrderID, &i.Purpose, &i.Rate, &i.UnitG, &i.Weighed); err != nil {
@@ -638,8 +644,7 @@ func (s *Service) Checkout(ctx context.Context, sh Shop, c Customer, cartID stri
 		origins[i.Listing.ID] = string(raw)
 		o.DueNow += OrderItem{Price: i.Listing.Price, Deposit: i.Listing.DepositMinor, Qty: i.Qty}.dueNow()
 	}
-	addr, _ := json.Marshal(d.Address)
-	bill := d.billing()
+	rawAddr, _ := json.Marshal(d.Address)
 	err = s.tx(ctx, sh.FarmID, func(tx *sql.Tx) error {
 		var late, n int
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(expires_ms<=?),0) FROM shop_cart_items WHERE cart_id=?`, s.ms(), cartID).Scan(&n, &late); err != nil {
@@ -657,7 +662,7 @@ func (s *Service) Checkout(ctx context.Context, sh Shop, c Customer, cartID stri
 				return farm.Invalid("that time has just filled up: choose another")
 			}
 		}
-		if err := s.saveDetails(ctx, tx, c, d.Name, d.Email, d.Phone, d.Address, bill); err != nil {
+		if err := s.saveDetails(ctx, tx, c, d.Name, d.Email, d.Phone, d.Address, d.billing()); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE shop_orders SET status='cancelled', status_ms=? WHERE cart_id=? AND status='awaiting_payment'`, s.ms(), cartID); err != nil {
@@ -668,8 +673,16 @@ func (s *Service) Checkout(ctx context.Context, sh Shop, c Customer, cartID stri
 			return err
 		}
 		o.Number = "W" + itoa(no)
+		k, err := s.dataKey(ctx, tx, sh.FarmID, c.ID, true)
+		if err != nil {
+			return err
+		}
+		name, email, phone, addr, bill, note := d.Name, d.Email, d.Phone, string(rawAddr), d.billing(), clip(d.Note, 500)
+		if err := sealAll(k, "shop_orders", o.ID, "name", &name, "email", &email, "phone", &phone, "address", &addr, "billing", &bill, "note", &note); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO shop_orders(id,farm_id,number,trace_code,customer_id,cart_id,status,mode,name,email,phone,address,billing,slot_on,slot,note,currency,goods_minor,fee_minor,total_minor,due_now_minor,test,created_ms,status_ms)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, o.ID, sh.FarmID, o.Number, newToken()[:20], c.ID, cartID, o.Status, o.Mode, d.Name, d.Email, d.Phone, string(addr), bill, o.SlotOn, o.Slot, clip(d.Note, 500),
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, o.ID, sh.FarmID, o.Number, newToken()[:20], c.ID, cartID, o.Status, o.Mode, name, email, phone, addr, bill, o.SlotOn, o.Slot, note,
 			o.Currency, o.Goods, o.Fee, o.Total, o.DueNow, o.Test, s.ms(), s.ms()); err != nil {
 			return err
 		}
@@ -807,7 +820,7 @@ func (s *Service) Settle(ctx context.Context, provider string, p Paid) error {
 		if err := s.event(ctx, tx, orderID, "payment", "refund", "", why+". The full payment is being refunded."); err != nil {
 			return err
 		}
-		return s.email(ctx, tx, farmID, orderID, o.Email, "Your payment for order "+o.Number+" is being refunded", "Hello "+o.Name+",\n\nWe're sorry: "+strings.ToLower(why[:1])+why[1:]+
+		return s.email(ctx, tx, farmID, o.CustomerID, orderID, o.Email, "Your payment for order "+o.Number+" is being refunded", "Hello "+o.Name+",\n\nWe're sorry: "+strings.ToLower(why[:1])+why[1:]+
 			", so order "+o.Number+" can't go ahead.\n\nThe full "+farm.FormatMoney(p.Amount, o.Currency)+" is being sent back to the account you paid with. Banks usually take 5 to 7 working days.\n\n"+sh.Name, false)
 	})
 	if err != nil {
@@ -888,7 +901,7 @@ func (s *Service) confirm(ctx context.Context, tx *sql.Tx, sh Shop, paymentID, o
 		if unit == "each" {
 			unit = ""
 		}
-		if err := s.Farms.BookShopLine(ctx, tx, sh.FarmID, sh.OwnerID, sh.Currency, farm.ShopLine{OrderID: o.Items[n].FarmOrderID, PaymentID: farm.NewID(), Customer: o.Name, Phone: o.Phone, Item: i.Title,
+		if err := s.Farms.BookShopLine(ctx, tx, sh.FarmID, sh.OwnerID, sh.Currency, farm.ShopLine{OrderID: o.Items[n].FarmOrderID, PaymentID: farm.NewID(), Customer: shopBuyer(o.Number), Item: i.Title,
 			Notes: o.bookNote(), Category: c.Income, Qty: float64(i.Qty), Unit: unit, AmountMinor: i.line(), PaidMinor: pay, DueOn: due, LinkType: link, LinkID: linkID}); err != nil {
 			return err
 		}
@@ -898,7 +911,7 @@ func (s *Service) confirm(ctx context.Context, tx *sql.Tx, sh Shop, paymentID, o
 	}
 	if o.Fee > 0 {
 		o.FeeOrderID = farm.ShopOrderPrefix + farm.NewID()
-		if err := s.Farms.BookShopLine(ctx, tx, sh.FarmID, sh.OwnerID, sh.Currency, farm.ShopLine{OrderID: o.FeeOrderID, PaymentID: farm.NewID(), Customer: o.Name, Phone: o.Phone, Item: "Delivery",
+		if err := s.Farms.BookShopLine(ctx, tx, sh.FarmID, sh.OwnerID, sh.Currency, farm.ShopLine{OrderID: o.FeeOrderID, PaymentID: farm.NewID(), Customer: shopBuyer(o.Number), Item: "Delivery",
 			Notes: o.bookNote(), Category: "other", AmountMinor: o.Fee, PaidMinor: min(o.Fee, paid), DueOn: max(o.SlotOn, s.Farms.Today())}); err != nil {
 			return err
 		}
@@ -927,7 +940,7 @@ func (s *Service) confirm(ctx context.Context, tx *sql.Tx, sh Shop, paymentID, o
 	if err := s.setStatus(ctx, tx, o, "payment", "paid", ""); err != nil {
 		return err
 	}
-	return s.Farms.Audit(ctx, tx, sh.FarmID, farm.ActorShop, "shop.order", "shop_order", o.ID, o.Number+": "+farm.FormatMoney(o.Total, o.Currency)+", "+o.Name)
+	return s.Farms.Audit(ctx, tx, sh.FarmID, farm.ActorShop, "shop.order", "shop_order", o.ID, o.Number+": "+farm.FormatMoney(o.Total, o.Currency))
 }
 
 func moneyLink(p *Pool) (string, string) {
@@ -1015,7 +1028,7 @@ func (s *Service) setStatus(ctx context.Context, tx *sql.Tx, o *Order, actor, st
 		body += "\nFrom the farm: " + o.say + "\n"
 	}
 	body += "\nFollow your order: " + s.BaseURL + "/order/" + o.ID + "\n\n" + sh
-	return s.email(ctx, tx, o.FarmID, o.ID, o.Email, "Order "+o.Number+": "+strings.ToLower(o.StatusLabel), body, status == "paid")
+	return s.email(ctx, tx, o.FarmID, o.CustomerID, o.ID, o.Email, "Order "+o.Number+": "+strings.ToLower(o.StatusLabel), body, status == "paid")
 }
 
 func (s *Service) shopName(ctx context.Context, q queryer, farmID string) (string, error) {
@@ -1306,7 +1319,7 @@ func (s *Service) Refund(ctx context.Context, sh Shop, userID, userName, id stri
 					return err
 				}
 			}
-		} else if err := s.email(ctx, tx, sh.FarmID, id, o.Email, "A refund for order "+o.Number, "Hello "+o.Name+",\n\nWe've refunded "+farm.FormatMoney(amount, o.Currency)+" of order "+o.Number+": "+reason+".\n\nBanks usually take 5 to 7 working days.\n\n"+sh.Name, false); err != nil {
+		} else if err := s.email(ctx, tx, sh.FarmID, o.CustomerID, id, o.Email, "A refund for order "+o.Number, "Hello "+o.Name+",\n\nWe've refunded "+farm.FormatMoney(amount, o.Currency)+" of order "+o.Number+": "+reason+".\n\nBanks usually take 5 to 7 working days.\n\n"+sh.Name, false); err != nil {
 			return err
 		}
 		return s.Farms.Audit(ctx, tx, sh.FarmID, userID, "shop.refund", "shop_order", id, o.Number+": "+farm.FormatMoney(amount, o.Currency)+", "+reason)

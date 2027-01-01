@@ -8,8 +8,8 @@ a public issue. Say what you did and what happened, with made-up data. Only the 
 ## Where your data is
 
 On your own computer, in one SQLite file, and on your phone, inside the app. There is no server of ours, no analytics and no ads.
-The database file itself isn't encrypted: anyone who can open your Windows or phone account can read it, so use a screen lock and
-disk encryption.
+The farm's records in it aren't encrypted: anyone who can open your Windows or phone account can read them, so use a screen lock and
+disk encryption. The website shop's customer details are: see [Customers' details](docs/SHOP.md#customers-details).
 
 ## What leaves your computer
 
@@ -31,7 +31,9 @@ With a local model, the AI's part stays on your computer except its web searches
   no HTTPS built in, so don't put it on the internet without a proxy that adds it, and turn on `-secure-cookies` there.
 - **Phone link.** TLS 1.3 with the laptop's certificate pinned by a fingerprint you compare. The pairing code works once, for
   10 minutes, with 5 tries. It answers only home-network and Tailscale addresses.
-- **Accounts.** Passwords are hashed with bcrypt, and sign-in attempts are limited. Owners, managers and workers see different things.
+- **Accounts.** Passwords are hashed with Argon2id (64 MiB, 3 passes), and sign-in attempts are limited. Owners, managers and workers see different things.
+- **The shop's customers.** Names, emails, phone numbers and addresses are encrypted with AES-256-GCM, with a key for each customer. The
+  master key is kept outside the database and locked to your Windows account (elsewhere, by file permissions). A recovery key opens them on another computer.
 - **Web pages.** A strict Content Security Policy, a header check on every change, and text that is never inserted as HTML.
 - **AI answers are untrusted input.** They are cut to size and checked field by field. Links they give are opened only at public
   addresses, never at `localhost`, your home network or your Tailscale devices.

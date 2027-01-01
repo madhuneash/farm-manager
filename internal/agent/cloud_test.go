@@ -71,6 +71,15 @@ func TestEveryCloudDoesEveryJob(t *testing.T) {
 		{"free help", true, false, func(c *Client) error { _, err := c.Benefits(ctx, WatchRequest{}); return err }},
 		{"crop details", true, false, func(c *Client) error { _, err := c.Crop(ctx, CropRequest{Name: "teak"}); return err }},
 		{"produce", true, false, func(c *Client) error { _, err := c.Produce(ctx, ProduceRequest{Name: "coconut"}); return err }},
+		{"where to sell", true, false, func(c *Client) error { _, err := c.MarketCheck(ctx, MarketCheckRequest{Name: "copra"}); return err }},
+		{"product photo", true, true, func(c *Client) error {
+			_, err := c.PhotoCheck(ctx, PhotoCheckRequest{Title: "copra", MediaType: "image/jpeg", Base64: photo})
+			return err
+		}},
+		{"words", false, false, func(c *Client) error {
+			_, err := c.Words(ctx, WordsRequest{Market: "amazon", Title: "Copra", TitleMax: 9, BodyMax: 9})
+			return err
+		}},
 		{"feed prices", true, false, func(c *Client) error { _, err := c.FeedPrices(ctx, FeedRequest{}); return err }},
 		{"market prices", true, false, func(c *Client) error {
 			_, err := c.MarketPrices(ctx, MarketRequest{Items: []MarketThing{{ID: "egg", Name: "Egg", Unit: "egg"}}})

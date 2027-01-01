@@ -66,6 +66,18 @@ class WordsTest {
         }
     }
 
+    /** The online markets' rules, needs and steps come from the engine too. */
+    @Test fun marketRulesAreTranslated() {
+        val src = File("../../internal/markets/markets.go").readText()
+        val said = Regex(""""([A-Z][^"]*(?: [^"]+)+)"""").findAll(src.substringAfter("var All = ").substringBefore("// Get finds") + src.substringAfter("const unclear = ").substringBefore("func rank")).map { it.groupValues[1] }
+            .filter { it != "Facebook Marketplace" }.toList() + marketDetails.values.flatten().map { it.second }
+        assertTrue("found the rules", said.size > 80)
+        for (lang in listOf("ta", "hi")) {
+            L.lang = lang
+            assertEquals("still in English in $lang", emptyList<String>(), said.filter { t(it) == it }.distinct().sorted())
+        }
+    }
+
     /** Menu entries, form questions and money categories reach t() from lists, so the first test can't see them. */
     @Test fun formsAreTranslated() {
         val questions = Quick.entries.flatMap { q -> listOf(true, false).flatMap { g -> asks(q, g, false) + asks(q, g, true) } }

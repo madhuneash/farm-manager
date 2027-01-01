@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- **Sell elsewhere:** a new tab under Website shop, on the web and the phone, for Amazon, IndiaMART, Facebook Marketplace and Instagram. Every
+  product and everything a crop can give shows which of them takes it, why, and the rule. Each market has numbered steps for opening an account.
+  The title, description and details are prepared, by the agent if you like, then copied with one press and the market opened. On the phone,
+  Instagram opens with the photo ready. You always press Post yourself.
+- **Product photos are checked:** the agent says what a photo shows and whether it is the product. A wrong one can't be used. A photo can be made
+  square, brightened and given a plain white background, always shown before and after. Common products can use an openly licensed picture,
+  with its maker's name.
+- **A key for cutting out photos** can be added on the phone, under Settings, or on the laptop: your own Gemini or OpenAI key, used only when you press
+  the paid button, with a monthly limit. Your local AI keeps doing everything else.
+- **Oil, copra, jaggery, flour and other dry goods** have their own keeping times. Coconut oil was treated as a fresh vegetable.
+- **Shop customers' details are encrypted:** names, emails, phone numbers and addresses, also in orders and emails, each customer with a key of
+  their own. Existing records are converted at the first start. Write down the **recovery key** under Website shop, Setup: it is needed on a new computer.
+- **Passwords use Argon2id,** for the farm and the shop. Older ones move over at the next sign-in.
+- **Your account in the shop and its app (1.1.0):** saved delivery and billing addresses can be seen, changed and removed, and customers can
+  delete their account.
+- **After 3 years** finished orders and their emails move to an encrypted archive file and leave the database.
+- **Orders and dues, Buyers and Money** show the website order number instead of the customer's name and address.
 - **A work log for every animal, flock and house plant:** it takes the place of History and is split like a plot's. Animals and flocks have
   Feed, Vaccination, Disease and Labour, then Milk, Eggs, Medicine, Weight, Vet visits, Cleaning, Breeding and Changes as they are used.
   House plants have Watering, Fertilizer, Labour and Harvest, then Repotting, Pruning and Pest spraying. Each tab has its own button to

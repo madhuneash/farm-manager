@@ -30,6 +30,7 @@ import (
 	"github.com/madhuneash/farm-manager/internal/db"
 	"github.com/madhuneash/farm-manager/internal/farm"
 	"github.com/madhuneash/farm-manager/internal/shop"
+	"github.com/madhuneash/farm-manager/internal/vault"
 	"github.com/madhuneash/farm-manager/internal/weather"
 )
 
@@ -45,6 +46,10 @@ const (
 
 // Host serves the demo.
 type Host struct {
+	keyOnce sync.Once
+	key     *vault.Vault
+	keyErr  error
+
 	Pages, ShopPages fs.FS
 	Base             string // the public address, https://demo.example.com
 	Dir              string // where the visitors' databases go
@@ -242,6 +247,14 @@ func (h *Host) build(file string) (*room, error) {
 	farms := farm.New(conn)
 	farms.Weather = &weather.Client{Made: h.sky}
 	s := shop.New(farms)
+	h.keyOnce.Do(func() { h.key, h.keyErr = vault.New() }) // one for every copy, as they start from the same made-up orders; never stored
+	if err = h.keyErr; err == nil {
+		err = s.UseVault(context.Background(), h.key)
+	}
+	if err != nil {
+		conn.Close()
+		return nil, err
+	}
 	s.Log, s.BaseURL = quiet, h.Base+"/shop"
 	acc := account.New(conn)
 	srv := &api.Server{Accounts: acc, Farms: farms, SecureCookies: h.secure(), Log: quiet, SingleUser: true,

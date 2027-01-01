@@ -285,7 +285,7 @@ func TestAccounts(t *testing.T) {
 	r.must(r.s.AskReset(r.ctx, r.sh, "nobody@example.com")) // says nothing
 	r.must(r.s.AskReset(r.ctx, r.sh, "meena@example.com"))
 	var body string
-	r.must(r.s.DB.QueryRow(`SELECT body FROM shop_emails`).Scan(&body))
+	body = r.mails()[0].Body
 	link := strings.Fields(body[strings.Index(body, "/reset?t=")+9:])[0]
 	_, err = r.s.Reset(r.ctx, link, "test-password-3")
 	r.must(err)

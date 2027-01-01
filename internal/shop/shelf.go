@@ -59,6 +59,8 @@ var madeShelf = []struct {
 	{"ghee", Shelf{365, room, ""}}, {"paneer", Shelf{7, fridge, ""}}, {"buttermilk", Shelf{3, fridge, ""}}, {"curd|dahi|yogurt|yoghurt", Shelf{5, fridge, ""}},
 	{"butter", Shelf{30, fridge, ""}}, {"cheese", Shelf{30, fridge, ""}}, {"pickle|jam", Shelf{180, room, ""}}, {"honey", Shelf{730, room, ""}},
 	{"dried|powder", Shelf{180, dry, ""}},
+	{"oil cake", Shelf{120, dry, ""}}, {" oil", Shelf{270, room, ""}}, {"copra|jaggery", Shelf{120, dry, ""}}, {"flour|atta|chips|roasted", Shelf{90, dry, ""}}, {"kernel|dry |groundnut|peanut", Shelf{180, dry, ""}},
+	{"rice|dal|millet|grain|pulse", Shelf{180, dry, ""}},
 }
 
 var categoryShelf = map[string]Shelf{

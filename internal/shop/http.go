@@ -152,7 +152,7 @@ func (h *Web) Handler() http.Handler {
 	on := func(pattern string, fn func(call) (any, error)) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			sh, err := h.S.Current(r.Context())
-			if errors.Is(err, farm.ErrNotFound) {
+			if errors.Is(err, farm.ErrNotFound) || err == nil && h.S.Locked() {
 				send(w, 503, map[string]any{"error": "The shop is closed at the moment", "code": "closed"})
 				return
 			}
@@ -380,6 +380,45 @@ func (h *Web) Handler() http.Handler {
 		h.cookie(c.w, cartCookie, "", 0) // the cart is in their account; the next person here starts afresh
 		return ok, err
 	})
+	// Their own details.
+	own := func(what string, fn func(c call, me Customer) error) func(call) (any, error) {
+		return func(c call) (any, error) {
+			me, err := h.me(c)
+			if err != nil {
+				return nil, err
+			}
+			if err := slow(c, what, 20, 10*time.Minute); err != nil {
+				return nil, err
+			}
+			if err := fn(c, me); err != nil {
+				return nil, err
+			}
+			if me, err = h.me(c); errors.Is(err, ErrSignIn) {
+				return map[string]any{"customer": nil}, nil
+			}
+			return map[string]any{"customer": me}, err
+		}
+	}
+	on("PUT /api/me/details", own("details", func(c call, me Customer) error {
+		var in MyDetails
+		if err := read(c, &in); err != nil {
+			return err
+		}
+		return h.S.SaveMine(c.r.Context(), c.sh, me, in)
+	}))
+	on("DELETE /api/me/details", own("details", func(c call, me Customer) error { return h.S.ForgetDetails(c.r.Context(), me) }))
+	on("POST /api/me/delete", own("delete", func(c call, me Customer) error {
+		var in creds
+		if err := read(c, &in); err != nil {
+			return err
+		}
+		if err := h.S.DeleteAccount(c.r.Context(), c.sh, me, in.Password); err != nil {
+			return err
+		}
+		h.cookie(c.w, sessionCookie, "", 0)
+		h.cookie(c.w, cartCookie, "", 0)
+		return nil
+	}))
 	mux.HandleFunc("GET /auth/{provider}", h.oauthBegin)
 	mux.HandleFunc("GET /auth/{provider}/callback", h.oauthEnd)
 
@@ -682,6 +721,7 @@ type Product struct {
 	Reserved    bool       `json:"reserved"`
 	Awaiting    int64      `json:"awaiting_payment"` // only when none is left
 	Photos      []string   `json:"photos"`
+	Credits     []string   `json:"credits,omitempty"`
 	Icon        string     `json:"icon"`             // the sticker shown when there is no photo
 	UseBy       string     `json:"use_by,omitempty"` // best before, of the oldest in stock
 	Facts       []Fact     `json:"facts,omitempty"`
@@ -690,7 +730,7 @@ type Product struct {
 
 func asProduct(l *Listing) Product {
 	p := Product{ID: l.ID, Slug: l.Slug, Title: l.Title, Description: l.Description, Care: l.Care, Category: l.Category, UnitLabel: l.UnitLabel, Price: l.Price, Rate: l.Rate, UnitG: l.UnitG, Purpose: l.Purpose, Stage: l.StageName, GrowOut: l.Purpose == "" && (l.Stage == "baby" || l.Stage == "young"), Deposit: l.DepositMinor,
-		MaxPerCart: l.MaxPerCart, PreorderOn: l.PreorderOn, Available: l.Available, Reserved: l.ReservedNote != "", Photos: l.Photos, Icon: l.Icon, UseBy: l.UseBy}
+		MaxPerCart: l.MaxPerCart, PreorderOn: l.PreorderOn, Available: l.Available, Reserved: l.ReservedNote != "", Photos: l.Photos, Credits: l.Credits, Icon: l.Icon, UseBy: l.UseBy}
 	return p
 }
 

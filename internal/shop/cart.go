@@ -327,10 +327,14 @@ func cleanEmail(v string) (string, error) {
 
 // Wait asks for one email when a sold-out product is back. Asking twice is the same as asking once.
 func (s *Service) Wait(ctx context.Context, sh Shop, listingID, email string) error {
-	email, err := cleanEmail(email)
+	v, err := s.open()
 	if err != nil {
 		return err
 	}
+	if email, err = cleanEmail(email); err != nil {
+		return err
+	}
+	find := v.Find(sh.FarmID, email)
 	l, err := s.Listing(ctx, sh, listingID)
 	if err != nil {
 		return err
@@ -341,9 +345,19 @@ func (s *Service) Wait(ctx context.Context, sh Shop, listingID, email string) er
 	if l.Available > 0 {
 		return farm.Invalid("good news: it is in stock now")
 	}
-	_, err = s.DB.ExecContext(ctx, `INSERT INTO shop_waitlist(id,listing_id,email,token,created_ms) VALUES (?,?,?,?,?)
-		ON CONFLICT(listing_id,email) DO UPDATE SET notified_ms=NULL, created_ms=excluded.created_ms WHERE notified_ms IS NOT NULL`, farm.NewID(), l.ID, email, newToken(), s.ms())
-	return err
+	return s.Farms.Tx(ctx, func(tx *sql.Tx) error {
+		k, err := s.dataKey(ctx, tx, sh.FarmID, farmOwner(sh.FarmID), true)
+		if err != nil {
+			return err
+		}
+		id := farm.NewID()
+		if err := sealAll(k, "shop_waitlist", id, "email", &email); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO shop_waitlist(id,listing_id,email,email_find,token,created_ms) VALUES (?,?,?,?,?,?)
+			ON CONFLICT(listing_id,email_find) WHERE email_find<>'' DO UPDATE SET notified_ms=NULL, created_ms=excluded.created_ms WHERE notified_ms IS NOT NULL`, id, l.ID, email, find, newToken(), s.ms())
+		return err
+	})
 }
 
 // Unwait is the unsubscribe link.
@@ -362,24 +376,32 @@ func (s *Service) tellWaiting(ctx context.Context, tx *sql.Tx, farmID string) er
 	if err != nil {
 		return err
 	}
+	ks := s.keyring(tx)
 	for _, l := range list {
 		if l.Available <= 0 {
 			continue
 		}
-		type who struct{ id, email, token string }
+		type who struct{ id, email, token, customer string }
 		var all []who
 		if err := each(ctx, tx, func(scan func(...any) error) error {
 			var w who
-			err := scan(&w.id, &w.email, &w.token)
+			err := scan(&w.id, &w.email, &w.token, &w.customer)
 			all = append(all, w)
 			return err
-		}, `SELECT id,email,token FROM shop_waitlist WHERE listing_id=? AND notified_ms IS NULL`, l.ID); err != nil {
+		}, `SELECT w.id,w.email,w.token,COALESCE((SELECT c.id FROM shop_customers c WHERE c.farm_id=?2 AND c.email_find=w.email_find AND c.email_find<>''),'') FROM shop_waitlist w WHERE w.listing_id=?1 AND w.notified_ms IS NULL`, l.ID, farmID); err != nil {
 			return err
 		}
 		for _, w := range all {
+			k, err := ks.of(ctx, farmOwner(farmID))
+			if err == nil {
+				err = openAll(k, "shop_waitlist", w.id, "email", &w.email)
+			}
+			if err != nil {
+				return err
+			}
 			body := l.Title + " is back in stock.\n\nSee it here: " + s.BaseURL + "/p/" + l.Slug +
 				"\n\nIt isn't held for you, so it may sell again soon. Putting it in your cart keeps it for 20 minutes.\n\nStop these emails: " + s.BaseURL + "/unsubscribe?t=" + url.QueryEscape(w.token)
-			if err := s.email(ctx, tx, farmID, "", w.email, l.Title+" is back in stock", body, false); err != nil {
+			if err := s.email(ctx, tx, farmID, w.customer, "", w.email, l.Title+" is back in stock", body, false); err != nil {
 				return err
 			}
 			if _, err := tx.ExecContext(ctx, `UPDATE shop_waitlist SET notified_ms=? WHERE id=?`, s.ms(), w.id); err != nil {
@@ -390,9 +412,18 @@ func (s *Service) tellWaiting(ctx context.Context, tx *sql.Tx, farmID string) er
 	return nil
 }
 
-// email puts a message in the outbox, together with the change it tells of.
-func (s *Service) email(ctx context.Context, tx *sql.Tx, farmID, orderID, to, subject, body string, invoice bool) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO shop_emails(id,farm_id,order_id,recipient,subject,body,invoice,created_ms) VALUES (?,?,?,?,?,?,?,?)`,
-		farm.NewID(), farmID, orderID, to, subject, body, invoice, s.ms())
+// email puts a message in the outbox, encrypted, together with the change it tells of. customerID is empty for someone
+// without an account.
+func (s *Service) email(ctx context.Context, tx *sql.Tx, farmID, customerID, orderID, to, subject, body string, invoice bool) error {
+	k, err := s.dataKey(ctx, tx, farmID, mailOwner(farmID, customerID), true)
+	if err != nil {
+		return err
+	}
+	id := farm.NewID()
+	if err := sealAll(k, "shop_emails", id, "recipient", &to, "body", &body); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO shop_emails(id,farm_id,customer_id,order_id,recipient,subject,body,invoice,created_ms) VALUES (?,?,?,?,?,?,?,?,?)`,
+		id, farmID, customerID, orderID, to, subject, body, invoice, s.ms())
 	return err
 }

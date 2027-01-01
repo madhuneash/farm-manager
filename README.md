@@ -23,7 +23,7 @@ Tamil and Hindi.
 | **Quick entries** | Say or type "Picked 120 coconuts today", in English, Tamil or Hindi, and check it before it saves. 29 kinds of entry |
 | **Decisions** | Early warnings, what earns most, best time to sell, feed that is about to run out, a weekly report |
 | **Planning** | Draw your land in any shape and get sheds to scale, in 3D. Say how many animals you want to sell and get the parents, eggs, feed and room you need |
-| **Website shop** | Sell what the farm has logged, with carts held for 20 minutes, delivery, courier tracking and address labels. Customers use the website or their own Android app |
+| **Website shop** | Sell what the farm has logged, with carts held for 20 minutes, delivery, courier tracking and address labels. Customers use the website or their own Android app. Listings for Amazon, IndiaMART, Facebook Marketplace and Instagram are prepared for you to post |
 | **AI, optional** | Photo questions about sick animals and crops, outbreak and scheme watch, prices near you, and tools for your own assistant |
 
 ## Download

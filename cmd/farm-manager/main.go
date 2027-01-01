@@ -26,9 +26,11 @@ import (
 	"github.com/madhuneash/farm-manager/internal/db"
 	"github.com/madhuneash/farm-manager/internal/farm"
 	"github.com/madhuneash/farm-manager/internal/farmsync"
+	"github.com/madhuneash/farm-manager/internal/pictures"
 	"github.com/madhuneash/farm-manager/internal/places"
 	"github.com/madhuneash/farm-manager/internal/plantnet"
 	"github.com/madhuneash/farm-manager/internal/recognise"
+	"github.com/madhuneash/farm-manager/internal/shop"
 	"github.com/madhuneash/farm-manager/internal/weather"
 	"github.com/madhuneash/farm-manager/web"
 )
@@ -73,6 +75,7 @@ func main() {
 	deviceName := flag.String("device-name", "Phone", "phone mode: the name the laptop shows for this phone")
 	demoMode := flag.Bool("demo", os.Getenv("FARM_DEMO") == "1", "run a public showcase: every visitor gets a throwaway copy of a made-up farm (see docs/DEMO.md)")
 	flag.Bool("desktop", false, "run as an installed app: data in the user's own folder, this computer only, opens the browser")
+	readArchive := flag.String("read-shop-archive", "", "print an archive file of old shop orders and emails as readable text, and stop")
 	flag.Bool("stop", false, "stop the copy that -desktop started")
 	showVersion := flag.Bool("version", false, "print the version")
 	flag.Parse()
@@ -108,6 +111,19 @@ func main() {
 		os.Exit(1)
 	}
 	defer conn.Close()
+
+	if *readArchive != "" {
+		s := shop.New(farm.New(conn))
+		err := s.OpenVault(context.Background(), filepath.Join(filepath.Dir(*dbPath), "shop-key.json"), readSecret("FARM_SHOP_KEY"))
+		if err == nil {
+			err = s.PrintArchive(context.Background(), *readArchive, os.Stdout)
+		}
+		if err != nil {
+			log.Error("read the archive", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	static := web.Files()
 	if *devWeb != "" {
@@ -181,6 +197,12 @@ func main() {
 			log.Info("photo recogniser enabled")
 		}
 	}
+	var cutter *recognise.Cutter
+	if python := os.Getenv("FARM_RECOGNISER_PYTHON"); python != "" {
+		if cutter, err = recognise.NewCutter(python, besideProgram("recogniser", "cutout.py"), filepath.Join(filepath.Dir(*dbPath), "recogniser", "cutout", "model.onnx")); err != nil {
+			log.Info("products aren't cut out on this computer", "why", err)
+		}
+	}
 	var mapsShops *places.Client
 	if key := readSecret("FARM_GOOGLE_MAPS_KEY"); key != "" {
 		// A Google Maps key: feed shops near the farm with their ratings, for the page and the price check.
@@ -252,8 +274,30 @@ func main() {
 		}
 	}
 	stop := make(chan os.Signal, 1)
+	srv.Pictures = pictures.NewFinder()
+	if cutter != nil {
+		srv.Cutter = cutter
+	}
+	if key := readSecret("FARM_PICTURE_KEY"); key != "" {
+		// Beside the farm's own AI, and only for cutting products out when the farmer presses the paid button.
+		limit, err := strconv.Atoi(envOr("FARM_PICTURE_MONTHLY_LIMIT", "50"))
+		if err != nil {
+			log.Error("FARM_PICTURE_MONTHLY_LIMIT must be a number")
+			os.Exit(1)
+		}
+		if srv.Artist, err = agent.NewCloud(agent.CloudConfig{Provider: envOr("FARM_PICTURE_PROVIDER", "gemini"), Key: key, Timeout: 3 * time.Minute, UsageFile: filepath.Join(filepath.Dir(*dbPath), "picture-usage.json"), Limit: limit}); err != nil {
+			log.Error("the cloud AI for pictures", "err", err)
+			os.Exit(1)
+		}
+		if !srv.Artist.CanCutOut() {
+			log.Error("FARM_PICTURE_PROVIDER must be openai or gemini: this one can't edit pictures")
+			os.Exit(1)
+		}
+		log.Info("cutting products out with a cloud AI enabled", "service", srv.Artist.Cloud())
+	}
 	handler := srv.Handler()
 	if !*phoneMode { // the phone gets what the laptop found by sync
+		go srv.KeepProductsChecked(ctx)
 		go srv.KeepCropsLookedUp(ctx) // after Handler, which makes the queue for agent calls
 	}
 	if desktop {

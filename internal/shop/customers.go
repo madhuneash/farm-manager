@@ -13,9 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"golang.org/x/crypto/bcrypt"
-
 	"github.com/madhuneash/farm-manager/internal/farm"
+	"github.com/madhuneash/farm-manager/internal/password"
 )
 
 const (
@@ -32,14 +31,15 @@ var (
 
 // Customer is someone who shops on the website. They have no access to the farm.
 type Customer struct {
-	ID       string   `json:"id"`
-	FarmID   string   `json:"-"`
-	Email    string   `json:"email"`
-	Name     string   `json:"name"`
-	Phone    string   `json:"phone"`
-	Address  *Address `json:"address"`
-	Billing  *Address `json:"billing"` // null: the same
-	verified bool
+	ID          string   `json:"id"`
+	FarmID      string   `json:"-"`
+	Email       string   `json:"email"`
+	Name        string   `json:"name"`
+	Phone       string   `json:"phone"`
+	Address     *Address `json:"address"`
+	Billing     *Address `json:"billing"` // null: the same
+	HasPassword bool     `json:"has_password"`
+	verified    bool
 }
 
 // Address is where an order goes, and what its invoice shows.
@@ -64,10 +64,24 @@ func (s *Service) customer(ctx context.Context, q queryer, where string, args ..
 	if errors.Is(err, sql.ErrNoRows) {
 		err = farm.ErrNotFound
 	}
+	if err != nil {
+		return c, pw, err
+	}
+	k, err := s.dataKey(ctx, q, c.FarmID, c.ID, false)
+	if err == nil {
+		err = openAll(k, "shop_customers", c.ID, "email", &c.Email, "name", &c.Name, "phone", &c.Phone)
+	}
+	if err == nil {
+		err = openAll(k, "shop_addresses", c.ID, addressParts(&a, &bill)...)
+	}
+	if err != nil {
+		return c, pw, err
+	}
+	c.HasPassword = pw != ""
 	if a.Line1 != "" {
 		c.Address = &a
 	}
-	if err == nil && bill != "" {
+	if bill != "" {
 		err = json.Unmarshal([]byte(bill), &c.Billing)
 	}
 	return c, pw, err
@@ -80,25 +94,30 @@ func hashPassword(pw string) (string, error) {
 	if len(pw) > 72 {
 		return "", farm.Invalid("the password must be 72 characters or fewer")
 	}
-	h, err := bcrypt.GenerateFromPassword([]byte(pw), 12)
-	return string(h), err
+	return password.Hash(pw)
 }
 
 // Register makes an account with a password.
-func (s *Service) Register(ctx context.Context, farmID, email, name, password string) (Customer, error) {
-	email, err := cleanEmail(email)
+func (s *Service) Register(ctx context.Context, farmID, email, name, pw string) (Customer, error) {
+	v, err := s.open()
+	if err != nil {
+		return Customer{}, err
+	}
+	email, err = cleanEmail(email)
 	if err != nil {
 		return Customer{}, err
 	}
 	if name = clip(name, 80); name == "" {
 		return Customer{}, farm.Invalid("enter your name")
 	}
-	h, err := hashPassword(password)
+	h, err := hashPassword(pw)
 	if err != nil {
 		return Customer{}, err
 	}
 	id := farm.NewID()
-	_, err = s.DB.ExecContext(ctx, `INSERT INTO shop_customers(id,farm_id,email,name,password_hash,created_at) VALUES (?,?,?,?,?,?)`, id, farmID, email, name, h, s.Now().UTC().Format(time.RFC3339))
+	err = s.Farms.Tx(ctx, func(tx *sql.Tx) error {
+		return s.addCustomer(ctx, tx, farmID, id, v.Find(farmID, email), email, name, h, false)
+	})
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			err = ErrTaken
@@ -109,20 +128,55 @@ func (s *Service) Register(ctx context.Context, farmID, email, name, password st
 	return c, err
 }
 
-var noSuchUser, _ = bcrypt.GenerateFromPassword([]byte("not-a-real-password"), 12)
+// addCustomer writes a new customer, encrypted with a key of their own.
+func (s *Service) addCustomer(ctx context.Context, tx *sql.Tx, farmID, id, find, email, name, pwHash string, verified bool) error {
+	k, err := s.dataKey(ctx, tx, farmID, id, true)
+	if err != nil {
+		return err
+	}
+	if err := sealAll(k, "shop_customers", id, "email", &email, "name", &name); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO shop_customers(id,farm_id,email,email_find,email_verified,name,password_hash,created_at) VALUES (?,?,?,?,?,?,?,?)`,
+		id, farmID, email, find, verified, name, pwHash, s.Now().UTC().Format(time.RFC3339))
+	return err
+}
+
+// byEmail finds a customer by the fingerprint of their email.
+func (s *Service) byEmail(ctx context.Context, q queryer, farmID, email string) (Customer, string, error) {
+	v, err := s.open()
+	if err != nil {
+		return Customer{}, "", err
+	}
+	find := v.Find(farmID, strings.TrimSpace(email))
+	if find == "" {
+		return Customer{}, "", farm.ErrNotFound
+	}
+	return s.customer(ctx, q, `c.farm_id=? AND c.email_find=?`, farmID, find)
+}
 
 // Login checks a password.
-func (s *Service) Login(ctx context.Context, farmID, email, password string) (Customer, error) {
-	c, pw, err := s.customer(ctx, s.DB, `c.farm_id=? AND c.email=? AND c.email<>''`, farmID, strings.ToLower(strings.TrimSpace(email)))
+func (s *Service) Login(ctx context.Context, farmID, email, typed string) (Customer, error) {
+	c, pw, err := s.byEmail(ctx, s.DB, farmID, email)
 	if errors.Is(err, farm.ErrNotFound) || err == nil && pw == "" {
-		_ = bcrypt.CompareHashAndPassword(noSuchUser, []byte(password)) // takes as long as a real check
+		password.Pretend(typed)
 		return Customer{}, ErrLogin
 	}
 	if err != nil {
 		return Customer{}, err
 	}
-	if bcrypt.CompareHashAndPassword([]byte(pw), []byte(password)) != nil {
+	ok, old := password.Check(pw, typed)
+	if !ok {
 		return Customer{}, ErrLogin
+	}
+	if old { // from before Argon2id: now is the only time it can be replaced
+		h, err := password.Hash(typed)
+		if err != nil {
+			return Customer{}, err
+		}
+		if _, err := s.DB.ExecContext(ctx, `UPDATE shop_customers SET password_hash=? WHERE id=? AND password_hash=?`, h, c.ID, pw); err != nil {
+			return Customer{}, err
+		}
 	}
 	return c, nil
 }
@@ -154,7 +208,7 @@ func (s *Service) SignOut(ctx context.Context, token string) error {
 
 // AskReset emails a link to choose a new password. It says nothing about whether the account exists.
 func (s *Service) AskReset(ctx context.Context, sh Shop, email string) error {
-	c, _, err := s.customer(ctx, s.DB, `c.farm_id=? AND c.email=? AND c.email<>''`, sh.FarmID, strings.ToLower(strings.TrimSpace(email)))
+	c, _, err := s.byEmail(ctx, s.DB, sh.FarmID, email)
 	if errors.Is(err, farm.ErrNotFound) {
 		return nil
 	}
@@ -166,14 +220,14 @@ func (s *Service) AskReset(ctx context.Context, sh Shop, email string) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO shop_resets(token_hash,customer_id,expires_ms) VALUES (?,?,?)`, hash(t), c.ID, s.Now().Add(resetFor).UnixMilli()); err != nil {
 			return err
 		}
-		return s.email(ctx, tx, sh.FarmID, "", c.Email, "Choose a new password for "+sh.Name,
+		return s.email(ctx, tx, sh.FarmID, c.ID, "", c.Email, "Choose a new password for "+sh.Name,
 			"Open this link within an hour to choose a new password:\n\n"+s.BaseURL+"/reset?t="+t+"\n\nIf you didn't ask for this, ignore this email: nothing has changed.", false)
 	})
 }
 
 // Reset sets a new password from an emailed link, once, and signs out everywhere else.
-func (s *Service) Reset(ctx context.Context, token, password string) (Customer, error) {
-	h, err := hashPassword(password)
+func (s *Service) Reset(ctx context.Context, token, pw string) (Customer, error) {
+	h, err := hashPassword(pw)
 	if err != nil {
 		return Customer{}, err
 	}
@@ -272,8 +326,20 @@ func (a *Address) check(country string) error {
 
 // saveDetails keeps what was entered at checkout for next time.
 func (s *Service) saveDetails(ctx context.Context, tx *sql.Tx, c Customer, name, email, phone string, a Address, billing string) error {
-	if c.Email == "" { // signed in with Instagram, which gives none
-		if _, err := tx.ExecContext(ctx, `UPDATE shop_customers SET email=? WHERE id=?`, email, c.ID); err != nil {
+	v, err := s.open()
+	if err != nil {
+		return err
+	}
+	k, err := s.dataKey(ctx, tx, c.FarmID, c.ID, true)
+	if err != nil {
+		return err
+	}
+	find := v.Find(c.FarmID, email)
+	if err := sealAll(k, "shop_customers", c.ID, "email", &email, "name", &name, "phone", &phone); err != nil {
+		return err
+	}
+	if c.Email == "" && email != "" { // signed in with Instagram, which gives none
+		if _, err := tx.ExecContext(ctx, `UPDATE shop_customers SET email=?, email_find=? WHERE id=?`, email, find, c.ID); err != nil {
 			if strings.Contains(err.Error(), "UNIQUE") {
 				return ErrTaken
 			}
@@ -283,9 +349,7 @@ func (s *Service) saveDetails(ctx context.Context, tx *sql.Tx, c Customer, name,
 	if _, err := tx.ExecContext(ctx, `UPDATE shop_customers SET name=?, phone=? WHERE id=?`, name, phone, c.ID); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO shop_addresses(customer_id,line1,line2,city,region,postcode,name,phone,billing) VALUES (?,?,?,?,?,?,?,?,?)
-		ON CONFLICT(customer_id) DO UPDATE SET line1=excluded.line1,line2=excluded.line2,city=excluded.city,region=excluded.region,postcode=excluded.postcode,name=excluded.name,phone=excluded.phone,billing=excluded.billing`, c.ID, a.Line1, a.Line2, a.City, a.Region, a.Postcode, a.Name, a.Phone, billing)
-	return err
+	return s.putAddress(ctx, tx, c.FarmID, c.ID, a, billing)
 }
 
 // ---------- Google and Instagram ----------
@@ -417,7 +481,7 @@ func (s *Service) SignInWith(ctx context.Context, farmID, provider string, p Pro
 			if email, err = cleanEmail(p.Email); err != nil {
 				return err
 			}
-			c, _, err := s.customer(ctx, tx, `c.farm_id=? AND c.email=?`, farmID, email)
+			c, _, err := s.byEmail(ctx, tx, farmID, email)
 			if err != nil && !errors.Is(err, farm.ErrNotFound) {
 				return err
 			}
@@ -435,7 +499,11 @@ func (s *Service) SignInWith(ctx context.Context, farmID, provider string, p Pro
 		}
 		if id == "" {
 			id = farm.NewID()
-			if _, err := tx.ExecContext(ctx, `INSERT INTO shop_customers(id,farm_id,email,email_verified,name,created_at) VALUES (?,?,?,?,?,?)`, id, farmID, email, email != "", clip(p.Name, 80), s.Now().UTC().Format(time.RFC3339)); err != nil {
+			v, err := s.open()
+			if err != nil {
+				return err
+			}
+			if err := s.addCustomer(ctx, tx, farmID, id, v.Find(farmID, email), email, clip(p.Name, 80), "", email != ""); err != nil {
 				return err
 			}
 		}

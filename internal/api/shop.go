@@ -42,6 +42,13 @@ func (s *Server) shopRoutes(f func(pattern, role string, h farmHandler)) {
 
 	on("GET"+at, "worker", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
 		ctx := r.Context()
+		if s.Shop.Locked() {
+			return map[string]any{"locked": true, "name": sh.Name}, nil
+		}
+		keySaved, err := s.Shop.KeyIsSaved(ctx)
+		if err != nil {
+			return nil, err
+		}
 		list, err := s.Shop.Listings(ctx, sh, false)
 		if err != nil {
 			return nil, err
@@ -76,7 +83,7 @@ func (s *Server) shopRoutes(f func(pattern, role string, h farmHandler)) {
 			}
 			out["sales"] = sales
 		}
-		for k, v := range map[string]any{"name": sh.Name, "open": sh.Open, "settings": sh.Settings, "url": s.Shop.BaseURL, "listings": list, "alerts": alerts, "open_orders": len(orders), "chat_model": s.Shop.Chat != nil, "zones": zones, "slots": slots,
+		for k, v := range map[string]any{"key_saved": keySaved, "name": sh.Name, "open": sh.Open, "settings": sh.Settings, "url": s.Shop.BaseURL, "listings": list, "alerts": alerts, "open_orders": len(orders), "chat_model": s.Shop.Chat != nil, "zones": zones, "slots": slots,
 			"categories": shop.Categories, "stages": shop.AnyStages(), "payments": s.Shop.Pay.Name(), "email_ready": s.Shop.Mail != nil, "google": s.Shop.Google != nil, "instagram": s.Shop.Instagram != nil, "running": s.ShopRunning, "local": s.ShopLocal} {
 			out[k] = v
 		}
@@ -96,6 +103,36 @@ func (s *Server) shopRoutes(f func(pattern, role string, h farmHandler)) {
 		}
 		_, err := s.Shop.SaveSettings(r.Context(), sh.FarmID, u.ID, in.Name, in.Open, in.Settings)
 		return ok, err
+	})
+	// The recovery key: shown to the owner only, and only after their password.
+	on("POST"+at+"/recovery-key", "owner", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
+		var in struct {
+			Password string `json:"password"`
+		}
+		if !decode(w, r, &in) {
+			return nil, nil
+		}
+		right, err := s.Accounts.CheckPassword(r.Context(), u.ID, in.Password)
+		if err != nil {
+			return nil, err
+		}
+		if !right {
+			return nil, farm.Invalid("that isn't your password")
+		}
+		key, err := s.Shop.RecoveryKey(r.Context(), sh.FarmID, u.ID)
+		return map[string]string{"key": key}, err
+	})
+	on("POST"+at+"/recovery-key/saved", "owner", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
+		return ok, s.Shop.KeySaved(r.Context())
+	})
+	on("POST"+at+"/unlock", "owner", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
+		var in struct {
+			Key string `json:"key"`
+		}
+		if !decode(w, r, &in) {
+			return nil, nil
+		}
+		return ok, s.Shop.Recover(r.Context(), sh.FarmID, u.ID, in.Key)
 	})
 	on("GET"+at+"/nutrition", "worker", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
 		return s.Shop.NutritionList(r.Context(), sh)
@@ -127,6 +164,7 @@ func (s *Server) shopRoutes(f func(pattern, role string, h farmHandler)) {
 	})
 	on("GET"+at+"/plants/{plot}", "manager", s.plantSales)
 	on("POST"+at+"/plants/{plot}", "manager", s.findPlantSales)
+	s.marketRoutes(on, at)
 	on("POST"+at+"/listings", "manager", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
 		var in struct {
 			Listing   shop.Listing  `json:"listing"`
@@ -200,7 +238,9 @@ func (s *Server) shopRoutes(f func(pattern, role string, h farmHandler)) {
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			return nil, farm.Invalid("the photo is too large or isn't readable")
 		}
-		return ok, s.Shop.AddPhoto(r.Context(), sh.FarmID, u.ID, r.PathValue("id"), in.Data, in.FarmPhoto)
+		err := s.Shop.AddPhoto(r.Context(), sh.FarmID, u.ID, r.PathValue("id"), in.Data, in.FarmPhoto)
+		s.photoAdded()
+		return ok, err
 	})
 	on("GET"+at+"/photos/{id}", "worker", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
 		raw, err := s.Shop.Photo(r.Context(), sh.FarmID, r.PathValue("id"))

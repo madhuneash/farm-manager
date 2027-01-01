@@ -20,6 +20,7 @@ import (
 	"github.com/madhuneash/farm-manager/internal/croplookup"
 	"github.com/madhuneash/farm-manager/internal/farm"
 	"github.com/madhuneash/farm-manager/internal/farmsync"
+	"github.com/madhuneash/farm-manager/internal/pictures"
 	"github.com/madhuneash/farm-manager/internal/places"
 	"github.com/madhuneash/farm-manager/internal/plantnet"
 	"github.com/madhuneash/farm-manager/internal/recognise"
@@ -44,8 +45,24 @@ type Server struct {
 	PlantNet *plantnet.Client
 	// Recogniser names diseases from photos on this computer when it is set up (nil otherwise).
 	Recogniser *recognise.Client
+	// Cutter cuts products out of their photos on this computer when it is set up (nil otherwise).
+	Cutter interface {
+		Outline(ctx context.Context, photo []byte) ([]byte, error)
+	}
+	// Artist is a cloud AI with a key used for nothing but cutting products out, beside whatever Agent is (nil: none).
+	// A key the farmer saved in the app goes before it.
+	Artist    *agent.Client
+	cloudBase string // for tests: where that saved key is used
+	cutting   sync.Mutex
+	lastCut   struct {
+		key     string
+		outline []byte
+	}
 	// CropLookup finds crops by name on the web (nil: the public services).
 	CropLookup *croplookup.Client
+	// Pictures finds openly licensed product photos (nil: off, as in the public demo).
+	Pictures *pictures.Finder
+	found    openPictures
 	// Places finds feed shops near the farm on Google Maps when the farmer has a key (nil otherwise).
 	Places *places.Client
 	// WatchAt is when the nightly check runs ("02:00", the computer's time); "" = only on request.
@@ -71,6 +88,7 @@ type Server struct {
 
 	limiter     *rateLimiter
 	adviceSlots chan struct{}
+	newPhoto    chan struct{} // wakes the photo checker
 	helpTurn    chan struct{} // questions with photos are answered one at a time: a local model works on one
 	shops       shopCache
 }
@@ -81,6 +99,7 @@ func (s *Server) Handler() http.Handler {
 		s.Log = slog.Default()
 	}
 	s.limiter = newRateLimiter(10, time.Minute)
+	s.newPhoto = make(chan struct{}, 1)
 	s.adviceSlots = make(chan struct{}, 2) // at most 2 agent calls at once
 	s.helpTurn = make(chan struct{}, 1)
 	mux := http.NewServeMux()

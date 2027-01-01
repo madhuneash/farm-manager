@@ -96,6 +96,26 @@ nutrient such as iron, says whether you deliver to a postcode, and shows signed-
   With no model, or when it is busy, fixed rules answer the usual questions.
 - **Turn it off** in **Setup**, on the laptop or the phone.
 
+## Selling in other markets
+
+**Sell elsewhere** is for Amazon, IndiaMART, Facebook Marketplace and Instagram. Only the owner and managers see it. It has three tabs:
+
+- **In your shop:** each product with an answer for every market: can sell, check first or not allowed, with the reason and a link to the rule.
+- **More to sell:** what else each of your crops gives, such as copra, oil, coir and husk chips from a coconut palm.
+- **Your accounts:** what each market asks for and the steps to open an account, to tick off. You open the accounts yourself.
+
+**Prepare** makes a listing in three parts. Photos are checked and can be improved. The title, description and the market's own questions are
+filled in for you to change. Then **Copy and open** copies it all and opens the market, where you paste and press Post. Tick **I posted it**,
+and the page reminds you to take it down when the product sells out, expires or is paused.
+
+**What stops a listing:** a market that doesn't allow the product, no photo, or a photo that shows something else. If the agent isn't sure, or
+there is no agent, you confirm that you looked yourself.
+
+**Nothing is posted by Farm Manager.** IndiaMART and Facebook Marketplace give ordinary sellers no way to do that. Amazon and Instagram do, but
+that isn't built yet, so stock and orders there are not linked with the farm's.
+
+The rules are in `internal/markets/markets.go`, read from the markets' own pages in December 2026. Rules change, so check before the first sale.
+
 ## Expiry
 
 Food comes off the website by itself when its days are over, and comes back when you log fresh. Customers see the best-before date of the
@@ -129,6 +149,29 @@ again on the last day, and once more if it is late. When the customer chose a da
 **Printing by asking.** Ask your farm, or your own assistant, to "print the label for W1001" or "print all labels". It goes to the label printer connected
 to the Windows laptop, or else to the usual printer. With none connected it says so; "Print to PDF" and the like don't count as printers.
 
+## Customers' details
+
+**What is kept:** the name, email, phone number, delivery and billing address, and the orders and emails that carry them.
+
+- **Encrypted.** Each customer's details are encrypted with a key of their own (AES-256-GCM). Those keys are locked by one master key, in
+  `shop-key.json` beside the database, which only your Windows account on this computer can open. Farm Manager opens it by itself, so you and
+  your staff see orders as before. A copy of the database alone shows nobody's details.
+- **Write down the recovery key.** Open **Website shop**, then **Setup**, then **Show the recovery key**. On a new computer, or after Windows
+  is installed again, it is the only way to read customers' details from a backup. Without it they are lost for good. The shop stays
+  closed on a computer that doesn't have the key, and the owner can enter it there.
+- **Passwords** are hashed with Argon2id and can't be read by anyone. Ones from before are moved over the next time each person signs in.
+- **The farm's own records** show the website order number instead of the customer's name. Open the order to see who it is for.
+- **Customers can change or remove** their saved addresses on **Your account**, in the shop and in its app, and delete their account there.
+  Open orders have to finish first. Everything that identifies them goes, except in the orders, which stay encrypted as sales records.
+- **After 3 years** without a change, finished orders and emails move to an encrypted file in `shop-archive`, beside the database, and are
+  deleted from the database. For someone who deleted their account, only the items, dates and amounts go into it. To read a
+  file: `farm-manager -read-shop-archive <file>`.
+- **What this doesn't stop:** someone using your Windows account, or a program running in it, can open the details just as Farm Manager does.
+  Photos and your farm's records aren't encrypted, so keep a screen lock and disk encryption on.
+
+Back up `shop-archive` along with the database, and keep the recovery key somewhere else. Three years is the app's choice: ask whoever
+does your taxes whether your records must be kept longer.
+
 ## Who can do what
 
 Owners and managers change products, stock, settings and refunds. Workers see orders and move them along. Animals can't be packed until
@@ -144,7 +187,7 @@ background, about every 15 minutes at best.
 ## The customers' phone app
 
 **Farm Shop** is an Android app for your customers. It has everything the website has: search, product pages, the cart with its
-20-minute countdown, checkout with two addresses, orders with tracking and invoices, the back-in-stock email and the assistant. It
+20-minute countdown, checkout with two addresses, saved addresses, orders with tracking and invoices, the back-in-stock email and the assistant. It
 talks to the same address as the website, so there is nothing extra to run. An account, its cart and its orders are the same in both.
 It is separate from your own Farm Manager app, and can do nothing on your farm.
 

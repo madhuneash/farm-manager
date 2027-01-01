@@ -151,6 +151,7 @@ private fun AiSection(m: AppModel) {
         Text(t("The key is encrypted on this phone, never synced or backed up, and only sent to %s, which bills you for the requests. A night's check is two or three.").format(service.label), fontSize = 12.sp, color = Muted)
         if (service == AiService.Gemini) Text(t("On Gemini's free plan, Google may use what is sent to improve its products."), fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
     }
+    if (m.link != null && canSetUp(m)) Panel("☁️ " + t("Key for cutting out photos")) { PictureKey(m) }
     if (m.aiHasKey) Panel("🌙 " + t("Overnight check")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

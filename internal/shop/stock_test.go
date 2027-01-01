@@ -34,6 +34,7 @@ func newRig(t *testing.T) *rig {
 	f := farm.New(conn)
 	f.Now = func() time.Time { r.mu.Lock(); defer r.mu.Unlock(); return r.now }
 	r.s = New(f)
+	r.unlock()
 	r.exec(`INSERT INTO users(id,email,name,password_hash,created_at) VALUES ('u1','owner@example.com','Asha','x','now')`)
 	r.exec(`INSERT INTO farms(id,name,country,currency,created_at) VALUES ('f1','Green Test Farm','IN','INR','now')`)
 	r.exec(`INSERT INTO farm_members(farm_id,user_id,role) VALUES ('f1','u1','owner')`)
@@ -108,7 +109,13 @@ func (r *rig) view(cart string) Cart {
 
 func (r *rig) emails(to string) int64 {
 	r.Helper()
-	return r.num(`SELECT COUNT(*) FROM shop_emails WHERE recipient=?`, to)
+	n := int64(0)
+	for _, m := range r.mails() {
+		if m.To == to {
+			n++
+		}
+	}
+	return n
 }
 
 func TestManyBuyersOneItem(t *testing.T) {
@@ -255,7 +262,7 @@ func TestBackInStockEmails(t *testing.T) {
 	r.must(err)
 	r.want("told when the hold ran out", r.emails("meena@example.com"), 1)
 	var body string
-	r.must(r.s.DB.QueryRow(`SELECT body FROM shop_emails`).Scan(&body))
+	body = r.mails()[0].Body
 	if !strings.Contains(body, "/unsubscribe?t=") {
 		t.Fatal("no unsubscribe link")
 	}
@@ -272,7 +279,8 @@ func TestBackInStockEmails(t *testing.T) {
 	r.must(r.s.SetStock(r.ctx, "f1", "u1", l.ID, &zero, ""))
 	r.must(r.s.Wait(r.ctx, r.sh, l.ID, "gone@example.com"))
 	var tok string
-	r.must(r.s.DB.QueryRow(`SELECT token FROM shop_waitlist WHERE email='gone@example.com'`).Scan(&tok))
+	v, _ := r.s.open()
+	r.must(r.s.DB.QueryRow(`SELECT token FROM shop_waitlist WHERE email_find=?`, v.Find("f1", "gone@example.com")).Scan(&tok))
 	r.must(r.s.Unwait(r.ctx, tok))
 	r.must(r.s.SetStock(r.ctx, "f1", "u1", l.ID, &ten, ""))
 	r.want("unsubscribed", r.emails("gone@example.com"), 0)

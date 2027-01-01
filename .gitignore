@@ -18,3 +18,7 @@ __pycache__/
 /build/
 *.syso
 evals/results/
+
+# The website shop: key file and archive
+shop-key.json
+shop-archive/

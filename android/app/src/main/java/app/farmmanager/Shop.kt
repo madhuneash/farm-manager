@@ -69,9 +69,10 @@ internal class ShopDesk {
     /** Sold on the website and not handed over yet: "batch|id" to how many, and the orders' numbers. */
     var waiting by mutableStateOf<Map<String, Pair<Long, List<String>>>>(emptyMap())
     var waitingAsked = 0L
+    var markets by mutableStateOf<JSONObject?>(null)
     val openOrders get() = data?.optInt("open_orders") ?: 0
     val listings get() = data?.optJSONArray("listings").list { getJSONObject(it) }
-    fun forget() { data = null; problem = null; unpaired = false; orders = null; log = null; pictures.clear(); waiting = emptyMap(); waitingAsked = 0L }
+    fun forget() { data = null; problem = null; unpaired = false; orders = null; log = null; markets = null; pictures.clear(); waiting = emptyMap(); waitingAsked = 0L }
 }
 
 /** Asks the laptop for the shop, and for the orders or the log when that is what is shown. */
@@ -84,6 +85,7 @@ internal suspend fun AppModel.loadShop() {
         when (shop.view) {
             "orders" -> shop.orders = JSONArray(a.shop("GET", f.id, "/orders")).list { getJSONObject(it) }
             "log" -> shop.log = JSONObject(a.shop("GET", f.id, "/log"))
+            "elsewhere" -> if (canSetUp(this)) shop.markets = JSONObject(a.shop("GET", f.id, "/markets"))
         }
         shop.data = d; shop.problem = null; shop.unpaired = false
     } catch (e: ApiError) {
@@ -235,6 +237,7 @@ fun ShopScreen(m: AppModel) {
             return@LazyColumn
         }
         m.shop.problem?.let { p -> item { Panel { Text("📡 $p", color = Warn) } } }
+        if (d.optBoolean("locked")) { item { EmptyState("🔒", t("Customers' details are locked. The farm's owner can enter the recovery key in Website shop on the laptop."), t("Try again")) { m.refresh() } }; return@LazyColumn }
         val front = m.shop.view == "products" // the shop's state and warnings are on its first page only
         if (front) item { ShopState(m, d, manager) }
         val alerts = d.optJSONArray("alerts").list { getJSONObject(it) }
@@ -250,6 +253,7 @@ fun ShopScreen(m: AppModel) {
         when (m.shop.view) {
             "orders" -> shopOrders(m)
             "log" -> shopLog(m)
+            "elsewhere" -> if (manager) sellElsewhere(m)
             "setup" -> if (manager) shopSetup(m, d)
             else -> shopProducts(m, d, manager)
         }

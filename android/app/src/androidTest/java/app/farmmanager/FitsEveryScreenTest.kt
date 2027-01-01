@@ -115,6 +115,12 @@ class FitsEveryScreenTest {
     @Test(timeout = 300_000) fun shopSideways() = fits(Shape("shop-sideways", 800, 360), forms = true, shop = 1)
     @Test(timeout = 300_000) fun shopTamil() = fits(Shape("shop-tamil", 360, 800, mode = "light", lang = "ta"), forms = true, shop = 1)
     @Test(timeout = 300_000) fun shopHindi() = fits(Shape("shop-hindi", 320, 568, lang = "hi"), forms = true, shop = 1)
+    // The same products in other online markets.
+    @Test(timeout = 300_000) fun marketsNarrow() = fits(Shape("markets", 360, 800), forms = true, shop = 3)
+    @Test(timeout = 300_000) fun marketsHugeText() = fits(Shape("markets-huge-text", 320, 640, 2f, mode = "light"), forms = true, shop = 3)
+    @Test(timeout = 300_000) fun marketsSideways() = fits(Shape("markets-sideways", 800, 360), forms = true, shop = 3)
+    @Test(timeout = 300_000) fun marketsTamil() = fits(Shape("markets-tamil", 360, 800, mode = "light", lang = "ta"), forms = true, shop = 3)
+    @Test(timeout = 300_000) fun marketsHindi() = fits(Shape("markets-hindi", 320, 568, lang = "hi"), forms = true, shop = 3)
     @Test(timeout = 300_000) fun shopOrdersNarrow() = fits(Shape("shop-orders", 360, 800), forms = true, shop = 2)
     @Test(timeout = 300_000) fun shopOrdersHugeText() = fits(Shape("shop-orders-huge-text", 320, 640, 2f, mode = "light"), forms = true, shop = 2)
     @Test(timeout = 300_000) fun shopOrdersSideways() = fits(Shape("shop-orders-sideways", 800, 360), forms = true, shop = 2)
@@ -348,6 +354,15 @@ class FitsEveryScreenTest {
                         tap("Adults"); assertTrue("grown birds are for meat first", compose.onAllNodesWithText(t("Price for a kg"), substring = true).fetchSemanticsNodes().isNotEmpty()); tap("For breeding"); at("sell breeders"); shut()
                         form("edit goat", 5) { ProductForm(m, m.shop.listings.first { x -> x.optBoolean("per_kg") }, null, it) }; shut()
                         on { Ui.quickAdd = true }; at("shop add"); on { Ui.quickAdd = false; m.shop.data = JSONObject(m.shop.data.toString()).put("listings", org.json.JSONArray()).put("alerts", org.json.JSONArray()).put("open", false) }; at("empty shop"); down("empty shop", 2)
+                    } else if (shop == 3) {
+                        on { m.shopView("elsewhere") }; compose.waitUntil(10_000) { m.shop.markets != null }; at("elsewhere"); down("elsewhere", 4)
+                        for (x in listOf("ideas", "accounts")) { on { Ui.parts["markets"] = x }; at("markets $x"); if (x == "ideas") compose.onAllNodesWithText("▸").onFirst().performClick(); compose.waitForIdle(); at("$x open"); down("markets $x", 3) }
+                        on { Ui.parts.remove("markets") }
+                        val ghee = m.shop.markets!!.getJSONArray("products").getJSONObject(0).s("listing_id")
+                        form("sell ghee", 6) { MarketSheet(m, ghee, "amazon", it) }
+                        tap("Improve"); at("improve photo"); down("improve photo", 2); compose.onAllNodesWithText(t("Cancel")).onFirst().performClick(); compose.waitForIdle()
+                        tap("Find a free picture"); at("free pictures"); shut(); on { Ui.sheet = null }
+                        form("picture key", 0) { PictureKeySheet(m, it) }; compose.waitUntil(10_000) { compose.onAllNodesWithText(t("Check and save"), substring = true).fetchSemanticsNodes().isNotEmpty() }; at("picture key add"); down("picture key add", 2); shut()
                     } else {
                         on { m.shopView("orders") }; compose.waitUntil(10_000) { m.shop.orders != null }; at("orders"); down("orders", 2)
                         for (x in listOf("ready", "way", "delivered", "off")) { on { Ui.parts["shop"] = x }; at("orders $x") }; on { Ui.parts.remove("shop") }

@@ -50,6 +50,9 @@ func (s *Service) Run(ctx context.Context) {
 
 // Tick is one round of work. A job that fails is logged and tried again next time; the others still run.
 func (s *Service) Tick(ctx context.Context) error {
+	if s.Locked() {
+		return nil // nothing can be read or written until the recovery key is entered
+	}
 	var farms []string
 	if err := each(ctx, s.DB, func(scan func(...any) error) error {
 		var id string
@@ -84,6 +87,7 @@ func (s *Service) Tick(ctx context.Context) error {
 		try("take sold stock off the records", s.ApplySales(ctx, sh))
 		try("follow up", s.followUps(ctx, sh))
 		try("look for problems", s.look(ctx, sh))
+		try("archive", s.archive(ctx, id))
 	}
 	return s.sendMail(ctx)
 }
@@ -103,7 +107,7 @@ func (s *Service) dropUnpaid(ctx context.Context, farmID string) error {
 }
 
 func (s *Service) followUps(ctx context.Context, sh Shop) error {
-	list, err := s.orders(ctx, s.DB, false, `o.farm_id=? AND o.status='delivered' AND o.status_ms<? AND NOT EXISTS (SELECT 1 FROM shop_order_events e WHERE e.order_id=o.id AND e.kind='email' AND e.note LIKE 'Follow-up%') LIMIT 20`, sh.FarmID, s.ms()-followUp.Milliseconds())
+	list, err := s.orders(ctx, s.DB, false, `o.farm_id=? AND o.status='delivered' AND o.status_ms<? AND o.customer_id IN (SELECT id FROM shop_customers WHERE deleted_ms IS NULL) AND NOT EXISTS (SELECT 1 FROM shop_order_events e WHERE e.order_id=o.id AND e.kind='email' AND e.note LIKE 'Follow-up%') LIMIT 20`, sh.FarmID, s.ms()-followUp.Milliseconds())
 	if err != nil {
 		return err
 	}
@@ -114,7 +118,7 @@ func (s *Service) followUps(ctx context.Context, sh Shop) error {
 				body += " on " + sh.Settings.Phone
 			}
 			body += ".\n\nSee where it came from: " + s.BaseURL + "/trace/" + o.TraceCode + "\n\n" + sh.Name
-			if err := s.email(ctx, tx, sh.FarmID, o.ID, o.Email, "How was order "+o.Number+"?", body, false); err != nil {
+			if err := s.email(ctx, tx, sh.FarmID, o.CustomerID, o.ID, o.Email, "How was order "+o.Number+"?", body, false); err != nil {
 				return err
 			}
 			return s.event(ctx, tx, o.ID, "agent", "email", "", "Follow-up email queued")
@@ -150,7 +154,7 @@ func (s *Service) look(ctx context.Context, sh Shop) error {
 			continue
 		}
 		slotGone := o.SlotOn != "" && o.SlotOn < today
-		hours := fmt.Sprintf("%s has waited %.0f hours.", o.Name, waited.Hours())
+		hours := fmt.Sprintf("It has waited %.0f hours.", waited.Hours())
 		switch o.Status {
 		case "paid", "preparing":
 			if slotGone || waited > time.Duration(sh.Settings.PackHours)*time.Hour {
@@ -158,7 +162,7 @@ func (s *Service) look(ctx context.Context, sh Shop) error {
 			}
 		case "packed":
 			if o.Mode == "pickup" && (slotGone || o.SlotOn == "" && waited > pickupLate) {
-				add("wasn't collected", "Call "+o.Name+" on "+o.Phone+".")
+				add("wasn't collected", "Call the customer: their number is in the order.")
 			} else if o.Mode == "delivery" && (slotGone || waited > time.Duration(sh.Settings.DispatchHours)*time.Hour) {
 				add("is packed but hasn't left", hours)
 			}
@@ -285,23 +289,30 @@ func (s *Service) sendMail(ctx context.Context) error {
 		return nil
 	}
 	type row struct {
-		id, farm, order string
-		invoice         bool
-		tries           int
-		created         int64
-		m               Message
+		id, farm, order, customer string
+		invoice                   bool
+		tries                     int
+		created                   int64
+		m                         Message
 	}
 	var list []row
 	if err := each(ctx, s.DB, func(scan func(...any) error) error {
 		var x row
-		err := scan(&x.id, &x.farm, &x.order, &x.m.To, &x.m.Subject, &x.m.Body, &x.invoice, &x.tries, &x.created)
+		err := scan(&x.id, &x.farm, &x.order, &x.customer, &x.m.To, &x.m.Subject, &x.m.Body, &x.invoice, &x.tries, &x.created)
 		list = append(list, x)
 		return err
-	}, `SELECT id,farm_id,order_id,recipient,subject,body,invoice,tries,created_ms FROM shop_emails WHERE status='queued' AND next_ms<=? ORDER BY created_ms LIMIT 20`, s.ms()); err != nil {
+	}, `SELECT id,farm_id,order_id,customer_id,recipient,subject,body,invoice,tries,created_ms FROM shop_emails WHERE status='queued' AND next_ms<=? ORDER BY created_ms LIMIT 20`, s.ms()); err != nil {
 		return err
 	}
+	ks := s.keyring(s.DB)
 	for _, x := range list {
-		err := s.sendOne(ctx, x.farm, x.order, x.invoice, x.created, &x.m)
+		k, err := ks.of(ctx, mailOwner(x.farm, x.customer))
+		if err == nil {
+			err = openAll(k, "shop_emails", x.id, "recipient", &x.m.To, "body", &x.m.Body)
+		}
+		if err == nil {
+			err = s.sendOne(ctx, x.farm, x.order, x.invoice, x.created, &x.m)
+		}
 		if err == nil {
 			if _, err := s.DB.ExecContext(ctx, `UPDATE shop_emails SET status='sent', error='' WHERE id=?`, x.id); err != nil {
 				return err
@@ -318,7 +329,7 @@ func (s *Service) sendMail(ctx context.Context) error {
 			status = "failed"
 		}
 		wait := min(time.Minute<<min(x.tries, 10), 6*time.Hour)
-		if _, err := s.DB.ExecContext(ctx, `UPDATE shop_emails SET status=?, tries=tries+1, next_ms=?, error=? WHERE id=?`, status, s.ms()+wait.Milliseconds(), clip(err.Error(), 300), x.id); err != nil {
+		if _, err := s.DB.ExecContext(ctx, `UPDATE shop_emails SET status=?, tries=tries+1, next_ms=?, error=? WHERE id=?`, status, s.ms()+wait.Milliseconds(), clip(noAddress(err.Error(), x.m.To), 300), x.id); err != nil {
 			return err
 		}
 	}
@@ -378,10 +389,29 @@ func (s *Service) AgentLog(ctx context.Context, farmID string) ([]Entry, []Email
 		return nil, nil, err
 	}
 	// A password link would open the customer's account, so staff don't see it.
-	return log, mails, each(ctx, s.DB, func(scan func(...any) error) error {
+	var ids, owners []string
+	err = each(ctx, s.DB, func(scan func(...any) error) error {
 		var m Email
-		err := scan(&m.To, &m.Subject, &m.Body, &m.Status, &m.Error, &m.CreatedMS)
-		mails = append(mails, m)
+		var id, owner string
+		err := scan(&id, &owner, &m.To, &m.Subject, &m.Body, &m.Status, &m.Error, &m.CreatedMS)
+		mails, ids, owners = append(mails, m), append(ids, id), append(owners, mailOwner(farmID, owner))
 		return err
-	}, `SELECT recipient,subject,CASE WHEN instr(body,'/reset?t=')>0 THEN '(a private link)' ELSE body END,status,error,created_ms FROM shop_emails WHERE farm_id=? ORDER BY created_ms DESC, rowid DESC LIMIT 100`, farmID)
+	}, `SELECT id,customer_id,recipient,subject,body,status,error,created_ms FROM shop_emails WHERE farm_id=? ORDER BY created_ms DESC, rowid DESC LIMIT 100`, farmID)
+	if err != nil {
+		return nil, nil, err
+	}
+	ks := s.keyring(s.DB)
+	for i := range mails {
+		k, err := ks.of(ctx, owners[i])
+		if err == nil {
+			err = openAll(k, "shop_emails", ids[i], "recipient", &mails[i].To, "body", &mails[i].Body)
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		if strings.Contains(mails[i].Body, "/reset?t=") {
+			mails[i].Body = "(a private link)"
+		}
+	}
+	return log, mails, nil
 }

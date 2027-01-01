@@ -14,7 +14,6 @@ import (
 	"github.com/madhuneash/farm-manager/internal/db"
 	"github.com/madhuneash/farm-manager/internal/farm"
 	"github.com/madhuneash/farm-manager/internal/farmsync"
-	"github.com/madhuneash/farm-manager/internal/shop"
 )
 
 // A paired phone runs the laptop's shop: what it logs can be sold at once, and the laptop's rules apply.
@@ -33,7 +32,7 @@ func TestPhoneRunsTheShop(t *testing.T) {
 		return &Server{Accounts: account.New(conn), Farms: farm.New(conn)}, st
 	}
 	laptop, lst := device()
-	laptop.Shop, laptop.ShopLocal = shop.New(laptop.Farms), true
+	laptop.Shop, laptop.ShopLocal = openShop(t, laptop.Farms), true
 	_ = laptop.Handler()
 	u, err := laptop.Accounts.Register(ctx, "ann@example.test", "Ann", "correct horse battery")
 	if err != nil {

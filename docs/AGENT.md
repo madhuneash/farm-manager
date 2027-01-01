@@ -65,6 +65,8 @@ you choose; a night's check is two or three requests.
 - **On the phone:** Settings, under Assistant: choose the service, paste the key and press **Check and save**. Then pick a
   model, or leave it on Recommended. Keys are encrypted with the phone's keystore, never synced or backed up, and each is
   only sent to its own service. The same page turns the overnight check on or off and sets a monthly limit on requests.
+- **A key only for product photos:** the phone's **Key for cutting out photos** is separate. It is sent over the paired link to the laptop, which
+  does the cutting, and is kept there encrypted ([details](../recogniser/README.md#cutting-out-products)).
 - **On a laptop:** in `.env`, set `FARM_AI_PROVIDER` and `FARM_AI_KEY` (or `FARM_AI_KEY_FILE` with the path to a file holding
   it). Optional: `FARM_AI_MODEL`, and `FARM_AI_MONTHLY_LIMIT` (requests a month, counted in `ai-usage.json` next to the
   database). The older names `FARM_CLAUDE_KEY`, `FARM_CLAUDE_MODEL` and `FARM_CLAUDE_MONTHLY_LIMIT` still work.

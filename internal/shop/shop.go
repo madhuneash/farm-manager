@@ -17,6 +17,7 @@ import (
 
 	"github.com/madhuneash/farm-manager/internal/agent"
 	"github.com/madhuneash/farm-manager/internal/farm"
+	"github.com/madhuneash/farm-manager/internal/vault"
 )
 
 // HoldFor is how long an item in a cart is kept for that customer.
@@ -38,6 +39,12 @@ type Service struct {
 	Google, Instagram *OAuth
 	// Chat is the bare model behind the shop's assistant; nil answers by fixed rules. Never the farmer's own assistant.
 	Chat *agent.Bare
+	// ArchiveDir is where orders and emails go after keepFor; empty keeps them in the database.
+	ArchiveDir string
+	vault      atomic.Pointer[vault.Vault] // nil: locked
+	keyFile    string
+	archiveMu  sync.Mutex
+	archived   map[string]int64 // when each farm was last looked through
 	// Foods looks up what foods contain; nil uses only those that come with the app.
 	Foods    FoodFinder
 	foodWait atomic.Int64 // no look-ups before this moment
@@ -50,10 +57,10 @@ type Service struct {
 	print   func(ctx context.Context, printer, html, job string, small bool, toFile string) error
 }
 
-// New returns a shop on the farm's database with the test payment page and no email.
+// New returns a shop on the farm's database with the test payment page and no email. It is locked until OpenVault or UseVault.
 func New(farms *farm.Store) *Service {
 	return &Service{DB: farms.DB, Farms: farms, Now: farms.Now, Log: slog.Default(), BaseURL: "http://127.0.0.1:8090", Pay: Sandbox{}, talking: make(chan struct{}, 1),
-		printer: findPrinter, print: printPage}
+		printer: findPrinter, print: printPage, archived: map[string]int64{}}
 }
 
 func (s *Service) ms() int64 { return s.Now().UnixMilli() }

@@ -3,8 +3,6 @@ package assistant
 import (
 	"strings"
 	"testing"
-
-	"github.com/madhuneash/farm-manager/internal/shop"
 )
 
 func TestOrdersAndLabels(t *testing.T) {
@@ -14,7 +12,7 @@ func TestOrdersAndLabels(t *testing.T) {
 			t.Errorf("%s without a shop: %q", n, msg)
 		}
 	}
-	s.Shop = shop.New(s.Farms)
+	s.Shop = openShop(t, s.Farms)
 	out, msg := call(t, s, "orders_to_send", nil)
 	if out == nil || len(out["orders"].([]any)) != 0 {
 		t.Fatal(out, msg)

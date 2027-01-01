@@ -91,7 +91,7 @@ func (s *Service) SetShipment(ctx context.Context, sh Shop, userID, userName, id
 		}
 		if text := o.shipText(); text != "" {
 			body := "Hello " + o.Name + ",\n\nHere is how your order was sent.\n\n" + text + "\nFollow your order: " + s.BaseURL + "/order/" + o.ID + "\n\n" + sh.Name
-			if err := s.email(ctx, tx, o.FarmID, o.ID, o.Email, "Order "+o.Number+": shipping details", body, false); err != nil {
+			if err := s.email(ctx, tx, o.FarmID, o.CustomerID, o.ID, o.Email, "Order "+o.Number+": shipping details", body, false); err != nil {
 				return err
 			}
 		}
@@ -116,9 +116,10 @@ func (o *Order) sendTo() []string {
 }
 
 // bookNote is what the farm's own order book says about a website order, so the address is there too.
+// bookNote goes into the farm's own order book, which phones copy: so nothing about the customer.
 func (o *Order) bookNote() string {
 	if o.Mode == "pickup" {
 		return "Website order " + o.Number + ". Collects from the farm."
 	}
-	return "Website order " + o.Number + ". Deliver to: " + strings.Join(o.sendTo(), ", ")
+	return "Website order " + o.Number + ". To be delivered: open it in Website shop for the address."
 }

@@ -54,6 +54,25 @@ Download `config.json` and `model.safetensors` from [facebook/dinov2-base](https
 into `data/recogniser/dinov2-base/`. Then set `FARM_RECOGNISER_PYTHON` to the full path of the venv's Python and
 restart Farm Manager; its log says "photo recogniser enabled". A paired phone uses the laptop's.
 
+## Cutting out products
+
+`cutout.py` finds the outline of a product so its background can be made white. It is optional and runs on this computer only.
+
+1. Set up the Python environment as above. Its `onnxruntime` (17 MB, MIT licence) runs the model.
+2. Download `onnx/model.onnx` (224 MB, MIT licence) from `onnx-community/BiRefNet_lite-ONNX` on Hugging Face and save it as
+   `data/recogniser/cutout/model.onnx`.
+3. Restart Farm Manager. **Plain white background** then cuts the product out.
+
+It takes about 12 seconds a photo and briefly needs **6.7 GB of memory**. If that much isn't free, the page asks you to close some programs.
+In a photo of a heap, pieces at the edges may be left out, so look at the result before you use it.
+
+**With a cloud AI instead:** on the phone, open Settings, Assistant, **Key for cutting out photos**. On the laptop it is under Website shop, Sell
+elsewhere, Your accounts. The key is tried first, which is free, and then kept encrypted on the laptop. `FARM_PICTURE_PROVIDER` and
+`FARM_PICTURE_KEY` in the settings file also work; a key saved in the app goes before them. The key is used only when you
+press **Cut it out with ... (paid)**. Gemini needs billing turned on, and OpenAI may ask you to verify your organization first.
+
+Without either, only a background that is already plain can be whitened.
+
 ## Photo credits
 
 The models were trained on these openly licensed photo sets. The photos themselves are not in this repository. Labels

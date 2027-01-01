@@ -38,7 +38,7 @@ var ownPicks = []struct {
 	{"bee_treatment", false, `SELECT '', json_extract(data,'$.product'), created_at FROM hive_logs WHERE farm_id=? AND type='treatment' AND voided_at IS NULL`},
 	{"title", false, `SELECT '', title, created_at FROM reminder_notes WHERE farm_id=?`},
 	{"buyer", true, `SELECT '', json_extract(data,'$.buyer'), created_at FROM events WHERE farm_id=? AND voided_at IS NULL`},
-	{"buyer", true, `SELECT '', customer, created_at FROM orders WHERE farm_id=?`},
+	{"buyer", true, `SELECT '', customer, created_at FROM orders WHERE farm_id=? AND id NOT LIKE 'web-%'`},
 	{"order_item", true, `SELECT '', item, created_at FROM orders WHERE farm_id=?`},
 	{"shop_unit", true, `SELECT '', unit_label, created_at FROM shop_listings WHERE farm_id=?`},
 	{"care:", true, `SELECT category, care, created_at FROM shop_listings WHERE farm_id=?`},

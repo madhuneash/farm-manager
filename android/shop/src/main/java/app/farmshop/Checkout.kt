@@ -135,6 +135,39 @@ fun CheckoutScreen(m: ShopModel, shop: Shop) = Fetched("delivery", { m.api!!.get
     }
 }
 
+/** The saved delivery and billing addresses, changed without placing an order. */
+@Composable
+fun DetailsForm(m: ShopModel, shop: Shop, me: JSONObject, done: () -> Unit) {
+    var name by rememberSaveable { mutableStateOf(me.str("name")) }; var phone by rememberSaveable { mutableStateOf(me.str("phone")) }
+    val to = rememberAddress(me.optJSONObject("address")); val bill = rememberAddress(me.optJSONObject("billing"))
+    var same by rememberSaveable { mutableStateOf(me.optJSONObject("billing") == null) }; var wrong by remember { mutableStateOf("") }
+    Field("Full name", name, { name = it; wrong = "" }, fill = ContentType.PersonFullName)
+    Field("Mobile number", phone, { phone = it; wrong = "" }, type = KeyboardType.Phone, fill = ContentType.PhoneNumber)
+    Heading("Delivery address")
+    AddressBoxes(to, shop.inIndia, false) { wrong = "" }
+    Field("Who receives it, if not you", to["name"].orEmpty(), { to["name"] = it; wrong = "" })
+    Field("Their mobile number (optional)", to["phone"].orEmpty(), { to["phone"] = it; wrong = "" }, type = KeyboardType.Phone, last = same)
+    Tick(same, { same = it; wrong = "" }) { Text("My billing address is the same") }
+    if (!same) {
+        Heading("Billing address")
+        Field("Name on the bill", bill["name"].orEmpty(), { bill["name"] = it; wrong = "" })
+        AddressBoxes(bill, shop.inIndia, true) { wrong = "" }
+    }
+    if (wrong.isNotEmpty()) Text(wrong, color = Bad, style = MaterialTheme.typography.titleSmall)
+    PopButton("Save", Modifier.fillMaxWidth(), !m.busy) {
+        wrong = when {
+            name.isBlank() -> "Enter your full name"
+            phone.count { it.isDigit() } < 7 -> "Enter a phone number we can call"
+            else -> wrongAddress(to, shop.inIndia).ifEmpty { if (same) "" else wrongAddress(bill, shop.inIndia) }
+        }
+        fun box(a: Map<String, String>) = JSONObject().apply { ADDRESS.forEach { put(it, a[it].orEmpty().trim()) } }
+        if (wrong.isEmpty()) m.act {
+            try { m.saveDetails(JSONObject().put("name", name.trim()).put("phone", phone.trim()).put("address", box(to)).put("billing", if (same) JSONObject.NULL else box(bill).put("phone", ""))); done() }
+            catch (e: Problem) { wrong = e.message!! }
+        }
+    }
+}
+
 @Composable
 private fun AddressBoxes(a: MutableMap<String, String>, inIndia: Boolean, last: Boolean, changed: () -> Unit) {
     @Composable fun box(key: String, label: String, type: KeyboardType = KeyboardType.Text, fill: ContentType? = null, end: Boolean = false) = Field(label, a[key].orEmpty(), { a[key] = it; changed() }, type = type, fill = fill, last = end)

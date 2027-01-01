@@ -185,6 +185,9 @@ func (c *chat) call(ctx context.Context, method, path string, body any) ([]byte,
 			req.Header.Set("anthropic-version", "2023-06-01")
 		case c.cloud.ID == "gemini" && !strings.HasPrefix(path, "/openai/"):
 			req.Header.Set("x-goog-api-key", c.key)
+			if path == "/interactions" {
+				req.Header.Set("Api-Revision", "2026-05-20")
+			}
 		default:
 			req.Header.Set("Authorization", "Bearer "+c.key)
 		}

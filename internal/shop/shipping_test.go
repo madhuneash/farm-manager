@@ -34,10 +34,10 @@ func TestDeliverAndTrack(t *testing.T) {
 		t.Fatalf("both are kept for next time: %+v", c)
 	}
 
-	// The farm's own order book has the address, and leads to the website order.
+	// The farm's own order book says where to find the address, not the address itself: phones copy it. It leads to the website order.
 	var note, farmID string
 	r.must(r.s.DB.QueryRow(`SELECT notes FROM orders WHERE farm_id='f1' LIMIT 1`).Scan(&note))
-	if !strings.Contains(note, "Deliver to: Ravi Sample, 1 Test Street") {
+	if !strings.Contains(note, "To be delivered") || strings.Contains(note, "Ravi") || strings.Contains(note, "Test Street") {
 		t.Fatal(note)
 	}
 	r.must(r.s.DB.QueryRow(`SELECT farm_order_id FROM shop_order_items WHERE order_id=?`, o.ID).Scan(&farmID))
@@ -89,7 +89,7 @@ func TestDeliverAndTrack(t *testing.T) {
 	}
 	r.want("farm order delivered", r.num(`SELECT COUNT(*) FROM orders WHERE farm_id='f1' AND status='open'`), 0)
 	r.want("one email for it", r.emails(c.Email), mails+1)
-	r.want("with the note and the link", r.num(`SELECT COUNT(*) FROM shop_emails WHERE body LIKE '%Left with your neighbour%' AND body LIKE '%track-v2/package%'`), 1)
+	r.want("with the note and the link", r.mailsSaying("Left with your neighbour", "track-v2/package"), 1)
 
 	// Corrected afterwards; the same again says nothing.
 	fix := Shipment{Courier: "Ravi's van", Tracking: "77"}

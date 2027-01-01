@@ -70,6 +70,12 @@ func cleanBuyer(d map[string]any) error {
 	return nil
 }
 
+// WebBuy is one paid website order, for the list of buyers. The shop keeps its customers encrypted, so only it can read them.
+type WebBuy struct {
+	OrderID, Name, Phone, Email, Date, Items string
+	PriceMinor                               int64
+}
+
 // Buyers lists everyone the farm has sold to, newest first, with their contact details and what they bought.
 // query, if given, matches the name, phone or email.
 func (s *Store) Buyers(ctx context.Context, farmID, query string) ([]Buyer, error) {
@@ -111,40 +117,31 @@ func (s *Store) Buyers(ctx context.Context, farmID, query string) ([]Buyer, erro
 		b.Bought = append(b.Bought, buy)
 	}
 	// Website customers, from their paid orders. The farm's own records of those sales carry no buyer, so nothing counts twice.
-	rows, err := s.DB.QueryContext(ctx, `SELECT o.id,o.name,o.phone,o.email,date(o.created_ms/1000,'unixepoch','localtime'),o.paid_minor-o.refunded_minor,
-			COALESCE((SELECT group_concat(i.qty||' × '||i.title,', ') FROM shop_order_items i WHERE i.order_id=o.id),'')
-		FROM shop_orders o WHERE o.farm_id=? AND o.status NOT IN ('awaiting_payment','cancelled','refunded') ORDER BY o.created_ms DESC`, farmID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var buy BuyerBuy
-		var name, phone, email string
-		if err := rows.Scan(&buy.EventID, &name, &phone, &email, &buy.Date, &buy.PriceMinor, &buy.Subject); err != nil {
+	var web []WebBuy
+	if s.WebBuyers != nil {
+		if web, err = s.WebBuyers(ctx, farmID); err != nil {
 			return nil, err
 		}
-		buy.Type = "website"
-		key := strings.ToLower(strings.Join(strings.Fields(name), " "))
+	}
+	for _, w := range web {
+		buy := BuyerBuy{Date: w.Date, Type: "website", Subject: w.Items, EventID: w.OrderID, PriceMinor: w.PriceMinor}
+		key := strings.ToLower(strings.Join(strings.Fields(w.Name), " "))
 		b := byKey[key]
 		if b == nil {
-			b = &Buyer{Name: name}
+			b = &Buyer{Name: w.Name}
 			byKey[key] = b
 			order = append(order, key)
 		}
 		if b.Phone == "" {
-			b.Phone = phone
+			b.Phone = w.Phone
 		}
 		if b.Email == "" {
-			b.Email = email
+			b.Email = w.Email
 		}
 		b.LastDate = max(b.LastDate, buy.Date)
 		b.Sales++
 		b.TotalMinor += buy.PriceMinor
 		b.Bought = append(b.Bought, buy)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
 	}
 	for _, b := range byKey {
 		sort.SliceStable(b.Bought, func(i, j int) bool { return b.Bought[i].Date > b.Bought[j].Date })

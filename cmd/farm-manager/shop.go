@@ -63,6 +63,12 @@ func startShop(ctx context.Context, srv *api.Server, dbPath, addr string, log *s
 	if own := strings.TrimRight(os.Getenv("FARM_LOCAL_MODEL_URL"), "/"); s.Chat != nil && own != "" && own == strings.TrimRight(os.Getenv("FARM_SHOP_CHAT_URL"), "/") {
 		log.Warn("shop: customers chat with the same address as your own assistant. If that is an agent with tools or memories, give the shop a bare model instead")
 	}
+	dir := filepath.Dir(dbPath)
+	s.ArchiveDir = filepath.Join(dir, "shop-archive")
+	if err := s.OpenVault(ctx, filepath.Join(dir, "shop-key.json"), readSecret("FARM_SHOP_KEY")); err != nil {
+		// The farm goes on without the shop. Nothing is stored unencrypted and no key is replaced.
+		log.Error("shop: customers' details are locked", "err", err)
+	}
 	srv.Shop, srv.ShopLocal = s, local
 	go s.Run(ctx)
 

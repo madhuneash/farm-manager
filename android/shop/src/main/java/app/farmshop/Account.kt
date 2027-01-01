@@ -157,6 +157,7 @@ fun AccountScreen(m: ShopModel, shop: Shop) {
             if (me == null) { Heading("Sign in"); Text("To order, and to see how your orders are getting on.", color = Muted); PopButton("Sign in or create an account", Modifier.fillMaxWidth()) { m.signIn = {} } }
             else { Heading(me.str("name").ifEmpty { "Your account" }); Text(me.str("email"), color = Muted); Buttons { PopButton("My orders") { m.go(Page.Orders) }; QuietButton("Sign out", enabled = !m.busy) { m.signOut() } } }
         }
+        m.me?.let { Mine(m, shop, it) }
         Card {
             Heading(shop.name)
             if (s.str("about").isNotEmpty()) Text(s.str("about"))
@@ -173,6 +174,59 @@ fun AccountScreen(m: ShopModel, shop: Shop) {
         Small("Farm Shop ${BuildConfig.VERSION_NAME}")
     }
     if (move) Sheet("Open another shop", onClose = { move = false }) { Text("You will be signed out of ${shop.name}, and its cart will be left behind."); AddressForm(m) { move = false } }
+}
+
+/** What is saved about the customer, with ways to change it, remove it, or leave altogether. */
+@Composable
+private fun Mine(m: ShopModel, shop: Shop, me: JSONObject) {
+    var open by rememberSaveable { mutableStateOf("") }
+    val a = me.optJSONObject("address"); val bill = me.optJSONObject("billing")
+    fun words(x: JSONObject, phone: String) = (listOf(x.str("name").ifEmpty { me.str("name") }) + addressLines(x) + phone).filter { it.isNotEmpty() }.joinToString("\n")
+    Card {
+        Heading("Saved details")
+        if (a == null) Text("No address saved yet. Add one now, or at your first order.", color = Muted)
+        else {
+            Heading("Delivery address", style = MaterialTheme.typography.titleSmall); Text(words(a, a.str("phone").ifEmpty { me.str("phone") }), style = MaterialTheme.typography.bodyMedium)
+            Heading("Billing address", style = MaterialTheme.typography.titleSmall); Text(bill?.let { words(it, "") } ?: "Same as delivery", style = MaterialTheme.typography.bodyMedium)
+        }
+        Buttons {
+            PopButton(if (a == null) "Add an address" else "Change") { open = "change" }
+            if (a != null || me.str("phone").isNotEmpty()) QuietButton("Remove these details") { open = "forget" }
+        }
+        Small("Changing these doesn't change orders you have already placed.")
+    }
+    Card {
+        Heading("Privacy")
+        Text("Your name, email, phone number and addresses are stored encrypted. Your password can't be read by anyone, not even the farm.", style = MaterialTheme.typography.bodyMedium)
+        Text("The farm keeps your orders, and the emails about them, for 3 years as its sales records. After that they go to a locked archive.", style = MaterialTheme.typography.bodyMedium)
+        QuietButton("Delete my account", Modifier.fillMaxWidth()) { open = "delete" }
+    }
+    when (open) {
+        "change" -> Sheet("Your details", onClose = { open = "" }) { DetailsForm(m, shop, me) { open = "" } }
+        "forget" -> Sheet("Remove these details?", onClose = { open = "" }) {
+            Text("Your saved phone number and addresses will be removed. Your account and orders stay, and you can add the details again at any time.")
+            Buttons { PopButton("Remove", enabled = !m.busy) { m.act { m.forgetDetails(); open = "" } }; QuietButton("Keep them") { open = "" } }
+        }
+        "delete" -> Sheet("Delete your account?", onClose = { open = "" }) { DeleteForm(m, me) { open = "" } }
+    }
+}
+
+@Composable
+private fun DeleteForm(m: ShopModel, me: JSONObject, close: () -> Unit) {
+    var password by remember { mutableStateOf("") } // never saved
+    var sure by rememberSaveable { mutableStateOf(false) }; var wrong by remember { mutableStateOf("") }
+    val has = me.optBoolean("has_password")
+    val go = go@{
+        wrong = if (has && password.isEmpty()) "Enter your password" else if (!has && !sure) "Tick the box to go on" else ""
+        if (wrong.isEmpty()) m.act { try { m.deleteAccount(password) } catch (e: Problem) { wrong = e.message!! } }
+    }
+    Text("You won't be able to sign in any more, and your name, email, phone number, addresses and cart are removed. This can't be undone.")
+    Text("The farm must keep a record of what you bought. Those orders stay locked for 3 years, and then only the items, dates and amounts are kept.")
+    if (has) Field("Password", password, { password = it; wrong = "" }, secret = true, last = true, fill = ContentType.Password)
+    else Tick(sure, { sure = it; wrong = "" }) { Text("Yes, delete my account") }
+    if (wrong.isNotEmpty()) Text(wrong, color = Bad)
+    PopButton("Delete for good", Modifier.fillMaxWidth(), !m.busy, go)
+    QuietButton("Keep my account", Modifier.fillMaxWidth(), onClick = close)
 }
 
 @Composable
