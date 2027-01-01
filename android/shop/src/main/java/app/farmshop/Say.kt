@@ -57,12 +57,18 @@ fun use(p: JSONObject) = if (p.str("category") == "eggs") "" else p.str("purpose
 fun useName(p: JSONObject) = if (p.str("category") == "eggs" && p.str("purpose").isNotEmpty()) "For hatching" else USES[use(p)].orEmpty()
 fun tags(p: JSONObject) = listOf(p.str("stage"), useName(p)).filter { it.isNotEmpty() }
 
-/** What is left, and only when nothing is: how many others are holding. */
-fun stock(p: JSONObject): String {
+/** The line of a product's box that only some have: what one weighs and costs, or how many others are holding the last ones. */
+fun extra(shop: Shop, p: JSONObject): String {
+    val held = p.optLong("awaiting_payment")
+    return if (p.optLong("available") <= 0 && held > 0) "$held awaiting payment" else if (p.optLong("rate") > 0) "About ${weight(p.optLong("unit_g"))}, ${shop.money(p.getLong("price"))}" else ""
+}
+
+/** What is left, and only when nothing is: how many others are holding, unless [brief]. */
+fun stock(p: JSONObject, brief: Boolean = false): String {
     val n = p.optLong("available")
     if (n > 0) return if (p.str("preorder_on").isNotEmpty()) "Pre-order: $n places" else "$n in stock"
     val held = p.optLong("awaiting_payment")
-    return (if (p.optBoolean("reserved")) "Reserved" else "Out of stock") + if (held > 0) " · $held awaiting payment" else ""
+    return (if (p.optBoolean("reserved")) "Reserved" else "Out of stock") + if (held > 0 && !brief) " · $held awaiting payment" else ""
 }
 
 fun matches(shop: Shop, p: JSONObject, category: String, use: String, find: String): Boolean {

@@ -19,6 +19,8 @@
 - **The public demo** shows the newest parts: trees of two ages, work logs for animals and house plants, and a made-up forecast with places to look up.
 - **Names in the sideways menu** are no longer cut off on phones with Android's three buttons. One press of Back closes the
   notifications.
+- **Farm Shop app 1.0.1:** every item's box is the same size, with its picture, name, price, stock and button in the same place. Labels such as
+  "Adults · For meat" sit on the picture.
 - **House plants by age:** each can have the day it was planted or rooted and a stage: young, growing, full grown or old.
 
 ## 1.1.0

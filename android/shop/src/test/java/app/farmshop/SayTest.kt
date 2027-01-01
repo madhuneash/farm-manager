@@ -49,6 +49,9 @@ class SayTest {
     @Test fun awaitingPaymentShowsOnlyWhenNoneIsLeft() {
         assertEquals("3 in stock", stock(o("""{"available":3,"awaiting_payment":2}""")))
         assertEquals("Out of stock · 2 awaiting payment", stock(o("""{"available":0,"awaiting_payment":2}""")))
+        val two = o("""{"available":0,"awaiting_payment":2}"""); val shop = Shop(o("""{"currency":"INR"}"""))
+        assertEquals("Out of stock", stock(two, brief = true)); assertEquals("2 awaiting payment", extra(shop, two)); assertEquals("", extra(shop, o("""{"available":3,"awaiting_payment":2}""")))
+        assertTrue(extra(shop, o("""{"available":3,"rate":36000,"unit_g":2500,"price":90000}""")).startsWith("About 2.5 kg, "))
         assertEquals("Out of stock", stock(o("""{"available":0}"""))); assertEquals("Reserved", stock(o("""{"available":0,"reserved":true}""")))
         assertEquals("Pre-order: 4 places", stock(o("""{"available":4,"preorder_on":"2027-02-01"}""")))
     }

@@ -63,7 +63,7 @@ class ShopWalkTest {
     }
 
     private fun walk(name: String, wide: Int, high: Int, text: Float = 1f, night: Boolean = false) = on(name, wide, high, text, night) {
-        at("home"); down("home", 2)
+        at("home"); boxes(); down("home", 2); boxes(); assertTrue("there are products to compare", seen.size > 1)
         // Something to be handed over by weight, something plain; and something sold out, if there is any.
         val some = m.products!!.filter { it.optInt("available") > 0 }
         val plain = some.filter { it.str("category") in listOf("eggs", "dairy") }.maxBy { it.optInt("available") }; val live = some.first { it.optLong("rate") > 0 && it.optLong("deposit") == 0L }
@@ -96,6 +96,19 @@ class ShopWalkTest {
         ui { m.go(Page.About) }; type("PIN code", "600001"); shut(); tap("Check"); at("about")
         ui { m.tab(Page.Ask) }; see("Hello!"); at("ask"); tap("Where is my order?"); wait { m.chat.size == 2 && !m.asking }; at("answer"); assertTrue(m.chat[1].text.isNotEmpty())
         ui { m.tab(Page.Account) }; tap("Sign out"); wait { m.me == null }; assertEquals("nothing said stays behind", 0, m.chat.size)
+    }
+
+    /** Every product's box is the same size, and the ones side by side start at the same height. */
+    private val seen = mutableMapOf<Int, androidx.compose.ui.unit.IntSize>()
+    private fun boxes() {
+        val all = compose.onAllNodesWithTag("product").fetchSemanticsNodes()
+        all.forEach { seen[it.id] = it.size }
+        if (seen.values.distinct().size > 1) problems += "$name: boxes of different sizes ${seen.values.distinct()}"
+        // Only what is on the screen: the grid also keeps boxes ready that it has not put anywhere yet.
+        val on = all.filter { it.layoutInfo.isPlaced }.map { it.positionInRoot.x.toInt() to it.positionInRoot.y.toInt() }
+        val high = all.maxOfOrNull { it.size.height } ?: 0
+        if (on.any { a -> on.any { b -> a.first != b.first && a.second != b.second && kotlin.math.abs(a.second - b.second) < high } })
+            problems += "$name: boxes side by side are not level, on screen $on, all ${all.map { it.positionInRoot }}"
     }
 
     private fun shell(c: String) = ParcelFileDescriptor.AutoCloseInputStream(tools.uiAutomation.executeShellCommand(c)).use { it.readBytes().decodeToString() }

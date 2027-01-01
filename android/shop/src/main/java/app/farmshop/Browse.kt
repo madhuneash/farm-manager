@@ -14,9 +14,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,37 +62,47 @@ fun HomeScreen(m: ShopModel, shop: Shop) {
                 }
             }
             if (hits.isEmpty()) wide("none") { if (all.isEmpty()) Empty("🌾", "Nothing is for sale right now. Please look again soon.") else Empty("🔍", "Nothing matches. Try another word or kind.", "Show everything") { find = ""; category = ""; use = "" } }
-            items(hits, { it.str("id") }) { p -> ProductCard(m, shop, p, Modifier.animateItem()) }
+            // A line that some of them need is kept free in all of them, so every box is the same size.
+            val roomy = hits.any { extra(shop, it).isNotEmpty() }
+            items(hits, { it.str("id") }) { p -> ProductCard(m, shop, p, roomy, Modifier.animateItem()) }
         }
     }
 }
 
 @Composable
-private fun ProductCard(m: ShopModel, shop: Shop, p: JSONObject, modifier: Modifier) {
+private fun ProductCard(m: ShopModel, shop: Shop, p: JSONObject, roomy: Boolean, modifier: Modifier) {
     val left = p.optLong("available") > 0
-    Surface({ m.go(Page.Product(p.str("slug"))) }, modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+    Surface({ m.go(Page.Product(p.str("slug"))) }, modifier.fillMaxWidth().testTag("product"), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column {
             Box {
                 Photo(m, p, Modifier.fillMaxWidth().aspectRatio(1.35f).alpha(if (left) 1f else 0.55f))
                 if (p.str("preorder_on").isNotEmpty()) Box(Modifier.padding(8.dp)) { Tag("Pre-order", sun = true) }
+                tags(p).takeIf { it.isNotEmpty() }?.let { Box(Modifier.align(Alignment.BottomStart).padding(8.dp)) { Tag(it.joinToString(" · ")) } }
             }
-            Column(Modifier.padding(12.dp), Arrangement.spacedBy(4.dp)) {
-                Text(p.str("title"), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Price(shop, p, small = true)
-                tags(p).takeIf { it.isNotEmpty() }?.let { Small(it.joinToString(" · ")) }
-                Small(stock(p), color = if (left) Good else Bad)
-                if (left) PopButton("Add to cart", Modifier.fillMaxWidth().padding(top = 4.dp).semantics { contentDescription = "Add ${p.str("title")} to cart" }, !m.busy) { m.add(p, 1) }
-                else QuietButton(if (p.optBoolean("reserved")) "See details" else "Tell me when back", Modifier.fillMaxWidth().padding(top = 4.dp)) { m.go(Page.Product(p.str("slug"))) }
+            Column(Modifier.padding(12.dp), Arrangement.spacedBy(2.dp)) {
+                val small = MaterialTheme.typography.bodySmall
+                Text(p.str("title"), style = MaterialTheme.typography.titleMedium, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                CardLine(shop.price(p), MaterialTheme.typography.titleLarge)
+                CardLine(shop.per(p), small, Muted)
+                if (roomy) CardLine(extra(shop, p), small, Muted)
+                CardLine(stock(p, brief = true), small.copy(fontWeight = FontWeight.SemiBold), if (left) Good else Bad)
+                if (left) PopButton("Add to cart", Modifier.fillMaxWidth().padding(top = 6.dp).semantics { contentDescription = "Add ${p.str("title")} to cart" }, !m.busy) { m.add(p, 1) }
+                else QuietButton(if (p.optBoolean("reserved")) "See details" else "Tell me when back", Modifier.fillMaxWidth().padding(top = 6.dp, end = 4.dp, bottom = 4.dp)) { m.go(Page.Product(p.str("slug"))) }
             }
         }
     }
 }
 
+/** One line of a product's box. It is always as high as its full-size words, even when they are drawn smaller to fit, or there are none. */
 @Composable
-fun Price(shop: Shop, p: JSONObject, small: Boolean = false) = Column {
+private fun CardLine(text: String, style: TextStyle, color: Color = Color.Unspecified) =
+    Box(Modifier.fillMaxWidth().height(with(LocalDensity.current) { style.lineHeight.toDp() }), Alignment.CenterStart) { if (text.isNotEmpty()) OneLine(text, style = style, color = color) }
+
+@Composable
+fun Price(shop: Shop, p: JSONObject) = Column {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-        Text(shop.price(p), style = if (small) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-        Text(shop.per(p), color = Muted, style = if (small) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium)
+        Text(shop.price(p), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        Text(shop.per(p), color = Muted, style = MaterialTheme.typography.bodyMedium)
     }
     shop.about(p).takeIf { it.isNotEmpty() }?.let { Small(it) }
 }

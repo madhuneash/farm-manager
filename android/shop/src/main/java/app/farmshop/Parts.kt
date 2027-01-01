@@ -145,7 +145,7 @@ fun Small(text: String, modifier: Modifier = Modifier, color: Color = Muted) = T
 fun Tag(text: String, sun: Boolean = false, bad: Boolean = false) {
     val s = MaterialTheme.colorScheme
     Text(text, Modifier.clip(CircleShape).background(if (bad) s.errorContainer else if (sun) s.tertiaryContainer else s.primaryContainer).padding(horizontal = 10.dp, vertical = 3.dp),
-        if (bad) s.onErrorContainer else if (sun) s.onTertiaryContainer else s.onPrimaryContainer, style = MaterialTheme.typography.labelMedium)
+        if (bad) s.onErrorContainer else if (sun) s.onTertiaryContainer else s.onPrimaryContainer, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
