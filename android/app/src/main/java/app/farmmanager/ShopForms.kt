@@ -11,7 +11,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -97,7 +96,7 @@ private fun WordsField(value: String, change: (String) -> Unit, label: String, h
 private fun YesChip(on: Boolean, label: String, change: (Boolean) -> Unit) = ChipRow { PickChip(on, { change(!on) }, label = { ChipText((if (on) "✓ " else "") + label) }) }
 
 private fun unitCount(s: String) = s.replace(",", ".").toDoubleOrNull()
-private fun plain(minor: Long, cur: String) = if (minor == 0L) "" else java.math.BigDecimal(minor / minorIn(cur)).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+internal fun plain(minor: Long, cur: String) = if (minor == 0L) "" else java.math.BigDecimal(minor / minorIn(cur)).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
 
 /** How long a food keeps, and where that figure comes from. */
 @Composable
@@ -218,8 +217,7 @@ internal fun ProduceSheet(m: AppModel, c: JSONObject, close: () -> Unit, change:
                     ButtonRow { had.forEach { l -> GhostButton({ change(l) }) { ButtonText("✏️ " + l.s("title")) } } }
                 }
                 if (d == null) { if (problem == null) Text(t("Loading…")); return@Column }
-                PickField(t("What do you sell?"), x?.s("name") ?: NEW_PRODUCE, choices.map { Choice(it.s("name"), produceName(it.s("name"))) } + Choice(NEW_PRODUCE, "✏️ " + t("Other…"))) { what = it; one = "" }
-                if (x == null) WordsField(name, { name = it }, t("What is it?"), max = 50)
+                PickOrName(t("What do you sell?"), x?.s("name") ?: NEW_PRODUCE, name, choices.map { Choice(it.s("name"), produceName(it.s("name"))) }, NEW_PRODUCE, 50) { id, words -> what = id; name = words; one = "" }
                 PickField(t("Sold by"), u?.s("label").orEmpty(), units.map { Choice(it.s("label"), wayName(it.s("label"))) }) { unit = it; one = "" }
                 if (guess) (u!!.optLong("qty") / 1000.0).let { g -> NumberField(one, { one = it }, t("What does one weigh? (kg)"), t("The agent guessed %s kg, which isn't checked. Weigh a few of yours.").format(fmtQty(g)), decimal = true, picks = "kg_day", first = listOf(fmtQty(g))) }
                 Text(when {

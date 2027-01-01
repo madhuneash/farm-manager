@@ -591,22 +591,19 @@ export function harvestText(d) {
 // harvestFields asks how much was picked, in the crop's own unit, and about what one weighs when the unit isn't a weight.
 function harvestFields(p, crop) {
   const list = (unitsOf.plot === p.id && unitsOf.by[crop || ""]) || [KG];
-  const OTHER = "~other";
   const box = h("div", { class: "form" });
   const qty = field("qty", "How many", { picks: "kg_day", type: "number", step: "any", min: 0, required: true });
-  const unit = field("unit", "Counted in", { options: [...list.map((u) => [u.label, u.label[0].toUpperCase() + u.label.slice(1)]), [OTHER, "✏️ Other…"]], value: list[0].label });
-  const own = field("unit_name", "Name of the unit", { placeholder: "e.g. baskets" });
+  const unit = field("unit", "Counted in", { list: list.map((u) => u.label), value: list[0].label, required: true });
   const one = field("one_kg", "About what one weighs (kg)", { type: "number", step: "any", min: 0 });
   const note = h("div", { class: "hint" }), sum = h("p", { class: "small", role: "status" });
-  const sel = unit.querySelector("select"), num = (x) => x.querySelector("[name]"), show = (x, on) => { x.style.display = on ? "" : "none"; };
+  const sel = unit.querySelector("input"), chosen = () => list.find((x) => x.label.toLowerCase() === sel.value.trim().toLowerCase()), num = (x) => x.querySelector("[name]"), show = (x, on) => { x.style.display = on ? "" : "none"; };
   const total = () => {
-    const n = Number(num(qty).value), u = list.find((x) => x.label === sel.value), g = u?.weight ? u.grams / 1000 : Number(num(one).value);
-    sum.textContent = n > 0 && g > 0 && sel.value !== "kg" ? `That is ${u?.weight ? "" : "about "}${fmtQty(n * g)}.` : "";
+    const n = Number(num(qty).value), u = chosen(), g = u?.weight ? u.grams / 1000 : Number(num(one).value);
+    sum.textContent = n > 0 && g > 0 && u?.label !== "kg" ? `That is ${u?.weight ? "" : "about "}${fmtQty(n * g)}.` : "";
     show(sum, sum.textContent);
   };
   const pick = () => {
-    const u = list.find((x) => x.label === sel.value);
-    show(own, !u); num(own).required = !u;
+    const u = chosen();
     show(one, !u?.weight);
     num(one).value = u?.grams ? u.grams / 1000 : "";
     note.textContent = u?.guess ? "The AI agent found this weight. Weigh a few of yours and correct it."
@@ -614,10 +611,10 @@ function harvestFields(p, crop) {
     total();
   };
   one.append(note);
-  sel.addEventListener("change", pick);
+  sel.addEventListener("input", pick);
   box.addEventListener("input", total);
   box.addEventListener("change", total);
-  box.append(h("div", { class: "two" }, qty, unit), own, one, sum);
+  box.append(h("div", { class: "two" }, qty, unit), one, sum);
   pick();
   return box;
 }
@@ -641,7 +638,7 @@ export function logModal(p, type, dose = null) {
       field("product", "Product", { picks: t === "spray" ? "spray" : "fertilizer", first: dose ? [dose.items.map((i) => i.name).join(" + ")] : [], value: dose ? dose.items.map((i) => i.name).join(" + ") : "", placeholder: t === "spray" ? "e.g. Neem oil 3%" : "e.g. Compost, Urea" }),
       field("kg", "Amount (kg or L)", { picks: "kg_day", type: "number", step: "any", min: 0, value: dose ? +dose.items.reduce((a, i) => a + (i.kg || i.litres || 0), 0).toFixed(1) : "" })),
     isManager() ? field("cost", `Cost (${cur}, optional)`, { picks: "money", type: "number", step: "any", min: 0, hint: "Added to this plot's costs" }) : null);
-    if (t === "labour") extra.append(h("div", { class: "two" }, field("work", "Which work", { options: ["Harvesting", "Weeding", "Pruning", "Planting", "Ploughing", "Spraying", "Watering", "Carrying", "Other"] }),
+    if (t === "labour") extra.append(h("div", { class: "two" }, field("work", "Which work", { list: ["Harvesting", "Weeding", "Pruning", "Planting", "Ploughing", "Spraying", "Watering", "Carrying"], value: "Harvesting", required: true }),
       field("people", "How many people", { type: "number", step: 1, min: 1, value: 1 })));
     if ((t === "labour" || t === "ploughing") && isManager()) extra.append(field("cost", `Paid (${cur}, optional)`, { picks: "money", type: "number", step: "any", min: 0, hint: "Added to this plot's costs" }));
     if (t === "sowing" && isManager()) extra.append(field("cost", `Seed / seedling cost (${cur}, optional)`, { picks: "money", type: "number", step: "any", min: 0 }));
@@ -665,7 +662,7 @@ export function logModal(p, type, dose = null) {
     if (d.kg) data.kg = Number(d.kg);
     if (d.type === "harvest") {
       data.qty = Number(d.qty);
-      data.unit = d.unit === "~other" ? d.unit_name.trim() : d.unit;
+      data.unit = d.unit.trim();
       if (Number(d.one_kg) > 0) data.unit_g = Number(d.one_kg) * 1000;
     }
     if (d.people) data.people = Number(d.people);

@@ -322,7 +322,7 @@ function bell() {
 function searchBox() {
   const results = h("div", { class: "search-results" });
   let timer;
-  const input = h("input", { type: "search", placeholder: homeMode() ? "Find a plant by name, room or ID…" : "Find an animal, batch, plot, plant or place by ID or name…", "aria-label": "Search",
+  const input = h("input", { type: "search", placeholder: "Find anything…", "aria-label": "Search",
     oninput: () => {
       clearTimeout(timer);
       timer = setTimeout(async () => {

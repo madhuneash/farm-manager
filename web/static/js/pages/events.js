@@ -112,9 +112,9 @@ async function fieldsFor(type, subjectType, subject, sp) {
   const cost = (lbl = "Cost (optional)") => isManager() ? field("cost", `${lbl} (${cur()})`, { picks: "price", inputmode: "decimal", placeholder: "0" }) : null;
   const batch = subjectType === "batch";
   switch (type) {
-    case "labour": f.push(field("work", "Which work", { options: ["Feeding", "Cleaning", ...(batch ? ["Collecting eggs"] : ["Milking", "Grazing"]), "Carrying", "Other"] }),
+    case "labour": f.push(field("work", "Which work", { list: ["Feeding", "Cleaning", ...(batch ? ["Collecting eggs"] : ["Milking", "Grazing"]), "Carrying"], value: "Feeding", required: true }),
       field("people", "How many people", { picks: "count", type: "number", min: 1, max: 1000, step: 1, value: 1, inputmode: "numeric" }), cost("Paid (optional)"), notes()); break;
-    case "cleaning": f.push(field("work", "What was cleaned", { options: ["Shed or pen", "Bedding changed", "Feed and water pots", "Disinfected", "Other"] }), notes()); break;
+    case "cleaning": f.push(field("work", "What was cleaned", { list: ["Shed or pen", "Bedding changed", "Feed and water pots", "Disinfected"], value: "Shed or pen", required: true }), notes()); break;
     case "vet_visit": f.push(field("reason", "Reason"), cost("Paid (optional)"), notes()); break;
     case "illness": f.push(field("illness", "Disease, or what you see", { picks: `illness:${(sp.category || "").startsWith("fish") ? "fish" : subject.species_id}`, required: true }),
       batch ? field("sick", "How many are sick", { picks: "count", type: "number", min: 1, step: 1, inputmode: "numeric" }) : null, notes()); break;

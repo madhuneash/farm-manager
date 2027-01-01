@@ -1,5 +1,8 @@
 package app.farmmanager
 
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.compositionLocalOf
@@ -27,7 +30,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.BottomSheetDefaults
@@ -154,7 +156,7 @@ fun FormSheet(
             }
             if (!room) Spacer(Modifier.height(16.dp))
             // Side by side where they fit, one under the other where they don't.
-            if (!room) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), itemVerticalAlignment = Alignment.CenterVertically) {
+            if (!room) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), itemVerticalAlignment = Alignment.Top) {
                 dismissButton?.invoke()
                 confirmButton()
             }
@@ -197,7 +199,7 @@ object Drafts {
 /**
  * An outlined text field with a floating label, soft 16dp corners and a clear (✕) button while it has text.
  * Takes OutlinedTextField's arguments. With [picks], the kind of answer, it is a drop-down of the usual answers with
- * "Other" to type anything else; [first] holds answers of this very form, which come before them.
+ * the box also takes anything typed; [first] holds answers of this very form, which come before them.
  */
 @Composable
 fun InputField(
@@ -511,6 +513,21 @@ fun PickField(label: String, chosen: String, choices: List<Choice>, modifier: Mo
                 androidx.compose.material3.DropdownMenuItem({ Text(c.words, fontWeight = if (c.id == chosen) FontWeight.Bold else null) }, { open = false; form.touch(); onPick(c.id) },
                     trailingIcon = if (c.id == chosen) { { Text("✓") } } else null)
             }
+        }
+    }
+}
+
+/** A tick box with its words: the box on the page's left margin, level with the first line, and the whole row can be tapped. */
+@Composable
+fun TickRow(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val style = androidx.compose.material3.LocalTextStyle.current
+    val line = with(androidx.compose.ui.platform.LocalDensity.current) { if (style.lineHeight.isSp && style.fontSize.isSp) style.fontSize.toDp() * (style.lineHeight.value / style.fontSize.value) else 24.sp.toDp() } // large text grows its lines with the letters, not as 24.sp would grow
+    androidx.compose.foundation.layout.Box(modifier.fillMaxWidth().toggleable(on, enabled = enabled, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = onChange)
+        .heightIn(min = 48.dp).padding(vertical = 6.dp), Alignment.CenterStart) {
+        Row(verticalAlignment = Alignment.Top) {
+            androidx.compose.foundation.layout.Box(Modifier.height(line).testTag("tick"), Alignment.Center) { androidx.compose.material3.Checkbox(on, null, Modifier.offset(x = (-2).dp), enabled) }
+            androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
+            androidx.compose.foundation.layout.Column(Modifier.weight(1f), content = content)
         }
     }
 }

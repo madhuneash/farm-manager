@@ -134,7 +134,7 @@ export function moveModal(it, dir, mv = null, whoId = "") {
   const whoField = h("label", { style: { display: "none" } }, "Who ate it", whoSel);
   const missedBox = h("input", { type: "checkbox", name: "missed" });
   const missedText = h("span");
-  const missed = h("label", { class: "row", style: { gap: "8px", display: "none" } }, missedBox, missedText);
+  const missed = h("label", { style: { display: "none" } }, missedBox, missedText);
   const form = h("form", { class: "form" },
     bags && !mv && it.kind === "feed" ? unitBox : null,
     h("div", { class: "two" }, qtyField, field("date", "Date", { type: "date", value: mv?.date || today(), max: today() })),

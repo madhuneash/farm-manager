@@ -134,11 +134,17 @@ func (s *Server) marketRoutes(on func(pattern, role string, fn shopHandler), at 
 		if !decode(w, r, &in) {
 			return nil, nil
 		}
+		if in.Status == "down" && in.Market == "amazon" {
+			if err := s.endAmazon(r.Context(), sh, in.ListingID); err != nil {
+				return nil, err
+			}
+		}
 		if err := s.Shop.SavePost(r.Context(), sh, u.ID, in); err != nil {
 			return nil, err
 		}
 		return view(r.Context(), sh)
 	})
+	s.postingRoutes(on, at, view)
 	on("POST"+at+"/photos/{id}/check", "manager", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
 		if s.Agent == nil {
 			return nil, farm.Invalid("the AI agent isn't set up on this computer")

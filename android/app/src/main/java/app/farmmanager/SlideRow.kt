@@ -58,7 +58,7 @@ internal fun SlideRow(open: String, gap: Int, modifier: Modifier = Modifier, con
         drawContent()
         if (scroll.canScrollBackward) drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), 0f, edge), Offset.Zero, Size(edge, size.height), blendMode = BlendMode.DstIn)
         if (scroll.canScrollForward) drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - edge, size.width), Offset(size.width - edge, 0f), Size(edge, size.height), blendMode = BlendMode.DstIn)
-    }.horizontalScroll(scroll).padding(horizontal = 16.dp), Arrangement.spacedBy(gap.dp)) { content(Modifier.onPlaced { at = it.positionInParent().x.toInt() }) }
+    }.horizontalScroll(scroll).padding(horizontal = 8.dp), Arrangement.spacedBy(gap.dp)) { content(Modifier.onPlaced { at = it.positionInParent().x.toInt() }) }
 }
 
 /** The sections of a detail page, as one slim row of tabs under its heading. */

@@ -223,7 +223,7 @@ private fun Even(modifier: Modifier, gap: Dp, rowGap: Dp, cell: Dp? = null, stac
             var y = 0
             rows.forEachIndexed { i, r ->
                 var x = 0
-                r.forEach { it.place(x, y + (tall[i] - it.height) / 2); x += it.width + g }
+                r.forEach { it.place(x, y); x += it.width + g }
                 y += tall[i] + rowGap.roundToPx()
             }
         }

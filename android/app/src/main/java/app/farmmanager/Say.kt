@@ -22,7 +22,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -234,8 +233,7 @@ private fun DraftFields(m: AppModel, d: JSONObject, o: JSONObject, again: () -> 
                 "fertilizer", "spray" -> "Kg used (optional)"; "weight" -> if (subject?.s("type") == "batch") "Weight of one in kg" else "Weight in kg"; "honey", "compost" -> "How many kg"; else -> "How much" })) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = sayKeys[kind] ?: "kg_day")
             if (kind == "harvest" && units.isNotEmpty()) {
-                PickField(t("Counted in"), if (unit == OTHER_UNIT) unit else inUnit?.s("label").orEmpty(), units.map { Choice(it.s("label"), t(it.s("label")).replaceFirstChar { c -> c.uppercase() }) } + Choice(OTHER_UNIT, "✏️ " + t("Other…"))) { unit = it }
-                if (unit == OTHER_UNIT) InputField(ownUnit, { ownUnit = it.take(40) }, label = { Text(t("Name of the unit")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                PickOrName(t("Counted in"), if (unit == OTHER_UNIT) unit else inUnit?.s("label").orEmpty(), ownUnit, units.map { Choice(it.s("label"), t(it.s("label")).replaceFirstChar { c -> c.uppercase() }) }, OTHER_UNIT) { id, words -> unit = id; ownUnit = words }
                 if (inUnit?.optBoolean("weight") != true) InputField(weight, { weight = it.take(9) }, label = { Text(t("About what one weighs (kg)")) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
             }
             if (money) InputField(amount, { amount = it.take(12) }, label = { Text(t(if (rule.s("money") == "need") "Amount" else if (kind == "feed_bought") "Price paid (optional)" else "Sold for (optional)") + " ($cur)") }, singleLine = true,

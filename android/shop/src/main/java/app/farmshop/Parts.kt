@@ -1,5 +1,6 @@
 package app.farmshop
 
+import androidx.compose.foundation.selection.toggleable
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.animation.core.*
@@ -97,7 +98,7 @@ fun PopButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = tr
     val touch = remember { MutableInteractionSource() }
     val pressed by touch.collectIsPressedAsState()
     val haptic = LocalHapticFeedback.current
-    val sink by animateDpAsState(if (pressed || !enabled) 4.dp else 0.dp, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessHigh), label = "sink")
+    val sink by animateDpAsState(if (pressed) 4.dp else 0.dp, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessHigh), label = "sink")
     val squeeze by animateFloatAsState(if (pressed) 0.97f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessHigh), label = "squeeze")
     LaunchedEffect(pressed) { if (pressed) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
     val scheme = MaterialTheme.colorScheme; val shape = RoundedCornerShape(14.dp)
@@ -186,11 +187,26 @@ fun Field(label: String, value: String, onChange: (String) -> Unit, modifier: Mo
         keyboardActions = KeyboardActions(onNext = { focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Next) }, onDone = { focus.clearFocus(); onDone() }))
 }
 
+/** How tall one line is on the screen. Large text grows its lines with the letters, not as the line height alone would grow. */
+internal fun androidx.compose.ui.unit.Density.lineOf(style: androidx.compose.ui.text.TextStyle) =
+    if (style.lineHeight.isSp && style.fontSize.isSp) style.fontSize.toDp() * (style.lineHeight.value / style.fontSize.value) else 24.sp.toDp()
+
+/** A tick box or radio button with its words: the mark on the left margin and level with the first line. */
+@Composable
+fun MarkRow(modifier: Modifier, mark: @Composable () -> Unit, content: @Composable () -> Unit) {
+    val style = LocalTextStyle.current
+    val line = with(androidx.compose.ui.platform.LocalDensity.current) { lineOf(style) }
+    Box(modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 6.dp), Alignment.CenterStart) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Box(Modifier.height(line).offset((-2).dp), Alignment.Center) { mark() }
+            Spacer(Modifier.width(10.dp)); Box(Modifier.weight(1f)) { content() }
+        }
+    }
+}
+
 @Composable
 fun Tick(on: Boolean, onChange: (Boolean) -> Unit, content: @Composable () -> Unit) =
-    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(role = Role.Checkbox) { onChange(!on) }.semantics { toggleableState = if (on) androidx.compose.ui.state.ToggleableState.On else androidx.compose.ui.state.ToggleableState.Off }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(on, null, Modifier.padding(12.dp)); content()
-    }
+    MarkRow(Modifier.toggleable(on, role = Role.Checkbox, onValueChange = onChange), { Checkbox(on, null) }, content)
 
 /** A sheet from the bottom that stays above the keyboard. A firm one is left only by its own buttons. */
 @Composable

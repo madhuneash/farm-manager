@@ -31,7 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -170,7 +169,7 @@ private fun AskPanel(m: AppModel, start: Page.Help, about: Page.Help?, pick: (Pa
             GhostButton({ runCatching { camera.launch(shotUri) }.onFailure { problem = t("The camera could not be opened.") } }) { ButtonText("📷 " + t("Take a photo")) }
             GhostButton({ runCatching { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }.onFailure { problem = t("The gallery could not be opened.") } }) { ButtonText("🖼️ " + t("Choose from gallery"), "🖼️ " + t("Choose")) }
         }
-        Text(t("Up to 3 photos, close and sharp, in daylight: the sore part, the leaf's both sides, or the whole animal."), fontSize = 13.sp, color = Muted)
+        Text(t("Up to 3 photos, close and sharp, in daylight: the sore part, the leaf's both sides, or the whole animal."), fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(10.dp))
         PopButton({ about?.let { a -> problem = null; m.askHelp(a, question) { Drafts[draft] = "" } } }, enabled = about != null && (question.isNotBlank() || m.helpPhotos.isNotEmpty()), modifier = Modifier.fillMaxWidth()) { ButtonText("🔎 " + t("Find the cause and remedy"), "🔎 " + t("Find out")) }
         (problem ?: m.helpError)?.let { Text(it, color = Bad, modifier = Modifier.padding(top = 6.dp)) }

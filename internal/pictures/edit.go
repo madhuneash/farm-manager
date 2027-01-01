@@ -6,6 +6,7 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/jpeg"
 	_ "image/png" // farmers upload both
 	"math"
@@ -239,4 +240,29 @@ func frame(img *image.RGBA, box image.Rectangle) *image.RGBA {
 		copy(sq.Pix[sq.PixOffset(dx, dy+y):], img.Pix[img.PixOffset(box.Min.X, box.Min.Y+y):img.PixOffset(box.Min.X, box.Min.Y+y)+box.Dx()*4])
 	}
 	return scale(sq, Side)
+}
+
+// Post is a copy a market will take: a JPEG no larger than Side, neither very tall nor very wide. Nothing is cut off;
+// a photo of an odd shape gets white beside it.
+func Post(raw []byte) ([]byte, error) {
+	src, _, err := image.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return nil, errors.New("the photo isn't readable")
+	}
+	img := scale(src, Side)
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if w*5 < h*4 { // taller than 4:5
+		w = (h*4 + 4) / 5
+	}
+	if w*100 > h*190 { // wider than 1.9:1
+		h = (w*100 + 189) / 190
+	}
+	if w != b.Dx() || h != b.Dy() {
+		wide := image.NewRGBA(image.Rect(0, 0, w, h))
+		draw.Draw(wide, wide.Bounds(), image.White, image.Point{}, draw.Src)
+		draw.Draw(wide, b.Add(image.Pt((w-b.Dx())/2, (h-b.Dy())/2)), img, b.Min, draw.Src)
+		img = wide
+	}
+	return encode(img, 88)
 }

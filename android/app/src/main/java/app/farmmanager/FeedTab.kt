@@ -8,7 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -24,7 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,9 +73,6 @@ fun FeedTabScreen(m: AppModel) {
                 )
                 if (monthly > 0) Text(t("Feed costs about %s a month.").format(money(monthly, feeds.first { it.optLong("monthly_cost_minor") > 0 }.s("currency"))),
                     fontSize = 13.sp, color = Muted)
-                Spacer(Modifier.height(8.dp))
-                ButtonRow {
-                }
             }
         }
         item { SwitchesPanel(m) }
@@ -125,18 +120,18 @@ private fun FeedSummary(f: JSONObject) {
     Text(listOfNotNull(if (sp.isNotEmpty()) "${speciesIcon(sp)} ${t(speciesName(sp))}" else t("all animals"),
         f.optInt("head").takeIf { it > 0 }?.let { t("%d animals").format(it) }).joinToString(" · "), fontSize = 13.sp, color = Muted)
     Spacer(Modifier.height(4.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.Bottom) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.Top) {
         Column {
-            Text((if (est) t("about") + " " else "") + feedAmount(f, left), fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Look.ink)
-            if (!isKg(unit) && kgPerUnit(f) > 0) Text("${feedQty(left)} ${t(unit)}", fontSize = 13.sp, color = Muted)
+            Text((if (est) t("about") + " " else "") + feedAmount(f, left), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Look.ink)
             Text(if (est) t("probably left today") else t("in store"), fontSize = 11.sp, color = Muted)
+            if (!isKg(unit) && kgPerUnit(f) > 0) Text("${feedQty(left)} ${t(unit)}", fontSize = 13.sp, color = Muted)
         }
         if (days != null) Column {
-            Text(t("%d days").format(days.toInt()), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if (f.optBoolean("low")) AlertRed else Look.ink)
+            Text(t("%d days").format(days.toInt()), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = if (f.optBoolean("low")) AlertRed else Look.ink)
             Text(f.s("runs_out_on").takeIf { it.isNotEmpty() }?.let { t("runs out about %s").format(shortDay(it)) } ?: t("left"), fontSize = 11.sp, color = Muted)
         }
         if (f.optLong("monthly_cost_minor") > 0) Column {
-            Text(money(f.optLong("monthly_cost_minor"), f.s("currency")), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Look.ink)
+            Text(money(f.optLong("monthly_cost_minor"), f.s("currency")), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Look.ink)
             Text(t("a month"), fontSize = 11.sp, color = Muted)
         }
     }

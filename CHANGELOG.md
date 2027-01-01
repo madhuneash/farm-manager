@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Post to Amazon and Instagram with one press,** from the web or the phone, once you connect your own account. Instagram shows the photo and
+  words at once. Amazon first checks the product and asks for what it still needs. Nothing is posted until you press Post, and nothing is posted
+  twice. When your shop has fewer than Amazon offers, Amazon's number is lowered by itself. Orders made on Amazon don't come in yet.
+- **One box to pick from or type into:** most drop-downs no longer have "Other" and a second box. Choose from the list or type your own.
+- **Settings on the phone has tabs:** Farm, Assistant, Look, Sync, Notifications and About.
+- **Everything lines up:** tick boxes with the first line of their words, and buttons and boxes that stand side by side, at every text size.
 - **Sell elsewhere:** a new tab under Website shop, on the web and the phone, for Amazon, IndiaMART, Facebook Marketplace and Instagram. Every
   product and everything a crop can give shows which of them takes it, why, and the rule. Each market has numbered steps for opening an account.
   The title, description and details are prepared, by the agent if you like, then copied with one press and the market opened. On the phone,

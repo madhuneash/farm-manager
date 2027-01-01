@@ -52,7 +52,7 @@ fun PopButton(
     val pressed by source.collectIsPressedAsState()
     val haptic = rememberHaptic()
     val depth = 4.dp
-    val sink by animateDpAsState(if (pressed || !enabled) 0.dp else depth, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessHigh), label = "sink")
+    val sink by animateDpAsState(if (pressed) 0.dp else depth, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessHigh), label = "sink")
     val squeeze by animateFloatAsState(if (pressed) 0.96f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessHigh), label = "squeeze")
     LaunchedEffect(pressed) { if (pressed) haptic(if (danger) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove) }
     val face = if (danger) Palette.Red else Palette.Platinum
@@ -98,6 +98,12 @@ fun GhostButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boo
             androidx.compose.material3.LocalTextStyle provides MaterialTheme.typography.labelLarge.copy(color = Palette.Text)) { content() }
     }
 }
+
+/** A button of words only, as tall as the others, so its words stay level with the button beside it at every text size. */
+@Composable
+fun TextButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+               contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 12.dp), content: @Composable RowScope.() -> Unit) =
+    androidx.compose.material3.TextButton(onClick, modifier.defaultMinSize(minHeight = 48.dp), enabled, contentPadding = contentPadding, content = content)
 
 /** A section label: small capitals, widely spaced, in silver-grey. */
 @Composable

@@ -107,7 +107,7 @@ fun CheckoutScreen(m: ShopModel, shop: Shop) = Fetched("delivery", { m.api!!.get
         Card {
             Heading("How you get it")
             for ((k, words) in listOf("delivery" to "Have it delivered", "pickup" to "I'll collect it from the farm"))
-                Row(Modifier.fillMaxWidth().selectable(mode == k, role = Role.RadioButton) { mode = k; slot = ""; wrong = "" }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) { RadioButton(mode == k, null, Modifier.padding(12.dp)); Text(words) }
+                MarkRow(Modifier.selectable(mode == k, role = Role.RadioButton) { mode = k; slot = ""; wrong = "" }, { RadioButton(mode == k, null) }) { Text(words) }
             if (arranged) Small("We'll contact you to arrange the ${if (mode == "pickup") "pickup or farm visit" else "delivery"}.")
             else if (offered.isEmpty()) Text("No times are free in the next two months. Please call us.", color = Bad)
             else Pick(if (mode == "pickup") "Pickup or farm visit" else "Delivery time", offered.map { (k, words) -> "${k.first}|${k.second}" to words }, slot) { slot = it; wrong = "" }
@@ -128,8 +128,8 @@ fun CheckoutScreen(m: ShopModel, shop: Shop) = Fetched("delivery", { m.api!!.get
         }
         if (mode == "delivery" && delivers != null) { if (cannot.isEmpty()) Text("✓ We deliver there.", color = Good) else Text("We can't deliver ${cannot.joinToString()} there. Choose pickup, or take ${if (cannot.size > 1) "them" else "it"} out of the cart.", color = Bad) }
         Field("Note for the farm (optional)", note, { note = it.take(300) }, last = true, lines = 3)
-        if (fish) Tick(fishTerms, { fishTerms = it; wrong = "" }) { Text("Live fish: " + shop.o.str("live_fish_policy"), Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium) }
-        if (live) Tick(terms, { terms = it; wrong = "" }) { Text("Animals and birds: " + shop.o.str("live_animal_policy"), Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium) }
+        if (fish) Tick(fishTerms, { fishTerms = it; wrong = "" }) { Text("Live fish: " + shop.o.str("live_fish_policy"), style = MaterialTheme.typography.bodyMedium) }
+        if (live) Tick(terms, { terms = it; wrong = "" }) { Text("Animals and birds: " + shop.o.str("live_animal_policy"), style = MaterialTheme.typography.bodyMedium) }
         if (wrong.isNotEmpty()) Text(wrong, color = Bad, style = MaterialTheme.typography.titleSmall)
         PopButton("Continue to payment", Modifier.fillMaxWidth(), !m.busy) { send() }
     }

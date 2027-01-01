@@ -22,7 +22,7 @@ export async function markets(el, { shrink, sell }) {
   el.append(box);
   const load = async (v) => { view = v || await api.get(at("/markets")); if (box.isConnected) draw(); };
   // While the agent works, the page asks again by itself; an open form is left alone and told too.
-  const busyNow = () => view.products.some((p) => p.status === "looking" || p.photos.some((x) => x.status === "looking" || (view.can_ask && !x.status)) || p.posts.some((x) => x.writing)) || view.ideas.some((g) => g.items.some((i) => i.status === "looking"));
+  const busyNow = () => view.products.some((p) => p.status === "looking" || p.photos.some((x) => x.status === "looking" || (view.can_ask && !x.status)) || p.posts.some((x) => x.writing || x.remote.state === "sending")) || view.ideas.some((g) => g.items.some((i) => i.status === "looking"));
   let timer = 0;
   const draw = () => {
     put(clear(box), 
@@ -105,12 +105,44 @@ function pictureKey(load, after) {
   api.get(at("/picture-key")).then(draw, (x) => put(box, h("p", { class: "error-text" }, x.message)));
 }
 
+// connection shows whether an account is connected, and opens the form for it.
+function connection(m, load) {
+  const a = view.accounts.find((x) => x.market === m.id);
+  return h("div", { class: "market-link" },
+    a ? h("p", null, a.error ? "⚠️ " : "✅ ", h("b", null, "Connected: " + a.name), a.error ? h("span", { class: "warn-text small" }, " " + a.error + ". Connect it again.") : null) : null,
+    a && !view.photo_door ? h("p", { class: "small warn-text" }, "One thing is missing: the public photo address.") : null,
+    h("div", { class: "row", style: { flexWrap: "wrap" } }, h("button", { class: "btn small" + (a && !a.error ? "" : " primary"), type: "button", onclick: () => connect(m, load) }, a ? "Change the connection" : "🔗 Connect for one-press posting"),
+      a ? h("button", { class: "btn small" + (view.photo_door ? "" : " primary"), type: "button", onclick: () => photoDoor(load) }, "🌐 Photo address") : null));
+}
+
+function connect(m, load) {
+  const have = view.accounts.some((x) => x.market === m.id), err = h("p", { class: "error-text", role: "alert" });
+  const form = h("form", { class: "form", onsubmit: async (e) => {
+    e.preventDefault(); err.textContent = "";
+    try { await busy(e.submitter, async () => load(await api.put(at("/markets/accounts/" + m.id), { keys: formData(form) }))); w.close(); toast(m.name + " is connected"); } catch (ex) { err.textContent = ex.message; }
+  } }, m.keys.map((k) => field(k.id, k.name, { type: "password", required: true, autocomplete: "new-password" })), err,
+  h("div", { class: "modal-actions" }, have ? h("button", { class: "btn", type: "button", onclick: (e) => busy(e.currentTarget, async () => { try { await load(await api.del(at("/markets/accounts/" + m.id))); w.close(); toast("Connection removed"); } catch (ex) { err.textContent = ex.message; } }) }, "Remove") : null, h("button", { class: "btn primary" }, "Check and save")));
+  const w = modal({ title: "Connect " + m.name, icon: m.icon, body: h("div", null, h("ol", { class: "market-steps small" }, m.connect.map((s) => h("li", null, s.text, s.url ? [" ", link(s.url, "Open the page")] : null))), form,
+    h("p", { class: "small muted" }, "These codes are kept encrypted on this computer and are never shown again. Nothing is posted until you press Post.")) });
+}
+
+function photoDoor(load) {
+  const err = h("p", { class: "error-text", role: "alert" });
+  const form = h("form", { class: "form", onsubmit: async (e) => {
+    e.preventDefault(); err.textContent = "";
+    try { await busy(e.submitter, async () => load(await api.put(at("/markets/photo-door"), { base: formData(form).base || "" }))); w.close(); toast("Saved"); } catch (ex) { err.textContent = ex.message; }
+  } }, field("base", "Public address", { value: view.photo_door, placeholder: "https://", hint: "Leave it empty to turn it off" }), err, h("div", { class: "modal-actions" }, h("button", { class: "btn primary" }, "Check and save")));
+  const w = modal({ title: "Photo address", icon: "🌐", body: h("div", null, h("p", { class: "small" }, "Amazon and Instagram don't take a photo from here: they fetch it from a public address. This computer has a small page for that on port 8092. It shows only photos you post, each under a secret address that stops working by itself."),
+    h("p", { class: "small" }, "A tunnel makes that one page public, for example Tailscale Funnel. Nothing else of your farm is opened. Your computer must be on when you post."), form) });
+}
+
 function accounts(rows, { load }) {
   return h("div", { class: "grid cols-2" }, rows.map((m) => {
     const done = view.done[m.id] || [];
     return h("div", { class: "card" }, h("h2", null, m.icon + " " + m.name), h("p", { class: "muted small" }, m.about),
       h("p", { class: "small" }, h("b", null, "You need: "), m.need.join("; ") + "."),
       h("ol", { class: "market-steps" }, m.steps.map((s) => h("li", null, h("label", null, h("input", { type: "checkbox", checked: done.includes(s.id), onchange: async (e) => { try { await api.put(at("/markets/steps"), { market: m.id, step: s.id, done: e.target.checked }); await load(); } catch (ex) { toast(ex.message, "bad"); } } }), h("span", null, s.text, s.url ? [" ", link(s.url, "Open")] : null))))),
+      m.connect && view.can_find ? connection(m, load) : null,
       h("p", { class: "small muted" }, done.length >= m.steps.length ? "✅ Your account is ready. " : "You make the account yourself, because only you can prove who you are. ", m.how));
   }), h("div", { class: "card" }, h("h2", null, "☁️ Key for cutting out photos"), h("p", { class: "muted small" }, "Optional. Your own Gemini or OpenAI key, to put a product on a white background when this computer can't do it well."),
     h("button", { class: "btn", type: "button", onclick: () => pictureKey(load) }, "Set it up")));
@@ -123,7 +155,7 @@ function prepare(id, m, { load, shrink }) {
   const go = (fn) => async (e) => busy(e.currentTarget, async () => { try { await fn(); } catch (ex) { toast(ex.message, "bad"); } });
   const write = (w) => go(async () => load(await api.post(at("/markets/prepare"), { listing_id: id, market: m.id, write: w })));
   const pics = h("div"), form = h("form", { class: "form", onsubmit: (e) => e.preventDefault() }), err = h("p", { class: "error-text", role: "alert" });
-  let shown = "";
+  let shown = "", agreed = false;
 
   const drawPhotos = () => {
     const p = now(), file = h("input", { type: "file", accept: "image/jpeg,image/png,image/webp", "aria-label": "Add your own photo" });
@@ -141,25 +173,45 @@ function prepare(id, m, { load, shrink }) {
   const drawWords = () => {
     const d = post(now(), m);
     if (!d) return void put(clear(form), h("p", { class: "muted" }, "Getting it ready…"));
-    const key = JSON.stringify([d.title, d.body, d.details, d.url, d.status, d.writing, d.error]);
+    const mine = view.accounts.find((a) => a.market === m.id), far = d.remote, key = JSON.stringify([d.title, d.body, d.details, d.url, d.status, d.writing, d.error, far, mine, view.photo_door]);
     if (key === shown) return; // what is being typed stays
     shown = key;
-    const v = verdict(now(), m), sure = h("input", { type: "checkbox", name: "sure" });
-    const save = (status) => { const f = formData(form), details = {}; for (const [k] of DETAILS[m.id]) details[k] = f["d_" + k] || ""; return api.put(at("/markets/posts"), { listing_id: id, market: m.id, status, title: f.title, body: f.body, details, url: f.url || "", sure: sure.checked }); };
+    const v = verdict(now(), m), sure = h("input", { type: "checkbox", name: "sure", checked: agreed, onchange: () => { agreed = sure.checked; } });
+    const filled = (status) => { const f = formData(form), details = {}; for (const [k, v] of Object.entries(f)) if (k.startsWith("d_")) details[k.slice(2)] = v || ""; return { listing_id: id, market: m.id, status, title: f.title, body: f.body, details, url: f.url || "", sure: sure.checked }; };
+    const save = (status) => api.put(at("/markets/posts"), filled(status));
     const send = (status, then) => async (e) => { err.textContent = ""; const b = e.currentTarget; await busy(b, async () => { try { const r = await save(status); if (then) await then(); await load(r); } catch (ex) { err.textContent = ex.message; } }); };
+    const press = (fn, say) => async (e) => { err.textContent = ""; await busy(e.currentTarget, async () => { try { await load(await fn()); if (say) toast(say); } catch (ex) { err.textContent = ex.message; } }); };
+    const plan = far.amazon, can = view.can_find && m.connect && mine && !mine.error, going = far.state === "sending", up = d.status === "posted";
+    const checkAmazon = (same) => press(() => { const f = formData(form), more = {}; for (const [k, v] of Object.entries(f)) if (k.startsWith("more_") && v) more[k.slice(5)] = v; return api.post(at("/markets/amazon/check"), { ...filled("ready"), same: same ?? plan.same ?? "", type: f.type || "", more }); });
+    const auto = !m.connect || !view.can_find ? null : up && far.state === "live" ? h("div", { class: "market-link" }, h("p", null, `✅ On ${m.name}. `, far.offer ? `${far.offer} can be bought there.` : m.id === "amazon" ? "None can be bought there now." : null), far.note ? h("p", { class: "small muted" }, far.note) : null, (plan.issues || []).map((t) => h("p", { class: "small warn-text" }, "• " + t)),
+      m.id === "amazon" ? h("p", { class: "small muted" }, "When your shop has fewer than this, the number on Amazon is lowered by itself. Sales on Amazon don't come back here yet: enter them yourself.") : h("p", { class: "small muted" }, "Instagram lets only you delete a post. Do that in Instagram, then press I took it down.")) : up ? null
+      : !can ? h("div", { class: "market-link" }, h("p", { class: "small" }, mine ? `⚠️ ${mine.error}` : `Connect your ${m.name} account once, and post from here with one press.`), h("button", { class: "btn small", type: "button", onclick: () => connect(m, load) }, "🔗 Connect " + m.name))
+      : h("div", { class: "market-link" },
+        m.id === "amazon" ? [h("div", { class: "grid cols-2" }, field("d_price", "Price on Amazon (₹)", { value: d.details.price || (now().price ? String(now().price / 100) : ""), inputmode: "decimal" }), field("d_offer", "How many to offer", { type: "number", min: 1, max: now().available, value: d.details.offer || now().available, hint: `Your shop has ${now().available}` })),
+          plan.found && !plan.same ? [h("p", null, "This barcode is on Amazon already: ", link("https://www.amazon.in/dp/" + plan.found.asin, plan.found.title || plan.found.asin), ". Is it exactly the same product and brand?"), h("div", { class: "row" }, h("button", { class: "btn small primary", type: "button", onclick: checkAmazon("yes") }, "Yes, the same"), h("button", { class: "btn small", type: "button", onclick: checkAmazon("no") }, "No"))] : null,
+          plan.types?.length ? field("type", "What kind of product is it?", { options: plan.types.map((x) => [x.id, x.name]), value: plan.type }) : null,
+          plan.needs?.length ? h("h4", null, "Amazon also asks") : null, (plan.needs || []).map((n) => field("more_" + n.id, n.name, { value: plan.more?.[n.id] || "", hint: n.hint, ...(n.options ? { options: [["", "Choose"], ...n.options.map((o) => [o.id, o.name])] } : {}) })),
+          plan.hard?.length ? h("p", { class: "small warn-text" }, `Amazon also wants ${plan.hard.join(", ")}. Farm Manager can't ask for these yet: use Seller Central for this product.`) : null] : null,
+        (plan.issues || []).map((t) => h("p", { class: "small warn-text" }, "• " + t)), far.note ? h("p", { class: "small " + (far.state === "failed" ? "error-text" : "muted") }, far.note) : null,
+        m.id === "instagram" && !view.photo_door ? h("p", { class: "small warn-text" }, "Set up the public photo address first. ", h("button", { class: "btn small", type: "button", onclick: () => photoDoor(load) }, "🌐 Photo address")) : null,
+        going ? h("p", { role: "status" }, `⏳ Posting to ${m.name}…`) : null);
+    const go = can && !up ? h("div", { class: "row", style: { flexWrap: "wrap" } },
+      m.id === "amazon" ? h("button", { class: "btn" + (far.state === "checked" ? "" : " primary"), type: "button", disabled: going, onclick: checkAmazon() }, "🔎 Check with Amazon") : null,
+      m.id !== "amazon" || far.state === "checked" ? h("button", { class: "btn primary", type: "button", disabled: going || (m.id === "instagram" && !view.photo_door), onclick: press(() => api.post(at("/markets/publish"), filled("ready"))) }, `🚀 Post to ${m.name}`) : null) : null;
+    if (m.id === "amazon" && far.state === "checked") toast("Amazon finds nothing wrong. You can post it now.");
     const all = () => { const f = formData(form), credits = now().photos.map((x) => x.credit).filter(Boolean); return [f.title, "", f.body, ...DETAILS[m.id].filter(([k]) => f["d_" + k]).map(([k, n]) => `${n.split(",")[0]}: ${f["d_" + k]}`), ...new Set(credits)].join("\n"); };
     put(clear(form), h("h3", null, "2. Words"), d.writing ? h("p", { class: "small", role: "status" }, "✍️ The agent is writing. You can wait, or change the words yourself.") : d.error ? h("p", { class: "small warn-text" }, d.error) : null,
       field("title", `Title (at most ${m.title_max} letters)`, { value: d.title }), field("body", "Description", { type: "textarea", value: d.body }),
       DETAILS[m.id].map(([k, n, hint]) => field("d_" + k, n, { value: d.details[k] || "", hint })),
       view.can_ask && !d.writing && d.status === "draft" ? h("button", { class: "btn small", type: "button", onclick: write(true) }, "✍️ Let the agent write it") : null,
       h("h3", null, "3. Post it"), h("p", { class: "small muted" }, m.how), v.answer === "check" ? h("p", { class: "small warn-text" }, "⚠️ " + v.why, v.source ? [" ", link(v.source, "See the rule")] : null) : null,
-      h("label", { style: { display: "flex", gap: "10px", alignItems: "center" } }, sure, h("span", null, "I looked at the photo and the market's rules myself")),
-      err, h("div", { class: "row", style: { flexWrap: "wrap" } },
-        h("button", { class: "btn primary", type: "button", onclick: send("ready", async () => { await navigator.clipboard?.writeText(all()).catch(() => {}); window.open(m.open, "_blank", "noopener"); toast("Copied. Paste it into " + m.name + "."); }) }, `📋 Copy and open ${m.name}`),
+      h("label", null, sure, h("span", null, "I looked at the photo and the market's rules myself")),
+      auto, err, go, go ? h("p", { class: "small muted" }, "Or do it by hand:") : null, up && far.state === "live" ? null : h("div", { class: "row", style: { flexWrap: "wrap" } },
+        h("button", { class: "btn" + (can ? "" : " primary"), type: "button", onclick: send("ready", async () => { await navigator.clipboard?.writeText(all()).catch(() => {}); window.open(m.open, "_blank", "noopener"); toast("Copied. Paste it into " + m.name + "."); }) }, `📋 Copy and open ${m.name}`),
         now().photos.length ? h("a", { class: "btn", href: at("/photos/" + now().photos[0].id), download: "product.jpg" }, "⬇️ Save the photo") : null),
       field("url", "Link to your post, if you have it", { value: d.url, placeholder: "https://" }),
       h("div", { class: "row", style: { flexWrap: "wrap" } }, d.status === "posted" ? h("button", { class: "btn", type: "button", onclick: send("down", () => toast("Marked as taken down")) }, "I took it down") : null,
-        h("button", { class: "btn", type: "button", onclick: send("posted", () => toast("Marked as posted")) }, d.status === "posted" ? "Save" : "✓ I posted it"), h("button", { class: "btn", type: "button", onclick: send(d.status === "posted" ? "posted" : "draft", () => toast("Saved")) }, "Save for later")));
+        h("button", { class: "btn", type: "button", onclick: send("posted", () => toast("Marked as posted")) }, d.status === "posted" ? "Save" : "✓ I posted it"), up ? null : h("button", { class: "btn", type: "button", onclick: send("draft", () => toast("Saved")) }, "Save for later")));
   };
   box.append(pics, form);
   modal({ title: "Sell on " + m.name, icon: m.icon, body: box, wide: true, onClose: () => { redraw = null; } });
@@ -190,7 +242,7 @@ function fix(x, load) {
       show("Left as it is: " + ex.message);
     }
   };
-  const ticks = h("div", null, Object.entries(FIX).map(([k, t]) => h("label", { style: { display: "flex", gap: "10px", alignItems: "center", margin: "6px 0" } }, h("input", { type: "checkbox", name: k, checked: want.has(k), onchange: (e) => { want[e.target.checked ? "add" : "delete"](k); show(); } }), h("span", null, t))));
+  const ticks = h("div", null, Object.entries(FIX).map(([k, t]) => h("label", null, h("input", { type: "checkbox", name: k, checked: want.has(k), onchange: (e) => { want[e.target.checked ? "add" : "delete"](k); show(); } }), h("span", null, t))));
   const m = modal({ title: "Improve the photo", icon: "✏️", body: h("div", null, ticks, cloud ? h("button", { class: "btn small", type: "button", onclick: () => { how = "cloud"; want.add("white"); ticks.querySelector("[name=white]").checked = true; show(); } }, `☁️ Cut it out with ${cloud} (paid)`) : h("button", { class: "btn small", type: "button", onclick: () => { m.close(); pictureKey(load, () => fix(x, load)); } }, "☁️ Add a key for a cloud cut-out"), out, err, h("p", { class: "small muted" }, "The product itself is never changed, and your first photo stays."), h("div", { class: "modal-foot" }, keep)) });
   keep.onclick = () => busy(keep, async () => { try { await ask(true); m.close(); toast("The new photo is in front"); await load(); } catch (ex) { err.textContent = ex.message; } });
   show();

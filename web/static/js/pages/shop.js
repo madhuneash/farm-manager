@@ -13,7 +13,7 @@ const when = (ms) => new Date(ms).toLocaleString(undefined, { day: "numeric", mo
 const amount = (text) => { const v = String(text || "").trim() ? toMinor(text, cur()) : 0; if (v == null || Number.isNaN(v) || v < 0) throw new Error("Enter an amount of money."); return v; };
 const number = (text) => Number(String(text || "").replace(",", ".")) || 0;
 const whole = (text, what) => { const n = Number(text); if (!Number.isInteger(n) || n < 0) throw new Error(`Enter ${what} as a whole number.`); return n; };
-const tick = (name, text, on) => h("label", { style: { display: "flex", gap: "10px", alignItems: "center" } }, h("input", { type: "checkbox", name, checked: !!on }), h("span", null, text));
+const tick = (name, text, on) => h("label", null, h("input", { type: "checkbox", name, checked: !!on }), h("span", null, text));
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 function formModal(title, icon, fields, text, save, done, wide) {
@@ -158,13 +158,12 @@ async function publish(d, about = "") {
 
 // produceModal asks what is sold from a crop: a coconut tree gives coconuts, but also coir. The usual things are there at
 // once, and the agent looks each plant up once and adds what it finds.
-const NEW = "~other";
 function produceModal(d, c) {
   const path = at(`/plants/${c.source.id}?crop=${encodeURIComponent(c.source.product || "")}`);
   let v = null, touched = false;
-  const what = field("what", "What do you sell?", { options: [["", "Loading…"]] }), name = field("name", "What is it?", { maxlength: 50 }), unit = field("unit", "Sold by", { options: [["", ""]] });
+  const names = [], what = field("what", "What do you sell?", { list: names, placeholder: "Loading…", required: true }), unit = field("unit", "Sold by", { options: [["", ""]] });
   const about = h("p", { class: "muted small", role: "status" }), state = h("div", { class: "small", role: "status" }), weight = h("div");
-  const pick = (f) => f.querySelector("[name]"), chosen = () => v?.choices.find((x) => x.name === pick(what).value);
+  const pick = (f) => f.querySelector("[name]"), chosen = () => v?.choices.find((x) => x.name.toLowerCase() === pick(what).value.trim().toLowerCase());
   const units = () => chosen()?.sold || v?.units || [];
   // A weight the agent guessed isn't used until the farmer has said what one weighs.
   const guessed = () => { const u = units().find((y) => y.label === pick(unit).value); return u?.guess ? u : null; };
@@ -177,15 +176,14 @@ function produceModal(d, c) {
   };
   const show = () => {
     const x = chosen(), was = pick(unit).value;
-    name.style.display = v && !x ? "" : "none"; pick(name).required = !!v && !x;
     clear(pick(unit)).append(...units().map((u) => h("option", { value: u.label }, u.label))); if (units().some((u) => u.label === was)) pick(unit).value = was;
     weigh();
     about.textContent = !v ? "" : x && !x.by_hand ? "Its stock comes from the harvest you log." + (units()[0].unit === "g" && !/^\d/.test(units()[0].label) && !guessed() ? " The weight of one is a usual figure, which you can change next." : "") : `You count this one yourself${x?.needs ? `. It takes ${x.needs}` : x?.made ? ", because it is made after the harvest" : ""}.`;
   };
   const draw = () => {
-    const was = pick(what).value;
-    clear(pick(what)).append(...v.choices.map((x) => h("option", { value: x.name }, x.name)), h("option", { value: NEW }, "✏️ Other…"));
-    pick(what).value = touched && (was === NEW || v.choices.some((x) => x.name === was)) ? was : v.choices[0].name;
+    names.splice(0, names.length, ...v.choices.map((x) => x.name));
+    pick(what).placeholder = "Choose or type";
+    if (!touched) pick(what).value = names[0];
     const look = v.can_ask && v.status !== "looking" ? h("button", { class: "btn small", type: "button", onclick: () => ask(true) }, v.status ? "🔎 Look again" : "🔎 Ask the agent") : null;
     clear(state).append(...[h("p", { style: { margin: "0 0 6px" } }, v.status === "looking" ? `🔎 The agent is looking up what ${v.crop} is sold as. It can take several minutes. You can go on, and what it finds will be here next time.` : v.status === "done" ? "✓ Looked up by the agent. Check that it fits your farm." : v.status === "failed" ? "⚠️ The search didn't work: " + v.error : v.can_ask ? "" : "This is the usual list. Set up the AI agent to have each plant looked up."),
       v.sources.length ? h("p", { class: "muted", style: { margin: "0 0 6px" } }, "From: ", v.sources.slice(0, 4).map((s, i) => [i ? " · " : "", h("a", { href: s.url, target: "_blank", rel: "noopener" }, s.title || new URL(s.url).hostname)])) : null, look].filter(Boolean));
@@ -196,9 +194,9 @@ function produceModal(d, c) {
   const have = d.listings.filter((l) => l.parts.some((p) => p.source_id === c.source.id && (p.product || "") === (c.source.product || "")) || l.subject_type === "plot" && l.subject_id === c.source.id);
   const m = formModal("Sell from " + c.title, c.icon || "🌾", [
     have.length ? h("div", null, h("p", { class: "muted small" }, "Already on the website:"), have.map((l) => h("button", { class: "btn small", type: "button", onclick: () => { m.close(); editModal(d, l); } }, "✏️ " + l.title))) : null,
-    what, name, unit, weight, about, state], "Next", (f) => {
+    what, unit, weight, about, state], "Next", (f) => {
     if (!v) throw new Error("Wait a moment for the list.");
-    const x = chosen(), picked = units().find((y) => y.label === f.unit), u = picked.guess ? { ...picked, qty: Math.round(number(f.one) * 1000) } : picked, hand = !x || x.by_hand, title = x ? x.title : f.name.trim();
+    const x = chosen(), picked = units().find((y) => y.label === f.unit), u = picked.guess ? { ...picked, qty: Math.round(number(f.one) * 1000) } : picked, hand = !x || x.by_hand, title = x ? x.title : f.what.trim().slice(0, 50);
     if (!(u.qty > 0)) throw new Error("Enter what one weighs.");
     const next = { ...c, title, category: x?.category || "produce", unit_label: u.label, listing_id: "", ways: [] };
     if (hand) Object.assign(next, { source: { kind: "manual", unit: u.unit, qty: u.qty }, subject_type: "plot", subject_id: c.source.id, usual: x?.usual || null, market_minor: null, on_farm: 0, why: "" });
@@ -206,7 +204,7 @@ function produceModal(d, c) {
     setTimeout(() => editModal(d, null, next)); // once this one has closed
   }, "");
   pick(unit).onchange = show;
-  pick(what).onchange = () => { touched = true; show(); if (pick(what).value === NEW) pick(name).focus(); };
+  pick(what).addEventListener("input", () => { touched = true; show(); });
   show();
   api.get(path).then((r) => { take(r); if (r.can_ask && !r.status) ask(false); }, (ex) => { toast(ex.message, "bad"); m.close(); });
 }

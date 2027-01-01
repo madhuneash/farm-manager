@@ -22,6 +22,8 @@ type Market struct {
 	Open   string   `json:"open"` // the page where a listing is made
 	Need   []string `json:"need"`
 	Steps  []Step   `json:"steps"`
+	Link   []Step   `json:"connect,omitempty"` // how to let Farm Manager post by itself
+	Keys   []Key    `json:"keys,omitempty"`
 	TitleN int      `json:"title_max"`
 	BodyN  int      `json:"body_max"`
 }
@@ -31,6 +33,12 @@ type Step struct {
 	ID   string `json:"id"`
 	Text string `json:"text"`
 	URL  string `json:"url,omitempty"`
+}
+
+// Key is one of the codes the farmer copies from the market to connect it.
+type Key struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 const (
@@ -45,12 +53,16 @@ const (
 // All lists the markets in the order they are shown.
 var All = []Market{
 	{ID: "amazon", Name: "Amazon", Icon: "📦", About: "Buyers pay on Amazon and it can collect the parcel. Best for packed goods that keep.",
-		How: "Farm Manager prepares the details; you paste them into Seller Central.", Open: "https://sellercentral.amazon.in/product-search",
+		How: "With your account connected, Farm Manager checks the product with Amazon and you post it with one press. Without it, you paste the details into Seller Central.", Open: "https://sellercentral.amazon.in/product-search",
 		Need: []string{"GST number, or the PAN and enrolment number Amazon accepts for small sellers", "Bank account in the same name", "FSSAI registration for anything eaten", "Phone number and email"},
 		Steps: []Step{{"papers", "Keep your GST or PAN, bank details and, for food, your FSSAI number ready.", ""}, {"open", "Press Start selling, then sign in or make an account with your phone number.", srcAmazonOpen},
 			{"tax", "Enter your GST number and upload its certificate. Amazon says checking it can take up to 72 hours.", srcAmazonOpen}, {"store", "Choose a store name and give the address parcels are collected from.", ""},
 			{"ship", "Choose Easy Ship if Amazon should collect, or Self Ship if you send parcels yourself.", ""}, {"bank", "Add the bank account you want to be paid into.", ""},
 			{"barcode", "No barcode on your product? Ask for a GTIN exemption in Seller Central's help before you list it.", "https://sell.amazon.in/seller-blog/how-to-get-a-product-id-for-selling-on-amazon"}},
+		Link: []Step{{"plan", "You need Amazon's Professional selling plan, and to sign in as the account's main user.", ""}, {"apply", "In Seller Central open Apps and Services, then Develop Apps, and register as a private developer for your own account. Ask for the Product Listing role. Amazon decides, and doesn't say how long that takes.", "https://sellercentral.amazon.in/"},
+			{"app", "Once approved, add a new app client there with the Product Listing role. View its LWA credentials: that is the client identifier and client secret.", ""}, {"allow", "Choose Authorize app beside it. That gives the refresh token.", ""},
+			{"id", "Your merchant token is in Settings, Account Info.", ""}},
+		Keys:   []Key{{"seller_id", "Merchant token"}, {"client_id", "Client identifier"}, {"client_secret", "Client secret"}, {"refresh_token", "Refresh token"}},
 		TitleN: 150, BodyN: 1800},
 	{ID: "indiamart", Name: "IndiaMART", Icon: "🏭", About: "Shops and traders ask for a price, and you agree the sale by phone. Best for bulk.",
 		How: "Farm Manager prepares the details; you paste them into your seller page.", Open: "https://seller.indiamart.com/",
@@ -65,10 +77,13 @@ var All = []Market{
 			{"business", "Facebook says sellers acting as a business in India may be restricted on Marketplace. A free Facebook Page for the farm is the safer place to post often.", "https://www.facebook.com/policies_center/commerce"}},
 		TitleN: 99, BodyN: 1500},
 	{ID: "instagram", Name: "Instagram", Icon: "📷", About: "A photo post that brings buyers to you by message or to your website.",
-		How: "On the phone, Farm Manager opens Instagram with the photo ready and the words copied.", Open: "https://www.instagram.com/",
+		How: "With your account connected, one press posts it. Without it, the phone opens Instagram with the photo ready and the words copied.", Open: "https://www.instagram.com/",
 		Need: []string{"The Instagram app on your phone", "At least one good photo"},
 		Steps: []Step{{"open", "Install Instagram and make an account in the farm's name.", ""}, {"pro", "In Settings, switch to a professional account and choose Business. It is free.", ""},
 			{"contact", "Add your phone number and website to the profile, because buyers can't pay inside a post.", ""}},
+		Link: []Step{{"app", "Sign in to Meta for Developers with your Facebook account and create an app for managing messages and content on Instagram.", "https://developers.facebook.com/apps/"}, {"token", "Open Instagram, API setup with Instagram login, add your own account and choose Generate token.", "https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/get-started"},
+			{"paste", "Paste the token here. It lasts 60 days, and Farm Manager renews it before it ends.", ""}},
+		Keys:   []Key{{"token", "Access token"}},
 		TitleN: 100, BodyN: 2000},
 }
 

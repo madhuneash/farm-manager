@@ -62,6 +62,9 @@ type Server struct {
 	CropLookup *croplookup.Client
 	// Pictures finds openly licensed product photos (nil: off, as in the public demo).
 	Pictures *pictures.Finder
+	marketAt marketAt // for tests: where Amazon and Instagram are
+	doorWord string   // what the photo door answers with, so that an address can be tried
+	doorPort string
 	found    openPictures
 	// Places finds feed shops near the farm on Google Maps when the farmer has a key (nil otherwise).
 	Places *places.Client

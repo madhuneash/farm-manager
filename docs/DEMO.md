@@ -24,6 +24,7 @@ It never opens your own farm's database, and it doesn't use any keys from `.env`
 | Switched off | Instead |
 |---|---|
 | Real payments | The test payment page |
+| Connecting Amazon or Instagram | The steps are shown, but no account can be connected |
 | Emails | They stay in the farm's outbox and are never sent |
 | Photos | The app's own pictures |
 | AI answers, plant names from photos, web price checks | One example answer, marked as an example (Chinna the goat, Ask for help) |

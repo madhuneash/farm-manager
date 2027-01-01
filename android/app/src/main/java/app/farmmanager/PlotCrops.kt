@@ -15,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -343,7 +342,11 @@ private fun PlotCropForm(m: AppModel, p: JSONObject, c: JSONObject?, main: Boole
 
 private val workTypes = listOf("harvest" to "🧺 Harvest", "labour" to "👷 Labour", "watering" to "💧 Watering", "fertilizer" to "🧪 Fertilizer", "spray" to "🫧 Spraying", "weeding" to "🌿 Weeding", "pruning" to "✂️ Pruning", "ploughing" to "🚜 Ploughing", "sowing" to "🌱 Sowing", "note" to "📝 Note")
 
-private val labourWork = listOf("Harvesting", "Weeding", "Pruning", "Planting", "Ploughing", "Spraying", "Watering", "Carrying", "Other")
+/** Which work was done: one of the usual jobs, or anything typed. */
+@Composable
+internal fun WorkField(job: String, usual: List<String>, pick: (String) -> Unit) = PickOrType(usual, true, job, { pick(it.take(60)) }, Modifier.fillMaxWidth(), true, { Text(t("Which work")) }, null, false, KeyboardOptions.Default, androidx.compose.foundation.text.KeyboardActions.Default)
+
+private val labourWork = listOf("Harvesting", "Weeding", "Pruning", "Planting", "Ploughing", "Spraying", "Watering", "Carrying")
 
 /** One way a crop's harvest is counted. [grams] is about what one weighs, 0 when nobody knows. */
 data class HarvestUnit(val label: String, val grams: Double, val weight: Boolean = false, val own: Boolean = false, val guess: Boolean = false)
@@ -414,8 +417,7 @@ fun PlotWorkForm(m: AppModel, start: String = "harvest", close: () -> Unit) {
                 if (type == "harvest") {
                     InputField(qty, { qty = it.take(10) }, label = { Text(t("How many")) }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "kg_day")
-                    PickField(t("Counted in"), unit, units.map { Choice(it.label, t(it.label).replaceFirstChar { c -> c.uppercase() }) } + Choice("~other", "✏️ " + t("Other"))) { unit = it }
-                    if (chosen == null) InputField(unitName, { unitName = it.take(30) }, label = { Text(t("Name of the unit")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    PickOrName(t("Counted in"), unit, unitName, units.map { Choice(it.label, t(it.label).replaceFirstChar { c -> c.uppercase() }) }, "~other", 30) { id, words -> unit = id; unitName = words }
                     if (chosen?.weight != true) {
                         InputField(one, { one = it.take(8) }, label = { Text(t("About what one weighs (kg)")) }, singleLine = true, isError = one.isNotBlank() && oneKg == null,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
@@ -430,7 +432,7 @@ fun PlotWorkForm(m: AppModel, start: String = "harvest", close: () -> Unit) {
                         Text("= ${if (chosen?.weight == true) "" else t("about") + " "}${fmtQty(amount * oneKg)} kg", fontWeight = FontWeight.Bold)
                 }
                 if (type == "labour") {
-                    PickField(t("Which work"), job, labourWork.map { Choice(it, t(it)) }) { job = it }
+                    WorkField(job, labourWork) { job = it }
                     InputField(people, { people = it.filter(Char::isDigit).take(4) }, label = { Text(t("How many people")) }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                 }
@@ -454,7 +456,7 @@ fun PlotWorkForm(m: AppModel, start: String = "harvest", close: () -> Unit) {
                     d.put("qty", amount).put("unit", if (chosen == null) unitName.trim() else unit)
                     if (oneKg != null && oneKg > 0) d.put("unit_g", oneKg * 1000)
                 } else if (amount != null && amount > 0 && type in setOf("watering", "fertilizer")) d.put(if (type == "watering") "litres" else "qty_kg", amount)
-                if (type == "labour") { d.put("work", job); people.toIntOrNull()?.takeIf { it > 0 }?.let { d.put("people", it) } }
+                if (type == "labour") { d.put("work", job.trim().ifEmpty { "Other" }); people.toIntOrNull()?.takeIf { it > 0 }?.let { d.put("people", it) } }
                 if (product.isNotBlank() && type in setOf("fertilizer", "spray")) d.put("product", product.trim())
                 if (minor != null && minor > 0 && (sells || costs)) d.put(if (sells) "price_minor" else "cost_minor", minor)
                 if (sells && end) d.put("end_season", true)

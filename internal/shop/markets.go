@@ -66,6 +66,7 @@ type MarketPost struct {
 	Writing bool              `json:"writing"`
 	Error   string            `json:"error,omitempty"`
 	Posted  *int64            `json:"posted_ms,omitempty"`
+	Remote  Remote            `json:"remote"`
 }
 
 // MarketIdeas are the things that can be sold from one plot's crop.
@@ -81,10 +82,12 @@ type MarketsView struct {
 	Products []MarketProduct     `json:"products"`
 	Ideas    []MarketIdeas       `json:"ideas"`
 	CanAsk   bool                `json:"can_ask"`
+	Accounts []MarketAccount     `json:"accounts"`   // connected, for posting from here
+	Door     string              `json:"photo_door"` // the public address markets fetch photos through
 }
 
 // detailKeys are what a market may ask for besides the words.
-var detailKeys = []string{"brand", "mrp", "barcode", "net_weight", "min_order"}
+var detailKeys = []string{"brand", "mrp", "barcode", "net_weight", "min_order", "price", "offer"}
 
 func marketKey(name, category string) string {
 	return category + "|" + strings.ToLower(strings.Join(strings.Fields(name), " "))
@@ -177,18 +180,22 @@ func (s *Service) marketPhotos(ctx context.Context, farmID string) (map[string][
 func (s *Service) marketPosts(ctx context.Context, farmID string) (map[string][]MarketPost, error) {
 	out := map[string][]MarketPost{}
 	return out, each(ctx, s.DB, func(scan func(...any) error) error {
-		var listing, details, writing string
+		var listing, details, writing, info string
 		p := MarketPost{Details: map[string]string{}}
-		if err := scan(&listing, &p.Market, &p.Status, &p.Title, &p.Body, &details, &p.URL, &writing, &p.Error, &p.Posted); err != nil {
+		if err := scan(&listing, &p.Market, &p.Status, &p.Title, &p.Body, &details, &p.URL, &writing, &p.Error, &p.Posted,
+			&p.Remote.State, &p.Remote.Note, &p.Remote.ID, &p.Remote.Draft, &p.Remote.Offer, &p.Remote.Seen, &info); err != nil {
 			return err
 		}
 		if err := json.Unmarshal([]byte(details), &p.Details); err != nil {
 			return err
 		}
+		if err := json.Unmarshal([]byte(info), &p.Remote.Amazon); err != nil {
+			return err
+		}
 		p.Writing = writing != "" && !s.brokenOff(writing)
 		out[listing] = append(out[listing], p)
 		return nil
-	}, `SELECT listing_id,market,status,title,body,details,url,writing,error,posted_ms FROM shop_market_posts WHERE farm_id=?`, farmID)
+	}, `SELECT listing_id,market,status,title,body,details,url,writing,error,posted_ms,remote_state,remote_note,remote_id,remote_draft,remote_qty,remote_ms,remote_info FROM shop_market_posts WHERE farm_id=?`, farmID)
 }
 
 // MarketProducts lists what is in the shop with every market's answer.
@@ -254,6 +261,12 @@ func (s *Service) Markets(ctx context.Context, sh Shop) (MarketsView, error) {
 		out.Done[m] = append(out.Done[m], step)
 		return nil
 	}, `SELECT market,step FROM shop_market_steps WHERE farm_id=?`, sh.FarmID); err != nil {
+		return out, err
+	}
+	if out.Accounts, err = s.MarketAccounts(ctx, sh.FarmID); err != nil {
+		return out, err
+	}
+	if out.Door, err = s.PhotoDoor(ctx, sh.FarmID); err != nil {
 		return out, err
 	}
 	out.Ideas, err = s.marketIdeas(ctx, sh, out.Products)
@@ -679,6 +692,11 @@ func (s *Service) SavePost(ctx context.Context, sh Shop, userID string, in PostC
 		}
 		if in.Status == "draft" || in.Status == "ready" {
 			return nil
+		}
+		if in.Status == "down" { // the farmer took it down, or it was ended there just before this
+			if _, err := tx.ExecContext(ctx, `UPDATE shop_market_posts SET remote_state='',remote_note='',remote_id='',remote_draft='',remote_qty=0 WHERE listing_id=? AND market=?`, in.ListingID, in.Market); err != nil {
+				return err
+			}
 		}
 		return s.Farms.Audit(ctx, tx, sh.FarmID, userID, "shop.market."+in.Status, "listing", in.ListingID, p.Name+", "+m.Name)
 	})

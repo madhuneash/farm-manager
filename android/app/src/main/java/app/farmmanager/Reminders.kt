@@ -21,7 +21,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -103,7 +102,7 @@ fun NoteRow(m: AppModel, n: JSONObject, showSubject: Boolean, edit: (() -> Unit)
     var snooze by remember { mutableStateOf(false) }
     val overdue = n.optInt("days_left") < 0
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Row(Modifier.fillMaxWidth().then(if (edit != null) Modifier.clickable(onClick = edit) else Modifier), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().then(if (edit != null) Modifier.clickable(onClick = edit) else Modifier), verticalAlignment = Alignment.Top) {
             Text(if (overdue) "🔴" else if (n.optInt("days_left") == 0) "🟠" else "🔔")
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {

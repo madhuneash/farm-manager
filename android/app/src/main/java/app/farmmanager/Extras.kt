@@ -41,7 +41,6 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -97,7 +96,7 @@ fun OfflineBadge(m: AppModel) {
     if (l.lastError.isEmpty() || m.syncing) return
     Text("📴 " + t("Laptop not reachable · entries are saved on this phone"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onTertiaryContainer,
         modifier = Modifier.fillMaxWidth().padding(bottom = 3.dp).background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(12.dp))
-            .clickable { m.open(Page.Settings) }.padding(horizontal = 10.dp, vertical = 4.dp))
+            .clickable { Ui.parts["settings"] = "sync"; m.open(Page.Settings) }.padding(horizontal = 10.dp, vertical = 4.dp))
 }
 
 // ---------------------------------------------------------------- quick add

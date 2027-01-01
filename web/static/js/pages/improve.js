@@ -353,9 +353,9 @@ async function draftModal(d) {
   const rules = Object.fromEntries(o.kinds.map((k) => [k.kind, k]));
   const key = (s) => [s.type, s.id, s.crop_id || ""].join("|");
   const guessed = new Set((d.subjects || []).map(key));
-  const box = h("div", { class: "form" }), OTHER = "~other";
+  const box = h("div", { class: "form" });
   const kept = { kind: d.kind || "feed", who: d.subject_id ? key({ type: d.subject_type, id: d.subject_id, crop_id: d.crop_id }) : "", item: d.item_id || o.items[0]?.id || "", bag: d.unit === "bag" ? "bag" : "kg", qty: d.qty || "", product: d.product || "",
-    unit: d.kind === "harvest" ? d.unit || "" : "", own: "", one_kg: "", amount: plain(d.amount_minor), category: d.category || "other", title: d.title || (d.kind === "note" || d.kind === "reminder" ? d.text : ""), date: d.date || today() };
+    unit: d.kind === "harvest" ? d.unit || "" : "", one_kg: "", amount: plain(d.amount_minor), category: d.category || "other", title: d.title || (d.kind === "note" || d.kind === "reminder" ? d.text : ""), date: d.date || today() };
   let now = {}; // what the form asks for the chosen kind
   const draw = () => {
     const k = kept.kind, rule = rules[k] || {}, fits = o.subjects.filter((s) => s.kinds.includes(k));
@@ -367,9 +367,20 @@ async function draftModal(d) {
     // A harvest is counted the way its crop is; the unit said is kept even when the crop isn't usually counted in it.
     const units = [...(subject?.units || [])];
     if (k === "harvest" && d.kind === "harvest" && d.unit && !units.some((u) => u.label === d.unit)) units.push({ label: d.unit, grams: d.unit_g || 0 });
-    const unit = kept.unit === OTHER ? null : units.find((u) => u.label === kept.unit) || units[0];
+    const inUnit = () => units.find((u) => u.label.toLowerCase() === kept.unit.trim().toLowerCase());
+    if (!kept.unit && units.length) kept.unit = units[0].label;
+    const unit = inUnit();
     if (k === "harvest" && unit) { if (now.unit !== unit.label || now.who !== kept.who) kept.one_kg = unit.grams ? String(unit.grams / 1000) : ""; kept.unit = unit.label; }
     now = { rule, one, counted, cash, harvest: k === "harvest", unit: unit?.label, who: kept.who, weight: unit?.weight ? unit.grams : 0 };
+    const weighs = k === "harvest" && units.length ? field("one_kg", "About what one weighs (kg)", { value: kept.one_kg, inputmode: "decimal" }) : null;
+    // A unit that is a weight itself needs no weight of one.
+    now.fit = () => {
+      const u = inUnit();
+      if (u && u.label !== now.unit) { kept.one_kg = u.grams ? String(u.grams / 1000) : ""; if (weighs) weighs.querySelector("input").value = kept.one_kg; }
+      Object.assign(now, { unit: u?.label, weight: u?.weight ? u.grams : 0 });
+      if (weighs) weighs.style.display = u?.weight ? "none" : "";
+    };
+    now.fit();
     const subjects = Object.entries(SAY_WHO).map(([type, words]) => [words, fits.filter((s) => s.type === type).sort((a, b) => guessed.has(key(b)) - guessed.has(key(a))).map((s) => [key(s), (s.species ? icon(s.species) + " " : "") + s.name])]);
     const could = new Set(o.subjects.flatMap((s) => s.kinds));
     const kinds = SAY.map(([g, l]) => [g, l.filter(([v]) => v === d.kind || (!rules[v]?.who || could.has(v)) && (v !== "income" || isManager()))]);
@@ -379,18 +390,17 @@ async function draftModal(d) {
       rule.product ? field("product", { vaccination: "Vaccine", treatment: "Medicine", deworming: "Medicine" }[k] || "What was used (optional)", { value: kept.product, required: rule.product === "need" }) : null,
       counted ? field("qty", { milk: "Litres", eggs: "Number of eggs", death: "How many", sale: "How many", harvest: "How many", birth: "How many", hatch: "How many", watering: "Litres (optional)", fertilizer: "Kg used (optional)", spray: "Kg used (optional)", honey: "How many kg", compost: "How many kg", weight: subject?.type === "batch" ? "Weight of one in kg" : "Weight in kg" }[k] || "How much",
         { picks: { milk: "litres", eggs: "eggs", death: "count", sale: "count", hatch: "count", birth: "young", weight: "kg_one", watering: "litres" }[k] || "kg_day", value: kept.qty, inputmode: "decimal", required: rule.qty === "need" }) : null,
-      k === "harvest" && units.length ? field("unit", "Counted in", { value: kept.unit, options: [...units.map((u) => [u.label, u.label[0].toUpperCase() + u.label.slice(1)]), [OTHER, "✏️ Other…"]] }) : null,
-      k === "harvest" && kept.unit === OTHER ? field("own", "Name of the unit", { value: kept.own, placeholder: "e.g. baskets", required: true }) : null,
-      k === "harvest" && units.length && !unit?.weight ? field("one_kg", "About what one weighs (kg)", { value: kept.one_kg, inputmode: "decimal" }) : null,
+      k === "harvest" && units.length ? field("unit", "Counted in", { value: kept.unit, list: units.map((u) => u.label), required: true }) : null,
+      weighs,
       cash ? field("amount", rule.money === "need" ? `Amount (${cur()})` : `${k === "feed_bought" ? "Price paid" : "Sold for"} (${cur()}, optional)`, { picks: "money", value: kept.amount, inputmode: "decimal", required: rule.money === "need" }) : null,
       k === "reminder" ? field("title", "What to do", { picks: "title", value: kept.title, required: true }) : null,
       k === "note" ? field("title", "Note", { type: "textarea", value: kept.title }) : null,
       k !== "note" ? field("date", "Day", { type: "date", value: kept.date, max: k === "reminder" ? undefined : today(), required: true }) : null].filter(Boolean));
   };
   draw();
-  box.addEventListener("input", (e) => { if (e.target.name in kept) kept[e.target.name] = e.target.value; });
+  box.addEventListener("input", (e) => { if (e.target.name in kept) kept[e.target.name] = e.target.value; if (e.target.name === "unit") now.fit(); });
   box.addEventListener("change", (e) => {
-    if (!["kind", "who", "unit"].includes(e.target.name)) return;
+    if (!["kind", "who"].includes(e.target.name)) return;
     const name = e.target.name;
     kept[name] = e.target.value; draw();
     box.querySelector(`[name=${name}]`)?.focus();
@@ -400,7 +410,7 @@ async function draftModal(d) {
     if (now.rule.who && !id) throw new Error("Choose which one it was.");
     if (k === "note" && !kept.title.trim()) throw new Error("Write the note.");
     return api.post(farmPath("/say/save"), { ...d, kind: k, subject_type: type || "", subject_id: id || "", crop_id: crop || "", item_id: kept.item, product: now.rule.product ? kept.product.trim() : "", qty: now.one ? 1 : now.counted ? number(kept.qty) || 0 : 0,
-      unit: now.harvest ? (kept.unit === OTHER ? kept.own.trim() : kept.unit) : now.rule.item ? kept.bag : "kg", unit_g: now.harvest ? now.weight || (number(kept.one_kg) || 0) * 1000 : 0,
+      unit: now.harvest ? kept.unit.trim() : now.rule.item ? kept.bag : "kg", unit_g: now.harvest ? now.weight || (number(kept.one_kg) || 0) * 1000 : 0,
       amount_minor: now.cash && kept.amount ? amount(kept.amount) : 0, category: kept.category, title: kept.title || d.text, date: k === "note" ? "" : kept.date });
   }, "✅ Saved");
 }

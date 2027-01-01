@@ -231,7 +231,7 @@ fun ShopScreen(m: AppModel) {
         if (d == null) {
             if (m.shop.problem == null) item { Loading() }
             else item {
-                if (m.shop.unpaired) EmptyState("🛒", m.shop.problem!!, t("Pair with the laptop")) { m.open(Page.Settings) }
+                if (m.shop.unpaired) EmptyState("🛒", m.shop.problem!!, t("Pair with the laptop")) { Ui.parts["settings"] = "sync"; m.open(Page.Settings) }
                 else EmptyState("📡", m.shop.problem!!, t("Try again")) { m.refresh() }
             }
             return@LazyColumn

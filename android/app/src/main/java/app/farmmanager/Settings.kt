@@ -15,10 +15,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
@@ -37,24 +37,28 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.FlowRow
 
-/** Settings, behind the gear: grouped cards on one page. */
+/** The tabs of Settings, each short enough to take in at a glance. */
+internal val settingsParts = listOf("farm" to "Farm", "ai" to "Assistant", "look" to "Look", "sync" to "Sync", "alerts" to "Notifications", "about" to "About").map { (id, name) -> Part<Unit>(id, name, emptyList(), null) }
+
+/** Settings, behind the gear: one tab for each group. */
 @Composable
 fun SettingsScreen(m: AppModel) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        SectionHead(t("Sync"))
-        SyncSection(m)
-        SectionHead(t("Look"))
-        LookSection(m)
-        LanguageSection(m)
-        SectionHead(t("Farm"))
-        FarmSection(m)
-        SectionHead(t("Assistant"))
-        AiSection(m)
-        SectionHead(t("Notifications"))
-        NotificationSection()
-        SectionHead(t("About"))
-        AboutSection()
-        Spacer(Modifier.height(16.dp))
+    val open = settingsParts.shown("settings")
+    Column(Modifier.fillMaxSize()) {
+        PartTabs("settings", settingsParts, open)
+        androidx.compose.runtime.key(open.id) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                when (open.id) {
+                    "farm" -> FarmSection(m)
+                    "ai" -> AiSection(m)
+                    "look" -> { LookSection(m); LanguageSection(m) }
+                    "sync" -> SyncSection(m)
+                    "alerts" -> NotificationSection()
+                    else -> AboutSection()
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
     }
 }
 
@@ -158,6 +162,7 @@ private fun AiSection(m: AppModel) {
                 Text(t("Check every night"), fontWeight = FontWeight.Bold)
                 Text(t("While the phone is online, after 2 am. Turn off if your paired laptop already does it, or to check only when you press Check now."), fontSize = 12.sp, color = Muted)
             }
+            Spacer(Modifier.width(12.dp))
             Switch(nightly, { nightly = it; m.setAiOptions(it, limit.toIntOrNull() ?: 0) })
         }
         Spacer(Modifier.height(6.dp))

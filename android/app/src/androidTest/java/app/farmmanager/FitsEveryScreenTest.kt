@@ -28,6 +28,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -165,6 +166,7 @@ class FitsEveryScreenTest {
             if (generateSequence(node) { it.parent }.any { it.config.getOrNull(SemanticsProperties.TestTag) in setOf("species", "section", "slide") }) continue // that row is meant to scroll sideways
             if (node.positionInRoot.x < -1 || node.positionInRoot.x + node.size.width > root + 1) problems += "$place: \"$words\" runs off the side"
         }
+        lined(place)
         if (pictures) tools.uiAutomation.takeScreenshot()?.let { b ->
             val dir = File(context.getExternalFilesDir(null), "fit-pictures").apply { mkdirs() }
             File(dir, place.replace(' ', '_') + ".png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
@@ -188,6 +190,29 @@ class FitsEveryScreenTest {
             tools.runOnMainSync { L.lang = "en"; Look.style = "silver"; Look.mode = "system"; Ui.clearSelection(); Notices.clear() }
         }
         assertTrue(problems.distinct().joinToString("\n", prefix = "\n"), problems.isEmpty())
+    }
+
+    /** Things side by side start at the same height, and a tick box is level with the first line of its words. */
+    private fun lined(place: String) {
+        fun shown(m: SemanticsMatcher) = compose.onAllNodes(m, useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced && !it.boundsInRoot.isEmpty && it.boundsInRoot.height >= it.size.height - 1 }
+        fun named(n: SemanticsNode): String = (listOf(n) + n.children).firstNotNullOfOrNull { c -> c.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text } } ?: "?"
+        for (group in listOf(shown(SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText)), shown(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Button)).filter { it.size.height in 90..130 }))
+            for (a in group) for (b in group) {
+                if (a.parent?.id != b.parent?.id || b.positionInRoot.x < a.positionInRoot.x + a.size.width) continue
+                val tops = a.positionInRoot.y - b.positionInRoot.y
+                // Buttons of different heights may share a middle line instead, as in the top bar; fields may not.
+                val middles = if (a.config.contains(SemanticsProperties.EditableText)) tops else tops + (a.size.height - b.size.height) / 2f
+                val off = minOf(kotlin.math.abs(tops), kotlin.math.abs(middles))
+                if (off > 2 && off < 60) problems += "$place: \"${named(a)}\" and \"${named(b)}\" side by side are $off px out of line"
+            }
+        for (box in shown(SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "tick"))) {
+            val words = generateSequence(box.parent) { it.parent }.firstNotNullOfOrNull { p -> p.children.firstOrNull { it.config.contains(SemanticsProperties.Text) } } ?: continue
+            val laid = mutableListOf<TextLayoutResult>()
+            tools.runOnMainSync { words.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(laid) }
+            val line = laid.firstOrNull() ?: continue
+            val off = kotlin.math.abs(box.positionInRoot.y + box.size.height / 2f - (words.positionInRoot.y + (line.getLineTop(0) + line.getLineBottom(0)) / 2))
+            if (off > 4) problems += "$place: the tick box of \"${named(words)}\" is $off px off its first line"
+        }
     }
 
     private fun walk(s: Shape, engine: FakeEngine, ids: JSONObject, forms: Boolean, more: Boolean, sheds: Boolean, improve: Boolean, shop: Int) {
@@ -221,7 +246,8 @@ class FitsEveryScreenTest {
             val found = compose.onAllNodes(hasText(text, substring = true) or hasContentDescription(text, substring = true))
             repeat(30) { // a long list at twice the text size
                 val n = found.fetchSemanticsNodes().firstOrNull()
-                if (n != null && n.boundsInRoot.height >= n.size.height && found.onFirst().isDisplayed()) return found.onFirst()
+                // A row can be taller than the page shows at twice the text size: then most of the page is enough.
+                if (n != null && n.boundsInRoot.height >= minOf(n.size.height.toFloat(), generateSequence(n) { it.parent }.last().size.height * 0.3f) && found.onFirst().isDisplayed()) return found.onFirst()
                 val lists = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
                 val sizes = lists.fetchSemanticsNodes()
                 val at = sizes.indices.filter { i -> lists[i].isDisplayed() }.maxBy { i -> sizes[i].size.width }
@@ -255,7 +281,8 @@ class FitsEveryScreenTest {
                     fun which(): Int {
                         val all = n.fetchSemanticsNodes()
                         fun SemanticsNode.root() = generateSequence(this) { it.parent }.last().id
-                        val can = all.indices.filter { all[it].buttonAbove() || all[it].config.getOrNull(SemanticsActions.OnClick) != null }
+                        // A list gets its next row ready before showing it: that one is not on the page yet.
+                        val can = all.indices.filter { all[it].layoutInfo.isPlaced }.filter { all[it].buttonAbove() || all[it].config.getOrNull(SemanticsActions.OnClick) != null }
                         val end = can.lastOrNull() ?: return -1
                         return can.lastOrNull { all[it].boundsInRoot.height > 0f && all[it].root() == all[end].root() } ?: end
                     }
@@ -276,14 +303,14 @@ class FitsEveryScreenTest {
                     if (moved) Thread.sleep(900) // Android ignores a tap while a page is still springing back
                     n[which()].performClick(); compose.waitForIdle(); Thread.sleep(500)
                 }
-                /** Answers the [n]th drop-down: with one of its answers, or with "Other" and typing. */
+                /** Answers the [n]th drop-down: with one of its answers, or by typing another. */
                 fun say(n: Int, words: String, other: Boolean = false, look: String = "") {
                     val b = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList))[n]
                     runCatching { b.performScrollTo() }; b.performClick(); compose.waitForIdle(); Thread.sleep(300)
+                    if (other) { b.performTextReplacement(words); compose.waitForIdle(); closeKeyboard(); return }
                     if (look.isNotEmpty()) at(look)
-                    val item = compose.onAllNodes(hasText(if (other) "✏️ " + t("Other…") else words) and androidx.compose.ui.test.hasClickAction() and !SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText)).onLast()
+                    val item = compose.onAllNodes(hasText(words) and androidx.compose.ui.test.hasClickAction() and !SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText)).onLast()
                     runCatching { item.performScrollTo() }; item.performClick(); compose.waitForIdle(); Thread.sleep(300)
-                    if (other) { compose.onAllNodes(hasSetTextAction()).onLast().performTextReplacement(words); compose.waitForIdle(); closeKeyboard() }
                 }
                 fun shut() {
                     closeKeyboard()
@@ -359,9 +386,11 @@ class FitsEveryScreenTest {
                         for (x in listOf("ideas", "accounts")) { on { Ui.parts["markets"] = x }; at("markets $x"); if (x == "ideas") compose.onAllNodesWithText("▸").onFirst().performClick(); compose.waitForIdle(); at("$x open"); down("markets $x", 3) }
                         on { Ui.parts.remove("markets") }
                         val ghee = m.shop.markets!!.getJSONArray("products").getJSONObject(0).s("listing_id")
-                        form("sell ghee", 6) { MarketSheet(m, ghee, "amazon", it) }
+                        form("sell ghee", 9) { MarketSheet(m, ghee, "amazon", it) }
                         tap("Improve"); at("improve photo"); down("improve photo", 2); compose.onAllNodesWithText(t("Cancel")).onFirst().performClick(); compose.waitForIdle()
                         tap("Find a free picture"); at("free pictures"); shut(); on { Ui.sheet = null }
+                        for (k in m.shop.markets!!.getJSONArray("markets").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.filter { it.has("connect") }) { form("connect ${k.s("id")}", 4) { ConnectSheet(m, k, true, it) }; shut() }
+                        form("photo address", 2) { DoorSheet(m, "", it) }; shut()
                         form("picture key", 0) { PictureKeySheet(m, it) }; compose.waitUntil(10_000) { compose.onAllNodesWithText(t("Check and save"), substring = true).fetchSemanticsNodes().isNotEmpty() }; at("picture key add"); down("picture key add", 2); shut()
                     } else {
                         on { m.shopView("orders") }; compose.waitUntil(10_000) { m.shop.orders != null }; at("orders"); down("orders", 2)
@@ -432,7 +461,7 @@ class FitsEveryScreenTest {
                     alert("plot", ids.s("plot"), Page.Plot(ids.s("plot"))); alert("disease", "none", Page.Alerts(AlertPart.Disease, "none")); alert("reminder", "none", Page.Reminders("none"))
                     on { m.openTab(Tab.Animals) }; at("animals tools"); on { m.showAnimals("chicken", false) }; at("animals ages"); on { m.showAnimals("cow", false) }; at("cow ages"); on { m.showAnimals(null, false) }; at("all ages"); on { m.showAnimals(null, true) }; at("animals past"); assertTrue("only those that left", m.animals.list { getJSONObject(it) }.all { it.s("status") != "active" }); on { m.showAnimals(null, false) }
                     on { m.openTab(Tab.Today) }; row(t("Profit").uppercase()).performClick(); compose.waitUntil(10_000) { m.detail != null }; compose.waitForIdle()
-                    assertEquals(Page.Money, m.page); at("money spent"); row("Layer feed, 2 bags").performClick(); compose.waitForIdle(); Thread.sleep(400); at("money entry"); shut(); on { m.back() }
+                    assertEquals(Page.Money, m.page); at("money spent"); row("Layer feed, 2 bags").performSemanticsAction(SemanticsActions.OnClick); compose.waitForIdle(); Thread.sleep(400); at("money entry"); shut(); on { m.back() }
                     return
                 }
                 if (sheds) {
@@ -612,7 +641,9 @@ class FitsEveryScreenTest {
                 down(name, 1)
                 on { m.back() }
             }
-            on { m.open(Page.Settings) }; at("settings"); down("settings", 8)
+            on { m.open(Page.Settings) }
+            settingsParts.forEach { p -> on { Ui.parts["settings"] = p.id }; at("settings ${p.id}"); down("settings ${p.id}", 4) }
+            on { Ui.parts["settings"] = "ai" }
             // The AI card once a key is saved, then a conversation with a reminder in it.
             tools.runOnMainSync { m.aiHasKey = true; m.aiModels = listOf("gpt-6-luna", "gpt-6.3-astra"); m.aiService = AiService.OpenAI; m.aiUsage = 12 to 100; m.aiName = "OpenAI" }
             on { m.back() }; on { m.open(Page.Settings) } // from the top again: row() only looks further down

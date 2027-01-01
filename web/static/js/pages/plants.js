@@ -108,15 +108,11 @@ function stat(ico, value, lbl, meta) {
 export function plantModal(existing, book, preset = {}) {
   const p = existing || {};
   const err = h("p", { class: "error-text" });
-  const opts = [["", "— Not in the list (type its name) —"], ...[...book.plants].sort((a, b) => a.name.localeCompare(b.name)).map((g) => [g.id, `${g.icon} ${g.name}`])];
   const care = preset.care || p.care || null;
   const plantId = preset.plant_id ?? p.plant_id ?? "";
-  const custom = field("custom_name", "Plant name", { value: preset.custom_name || p.custom_name || "", placeholder: "e.g. Weeping fig" });
-  const sel = field("plant_id", "Which plant?", { options: opts, value: plantId });
-  const showCustom = () => { custom.style.display = sel.querySelector("select").value ? "none" : ""; };
-  sel.querySelector("select").addEventListener("change", showCustom);
+  const which = field("plant", "Which plant?", { list: book.plants.map((g) => g.name).sort((a, b) => a.localeCompare(b)), value: book.plants.find((g) => g.id === plantId)?.name || preset.custom_name || p.custom_name || "", placeholder: "e.g. Weeping fig", required: true });
   const form = h("form", { class: "form" },
-    sel, custom,
+    which,
     care && !plantId ? h("div", { class: "hint" }, `✅ Care guide from the identification will be saved with it (${care.scientific || care.name}).`) : null,
     h("div", { class: "two" },
       field("nickname", "Nickname (optional)", { value: p.nickname || "", placeholder: "e.g. Big Monty" }),
@@ -136,11 +132,11 @@ export function plantModal(existing, book, preset = {}) {
     field("notes", "Notes", { type: "textarea", value: p.notes || "" }),
     err,
     h("div", { class: "modal-foot" }, h("button", { class: "btn primary", type: "submit" }, existing ? "Save" : "Add plant")));
-  showCustom();
   const m = modal({ title: existing ? `Edit ${p.nickname || p.name}` : "Add a plant", icon: "🪴", body: form });
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const d = formData(form);
+    const { plant, ...d } = formData(form), known = book.plants.find((g) => g.name.toLowerCase() === plant.trim().toLowerCase());
+    Object.assign(d, { plant_id: known?.id || "", custom_name: known ? "" : plant.trim() });
     const body = { ...d, pot_cm: Number(d.pot_cm) || 0, acquired_on: d.acquired_on || null, planted_on: d.planted_on || null, care: d.plant_id ? null : care };
     if (!existing) delete body.status;
     try {
@@ -240,7 +236,7 @@ function logModal(p, type = "water") {
     clear(more).append(...[
       k === "harvest" ? h("div", { class: "two" }, field("qty", "How many", { picks: "kg_day", type: "number", min: 0, step: "any", required: true, inputmode: "decimal" }),
         field("unit", "Counted in", { first: ["flowers", "leaves", "cuttings", "bunches", "fruits", "g", "kg"], picks: "unit", value: "flowers", required: true })) : null,
-      k === "labour" ? h("div", { class: "two" }, field("work", "Which work", { options: ["Watering", "Pruning", "Repotting", "Weeding", "Spraying", "Harvesting", "Carrying", "Other"] }),
+      k === "labour" ? h("div", { class: "two" }, field("work", "Which work", { list: ["Watering", "Pruning", "Repotting", "Weeding", "Spraying", "Harvesting", "Carrying"], value: "Watering", required: true }),
         field("people", "How many people", { picks: "count", type: "number", min: 1, max: 1000, step: 1, value: 1 })) : null,
       isManager() && priced[k] ? field("money", `${priced[k]} (${cur()}, optional)`, { picks: "money", inputmode: "decimal" }) : null].filter(Boolean));
   };

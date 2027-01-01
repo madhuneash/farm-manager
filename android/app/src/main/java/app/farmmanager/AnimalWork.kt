@@ -11,7 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -150,7 +149,7 @@ private fun WorkSheet(m: AppModel, type: String, r: JSONObject, q: Quick?, close
 // ---------------------------------------------------------------- house plants
 
 private val plantWorkNames = mapOf("water" to "💧 Watered", "feed" to "🧪 Fertilizer", "repot" to "🪴 Repotting", "prune" to "✂️ Pruning", "pest" to "🐛 Pest spraying", "labour" to "👷 Labour", "harvest" to "🧺 Harvest", "note" to "📝 Note")
-private val plantJobs = listOf("Watering", "Pruning", "Repotting", "Weeding", "Spraying", "Harvesting", "Carrying", "Other")
+private val plantJobs = listOf("Watering", "Pruning", "Repotting", "Weeding", "Spraying", "Harvesting", "Carrying")
 private val plantUnits = listOf("flowers", "leaves", "cuttings", "bunches", "fruits", "g", "kg")
 
 private fun plantDetail(l: JSONObject, currency: String): String {
@@ -213,11 +212,10 @@ internal fun PlantWorkForm(m: AppModel, start: String = "water", close: () -> Un
                 DateField(t("Day"), date, { date = it })
                 if (sells) {
                     InputField(qty, { qty = it.take(10) }, label = { Text(t("How many")) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "kg_day")
-                    PickField(t("Counted in"), unit, plantUnits.map { Choice(it, t(it)) } + Choice("~other", "✏️ " + t("Other"))) { unit = it }
-                    if (unit == "~other") InputField(unitName, { unitName = it.take(30) }, label = { Text(t("Name of the unit")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    PickOrName(t("Counted in"), unit, unitName, plantUnits.map { Choice(it, t(it)) }, "~other", 30) { id, words -> unit = id; unitName = words }
                 }
                 if (type == "labour") {
-                    PickField(t("Which work"), job, plantJobs.map { Choice(it, t(it)) }) { job = it }
+                    WorkField(job, plantJobs) { job = it }
                     InputField(people, { people = it.filter(Char::isDigit).take(3) }, label = { Text(t("How many people")) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                 }
                 if (asksMoney) InputField(price, { price = it.take(12) }, label = { Text(t(if (sells) "Sold for (optional)" else if (type == "labour") "Paid (optional)" else "Cost (optional)") + " ($currency)") }, singleLine = true,
@@ -229,7 +227,7 @@ internal fun PlantWorkForm(m: AppModel, start: String = "water", close: () -> Un
             PopButton({
                 val d = JSONObject()
                 if (sells) d.put("qty", amount).put("unit", counted)
-                if (type == "labour") { d.put("work", job); people.toIntOrNull()?.takeIf { it > 0 }?.let { d.put("people", it) } }
+                if (type == "labour") { d.put("work", job.trim().ifEmpty { "Other" }); people.toIntOrNull()?.takeIf { it > 0 }?.let { d.put("people", it) } }
                 if (minor != null && minor > 0) d.put(if (sells) "price_minor" else "cost_minor", minor)
                 m.plantWork(p.s("id"), type, d, notes.trim(), date)
                 close()

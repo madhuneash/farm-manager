@@ -21,7 +21,7 @@ export async function parentsFields(sp, { sire = "", dams = [], flock = "", note
   const warn = h("p", { class: "error-text", role: "status" });
   const father = field("sire_id", `Father · ${sexWord(sp, "male")}`, { options: [["", "Not known"], ...males.map((a) => [a.id, nameOf(a)])], value: sire });
   const mother = single ? field("dam_id", `Mother · ${sexWord(sp, "female")}`, { options: [["", "Not known"], ...females.map((a) => [a.id, nameOf(a)])], value: dams[0] || "" }) : null;
-  const boxes = single ? [] : females.map((a) => h("label", { class: "check" }, h("input", { type: "checkbox", value: a.id, checked: dams.includes(a.id) }), " ", nameOf(a)));
+  const boxes = single ? [] : females.map((a) => h("label", { class: "check" }, h("input", { type: "checkbox", value: a.id, checked: dams.includes(a.id) }), h("span", null, nameOf(a))));
   const from = single || !flocks.length ? null : field("parent_batch_id", "Or bred from this whole flock", { options: [["", "No"], ...flocks.map((b) => [b.id, nameOf(b)])], value: flock });
   const el = h("div", { class: "form" },
     males.length || females.length ? null : h("p", { class: "hint" }, "No breeding birds or animals with their own ID yet. Add one, or pick one from a flock's Family card."),

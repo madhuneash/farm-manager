@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,6 +25,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,7 +53,7 @@ internal fun marketsBusy(v: JSONObject): Boolean {
     val ask = v.optBoolean("can_ask")
     val ideas = v.optJSONArray("ideas").list { getJSONObject(it) }.flatMap { g -> g.optJSONArray("items").list { getJSONObject(it) } }
     return ideas.any { it.s("status") == "looking" } || v.optJSONArray("products").list { getJSONObject(it) }.any { p ->
-        p.s("status") == "looking" || p.optJSONArray("posts").list { getJSONObject(it) }.any { it.optBoolean("writing") } ||
+        p.s("status") == "looking" || p.optJSONArray("posts").list { getJSONObject(it) }.any { it.optBoolean("writing") || it.optJSONObject("remote")?.s("state") == "sending" } ||
             p.optJSONArray("photos").list { getJSONObject(it) }.any { it.s("status") == "looking" || (ask && it.s("status").isEmpty()) }
     }
 }
@@ -176,16 +179,85 @@ private fun MarketAccount(m: AppModel, v: JSONObject, k: JSONObject) = Panel(k.s
     steps.forEachIndexed { n, s ->
         val on = s.s("id") in done
         val tick = { m.viewModelScope.launch { m.marketSend("PUT", "/markets/steps", JSONObject().put("market", k.s("id")).put("step", s.s("id")).put("done", !on))?.let { m.error = it } }; Unit }
-        Row(Modifier.fillMaxWidth().clickable(onClick = tick), verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(on, { tick() })
-            Column(Modifier.weight(1f)) {
+        TickRow(on, { tick() }) {
+            Column {
                 Text("${n + 1}. " + said(s.s("text")))
                 if (s.s("url").isNotEmpty()) LinkText(t("Open the page"), s.s("url"))
             }
         }
     }
+    if (k.optJSONArray("connect") != null && v.optBoolean("can_find")) Connection(m, v, k)
     Text(if (done.size >= steps.size) "✅ " + t("Your account is ready.") else t("You make the account yourself, because only you can prove who you are."), Modifier.padding(top = 8.dp), fontSize = 13.sp, color = Muted)
     Text(said(k.s("how")), fontSize = 13.sp, color = Muted)
+}
+
+/** The connected account, if there is one. */
+internal fun JSONObject.account(market: String) = rows("accounts").firstOrNull { it.s("market") == market }
+
+/** Whether an account is connected, and the forms to connect it. */
+@Composable
+private fun Connection(m: AppModel, v: JSONObject, k: JSONObject) {
+    var open by remember { mutableStateOf("") }
+    val a = v.account(k.s("id"))
+    val door = v.s("photo_door").isNotEmpty()
+    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (a != null) {
+            Text((if (a.s("error").isEmpty()) "✅ " else "⚠️ ") + t("Connected: %s").format(a.s("name")), fontWeight = FontWeight.SemiBold)
+            if (a.s("error").isNotEmpty()) Text(said(a.s("error")) + ". " + t("Connect it again."), color = Warn, fontSize = 13.sp)
+            if (!door) Text(t("One thing is missing: the public photo address."), color = Warn, fontSize = 13.sp)
+        }
+        ButtonRow {
+            GhostButton({ open = "keys" }) { ButtonText("🔗 " + t(if (a == null) "Connect for one-press posting" else "Change the connection"), "🔗 " + t("Connect")) }
+            if (a != null) GhostButton({ open = "door" }) { ButtonText("🌐 " + t("Photo address")) }
+        }
+    }
+    if (open == "keys") ConnectSheet(m, k, a != null) { open = "" }
+    if (open == "door") DoorSheet(m, v.s("photo_door")) { open = "" }
+}
+
+/** The codes the farmer copies from the market. They go to the laptop, which keeps them encrypted; the phone keeps nothing. */
+@Composable
+internal fun ConnectSheet(m: AppModel, k: JSONObject, have: Boolean, close: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val keys = remember { mutableStateMapOf<String, String>() }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var working by remember { mutableStateOf(false) }
+    val path = "/markets/accounts/${k.s("id")}"
+    fun go(say: String, job: suspend () -> String?) { if (!working) scope.launch { working = true; problem = job(); working = false; if (problem == null) { m.message = say; close() } } }
+    FormSheet(close, title = { Text(k.s("icon") + " " + t("Connect %s").format(k.s("name"))) },
+        confirmButton = { PopButton({ go(t("%s is connected").format(k.s("name"))) { m.marketSend("PUT", path, JSONObject().put("keys", JSONObject(keys.toMap()))) } }, enabled = !working && k.rows("keys").all { !keys[it.s("id")].isNullOrBlank() }) { ButtonText(t("Check and save")) } },
+        dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } }, text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                k.rows("connect").forEachIndexed { n, s ->
+                    Text("${n + 1}. " + said(s.s("text")), fontSize = 14.sp)
+                    if (s.s("url").isNotEmpty()) LinkText(t("Open the page"), s.s("url"))
+                }
+                k.rows("keys").forEach { f ->
+                    InputField(keys[f.s("id")].orEmpty(), { keys[f.s("id")] = it.trim() }, Modifier.fillMaxWidth(), label = { Text(said(f.s("name"))) }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                }
+                problem?.let { Text("⚠️ $it", color = Bad) }
+                Text(t("These codes are kept encrypted on your laptop and are never shown again. Nothing is posted until you press Post."), color = Muted, fontSize = 13.sp)
+                if (have) GhostButton({ go(t("Connection removed")) { m.marketSend("DELETE", path) } }, enabled = !working) { ButtonText(t("Remove the connection"), t("Remove")) }
+            }
+        })
+}
+
+@Composable
+internal fun DoorSheet(m: AppModel, now: String, close: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var base by remember { mutableStateOf(now) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var working by remember { mutableStateOf(false) }
+    FormSheet(close, title = { Text("🌐 " + t("Photo address")) },
+        confirmButton = { PopButton({ scope.launch { working = true; problem = m.marketSend("PUT", "/markets/photo-door", JSONObject().put("base", base.trim())); working = false; if (problem == null) { m.message = t("Saved"); close() } } }, enabled = !working) { ButtonText(t("Check and save")) } },
+        dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } }, text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(t("Amazon and Instagram don't take a photo from here: they fetch it from a public address. Your laptop has a small page for that on port 8092. It shows only photos you post, each under a secret address that stops working by itself."), fontSize = 14.sp)
+                Text(t("A tunnel makes that one page public, for example Tailscale Funnel. Nothing else of your farm is opened. Your laptop must be on when you post."), fontSize = 14.sp)
+                InputField(base, { base = it }, Modifier.fillMaxWidth(), label = { Text(t("Public address")) }, placeholder = { Text("https://") }, supportingText = { Text(t("Leave it empty to turn it off")) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                problem?.let { Text("⚠️ $it", color = Bad) }
+            }
+        })
 }
 
 private fun picture(data: String): ImageBitmap? = runCatching { Base64.decode(data.substringAfter(','), Base64.DEFAULT).let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap() }.getOrNull()
@@ -207,7 +279,18 @@ internal fun MarketSheet(m: AppModel, listing: String, market: String, close: ()
     var url by remember(d?.s("url")) { mutableStateOf(d?.s("url").orEmpty()) }
     val fields = marketDetails[market].orEmpty()
     val kept = d?.optJSONObject("details")
-    val details = remember(kept?.toString()) { mutableStateMapOf<String, String>().apply { fields.forEach { (f, _) -> put(f, kept?.s(f).orEmpty()) } } }
+    val details = remember(kept?.toString()) { mutableStateMapOf<String, String>().apply { fields.forEach { (f, _) -> put(f, kept?.s(f).orEmpty()) }
+        if (market == "amazon") { put("price", kept?.s("price").orEmpty().ifEmpty { plain(p.optLong("price"), "INR") }); put("offer", kept?.s("offer").orEmpty().ifEmpty { p.optLong("available").toString() }) } } }
+    val far = d?.optJSONObject("remote") ?: JSONObject()
+    val plan = far.optJSONObject("amazon") ?: JSONObject()
+    val mine = v.account(market)
+    val can = v.optBoolean("can_find") && k.optJSONArray("connect") != null
+    val linked = can && mine != null && mine.s("error").isEmpty()
+    val up = d?.s("status") == "posted"
+    val door = v.s("photo_door").isNotEmpty()
+    val more = remember(plan.toString()) { mutableStateMapOf<String, String>().apply { plan.optJSONObject("more")?.let { o -> o.keys().forEach { put(it, o.s(it)) } } } }
+    var kind by remember(plan.s("type")) { mutableStateOf(plan.s("type")) }
+    var joining by remember { mutableStateOf("") }
     var sure by remember { mutableStateOf(false) }
     var fixing by remember { mutableStateOf<JSONObject?>(null) }
     var finding by remember { mutableStateOf(false) }
@@ -218,8 +301,10 @@ internal fun MarketSheet(m: AppModel, listing: String, market: String, close: ()
     fixing?.let { x -> return FixPhoto(m, v, x) { fixing = null } }
     if (finding) return OpenPictures(m, p) { finding = false }
 
-    suspend fun save(status: String): String? = m.marketSend("PUT", "/markets/posts", JSONObject().put("listing_id", listing).put("market", market).put("status", status).put("title", title).put("body", body)
-        .put("details", JSONObject(details.toMap())).put("url", url).put("sure", sure))
+    fun filled(status: String) = JSONObject().put("listing_id", listing).put("market", market).put("status", status).put("title", title).put("body", body)
+        .put("details", JSONObject(details.toMap())).put("url", url).put("sure", sure)
+    suspend fun save(status: String): String? = m.marketSend("PUT", "/markets/posts", filled(status))
+    fun checkAmazon(same: String) = go { m.marketSend("POST", "/markets/amazon/check", filled("ready").put("same", same).put("type", kind).put("more", JSONObject(more.toMap()))) }
     suspend fun sharePhoto(app: String?) {
         val id = p.rows("photos").firstOrNull()?.s("id") ?: return
         val uri = withContext(Dispatchers.IO) {
@@ -232,6 +317,9 @@ internal fun MarketSheet(m: AppModel, listing: String, market: String, close: ()
         ctx.startActivity(Intent.createChooser(send, t("Share the photo")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
     fun sharing(app: String?) = go { runCatching { sharePhoto(app) }.exceptionOrNull()?.let { t("No answer. Check the connection and try again.") } }
+
+    if (joining == "keys") return ConnectSheet(m, k, mine != null) { joining = "" }
+    if (joining == "door") return DoorSheet(m, v.s("photo_door")) { joining = "" }
 
     FormSheet(close, title = { Text(k.s("icon") + " " + t("Sell on %s").format(k.s("name"))) }, confirmButton = {}, dismissButton = { TextButton(close) { ButtonText(t("Close")) } }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -258,9 +346,17 @@ internal fun MarketSheet(m: AppModel, listing: String, market: String, close: ()
                 MicroHeader("3. " + t("Post it"))
                 Text(said(k.s("how")), color = Muted, fontSize = 13.sp)
                 if (a.s("answer") == "check") { Text("⚠️ " + said(a.s("why")), color = Warn, fontSize = 13.sp); if (a.s("source").startsWith("https://")) LinkText(t("See the rule"), a.s("source")) }
-                Row(Modifier.fillMaxWidth().clickable { sure = !sure }, verticalAlignment = Alignment.CenterVertically) { Checkbox(sure, { sure = it }); Text(t("I looked at the photo and the market's rules myself"), Modifier.weight(1f)) }
+                TickRow(sure, { sure = it }) { Text(t("I looked at the photo and the market's rules myself")) }
+                if (can) Posting(k, p, far, plan, details, more, kind, { kind = it }, linked, door, up, working, mine, { joining = it }, ::checkAmazon)
                 problem?.let { Text("⚠️ $it", color = Bad) }
-                PopButton({
+                if (linked && !up) {
+                    val ready = far.s("state") == "checked"
+                    val idle = !working && far.s("state") != "sending"
+                    if (market == "amazon") { if (ready) GhostButton({ checkAmazon(plan.s("same")) }, Modifier.fillMaxWidth(), enabled = idle) { ButtonText("🔎 " + t("Check with Amazon")) } else PopButton({ checkAmazon(plan.s("same")) }, Modifier.fillMaxWidth(), enabled = idle) { ButtonText("🔎 " + t("Check with Amazon")) } }
+                    if (market != "amazon" || ready) PopButton({ go { m.marketSend("POST", "/markets/publish", filled("ready")) } }, Modifier.fillMaxWidth(), enabled = idle && (market == "amazon" || door)) { ButtonText("🚀 " + t("Post to %s").format(k.s("name"))) }
+                    Text(t("Or do it by hand:"), color = Muted, fontSize = 13.sp)
+                }
+                if (!up || far.s("state") != "live") ByHand(linked, {
                     go {
                         save("ready") ?: run {
                             val text = marketText(title, body, fields.map { (f, n) -> n to details[f].orEmpty() }, p.rows("photos").map { it.s("credit") })
@@ -270,7 +366,7 @@ internal fun MarketSheet(m: AppModel, listing: String, market: String, close: ()
                             else { openLink(ctx, k.s("open")); null }
                         }
                     }
-                }, Modifier.fillMaxWidth(), enabled = !working) { ButtonText("📋 " + t("Copy and open %s").format(k.s("name")), "📋 " + t("Copy and open")) }
+                }, !working) { ButtonText("📋 " + t("Copy and open %s").format(k.s("name")), "📋 " + t("Copy and open")) }
                 if (photos.isNotEmpty() && market != "instagram") GhostButton({ sharing(null) }, enabled = !working) { ButtonText("📤 " + t("Share the photo")) }
                 InputField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text(t("Link to your post, if you have it")) }, singleLine = true)
                 ButtonRow {
@@ -281,6 +377,58 @@ internal fun MarketSheet(m: AppModel, listing: String, market: String, close: ()
             }
         }
     })
+}
+
+/** Copying by hand is the main way only when no account is connected. */
+@Composable
+private fun ByHand(quiet: Boolean, press: () -> Unit, enabled: Boolean, words: @Composable RowScope.() -> Unit) =
+    if (quiet) GhostButton(press, Modifier.fillMaxWidth(), enabled = enabled) { words() } else PopButton(press, Modifier.fillMaxWidth(), enabled = enabled) { words() }
+
+/** Posting from here with the farmer's own account: what the market asks, and how the post stands there. */
+@Composable
+private fun Posting(k: JSONObject, p: JSONObject, far: JSONObject, plan: JSONObject, details: MutableMap<String, String>, more: MutableMap<String, String>, kind: String, pickKind: (String) -> Unit,
+                    linked: Boolean, door: Boolean, up: Boolean, working: Boolean, mine: JSONObject?, join: (String) -> Unit, check: (String) -> Unit) {
+    val amazon = k.s("id") == "amazon"
+    val name = k.s("name")
+    if (up) {
+        if (far.s("state") != "live") return
+        Text("✅ " + t("It is on %s.").format(name) + if (amazon) " " + t("%d can be bought there.").format(far.optLong("offer")) else "", fontWeight = FontWeight.SemiBold)
+        if (far.s("note").isNotEmpty()) Text(said(far.s("note")), color = Muted, fontSize = 13.sp)
+        plan.words("issues").forEach { Text("• $it", color = Warn, fontSize = 13.sp) }
+        return Text(t(if (amazon) "When your shop has fewer than this, the number on Amazon is lowered by itself. Sales on Amazon don't come back here yet: enter them yourself." else "Instagram lets only you delete a post. Do that in Instagram, then press I took it down."), color = Muted, fontSize = 13.sp)
+    }
+    if (!linked) {
+        Text(if (mine != null) "⚠️ " + said(mine.s("error")) else t("Connect your %s account once, and post from here with one press.").format(name), fontSize = 13.sp)
+        return GhostButton({ join("keys") }) { ButtonText("🔗 " + t("Connect %s").format(name)) }
+    }
+    if (amazon) {
+        InputField(details["price"].orEmpty(), { details["price"] = it }, Modifier.fillMaxWidth(), label = { Text(t("Price on Amazon (₹)")) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+        InputField(details["offer"].orEmpty(), { details["offer"] = it }, Modifier.fillMaxWidth(), label = { Text(t("How many to offer")) }, supportingText = { Text(t("Your shop has %d").format(p.optLong("available"))) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        plan.optJSONObject("found")?.takeIf { plan.s("same").isEmpty() }?.let { f ->
+            Text(t("This barcode is on Amazon already:") + " " + f.s("title").ifEmpty { f.s("asin") })
+            LinkText(t("Open the page"), "https://www.amazon.in/dp/" + f.s("asin"))
+            Text(t("Is it exactly the same product and brand?"), fontWeight = FontWeight.SemiBold)
+            ButtonRow { GhostButton({ check("yes") }, enabled = !working) { ButtonText(t("Yes, the same")) }; GhostButton({ check("no") }, enabled = !working) { ButtonText(t("No")) } }
+        }
+        val types = plan.rows("types")
+        if (types.isNotEmpty()) PickField(t("What kind of product is it?"), kind, types.map { Choice(it.s("id"), it.s("name")) }, onPick = pickKind)
+        val needs = plan.rows("needs")
+        if (needs.isNotEmpty()) MicroHeader(t("Amazon also asks"))
+        needs.forEach { n ->
+            val id = n.s("id")
+            val offers = n.rows("options")
+            if (offers.isEmpty()) InputField(more[id].orEmpty(), { more[id] = it }, Modifier.fillMaxWidth(), label = { Text(said(n.s("name"))) }, singleLine = true)
+            else { if (n.s("name").length > 30) Text(said(n.s("name"))); PickField(if (n.s("name").length > 30) t("Choose") else said(n.s("name")), more[id].orEmpty(), offers.map { Choice(it.s("id"), said(it.s("name"))) }) { more[id] = it } }
+            if (n.s("hint").isNotEmpty()) Text(said(n.s("hint")), color = Muted, fontSize = 13.sp)
+        }
+        val hard = plan.words("hard")
+        if (hard.isNotEmpty()) Text(t("Amazon also wants %s. Farm Manager can't ask for these yet: use Seller Central for this product.").format(hard.joinToString()), color = Warn, fontSize = 13.sp)
+        if (far.s("state") == "checked") Text("✅ " + t("Amazon finds nothing wrong. You can post it now."), color = Good)
+    }
+    plan.words("issues").forEach { Text("• $it", color = Warn, fontSize = 13.sp) }
+    if (far.s("note").isNotEmpty()) Text(said(far.s("note")), color = if (far.s("state") == "failed") Bad else Muted, fontSize = 13.sp)
+    if (!amazon && !door) { Text(t("Set up the public photo address first."), color = Warn, fontSize = 13.sp); GhostButton({ join("door") }) { ButtonText("🌐 " + t("Photo address")) } }
+    if (far.s("state") == "sending") Text("⏳ " + t("Posting to %s…").format(name))
 }
 
 @Composable
@@ -350,7 +498,7 @@ private fun FixPhoto(m: AppModel, given: JSONObject, x: JSONObject, close: () ->
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for ((id, name) in listOf("square" to "Make it square", "bright" to "Brighten it", "white" to "Plain white background")) {
                     val flip = { note = ""; want = if (id in want) want - id else want + id }
-                    Row(Modifier.fillMaxWidth().clickable(enabled = !busy, onClick = flip), verticalAlignment = Alignment.CenterVertically) { Checkbox(id in want, { flip() }, enabled = !busy); Text(t(name), Modifier.weight(1f)) }
+                    TickRow(id in want, { flip() }, enabled = !busy) { Text(t(name)) }
                 }
                 if (cloud != null) GhostButton({ note = ""; how = "cloud"; want = want + "white" }, enabled = !busy) { ButtonText("☁️ " + t("Cut it out with %s (paid)").format(cloud), "☁️ $cloud") }
                 else GhostButton({ adding = true }, enabled = !busy) { ButtonText("☁️ " + t("Add a key for a cloud cut-out"), "☁️ " + t("Add a key")) }

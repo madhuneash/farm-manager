@@ -48,7 +48,6 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -108,7 +107,7 @@ private fun SyncPill(m: AppModel, sharing: Boolean) {
         l.lastError.isNotEmpty() -> t("Offline") to Palette.Amber
         else -> t("Live") to Palette.Green
     }
-    val open = { if (m.page !is Page.Settings) m.open(Page.Settings) }
+    val open = { Ui.parts["settings"] = "sync"; if (m.page !is Page.Settings) m.open(Page.Settings) }
     // Only the dot where the word would crowd out the farm's name.
     if (LocalConfiguration.current.screenWidthDp / LocalDensity.current.fontScale < (if (sharing) 480 else 340))
         Box(Modifier.size(32.dp).clip(CircleShape).clickable(role = Role.Button, onClick = open).semantics { contentDescription = text }, Alignment.Center) {

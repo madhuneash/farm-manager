@@ -32,6 +32,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
@@ -217,20 +218,20 @@ class GestureTest {
         rule.onNodeWithContentDescription("Clear").assertDoesNotExist()
     }
 
-    /** The usual answers drop down; "Other" opens a box, and typing something that is in the list doesn't close it. */
+    /** One box: pick one of the usual answers, or type any other straight into it. */
     @Test
-    fun usualAnswersDropDownAndOtherIsTyped() {
+    fun usualAnswersDropDownAndAnyOtherIsTyped() {
         Picks.load(org.json.JSONObject("""{"eggs":["5","10","50"]}"""))
         var eggs by mutableStateOf("")
         rule.setContent { FarmTheme { androidx.compose.foundation.layout.Column { InputField(eggs, { eggs = it }, label = { Text("Eggs") }, singleLine = true, picks = "eggs",
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)) } } }
         fun choose(words: String) { rule.onNodeWithText("Eggs").performClick(); rule.waitForIdle(); rule.onNodeWithText(words).performClick(); rule.waitForIdle() }
         choose("10"); assertEquals("10", eggs)
-        choose("✏️ Other…"); assertEquals("", eggs)
-        rule.onNodeWithText("Type it here").performTextInput("5"); rule.waitForIdle()
-        rule.onNodeWithText("Type it here").performTextInput("7"); rule.waitForIdle()
-        assertEquals(setOf('5', '7'), eggs.toSet())
-        choose("50"); assertEquals("50", eggs); rule.onNodeWithText("Type it here").assertDoesNotExist()
+        val box = rule.onNode(androidx.compose.ui.test.hasSetTextAction())
+        box.performTextReplacement("5"); rule.waitForIdle()
+        rule.onNodeWithText("50").assertIsDisplayed(); rule.onNodeWithText("10").assertDoesNotExist() // the list narrows to what was typed
+        box.performTextReplacement("57"); rule.waitForIdle(); assertEquals("57", eggs)
+        choose("50"); assertEquals("50", eggs)
         choose("Leave empty"); assertEquals("", eggs)
     }
 

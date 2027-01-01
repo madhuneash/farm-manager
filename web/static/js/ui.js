@@ -218,10 +218,10 @@ export function field(name, labelText, opts = {}) {
     });
   }
   const list = opts.options || opts.type === "textarea" ? [] : answersFor(input, opts);
-  return h("label", null, labelText, list.length ? pickOrType(input, list) : null, input, opts.hint ? h("div", { class: "hint" }, opts.hint) : null);
+  return h("label", null, labelText, list.length || opts.list ? pickOrType(input, list) : input, opts.hint ? h("div", { class: "hint" }, opts.hint) : null);
 }
 
-// ---------- Drop-downs with "Other" ----------
+// ---------- Boxes to pick from or type into ----------
 let answers = {};
 // setPicks keeps the answers forms offer: what this farm entered before, then the usual ones.
 export const setPicks = (map) => { answers = map || {}; };
@@ -229,6 +229,7 @@ export const setPicks = (map) => { answers = map || {}; };
 // answersFor lists what a box offers. opts.picks names the kind of answer; opts.first holds answers of this very
 // form, such as how many there are, which come first. Numbers the box wouldn't accept are left out.
 function answersFor(input, opts) {
+  if (opts.list) return opts.list;
   if (!opts.picks) return [];
   const all = [...new Set([...(opts.first || []), ...(answers[opts.picks] || [])].filter((v) => v !== null && v !== undefined && v !== "").map(String))];
   if (input.type !== "number") return all;
@@ -237,41 +238,41 @@ function answersFor(input, opts) {
   return all.filter((v) => !isNaN(v) && +v >= min && +v <= max && (!whole || Number.isInteger(+v)));
 }
 
-// pickOrType puts a drop-down in front of a text box. The box keeps its name and value, so the form is read as
-// before, but it shows only after "Other" is chosen.
+// pickOrType hangs a list under a text box: pick from it, or type anything. Typing narrows the list, and the arrow
+// opens all of it without the keyboard. The form reads the box as before.
+let combos = 0;
 function pickOrType(input, list) {
-  const OTHER = "~other", kind = input.type, must = input.required;
-  const real = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
-  const get = () => real.get.call(input);
-  const same = (v) => list.find((x) => x === v || (v !== "" && !isNaN(x) && +x === +v));
-  const pick = h("select", { class: "pick", "aria-label": input.getAttribute("aria-label") },
-    h("option", { value: "" }, must ? "Choose…" : "—"), list.map((v) => h("option", { value: v }, v)), h("option", { value: OTHER }, "✏️ Other…"));
-  // A box that isn't shown must not stop the form from being sent, so its rules move to the drop-down.
-  const typing = (on) => {
-    const v = get();
-    input.type = on ? kind : "hidden";
-    real.set.call(input, v); // a hidden box would otherwise bring back an earlier answer
-    input.required = on && must;
-    pick.required = !on && must;
+  const id = "combo" + ++combos, ul = h("ul", { class: "combo-list", role: "listbox", id, hidden: true });
+  const arrow = h("button", { type: "button", class: "combo-arrow", tabindex: -1, "aria-label": "Show the list" });
+  const box = h("span", { class: "combo" }, input, arrow, ul);
+  for (const [k, v] of Object.entries({ role: "combobox", "aria-expanded": "false", "aria-controls": id, "aria-autocomplete": "list", autocomplete: "off" })) input.setAttribute(k, v);
+  let at = -1;
+  const rows = () => [...ul.children];
+  const mark = (n) => { at = n; rows().forEach((li, i) => li.setAttribute("aria-selected", String(i === n))); const li = rows()[n]; if (li) { input.setAttribute("aria-activedescendant", li.id); li.scrollIntoView({ block: "nearest" }); } else input.removeAttribute("aria-activedescendant"); };
+  const outside = (e) => { if (!box.contains(e.target)) shut(); };
+  const shut = () => { ul.hidden = true; input.setAttribute("aria-expanded", "false"); mark(-1); document.removeEventListener("pointerdown", outside, true); };
+  const choose = (v) => { input.value = v; shut(); for (const ev of ["input", "change"]) { quiet = true; input.dispatchEvent(new Event(ev, { bubbles: true })); quiet = false; } };
+  let quiet = false;
+  const open = (all) => {
+    if (input.disabled || input.readOnly) return;
+    const v = input.value.trim().toLowerCase(), fits = all || !v ? list : list.filter((x) => x.toLowerCase().includes(v));
+    if (!fits.length || (!all && fits.length === 1 && fits[0].toLowerCase() === v)) return shut();
+    clear(ul).append(...fits.map((x, i) => h("li", { role: "option", id: `${id}-${i}`, class: x.toLowerCase() === v ? "on" : "", onclick: (e) => { e.preventDefault(); e.stopPropagation(); choose(x); } }, x)));
+    ul.hidden = false; at = -1; input.setAttribute("aria-expanded", "true"); document.addEventListener("pointerdown", outside, true);
+    ul.scrollIntoView({ block: "nearest" });
   };
-  const show = (v) => {
-    const hit = same(v);
-    pick.value = v === "" ? "" : hit ?? OTHER;
-    typing(v !== "" && hit === undefined);
-  };
-  Object.defineProperty(input, "value", { configurable: true, get, set: (v) => { real.set.call(input, v ?? ""); show(get()); } });
-  pick.addEventListener("change", (e) => {
-    e.stopPropagation();
-    const other = pick.value === OTHER;
-    typing(other);
-    real.set.call(input, other ? "" : pick.value);
-    for (const ev of ["input", "change"]) input.dispatchEvent(new Event(ev, { bubbles: true }));
-    if (other) input.focus();
+  ul.addEventListener("mousedown", (e) => e.preventDefault()); // the box keeps the keyboard
+  arrow.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); ul.hidden ? open(true) : shut(); });
+  input.addEventListener("click", () => { if (ul.hidden) open(true); });
+  input.addEventListener("input", () => { if (!quiet) open(false); });
+  input.addEventListener("blur", () => setTimeout(() => { if (!box.contains(document.activeElement)) shut(); }, 0));
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (ul.hidden) open(true); const n = rows().length; if (n) mark((at + (e.key === "ArrowDown" ? 1 : at < 0 ? 0 : -1) + n) % n); }
+    else if (e.key === "Enter" && !ul.hidden && at >= 0) { e.preventDefault(); choose(rows()[at].textContent); }
+    else if (e.key === "Escape" && !ul.hidden) { e.preventDefault(); e.stopPropagation(); shut(); }
   });
-  input.placeholder ||= "Type it here";
-  input.classList.add("typed");
-  show(get());
-  return pick;
+  input.placeholder ||= "Choose or type";
+  return box;
 }
 
 export function formData(form) {

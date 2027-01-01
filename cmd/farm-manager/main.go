@@ -298,6 +298,14 @@ func main() {
 	handler := srv.Handler()
 	if !*phoneMode { // the phone gets what the laptop found by sync
 		go srv.KeepProductsChecked(ctx)
+		if srv.Shop != nil {
+			go srv.KeepMarkets(ctx)
+			if at := envOr("FARM_PHOTO_ADDR", "127.0.0.1:8092"); at != "off" {
+				if err := startPhotoDoor(ctx, srv, at, log); err != nil {
+					log.Error("photos for online markets", "err", err)
+				}
+			}
+		}
 		go srv.KeepCropsLookedUp(ctx) // after Handler, which makes the queue for agent calls
 	}
 	if desktop {

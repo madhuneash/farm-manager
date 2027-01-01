@@ -1,7 +1,5 @@
 package app.farmmanager
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -11,19 +9,15 @@ import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -59,41 +53,57 @@ internal fun offered(first: List<String>, usual: List<String>, type: KeyboardTyp
         .distinctBy { asNumber(it)?.toString() ?: t(it).lowercase() }
 
 /**
- * A drop-down of usual answers. "Other" opens a box under it to type anything else, and what was typed is in the list
- * the next time.
+ * One box to pick from or type into. A tap drops the list down, typing narrows it, and the arrow opens the whole list
+ * without the keyboard.
  */
 @OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ComboBox(
+    text: String, rows: List<Choice>, chosen: String?, type: (String) -> Unit, pick: (Choice) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, label: (@Composable () -> Unit)? = null,
+    empty: (() -> Unit)? = null, supportingText: (@Composable () -> Unit)? = null, isError: Boolean = false, keyboardOptions: KeyboardOptions = KeyboardOptions.Default, keyboardActions: KeyboardActions = KeyboardActions.Default,
+) {
+    var open by remember { mutableStateOf(false) }
+    var narrow by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    val fits = if (narrow && text.isNotBlank()) rows.filter { it.words.contains(text.trim(), ignoreCase = true) } else rows
+    val show = open && enabled && fits.isNotEmpty() && !(narrow && fits.size == 1 && fits[0].words.equals(text.trim(), ignoreCase = true))
+    ExposedDropdownMenuBox(show, { narrow = false; open = it }, modifier) {
+        InputField(text, { narrow = true; open = true; type(it) }, Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled), enabled = enabled, label = label, singleLine = true,
+            supportingText = supportingText, isError = isError, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(show, Modifier.menuAnchor(ExposedDropdownMenuAnchorType.SecondaryEditable, enabled)) })
+        ExposedDropdownMenu(show, { open = false }, shape = MaterialTheme.shapes.medium) {
+            if (empty != null && !narrow && text.isNotBlank()) DropdownMenuItem({ Text(t("Leave empty"), color = Muted) }, { open = false; empty(); focus.clearFocus() })
+            fits.forEach { c ->
+                DropdownMenuItem({ Text(c.words, fontWeight = if (c.id == chosen) FontWeight.Bold else null) }, { open = false; narrow = false; pick(c); focus.clearFocus() },
+                    trailingIcon = if (c.id == chosen) { { Text("✓") } } else null)
+            }
+        }
+    }
+}
+
+/** The usual answers in a box that also takes anything else; what was typed is in the list the next time. */
 @Composable
 internal fun PickOrType(
     list: List<String>, english: Boolean, value: String, change: (String) -> Unit, modifier: Modifier, enabled: Boolean, label: (@Composable () -> Unit)?,
     supportingText: (@Composable () -> Unit)?, isError: Boolean, keyboardOptions: KeyboardOptions, keyboardActions: KeyboardActions,
 ) {
-    val hit = pickOf(list, value)
-    var other by rememberSaveable { mutableStateOf(false) }
-    var typeNow by remember { mutableStateOf(false) }
-    var open by remember { mutableStateOf(false) }
-    val typing = other || value.isNotBlank() && hit == null
-    val focus = remember { FocusRequester() }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ExposedDropdownMenuBox(open, { if (enabled) open = it }) {
-            InputField(if (typing) t("Other") else hit?.let { t(it) }.orEmpty(), {}, Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable), enabled = enabled, readOnly = true, label = label,
-                singleLine = true, supportingText = if (typing) null else supportingText, isError = isError && !typing, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) })
-            ExposedDropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.medium) {
-                if (value.isNotBlank()) DropdownMenuItem({ Text(t("Leave empty"), color = Muted) }, { open = false; other = false; change("") })
-                list.forEach { v ->
-                    val on = !typing && v == hit
-                    DropdownMenuItem({ Text(t(v), fontWeight = if (on) FontWeight.Bold else null) }, { open = false; other = false; change(if (english) v else t(v)) }, trailingIcon = if (on) { { Text("✓") } } else null)
-                }
-                HorizontalDivider()
-                DropdownMenuItem({ Text("✏️ " + t("Other…"), fontWeight = FontWeight.SemiBold) }, { open = false; if (!typing) change(""); other = true; typeNow = true })
-            }
-        }
-        if (typing) {
-            InputField(value, { other = true; change(it) }, Modifier.fillMaxWidth().focusRequester(focus), enabled = enabled, label = { Text(t("Type it here")) }, singleLine = true, supportingText = supportingText, isError = isError,
-                keyboardOptions = keyboardOptions, keyboardActions = keyboardActions)
-            LaunchedEffect(typeNow) { if (typeNow) { runCatching { focus.requestFocus() }; typeNow = false } }
-        }
-    }
+    var typed by remember { mutableStateOf("" to "") } // what was handed on, and the words in the box: they stay as the farmer writes them
+    val text = if (value.isNotEmpty() && typed.first == value) typed.second else list.firstOrNull { it == value }?.let { t(it) } ?: value
+    ComboBox(text, list.map { Choice(it, t(it)) }, pickOf(list, value), { new ->
+        val v = if (english) list.firstOrNull { t(it).equals(new.trim(), ignoreCase = true) } ?: new else new
+        typed = v to new; change(v)
+    }, { c -> typed = "" to ""; change(if (english) c.id else c.words) }, modifier, enabled, label, { typed = "" to ""; change("") }, supportingText, isError, keyboardOptions, keyboardActions)
+}
+
+/** As [PickField], where anything not in the list can be typed too: then [chosen] is [other] and [typed] has the words. */
+@Composable
+internal fun PickOrName(label: String, chosen: String, typed: String, choices: List<Choice>, other: String, max: Int = 40, change: (id: String, typed: String) -> Unit) {
+    val form = LocalForm.current
+    ComboBox(if (chosen == other) typed else choices.firstOrNull { it.id == chosen }?.words.orEmpty(), choices, chosen, { new ->
+        form.touch()
+        val hit = choices.firstOrNull { it.words.equals(new.trim(), ignoreCase = true) || it.id.equals(new.trim(), ignoreCase = true) }
+        if (hit != null && new == new.trim()) change(hit.id, "") else change(other, new.take(max))
+    }, { form.touch(); change(it.id, "") }, Modifier.fillMaxWidth(), label = { Text(label) })
 }
 
 // Which list each written answer has. The same names are used on the forms and when an entry is corrected.

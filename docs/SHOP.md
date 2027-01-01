@@ -111,8 +111,29 @@ and the page reminds you to take it down when the product sells out, expires or 
 **What stops a listing:** a market that doesn't allow the product, no photo, or a photo that shows something else. If the agent isn't sure, or
 there is no agent, you confirm that you looked yourself.
 
-**Nothing is posted by Farm Manager.** IndiaMART and Facebook Marketplace give ordinary sellers no way to do that. Amazon and Instagram do, but
-that isn't built yet, so stock and orders there are not linked with the farm's.
+### Posting with one press
+
+Amazon and Instagram let a seller's own software post. Connect each account once under **Your accounts**, which lists the steps and the codes to
+copy. IndiaMART and Facebook Marketplace have no such way for ordinary sellers, so there you copy and paste.
+
+| | Instagram | Amazon (India) |
+|---|---|---|
+| Account | Professional (free) | Professional selling plan, and Amazon's approval as a private developer |
+| Codes | An access token; renewed by itself before its 60 days end | Merchant token, client identifier, client secret, refresh token |
+| Posting | Press **Post to Instagram**: one photo with your words | **Check with Amazon**, answer what it still asks, then **Post to Amazon** |
+| A barcode that is there already | | You are asked whether it is the same product; then only your price and number are added |
+| Later | Only you can delete a post, in Instagram | The number on sale is lowered when your shop has fewer, never raised. **I took it down** sets it to 0 |
+
+- **Nothing is posted by itself.** If an answer from Instagram gets lost, the next press looks first whether the post is there.
+- **Orders made on Amazon don't come in yet.** Enter them as sales yourself, or your shop may sell the same item again.
+- **The codes** are encrypted like customers' details, and are never shown again.
+
+**The photo address.** Both markets fetch photos from a public https address. Farm Manager has a separate small page for this, on
+`127.0.0.1:8092` (`FARM_PHOTO_ADDR`; `off` turns it off). It answers only for photos being posted, each under a random address that ends after 2 hours
+(3 days for Amazon), and knows nothing else of the farm. Point a tunnel at that port only, for example `tailscale funnel 8092`, and save the
+address under **Photo address**; it is tried before it is saved.
+
+This was tested against stand-ins made from the markets' published interfaces, not with real accounts.
 
 The rules are in `internal/markets/markets.go`, read from the markets' own pages in December 2026. Rules change, so check before the first sale.
 

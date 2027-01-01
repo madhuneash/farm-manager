@@ -96,7 +96,7 @@ private fun ProductCard(m: ShopModel, shop: Shop, p: JSONObject, roomy: Boolean,
 /** One line of a product's box. It is always as high as its full-size words, even when they are drawn smaller to fit, or there are none. */
 @Composable
 private fun CardLine(text: String, style: TextStyle, color: Color = Color.Unspecified) =
-    Box(Modifier.fillMaxWidth().height(with(LocalDensity.current) { style.lineHeight.toDp() }), Alignment.CenterStart) { if (text.isNotEmpty()) OneLine(text, style = style, color = color) }
+    Box(Modifier.fillMaxWidth().height(with(LocalDensity.current) { lineOf(style) }), Alignment.CenterStart) { if (text.isNotEmpty()) OneLine(text, style = style, color = color) }
 
 @Composable
 fun Price(shop: Shop, p: JSONObject) = Column {
