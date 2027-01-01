@@ -1,5 +1,7 @@
 # The public demo
 
+It is online at [farm-manager-demo.onrender.com](https://farm-manager-demo.onrender.com).
+
 Farm Manager can run as a showcase that anyone can try from a link, without an account:
 
 ```

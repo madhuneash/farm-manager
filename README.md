@@ -6,6 +6,7 @@
   <a href="https://github.com/madhuneash/farm-manager/releases/latest"><img src="https://img.shields.io/github/v/release/madhuneash/farm-manager" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-green" alt="MIT licence"></a>
 </p>
+<p align="center"><b><a href="https://farm-manager-demo.onrender.com">Try the live demo</a></b><br>A made-up farm and its shop. No account needed. If nobody has used it for a while, it takes about a minute to start.</p>
 
 ![The Home page on a laptop](docs/images/laptop-today.png)
 
