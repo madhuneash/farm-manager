@@ -25,7 +25,8 @@ It never opens your own farm's database, and it doesn't use any keys from `.env`
 | Emails | They stay in the farm's outbox and are never sent |
 | Photos | The app's own pictures |
 | AI answers, plant names from photos, web price checks | One example answer, marked as an example (Chinna the goat, Ask for help) |
-| Weather, maps and place search | Typical values |
+| Weather and place search | A made-up forecast for three made-up places |
+| Maps | Left out |
 | New accounts, sign-in with Google or Instagram, more people on the farm | One ready-made farmer |
 
 The demo also refuses every connection to another service, so nothing can slip through.

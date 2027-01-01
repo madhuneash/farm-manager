@@ -274,7 +274,7 @@ fun MainScreen(m: AppModel) {
     if (Ui.quickAdd) quickContext(m)?.let { c -> QuickAdd(m, c) { Ui.quickAdd = false } } ?: run { Ui.quickAdd = false }
 }
 
-/** The tabs side by side: swipe between them, or tap one below. The model's tab and the pager follow each other. */
+/** The main tabs side by side. They change only by tapping one below: a swipe stays inside the open one (SideSwipe.kt). */
 @Composable
 private fun TabPages(m: AppModel) {
     val pager = rememberPagerState(m.tab.ordinal) { Tab.entries.size }
@@ -284,7 +284,7 @@ private fun TabPages(m: AppModel) {
             if (!moving && at != m.tab.ordinal && at == pager.currentPage) m.openTab(Tab.entries[at])
         }
     }
-    HorizontalPager(pager, Modifier.fillMaxSize(), key = { Tab.entries[it].name }) { i ->
+    HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = false, key = { Tab.entries[it].name }) { i ->
         SwipeTabs(m) { when (Tab.entries[i]) {
             Tab.Today -> TodayScreen(m)
             Tab.Animals -> AnimalsScreen(m)

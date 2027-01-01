@@ -5,6 +5,7 @@ import { api, newId } from "../api.js";
 import { h, clear, modal, field, formData, busy, toast, empty, label, money, toMinor, fmtDate, today, confirmBox, currencyDigits, callName, listTabs } from "../ui.js";
 import { state, farmPath, isManager, species, cur } from "../state.js";
 import { go, query, rerender } from "../app.js";
+import { locationFields } from "../location.js";
 
 const fmt = (n) => (Math.round((Number(n) || 0) * 100) / 100).toLocaleString();
 const day = (iso) => fmtDate(String(iso || "").slice(0, 10));
@@ -86,10 +87,27 @@ export async function deathsPage(el) {
 
 const SKY = { heat: "🥵", rain: "🌧️", cold: "🥶", wind: "💨" }, HEAT = { warm: "🌤️ Warm: keep water full", hot: "🥵 Hot for them", danger: "🔴 Dangerous heat" };
 
+// weatherPlaceModal looks at the weather of another place. The farm's own place, which the watering and the alerts go by, is set in Farm setup.
+function weatherPlaceModal(d) {
+  const find = locationFields(() => state.farm.country, { latitude: d.latitude, longitude: d.longitude, look: (p) => {
+    m.close();
+    go("animal-weather?" + new URLSearchParams({ lat: p.latitude.toFixed(2), lon: p.longitude.toFixed(2), name: p.name }));
+  } });
+  const m = modal({ title: "Weather in another place", icon: "📍", body: h("div", { class: "form" }, find.el,
+    h("p", { class: "hint" }, "This only shows the weather there. Your farm's place, its warnings and its watering stay the same."),
+    isManager() ? h("a", { class: "btn wide", href: "#/farm/settings", onclick: () => m.close() }, d.farm_place ? "🏡 Change my farm's place" : "🏡 Set my farm's place") : null) });
+  find.el.querySelector("input").focus();
+}
+
 export async function animalWeatherPage(el) {
-  const d = await api.get(farmPath("/animal-weather")), days = d.days || [], warns = d.warnings || [];
+  const q = query(), at = q.get("lat") ? "?" + new URLSearchParams({ lat: q.get("lat"), lon: q.get("lon"), name: q.get("name") || "" }) : "";
+  const d = await api.get(farmPath("/animal-weather" + at)), days = d.days || [], warns = d.warnings || [];
   el.append(head("🌦️ Weather for animals", "Heat, rain and cold in the days ahead"));
-  if (!d.place) return void el.append(h("div", { class: "card" }, empty("📍", "Set where your farm is, and the app warns you before heat, heavy rain or cold.", h("a", { class: "btn primary", href: "#/crops" }, "Set the place"))));
+  if (d.place) el.append(h("div", { class: "card weather-place" }, h("span", { class: "place-card-icon" }, "📍"),
+    h("div", { class: "words" }, h("b", null, d.place_name), h("div", { class: "muted small" }, d.elsewhere ? "Another place you looked up" : "Where your farm is")),
+    h("div", { class: "row" }, d.elsewhere && d.farm_place ? h("a", { class: "btn", href: "#/animal-weather" }, "🏡 Back to my farm") : null,
+      h("button", { class: "btn", type: "button", onclick: () => weatherPlaceModal(d) }, "🔍 Change place"))));
+  if (!d.place) return void el.append(h("div", { class: "card" }, empty("📍", "Set where your farm is, and the app warns you before heat, heavy rain or cold.", h("div", { class: "row", style: { justifyContent: "center" } }, isManager() ? h("a", { class: "btn primary", href: "#/farm/settings" }, "Set the place") : null, h("button", { class: "btn", type: "button", onclick: () => weatherPlaceModal(d) }, "🔍 See another place")))));
   if (!days.length) return void el.append(h("div", { class: "card" }, empty("🌦️", "No forecast right now. Try again when the laptop is online.")));
   el.append(h("div", { class: "grid cols-2 loose" },
     h("div", { class: "stack" }, warns.length ? warns.map((w) => h("div", { class: "card" }, h("h2", null, `${SKY[w.kind]} ${w.title}`), h("p", { class: "muted" }, w.detail), h("h4", null, "Get ready"), steps(w.steps)))

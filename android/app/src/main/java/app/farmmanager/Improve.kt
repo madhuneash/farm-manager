@@ -25,9 +25,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -290,9 +292,60 @@ private fun LazyListScope.deaths(m: AppModel, d: JSONObject) {
 
 // ---------------------------------------------------------------- weather for the animals
 
+/**
+ * Looks at the weather of another place. The farm's own place, which the watering and the alerts go by, is changed only
+ * with its own button.
+ */
+@Composable
+private fun WeatherPlaceForm(m: AppModel, d: JSONObject, close: () -> Unit) {
+    var q by rememberSaveable { mutableStateOf("") }
+    val session = remember { java.util.UUID.randomUUID().toString() }
+    val look = { p: JSONObject, label: String ->
+        val name = if (p.s("source") == "pin") "" else listOf(label.ifEmpty { p.s("name") }, p.s("district")).filter { it.isNotEmpty() }.distinct().joinToString(", ")
+        val at = { v: Double -> "%.2f".format(java.util.Locale.ROOT, v) }
+        m.clearPlaceSearch(); close()
+        m.turnTo(Page.Improve(Improve.Weather, "?lat=${at(p.optDouble("latitude"))}&lon=${at(p.optDouble("longitude"))}&name=" + java.net.URLEncoder.encode(name, "UTF-8")))
+    }
+    LaunchedEffect(q) {
+        val x = q.trim()
+        val pin = x.replace(" ", "").let { it.length == 6 && it.all(Char::isDigit) }
+        val point = x.startsWith("http") || Regex("^-?\\d+(\\.\\d+)?[ ,]+-?\\d").containsMatchIn(x)
+        if (!pin && !point && x.length < 3) { m.clearPlaceSearch(); return@LaunchedEffect }
+        kotlinx.coroutines.delay(350) // wait until typing pauses
+        if (point) m.findPlace(x) else m.suggestPlaces(x, session, if (d.isNull("latitude") || d.isNull("longitude")) "" else "${d.optDouble("latitude")},${d.optDouble("longitude")}")
+    }
+    FormSheet(
+        onDismissRequest = close,
+        title = { Text("📍 " + t("Weather in another place")) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                PlaceSearchBox(q, { q = it }, m.placeSearching, m.placeSuggestions, m.placeHits, m.placeError,
+                    onSuggestion = { sg -> m.pickPlace(sg, session) { look(it, sg.s("main")) } }, onHit = { look(it, "") },
+                    onSearch = { if (q.trim().length >= 2) m.findPlace(q) }, onClear = { q = ""; m.clearPlaceSearch() })
+                Text(t("This only shows the weather there. Your farm's place, its warnings and its watering stay the same."), fontSize = 13.sp, color = Muted)
+                if (canSetUp(m)) GhostButton({ close(); m.loadLand(); Ui.sheet = { shut -> LandDialog(m) { shut(); m.reload() } } }, modifier = Modifier.fillMaxWidth()) { ButtonText("🏡 " + t("Change my farm's place"), "🏡 " + t("My farm's place")) }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
+    )
+}
+
 private fun LazyListScope.weather(m: AppModel, d: JSONObject) {
     val days = d.rows("days")
-    if (!d.optBoolean("place")) item { Empty(t("Set where your farm is, and the app warns you before heat, heavy rain or cold."), "📍", if (canSetUp(m)) t("Set the place") else null) { m.openCrops("plots") } }
+    val other = { Ui.sheet = { close -> WeatherPlaceForm(m, d, close) } }
+    if (d.optBoolean("place")) item {
+        Panel {
+            Text("📍 " + d.s("place_name"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(t(if (d.optBoolean("elsewhere")) "Another place you looked up" else "Where your farm is"), fontSize = 13.sp, color = Muted)
+            Spacer(Modifier.height(8.dp))
+            ButtonRow {
+                if (d.optBoolean("elsewhere") && d.s("farm_place").isNotEmpty()) GhostButton({ m.turnTo(Page.Improve(Improve.Weather)) }) { ButtonText("🏡 " + t("Back to my farm"), "🏡 " + t("My farm")) }
+                GhostButton(other) { ButtonText("🔍 " + t("Change place"), "🔍 " + t("Place")) }
+            }
+        }
+    }
+    if (!d.optBoolean("place")) item { Empty(t("Set where your farm is, and the app warns you before heat, heavy rain or cold."), "📍", if (canSetUp(m)) t("Set the place") else null) { m.loadLand(); Ui.sheet = { close -> LandDialog(m) { close(); m.reload() } } } }
     else if (days.isEmpty()) item { Empty(t("No forecast right now. Try again when the phone is online."), "🌦️", t("Try again")) { m.reload() } }
     val warns = d.rows("warnings")
     if (days.isNotEmpty() && warns.isEmpty()) item { Panel { Text("✅ " + t("Nothing in the forecast to worry about for your animals."), fontWeight = FontWeight.SemiBold) } }

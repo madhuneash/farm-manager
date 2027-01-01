@@ -30,7 +30,7 @@ func (s *Server) insights(ctx context.Context, f account.Farm, args map[string]a
 	case "deaths":
 		got, err = s.Farms.Deaths(ctx, f.ID, "", days)
 	case "weather":
-		got, err = s.Farms.AnimalWeather(ctx, f.ID, false)
+		got, err = s.Farms.AnimalWeather(ctx, f.ID, nil, false)
 	case "next_crop":
 		got, err = s.Farms.Rotations(ctx, f.ID, "")
 	case "earners":

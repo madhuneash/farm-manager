@@ -10,13 +10,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -45,6 +49,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -117,7 +122,8 @@ private val WHEN = DateTimeFormatter.ofPattern("d MMM, HH:mm")
 /** The bell's list: what needs attention first, then the rest, newest first. Swipe one away, or mark them all read. */
 @Composable
 internal fun NoticeSheet(m: AppModel, close: () -> Unit) {
-    ModalBottomSheet(close, containerColor = Palette.Deep, contentColor = Palette.Text, dragHandle = { BottomSheetDefaults.DragHandle(color = Palette.Muted) }) {
+    // Never half open: Back would then only shrink it, and sideways half is too little to read.
+    ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Palette.Deep, contentColor = Palette.Text, dragHandle = { BottomSheetDefaults.DragHandle(color = Palette.Muted) }) {
         EdgeRow(Modifier.padding(horizontal = 16.dp)) {
             Text(t("Notifications"), style = MaterialTheme.typography.headlineSmall)
             if (Notices.unread > 0) TextButton({ Notices.markAllRead() }, contentPadding = PaddingValues(0.dp)) { ButtonText(t("Mark all read")) }
@@ -191,7 +197,8 @@ private fun TabIcon(m: AppModel, tab: Tab, words: String?, tint: Color = android
 @Composable
 internal fun SideTabs(m: AppModel) {
     val haptic = rememberHaptic()
-    Column(Modifier.fillMaxHeight().width(84.dp).background(Palette.Deep).navigationBarsPadding().verticalScroll(rememberScrollState()).padding(vertical = 1.dp),
+    // The phone's own buttons may be on either side: on this one they come beside the 84 dp, on the other they are not its concern.
+    Column(Modifier.background(Palette.Deep).windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Start + WindowInsetsSides.Bottom)).fillMaxHeight().width(84.dp).verticalScroll(rememberScrollState()).padding(vertical = 1.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Tab.entries.forEach { tab ->
             val on = m.page == null && m.tab == tab

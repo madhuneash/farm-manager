@@ -68,7 +68,7 @@ private fun kindOf(m: AppModel): String? = when (val p = m.page) {
     is Page.Places -> p.species
     is Page.Vaccines -> p.species
     is Page.Help -> p.id
-    is Page.Improve -> p.arg.ifEmpty { null }
+    is Page.Improve -> p.arg.takeIf { it.isNotEmpty() && p.what != Improve.Weather }
     else -> null
 }?.takeIf { it != "bees" }
 

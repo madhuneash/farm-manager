@@ -114,7 +114,7 @@ These pages work from your own entries, with plain sums and no AI.
 - **What earns most:** profit, and the cost of one egg, litre or kg, with a suggestion to breed from, keep, watch or sell.
 - **Best time to sell:** when a day's feed costs more than the weight, eggs or milk it adds.
 - **Deaths:** what they have in common, by age, shed, month and cause.
-- **Weather:** what to get ready before heat, heavy rain, cold or wind.
+- **Weather:** what to get ready before heat, heavy rain, cold or wind. It names the place it is for, and **Change place** shows another one.
 - **Weekly report:** what went well, what didn't, and three things to do next.
 
 ![Early warnings](images/laptop-warnings.png)

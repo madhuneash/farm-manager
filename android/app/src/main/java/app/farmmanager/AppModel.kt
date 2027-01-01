@@ -613,6 +613,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             Improve.Workers -> a.getObject("$path?month=${p.arg}")
             Improve.Deaths -> a.getObject("$path?days=$improveDays&species=${p.arg}")
             Improve.Earners -> a.getObject("$path?days=$improveDays")
+            Improve.Weather -> a.getObject(path + p.arg) // the farm's own place, or one looked up
             else -> a.getObject(path)
         }
     }

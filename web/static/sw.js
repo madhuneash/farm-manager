@@ -1,5 +1,5 @@
 // Service worker: keeps the app shell available offline and shows the last data seen when there's no signal.
-const VERSION = "fm-v77";
+const VERSION = "fm-v78";
 const SHELL = [
   "./", "styles.css", "stickers.ttf", "manifest.webmanifest", "icon-192.png", "icon-512.png",
   "js/app.js", "js/api.js", "js/ui.js", "js/swipe.js", "js/state.js", "js/scene.js", "js/location.js", "js/label.js", "js/waiting.js",

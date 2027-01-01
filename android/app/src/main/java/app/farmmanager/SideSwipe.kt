@@ -46,7 +46,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 // A swipe left or right goes to the next or the previous tab: first among the tabs inside the page, then among the pages of its
-// section, and only then to the next main tab below. The page stays under the finger, with the next one beside it, and glides on
+// section. It never leaves the main tab: those are changed with the bar below. The page stays under the finger, with the next one beside it, and glides on
 // from there at the speed it was let go. What is above the tabs, and the tabs themselves, stay where they are.
 
 /** One row of tabs a swipe can move along. */
@@ -209,7 +209,7 @@ internal fun SwipeTabs(screen: Any, further: (Int) -> (() -> Unit)?, content: @C
                 val pace = VelocityTracker()
                 pace.addPointerInputChange(down)
                 var moved = 0f
-                // A swipe with nowhere to go is left alone, so the main tabs below can take it.
+                // A swipe with nowhere to go does nothing: the main tabs are only changed by tapping.
                 val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
                     if (now.step(if (over < 0) 1 else -1) != null) { change.consume(); moved = over }
                 } ?: return@awaitEachGesture

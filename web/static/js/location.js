@@ -5,6 +5,7 @@ import { api } from "./api.js";
 import { h } from "./ui.js";
 
 // locationFields builds the inputs. country() returns the farm's country code, for the place search.
+// With v.look it is only the search, for looking at a place: v.look({ name, latitude, longitude }) gets the one picked.
 // values() returns { region, district, latitude, longitude } (latitude/longitude null when unknown).
 export function locationFields(country, v = {}) {
   const region = h("input", { name: "region", value: v.region || "", placeholder: "e.g. Tamil Nadu" });
@@ -31,6 +32,10 @@ export function locationFields(country, v = {}) {
   const close = () => { list.hidden = true; place.setAttribute("aria-expanded", "false"); active = -1; };
   const busy = (on) => { spin.hidden = !on; clear.hidden = on || !place.value; };
   const use = (p, label) => {
+    if (v.look) {
+      close();
+      return void v.look({ name: p.source === "pin" ? "" : [label || p.name, p.district].filter((x, i, a) => x && a.indexOf(x) === i).join(", "), latitude: p.latitude, longitude: p.longitude });
+    }
     lat.value = p.latitude.toFixed(4);
     lon.value = p.longitude.toFixed(4);
     close();
@@ -140,7 +145,7 @@ export function locationFields(country, v = {}) {
   };
   [lat, lon].forEach((i) => i.addEventListener("input", () => showChosen("Farm location", "")));
 
-  const el = h("div", { class: "form" },
+  const el = v.look ? h("div", { class: "form look-place" }, h("div", { class: "combo" }, h("span", { class: "combo-search" }, "🔍"), place, spin, clear, list), status) : h("div", { class: "form" },
     h("h3", { style: { margin: "6px 0 0" } }, "📍 Where is the farm?"),
     h("p", { class: "hint", style: { marginTop: 0 } }, "Used for the weather, the watering plan, feed shops, and disease alerts and government schemes near you." + (v.onboarding ? " You can change it later in Farm setup → Settings." : "")),
     h("div", { class: "combo" }, h("span", { class: "combo-search" }, "🔍"), place, spin, clear, list),

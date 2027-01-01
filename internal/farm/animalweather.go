@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 
 	"github.com/madhuneash/farm-manager/internal/weather"
 )
@@ -38,10 +39,15 @@ type WeatherWarning struct {
 
 // AnimalWeather is the week ahead for the animals.
 type AnimalWeather struct {
-	Place    bool             `json:"place"` // the farm's place is set
-	Days     []WeatherDay     `json:"days"`
-	Warnings []WeatherWarning `json:"warnings"`
-	Source   string           `json:"source"`
+	Place     bool             `json:"place"`      // the farm's place is set, or another was asked for
+	PlaceName string           `json:"place_name"` // where this forecast is for
+	Elsewhere bool             `json:"elsewhere"`  // it is for a place looked up, not the farm's own
+	FarmPlace string           `json:"farm_place"` // the farm's own place, empty when not set
+	Latitude  *float64         `json:"latitude"`   // the farm's, rounded, so a search offers near places first
+	Longitude *float64         `json:"longitude"`
+	Days      []WeatherDay     `json:"days"`
+	Warnings  []WeatherWarning `json:"warnings"`
+	Source    string           `json:"source"`
 }
 
 var ruminants = map[string]bool{"cow": true, "buffalo": true, "goat": true, "sheep": true}
@@ -78,20 +84,56 @@ func heatFor(sp, category string, d weather.Day) int {
 	return 0
 }
 
-// AnimalWeather judges the forecast for the animals on the farm. Without network only a forecast fetched before is used.
-func (s *Store) AnimalWeather(ctx context.Context, farmID string, network bool) (AnimalWeather, error) {
+// Spot is another place whose weather the farmer wants to see. Looking changes nothing about the farm.
+type Spot struct {
+	Name                string
+	Latitude, Longitude float64
+}
+
+// placeName is what to call the farm's place: its district, else its state, else the point itself.
+func placeName(district, region string, lat, lon float64) string {
+	for _, n := range []string{district, region} {
+		if n = strings.TrimSpace(n); n != "" {
+			return n
+		}
+	}
+	return fmt.Sprintf("%.2f, %.2f", lat, lon)
+}
+
+// AnimalWeather judges the forecast for the animals on the farm, where the farm is or, with at, in another place.
+// Without network only a forecast fetched before is used.
+func (s *Store) AnimalWeather(ctx context.Context, farmID string, at *Spot, network bool) (AnimalWeather, error) {
 	out := AnimalWeather{Days: []WeatherDay{}, Warnings: []WeatherWarning{}}
 	land, err := s.GetLand(ctx, farmID)
 	if err != nil {
 		return out, err
 	}
-	if land.Latitude == nil || land.Longitude == nil || s.Weather == nil {
+	var here Spot
+	if land.Latitude != nil && land.Longitude != nil {
+		var region string
+		if err := s.DB.QueryRowContext(ctx, `SELECT region FROM farms WHERE id=?`, farmID).Scan(&region); err != nil {
+			return out, err
+		}
+		here = Spot{Name: placeName(land.District, region, *land.Latitude, *land.Longitude), Latitude: *land.Latitude, Longitude: *land.Longitude}
+		lat, lon := weather.Round(here.Latitude), weather.Round(here.Longitude)
+		out.FarmPlace, out.Latitude, out.Longitude = here.Name, &lat, &lon
+	} else if at == nil {
 		return out, nil
 	}
-	out.Place = true
-	sum := s.Weather.Cached(*land.Latitude, *land.Longitude)
+	if at != nil {
+		if math.IsNaN(at.Latitude) || math.IsNaN(at.Longitude) || math.Abs(at.Latitude) > 90 || math.Abs(at.Longitude) > 180 {
+			return out, Invalid("that place has no usable position; choose another")
+		}
+		here = Spot{Name: placeName(at.Name, "", at.Latitude, at.Longitude), Latitude: at.Latitude, Longitude: at.Longitude}
+		out.Elsewhere = true
+	}
+	out.Place, out.PlaceName = true, here.Name
+	if s.Weather == nil {
+		return out, nil
+	}
+	sum := s.Weather.Cached(here.Latitude, here.Longitude)
 	if sum == nil && network {
-		if sum, err = s.Weather.Get(ctx, *land.Latitude, *land.Longitude); err != nil {
+		if sum, err = s.Weather.Get(ctx, here.Latitude, here.Longitude); err != nil {
 			return out, nil // shown as "no forecast right now"
 		}
 	}

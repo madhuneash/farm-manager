@@ -306,7 +306,9 @@ function weatherCard(plan, land) {
   }
   const ico = (d) => d.rain_mm >= 10 ? "🌧️" : d.rain_mm >= 2 ? "🌦️" : d.tmax_c >= 35 ? "🔥" : d.rain_pct >= 50 ? "⛅" : "☀️";
   const deg = (c) => `${Math.round(conv.cOut(c))}°`;
+  const where = land.district || state.farm.region || (land.latitude == null ? "" : `${land.latitude.toFixed(2)}, ${land.longitude.toFixed(2)}`);
   return h("div", { class: "card" }, h("h2", null, "🌦️ Next 7 days"),
+    where ? h("p", { class: "small muted", style: { marginTop: 0 } }, `📍 ${where} · `, h("a", { href: "#/animal-weather" }, "Other places"), isManager() ? [" · ", h("a", { href: "#/farm/settings" }, "Change my farm's place")] : null) : null,
     h("div", { class: "wx-strip" }, w.forecast.map((d, i) => h("div", { class: "wx-day", style: { animationDelay: `${i * 60}ms` } },
       h("div", { class: "faint small" }, i === 0 ? "Today" : new Date(d.date + "T00:00").toLocaleDateString(undefined, { weekday: "short" })),
       h("div", { class: "wx-ico" }, ico(d)),

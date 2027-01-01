@@ -22,7 +22,7 @@ While the laptop can't be reached, a yellow
 **📴 Laptop not reachable · entries are saved on this phone** line shows under the name; tap it for the sync details.
 Everything still saves on the phone and goes to the laptop at the next sync.
 
-Swipe sideways, or tap the bar at the bottom, to change tab. With the phone on its side, the tabs move to the left edge.
+Tap the bar at the bottom to change the main tab. Swiping sideways moves between the tabs inside it, and never to another main tab. With the phone on its side, the tabs move to the left edge.
 
 **Forms keep what you typed.** Dragging a form does nothing. Going back or tapping outside a half-filled form asks
 "Close without saving?" first; an empty form closes at once, and **Cancel** always closes. A question you started under

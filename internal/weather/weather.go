@@ -85,6 +85,7 @@ type Client struct {
 	BaseURL string // default https://api.open-meteo.com/v1/forecast
 	HTTP    *http.Client
 	TTL     time.Duration
+	Made    func(lat, lon float64) *Summary // answers instead of the service, for the demo
 
 	mu    sync.Mutex
 	cache map[string]cached
@@ -112,6 +113,9 @@ func key(lat, lon float64) string { return fmt.Sprintf("%.2f,%.2f", Round(lat), 
 func (c *Client) Cached(lat, lon float64) *Summary {
 	if c == nil {
 		return nil
+	}
+	if c.Made != nil {
+		return c.Made(Round(lat), Round(lon))
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()

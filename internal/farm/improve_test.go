@@ -3,6 +3,8 @@ package farm
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -415,5 +417,46 @@ func TestUnderstand(t *testing.T) {
 	tr, _ := s.FeedTracks(ctx, f, false)
 	if tr[0].LeftKg != 95 || tr[0].RecentMoves[0].Who != "Hill flock" {
 		t.Errorf("not taken off the feed: %+v", tr[0])
+	}
+}
+
+// The weather says where it is for, and another place can be looked at without moving the farm.
+func TestWeatherPlace(t *testing.T) {
+	s, f, u := setup(t)
+	ctx := context.Background()
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Query().Get("latitude"))
+		http.Error(w, "off", http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+	s.Weather = weather.New()
+	s.Weather.BaseURL = srv.URL
+	if r, err := s.AnimalWeather(ctx, f, nil, true); err != nil || r.Place || r.FarmPlace != "" {
+		t.Errorf("no place set: %+v %v", r, err)
+	}
+	if r, err := s.AnimalWeather(ctx, f, &Spot{Name: "Hillview", Latitude: 11.414, Longitude: 76.7}, true); err != nil || !r.Place || !r.Elsewhere || r.PlaceName != "Hillview" {
+		t.Errorf("another place, before the farm has one: %+v %v", r, err)
+	}
+	lat, lon := 10.5049, 78.1
+	if _, err := s.SetLand(ctx, f, u, Land{TotalAreaM2: 1000, AreaUnit: "acre", District: "Sampletown", Latitude: &lat, Longitude: &lon}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := s.AnimalWeather(ctx, f, nil, true)
+	if err != nil || r.PlaceName != "Sampletown" || r.Elsewhere || *r.Latitude != 10.5 {
+		t.Errorf("the farm: %+v %v", r, err)
+	}
+	r, err = s.AnimalWeather(ctx, f, &Spot{Latitude: 11.41, Longitude: 76.7}, true)
+	if err != nil || r.PlaceName != "11.41, 76.70" || r.FarmPlace != "Sampletown" {
+		t.Errorf("a point without a name: %+v %v", r, err)
+	}
+	if l, _ := s.GetLand(ctx, f); l.District != "Sampletown" || *l.Latitude != lat {
+		t.Errorf("looking moved the farm: %+v", l)
+	}
+	if _, err := s.AnimalWeather(ctx, f, &Spot{Latitude: 91}, true); err == nil {
+		t.Error("91 degrees north was taken")
+	}
+	if len(asked) != 3 || asked[0] == asked[1] {
+		t.Errorf("asked for %v", asked)
 	}
 }

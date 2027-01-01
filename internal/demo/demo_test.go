@@ -74,6 +74,7 @@ func farmOf(t *testing.T, v visitor) string {
 }
 
 func TestVisitorsHaveTheirOwnFarm(t *testing.T) {
+	t.Parallel()
 	_, s := host(t)
 	a, b := visit(t, s), visit(t, s)
 	if _, page := a.do("GET", "/", "", ""); !strings.Contains(page, "Try Farm Manager") {
@@ -117,13 +118,14 @@ func TestVisitorsHaveTheirOwnFarm(t *testing.T) {
 }
 
 func TestSwitchedOff(t *testing.T) {
+	t.Parallel()
 	_, s := host(t)
 	v := visit(t, s)
 	v.begin("farm")
 	f := farmOf(t, v)
 	for _, c := range [][2]string{{"POST", "/api/auth/register"}, {"POST", "/api/auth/login"}, {"POST", "/api/farms"}, {"POST", "/api/link/pair-code"}, {"POST", f + "/members"}, {"POST", f + "/help"},
 		{"POST", f + "/plant-id"}, {"POST", f + "/photos"}, {"POST", f + "/feed/check"}, {"POST", f + "/market/check"}, {"POST", f + "/health/watch"}, {"POST", f + "/crops/details"}, {"POST", f + "/agent/test"},
-		{"POST", f + "/plots/x/advice"}, {"POST", f + "/farm-plans/photo"}, {"POST", f + "/shop/listings/x/photos"}, {"POST", f + "/shop/plants/x"}, {"GET", "/api/geocode/suggest?q=chennai"}, {"GET", f + "/feed/shops"}} {
+		{"POST", f + "/plots/x/advice"}, {"POST", f + "/farm-plans/photo"}, {"POST", f + "/shop/listings/x/photos"}, {"POST", f + "/shop/plants/x"}, {"GET", f + "/feed/shops"}} {
 		if code, out := v.do(c[0], c[1], "farm-manager", "{}"); code != 403 || !strings.Contains(out, "switched off") {
 			t.Error(c, code, out)
 		}
@@ -133,8 +135,43 @@ func TestSwitchedOff(t *testing.T) {
 	}
 }
 
+// The newest parts have something to show, and the weather and its places are made up.
+func TestWhatIsNewIsThere(t *testing.T) {
+	t.Parallel()
+	_, s := host(t)
+	v := visit(t, s)
+	v.begin("farm")
+	f := farmOf(t, v)
+	see := func(path string, words ...string) string {
+		t.Helper()
+		code, out := v.do("GET", path, "", "")
+		for _, w := range words {
+			if code != 200 || !strings.Contains(out, w) {
+				t.Fatalf("%s: %d, no %s in %.900s", path, code, w, out)
+			}
+		}
+		return out
+	}
+	see(f+"/animal-weather", `"place_name":"Exampleville"`, `"elsewhere":false`, `"kind":"heat"`, "made up for this demo")
+	see("/api/geocode/suggest?q=sample", "Sample Hills")
+	see("/api/geocode/suggest?q=anywhere", "Exampleville", "Port Example")
+	see("/api/geocode/place?id=Port+Example", `"latitude":13`)
+	see(f+"/animal-weather?lat=13&lon=80&name=Port+Example", `"elsewhere":true`, `"kind":"rain"`)
+	see(f+"/events", "vet_visit", "illness", "labour")
+	see(f+"/houseplants", `"age_stage":"`)
+	plots := see(f+"/plots", "Coconut")
+	id := ""
+	for _, p := range strings.Split(plots, `"id":"`)[1:] {
+		if head, _, _ := strings.Cut(p, `"area_m2"`); strings.Contains(head, "Coconut grove") {
+			id, _, _ = strings.Cut(p, `"`)
+		}
+	}
+	see(f+"/plots/"+id, `"yielding"`, `"growing"`, "made up for this demo")
+}
+
 // A demo that runs past midnight makes its farm again, so that its records end on the new day.
 func TestANewDay(t *testing.T) {
+	t.Parallel()
 	h, s := host(t)
 	h.Now = func() time.Time { return time.Now().AddDate(0, 0, -1) }
 	visit(t, s).begin("farm")
@@ -145,6 +182,7 @@ func TestANewDay(t *testing.T) {
 }
 
 func TestFarmsAreClosedAndLimited(t *testing.T) {
+	t.Parallel()
 	h, s := host(t)
 	y, mo, d := time.Now().Date()
 	now := time.Date(y, mo, d, 12, 0, 0, 0, time.Local) // noon, so that the ten minutes below never reach tomorrow
@@ -184,6 +222,7 @@ func TestFarmsAreClosedAndLimited(t *testing.T) {
 }
 
 func TestStartingAgainClosesTheOldFarm(t *testing.T) {
+	t.Parallel()
 	h, s := host(t)
 	v := visit(t, s)
 	v.begin("farm")

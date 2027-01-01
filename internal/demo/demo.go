@@ -30,6 +30,7 @@ import (
 	"github.com/madhuneash/farm-manager/internal/db"
 	"github.com/madhuneash/farm-manager/internal/farm"
 	"github.com/madhuneash/farm-manager/internal/shop"
+	"github.com/madhuneash/farm-manager/internal/weather"
 )
 
 //go:embed start.html
@@ -239,6 +240,7 @@ func (h *Host) build(file string) (*room, error) {
 	}
 	quiet := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelError}))
 	farms := farm.New(conn)
+	farms.Weather = &weather.Client{Made: h.sky}
 	s := shop.New(farms)
 	s.Log, s.BaseURL = quiet, h.Base+"/shop"
 	acc := account.New(conn)
@@ -300,7 +302,7 @@ func bar(text, href, link string) string {
 // off lists what a visitor can't do: accounts, photos, and whatever would ask an AI or another service.
 var off = regexp.MustCompile(`^(POST|PUT|PATCH|DELETE) (/api/(auth/register|auth/login|farms|link/.*|local/.*)` +
 	`|/api/farms/[^/]+/(members.*|agent/.*|help|plant-id|photos.*|feed/check|market/check|health/watch|crops/details|farm-plans/photo|plots/[^/]+/advice|shop/(.*photos.*|plants/.*)))$` +
-	`|^GET /api/(geocode.*|link/.*|local/.*|farms/[^/]+/feed/shops)$`)
+	`|^GET /api/(link/.*|local/.*|farms/[^/]+/feed/shops)$`)
 
 const offMessage = "This is switched off in the demo. It works when you install Farm Manager on your own computer."
 
@@ -330,6 +332,9 @@ func (h *Host) Handler() http.Handler {
 			http.Redirect(w, r, "/demo", http.StatusFound)
 		}
 	})
+	mux.HandleFunc("GET /api/geocode", findPlaces)
+	mux.HandleFunc("GET /api/geocode/suggest", findPlaces)
+	mux.HandleFunc("GET /api/geocode/place", pickPlace)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		if off.MatchString(r.Method + " " + r.URL.Path) {
 			say(w, http.StatusForbidden, offMessage)

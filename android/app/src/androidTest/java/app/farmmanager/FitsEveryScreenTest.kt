@@ -65,7 +65,8 @@ class FitsEveryScreenTest {
     private val problems = mutableListOf<String>()
     private val pictures = InstrumentationRegistry.getArguments().getString("pictures") == "true"
 
-    private data class Shape(val name: String, val wide: Int, val high: Int, val text: Float = 1f, val mode: String = "dark", val lang: String = "en", val look: String = "silver")
+    private data class Shape(val name: String, val wide: Int, val high: Int, val text: Float = 1f, val mode: String = "dark", val lang: String = "en", val look: String = "silver",
+                             val buttons: Boolean = false)
 
     @Test(timeout = 300_000) fun smallPhone() = fits(Shape("small", 320, 568))
     @Test(timeout = 300_000) fun narrowPhone() = fits(Shape("narrow", 360, 800, mode = "light"))
@@ -73,6 +74,8 @@ class FitsEveryScreenTest {
     @Test(timeout = 300_000) fun bigText() = fits(Shape("big-text", 360, 800, 1.3f))
     @Test(timeout = 300_000) fun hugeTextOnASmallPhone() = fits(Shape("huge-text", 320, 640, 2f, mode = "light"))
     @Test(timeout = 300_000) fun sideways() = fits(Shape("sideways", 800, 360))
+    /** With Android's three buttons, which move to the right edge when the phone is held sideways. */
+    @Test(timeout = 300_000) fun sidewaysWithButtons() = fits(Shape("sideways-buttons", 800, 360, mode = "light", buttons = true))
     @Test(timeout = 300_000) fun tablet() = fits(Shape("tablet", 800, 1280, mode = "light"))
     @Test(timeout = 300_000) fun tamil() = fits(Shape("tamil", 360, 800, lang = "ta"))
     @Test(timeout = 300_000) fun hindi() = fits(Shape("hindi", 360, 800, mode = "light", lang = "hi"))
@@ -167,10 +170,13 @@ class FitsEveryScreenTest {
         val farm = JSONObject(tools.context.assets.open("farm.json").use { it.readBytes().decodeToString() })
         val engine = FakeEngine(farm.getJSONObject("replies"))
         try {
-            shell("wm size ${s.wide * 2}x${s.high * 2}"); shell("wm density 320"); shell("settings put system font_scale ${s.text}")
+            // The buttons sit on the side only when the phone itself is turned, so that shape is an upright screen, rotated.
+            shell(if (s.buttons) "wm size ${s.high * 2}x${s.wide * 2}" else "wm size ${s.wide * 2}x${s.high * 2}"); shell("wm density 320"); shell("settings put system font_scale ${s.text}")
+            if (s.buttons) { shell("cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton"); shell("cmd window user-rotation lock 1") }
             Thread.sleep(1200)
             walk(s, engine, farm.getJSONObject("ids"), forms, more, sheds, improve, shop)
         } finally {
+            if (s.buttons) { shell("cmd window user-rotation lock 0"); shell("cmd window user-rotation free"); shell("cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural") }
             shell("wm size reset"); shell("wm density reset"); shell("settings put system font_scale 1.0")
             engine.close()
             tools.runOnMainSync { L.lang = "en"; Look.style = "silver"; Look.mode = "system"; Ui.clearSelection(); Notices.clear() }
@@ -381,6 +387,11 @@ class FitsEveryScreenTest {
                             Improve.Prices -> { top(); row(t("Village shop").takeIf { L.lang == "en" } ?: "Village shop"); tap("Change my price"); at("price form"); shut() }
                             Improve.Orders -> { top(); tap("New order"); at("order form"); down("order form", 3); shut(); top(); row("🚚 " + t("Delivered")).performClick(); compose.waitForIdle(); Thread.sleep(400); at("delivered"); compose.waitUntil(15_000) { compose.onAllNodesWithText(t("Marked delivered")).fetchSemanticsNodes().isEmpty() } }
                             Improve.Workers -> { top(); tap("Mark a day"); at("day form"); down("day form", 1); shut(); on { Ui.parts["workers"] = "paid" }; at("worker payments"); on { Ui.parts["workers"] = "wages" }; at("worker wages"); top(); tap("💵 Pay"); at("pay form"); shut(); top(); tap("Add a worker"); at("worker form"); down("worker form", 2); shut() }
+                            Improve.Weather -> {
+                                top(); assertTrue("the weather names its place", row("Sampletown").isDisplayed()); tap("Change place"); at("weather place"); shut()
+                                on { m.turnTo(Page.Improve(p, "?lat=11.41&lon=76.70&name=Hillview")) }; assertTrue("another place", row("Hillview").isDisplayed()); at("weather elsewhere")
+                                tap("Back to my farm"); compose.waitUntil(5_000) { !m.busy }; compose.waitForIdle(); assertEquals(Page.Improve(p), m.page)
+                            }
                             Improve.NextCrop -> { on { m.open(Page.Improve(p, ids.s("plot"), "PLT-01")) }; at("plot rotation"); down("plot rotation", 4); top(); tap("What grew before"); at("past crop form"); shut(); on { m.back() } }
                             else -> {}
                         }
@@ -543,7 +554,8 @@ class FitsEveryScreenTest {
             }
             compose.waitForIdle(); Thread.sleep(1500); at("today"); down("today", 7)
             press(t("Notifications")); at("bell"); down("bell", 2)
-            on { }; tools.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK); compose.waitForIdle()
+            on { }; tools.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            compose.waitUntil(5_000) { compose.onAllNodesWithText(t("Mark all read")).fetchSemanticsNodes().isEmpty() } // else it covers every page after it
 
             on { m.openSpecies("cow") }; at("cows")
             row("Kutti").performTouchInput { longClick() }; compose.waitForIdle(); Thread.sleep(300); at("selecting")
@@ -556,6 +568,17 @@ class FitsEveryScreenTest {
             on { m.openFeed("fodder") }; at("fodder"); on { m.openFeed("grow") }; at("grow feed"); on { m.openFeed("feed") }
             for (view in listOf("plots", "plants", "compost")) { on { m.openCrops(view) }; at("crops $view") }
             planningTab()
+
+            // However far a swipe goes, it stays in the main tab.
+            for (tab in listOf(Tab.Today, Tab.Feed, Tab.Planning)) for (by in listOf(-1, 1)) {
+                on { m.openTab(tab) }
+                repeat(if (tab == Tab.Today) 2 else 7) {
+                    compose.onAllNodes(androidx.compose.ui.test.isRoot()).onFirst().performTouchInput { swipe(Offset(width * (0.5f - 0.3f * by), height * 0.7f), Offset(width * (0.5f + 0.3f * by), height * 0.7f), 120) }
+                    compose.waitForIdle(); tools.runOnMainSync { Ui.openRow = null }
+                }
+                assertEquals("a swipe left the main tab", tab, m.tab)
+            }
+            on { m.openTab(Tab.Today) }
 
             // The pages above the tabs, and every tab inside each of them.
             val feed = m.feedTracks.first().s("id")

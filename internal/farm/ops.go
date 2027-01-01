@@ -861,7 +861,7 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 	}
 
 	// Heat, heavy rain, cold nights or wind in the forecast, for the animals.
-	sky, err := s.AnimalWeather(ctx, farmID, false)
+	sky, err := s.AnimalWeather(ctx, farmID, nil, false)
 	if err != nil {
 		return nil, err
 	}

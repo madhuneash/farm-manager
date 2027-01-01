@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/madhuneash/farm-manager/internal/account"
@@ -60,7 +61,19 @@ func (s *Server) weekly(w http.ResponseWriter, r *http.Request, u account.User, 
 }
 
 func (s *Server) animalWeather(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
-	rep, err := s.Farms.AnimalWeather(r.Context(), f.ID, true)
+	// ?lat, lon and name look at another place, without changing where the farm is.
+	var at *farm.Spot
+	if q := r.URL.Query(); q.Get("lat") != "" || q.Get("lon") != "" {
+		lat, err1 := strconv.ParseFloat(q.Get("lat"), 64)
+		lon, err2 := strconv.ParseFloat(q.Get("lon"), 64)
+		if err1 != nil || err2 != nil {
+			s.reply(w, r, nil, farm.Invalid("that place has no usable position; choose another"))
+			return
+		}
+		name := []rune(strings.TrimSpace(q.Get("name")))
+		at = &farm.Spot{Name: string(name[:min(len(name), 80)]), Latitude: lat, Longitude: lon}
+	}
+	rep, err := s.Farms.AnimalWeather(r.Context(), f.ID, at, true)
 	s.reply(w, r, rep, err)
 }
 

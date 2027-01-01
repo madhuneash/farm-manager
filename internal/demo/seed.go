@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/madhuneash/farm-manager/internal/agent"
+	"github.com/madhuneash/farm-manager/internal/catalog"
 	"github.com/madhuneash/farm-manager/internal/db"
 )
 
@@ -165,7 +166,8 @@ func (m *maker) farm() (farmID, goat string, listed map[string]string) {
 	farmID = m.add("/api/farms", obj{"name": "Green Hollow Farm", "country": "IN", "currency": "INR", "region": "Tamil Nadu",
 		"species": []string{"cow", "goat", "chicken", "quail", "rabbit", "dog", "guppy", "rohu"}})
 	b := "/api/farms/" + farmID
-	m.send("PUT", b+"/land", obj{"total_area_m2": 16187, "area_unit": "acre", "soil": "loam", "water_source": "Borewell"}, nil)
+	m.send("PUT", b+"/land", obj{"total_area_m2": 16187, "area_unit": "acre", "soil": "loam", "water_source": "Borewell",
+		"district": spots[0].Name, "latitude": spots[0].Latitude, "longitude": spots[0].Longitude}, nil)
 
 	place := func(kind, name, species string, l, w, yard float64) string {
 		return m.add(b+"/locations", obj{"kind": kind, "name": name, "species_id": species, "length_m": l, "width_m": w, "open_m2": yard, "notes": ""})
@@ -221,6 +223,12 @@ func (m *maker) farm() (farmID, goat string, listed map[string]string) {
 	event("animal", goat, "service", 60, obj{"sire_id": muthu})
 	event("animal", lakshmi, "vaccination", 120, obj{"product": "Foot and mouth disease vaccine"})
 	event("batch", hill, "deworming", 40, obj{"product": "Dewormer"})
+	event("animal", lakshmi, "illness", 41, obj{"illness": "Mastitis", "signs": "One quarter warm and hard"})
+	event("animal", lakshmi, "vet_visit", 40, obj{"reason": "Swollen udder", "cost_minor": 60000})
+	event("animal", lakshmi, "labour", 5, obj{"people": 1, "work": "Hoof trimming", "cost_minor": 30000})
+	event("batch", hill, "vaccination", 60, obj{"product": "Newcastle disease vaccine"})
+	event("batch", hill, "cleaning", 15, obj{"work": "Fresh litter"})
+	event("batch", hill, "labour", 15, obj{"people": 2, "work": "Cleaning the hen house", "cost_minor": 80000})
 
 	feed := func(name, species string, kg, use float64, cost int) {
 		id := m.add(b+"/stock", obj{"name": name, "kind": "feed", "unit": "kg", "species_id": species, "low_days_threshold": 7})
@@ -242,7 +250,8 @@ func (m *maker) farm() (farmID, goat string, listed map[string]string) {
 	}
 	well := plot("Well side", "tomato", 2000, 82, nil)
 	plot("North field", "rice", 6000, 55, obj{"irrigation": "flood"})
-	grove := plot("Coconut grove", "custom", 4500, 3300, obj{"trees": 70, "crop_name": "Coconut", "crop_info": obj{"name": "Coconut", "category": "plantation", "kind": "perennial"}})
+	coconut, _ := catalog.GetCropInfo("coconut")
+	grove := plot("Coconut grove", "custom", 4500, 3300, obj{"trees": 70, "crop_name": "Coconut", "crop_info": coconut})
 	work := func(what string, days int, data obj) {
 		m.send("POST", b+"/plots/"+grove+"/logs", obj{"type": what, "date": m.ago(days), "data": data}, nil)
 	}
@@ -257,6 +266,7 @@ func (m *maker) farm() (farmID, goat string, listed map[string]string) {
 		work("watering", days, obj{"litres": 2800})
 	}
 	work("weeding", 48, obj{})
+	work("trees", 1000, obj{"change": "planted", "count": 24, "new_group": true}) // younger ones, not bearing yet
 	m.add(b+"/plots/"+well+"/crops", obj{"crop_id": "onion", "status": "growing", "planted_on": m.ago(30)})
 	for i, kg := range []float64{14, 22, 18} {
 		m.send("POST", b+"/plots/"+well+"/logs", obj{"type": "harvest", "date": m.ago(8 - 4*i), "data": obj{"qty_kg": kg}}, nil)
@@ -266,7 +276,11 @@ func (m *maker) farm() (farmID, goat string, listed map[string]string) {
 	hive := m.add(b+"/hives", obj{"name": "Mango tree hive", "bee": "apis_cerana", "box_type": "isi_a", "site": "Orchard", "frames": 8, "colony_started_on": m.ago(300), "queen_born_on": m.ago(320)})
 	m.send("POST", b+"/hives/"+hive+"/logs", obj{"type": "harvest", "date": m.ago(25), "data": obj{"honey_kg": 4.5}}, nil)
 	for _, p := range [][2]string{{"pothos", "Front window"}, {"tulsi", "Porch"}} {
-		m.add(b+"/houseplants", obj{"plant_id": p[0], "room": p[1], "light": "medium", "acquired_on": m.ago(200)})
+		id := m.add(b+"/houseplants", obj{"plant_id": p[0], "room": p[1], "light": "medium", "acquired_on": m.ago(200), "planted_on": m.ago(260)})
+		for _, days := range []int{17, 10, 3} {
+			m.send("POST", b+"/houseplants/"+id+"/logs", obj{"type": "water", "date": m.ago(days), "data": obj{}}, nil)
+		}
+		m.send("POST", b+"/houseplants/"+id+"/logs", obj{"type": "feed", "date": m.ago(24), "data": obj{}}, nil)
 	}
 	m.add(b+"/stores", obj{"kind": "vermicompost", "name": "Worm bed", "input_kg": 400, "worms_kg": 2, "started_on": m.ago(50)})
 

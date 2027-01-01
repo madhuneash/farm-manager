@@ -8,12 +8,17 @@
   add an entry, and most show the last six months. What labour, a vet or a medicine cost is saved in Money for that animal, flock or plant.
 - **Slim tabs inside a page too:** what splits a list, such as All, Income, Running costs and One-time costs in Money, is one slim row of
   tabs with how many are in each, not separate buttons. The same for alerts, vaccines, past trees, time spans and farm setup.
-- **Swipe between tabs:** swipe left or right to go to the next or the previous tab, first inside the page and then along its section. A
-  short swipe on a row still shows its own button. Pages where you have typed something don't move. On the phone, and on the web pages
+- **Swipe between tabs:** swipe left or right to go to the next or the previous tab, first inside the page and then along its section, but
+  never to another main tab. A short swipe on a row still shows its own button. Pages where you have typed something don't move. On the phone, and on the web pages
   with a touch screen. The page follows the finger with the next one beside it, glides on when let go, and goes back after a short drag.
 - **Trees by age:** trees of one kind planted in different years are separate age groups under a plot's Trees, each with its own planting
   day, number and stage: sapling, growing, yielding (for timber, ready to cut) or old. The stage comes from the age and that kind's first
   harvest, or the farmer chooses it. More planted trees, and saplings in place of dead ones, can start a new group.
+- **The weather says where it is for,** and **Change place** shows the forecast of any other town, village or PIN code. That only looks: the
+  farm's own place, its warnings and its watering stay the same until it is changed with its own button.
+- **The public demo** shows the newest parts: trees of two ages, work logs for animals and house plants, and a made-up forecast with places to look up.
+- **Names in the sideways menu** are no longer cut off on phones with Android's three buttons. One press of Back closes the
+  notifications.
 - **House plants by age:** each can have the day it was planted or rooted and a stage: young, growing, full grown or old.
 
 ## 1.1.0

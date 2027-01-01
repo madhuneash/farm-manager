@@ -857,6 +857,9 @@ img.boot-logo { font-size: 0; }
 .place-card { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--primary-soft); }
 .place-card[hidden] { display: none; }
 .place-card-icon { font-size: 1.4rem; }
+.weather-place { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-bottom: 14px; }
+.weather-place > .words { flex: 1 1 150px; min-width: 0; overflow-wrap: anywhere; }
+.look-place { min-height: 250px; align-content: start; } /* room for the places found */
 .btn.soft { background: linear-gradient(var(--primary-soft), var(--primary-soft)), var(--bg-card-solid); border-color: transparent; color: var(--primary); font-weight: 600; }
 .btn.wide { width: 100%; justify-content: center; }
 details.more > summary { cursor: pointer; color: var(--text-soft); font-size: .9rem; padding: 4px 0; }

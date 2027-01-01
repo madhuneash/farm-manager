@@ -869,6 +869,17 @@ internal object WordsMore {
         "Delete" to ("நீக்கு" to "हटाएँ"),
         "The AI helper could not see the photo. This answer comes only from the words and the records: describe the marks, colours and swelling, and ask again." to ("AI உதவியாளரால் படத்தைப் பார்க்க முடியவில்லை. இந்தப் பதில் வார்த்தைகளையும் பதிவுகளையும் மட்டுமே சார்ந்தது: புள்ளிகள், நிறங்கள், வீக்கத்தை விவரித்து மீண்டும் கேளுங்கள்." to "AI सहायक फ़ोटो नहीं देख सका। यह जवाब केवल शब्दों और रिकॉर्ड से है: निशान, रंग और सूजन बताकर फिर पूछें।"),
         "How much to use" to ("எவ்வளவு பயன்படுத்த வேண்டும்" to "कितनी मात्रा"),
+        // the weather's place
+        "Weather in another place" to ("வேறு இடத்தின் வானிலை" to "दूसरी जगह का मौसम"),
+        "This only shows the weather there. Your farm's place, its warnings and its watering stay the same." to ("இது அங்குள்ள வானிலையை மட்டும் காட்டும். உங்கள் பண்ணையின் இடம், எச்சரிக்கைகள், நீர்ப்பாசனம் மாறாது." to "यह सिर्फ़ वहाँ का मौसम दिखाता है। आपके खेत की जगह, चेतावनियाँ और सिंचाई वही रहेंगी।"),
+        "Change my farm's place" to ("என் பண்ணையின் இடத்தை மாற்று" to "मेरे खेत की जगह बदलें"),
+        "My farm's place" to ("பண்ணையின் இடம்" to "खेत की जगह"),
+        "Another place you looked up" to ("நீங்கள் தேடிய வேறு இடம்" to "आपकी खोजी हुई दूसरी जगह"),
+        "Where your farm is" to ("உங்கள் பண்ணை இருக்கும் இடம்" to "जहाँ आपका खेत है"),
+        "Back to my farm" to ("என் பண்ணைக்குத் திரும்பு" to "मेरे खेत पर लौटें"),
+        "My farm" to ("என் பண்ணை" to "मेरा खेत"),
+        "Place" to ("இடம்" to "जगह"),
+        "Change place" to ("இடத்தை மாற்று" to "जगह बदलें"),
         // tree and plant ages
         "Sapling" to ("மரக்கன்று" to "पौधा (छोटा)"),
         "Saplings" to ("மரக்கன்றுகள்" to "छोटे पौधे"),
