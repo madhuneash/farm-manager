@@ -181,7 +181,7 @@ func (s *Store) Pregnancies(ctx context.Context, farmID string) ([]Pregnancy, er
 	if err != nil {
 		return nil, err
 	}
-	today := s.today()
+	today := s.today(farmID)
 	out := []Pregnancy{}
 	for _, a := range animals {
 		if a.Status != "served" && a.Status != "pregnant" {

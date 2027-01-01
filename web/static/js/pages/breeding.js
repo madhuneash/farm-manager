@@ -1,7 +1,7 @@
 // Breeding: who is expecting and when, a pairing checker, and the cycle table for each species. The breeding planner opens from Planning.
 
 import { api } from "../api.js";
-import { h, clear, fmtDate, relDays, empty, label, nameAndCode } from "../ui.js";
+import { h, clear, fmtDate, relDays, empty, label, nameAndCode, nDays } from "../ui.js";
 import { farmPath, species, enabledSpecies } from "../state.js";
 import { breedingPlanner } from "./breedplan.js";
 
@@ -64,8 +64,8 @@ function cycleTable() {
       h("thead", null, h("tr", null, h("th", null, "Species"), h("th", { class: "num" }, "Heat cycle"), h("th", { class: "num" }, "Birth / hatching"), h("th", { class: "num" }, "Weaning"))),
       h("tbody", null, rows.map((s) => h("tr", null,
         h("td", { class: "nowrap" }, `${s.icon} ${s.name}`),
-        h("td", { class: "num" }, s.heat_cycle_days ? `${s.heat_cycle_days} days` : s.induced_ovulator ? "on mating" : "—"),
-        h("td", { class: "num" }, s.gestation_days ? `${s.gestation_days} days` : s.incubation_days ? `${s.incubation_days} days` : s.gestation_range ? `${s.gestation_range.min}–${s.gestation_range.max} days` : "—"),
-        h("td", { class: "num" }, s.weaning_days ? `${s.weaning_days} days` : "—")))))) : empty("📅", "Turn on species to see their cycles."),
+        h("td", { class: "num" }, s.heat_cycle_days ? `${nDays(s.heat_cycle_days)}` : s.induced_ovulator ? "on mating" : "—"),
+        h("td", { class: "num" }, s.gestation_days ? `${nDays(s.gestation_days)}` : s.incubation_days ? `${nDays(s.incubation_days)}` : s.gestation_range ? `${s.gestation_range.min}–${nDays(s.gestation_range.max)}` : "—"),
+        h("td", { class: "num" }, s.weaning_days ? `${nDays(s.weaning_days)}` : "—")))))) : empty("📅", "Turn on species to see their cycles."),
     h("p", { class: "hint" }, "Typical values. Change them for your breeds under ", h("a", { href: "#/farm/species" }, "Farm setup › Species"), "."));
 }

@@ -150,7 +150,7 @@ func (s *Store) attachCrops(ctx context.Context, farmID string, plots []*Plot) e
 	return s.attachTrees(ctx, farmID, plots)
 }
 
-func (s *Store) checkPlotCrop(p Plot, c *PlotCrop) error {
+func (s *Store) checkPlotCrop(farmID string, p Plot, c *PlotCrop) error {
 	if err := checkTrees(c.Trees); err != nil {
 		return err
 	}
@@ -176,7 +176,7 @@ func (s *Store) checkPlotCrop(p Plot, c *PlotCrop) error {
 		c.Status = "growing"
 		if c.PlantedOn == nil {
 			c.Status = "planned"
-		} else if *c.PlantedOn > s.today() {
+		} else if *c.PlantedOn > s.today(farmID) {
 			c.Status = "planned"
 		}
 	case "harvested":
@@ -216,7 +216,7 @@ func (s *Store) AddPlotCrop(ctx context.Context, farmID, userID, plotID string, 
 	if c.TreeStage, err = keepStage(c.TreeStage, nil, false); err != nil {
 		return c, err
 	}
-	if err := s.checkPlotCrop(p, &c); err != nil {
+	if err := s.checkPlotCrop(farmID, p, &c); err != nil {
 		return c, err
 	}
 	if _, err := s.DB.ExecContext(ctx, `INSERT INTO plot_crops(farm_id, `+plotCropCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
@@ -260,7 +260,7 @@ func (s *Store) UpdatePlotCrop(ctx context.Context, farmID, userID, id string, c
 	if c.CropInfo == nil && c.CropID == cur.CropID && strings.TrimSpace(c.CropName) == cur.CropName {
 		c.CropInfo = cur.CropInfo
 	}
-	if err := s.checkPlotCrop(p, &c); err != nil {
+	if err := s.checkPlotCrop(farmID, p, &c); err != nil {
 		return err
 	}
 	if c.TreeStage, err = keepStage(c.TreeStage, cur.TreeStage, CropKey(c.CropID, c.CropName) == CropKey(cur.CropID, cur.CropName)); err != nil {

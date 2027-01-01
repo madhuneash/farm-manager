@@ -190,7 +190,7 @@ internal fun PlantWorkForm(m: AppModel, start: String = "water", close: () -> Un
     val p = m.detail?.optJSONObject("plant") ?: return
     val currency = m.farm?.currency ?: "INR"
     var type by remember { mutableStateOf(start) }
-    var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    var date by remember { mutableStateOf(farmToday().toString()) }
     var job by remember { mutableStateOf(plantJobs[0]) }
     var people by remember { mutableStateOf("1") }
     var qty by remember { mutableStateOf("") }

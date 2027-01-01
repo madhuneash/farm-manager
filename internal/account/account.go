@@ -56,6 +56,9 @@ func (s *Service) Register(ctx context.Context, email, name, pw string) (User, e
 	if len(pw) < 8 {
 		return User{}, farm.Invalid("password must be at least 8 characters")
 	}
+	if easyPassword(pw, email, name) {
+		return User{}, farm.Invalid("that password is one of the first anyone would try; choose another, such as three words that don't belong together")
+	}
 	if len(pw) > 72 {
 		return User{}, farm.Invalid("password must be 72 characters or fewer")
 	}
@@ -73,6 +76,42 @@ func (s *Service) Register(ctx context.Context, email, name, pw string) (User, e
 		return User{}, err
 	}
 	return u, nil
+}
+
+// easyPassword says whether a password is among the first a stranger would try.
+func easyPassword(pw, email, name string) bool {
+	low := strings.ToLower(pw)
+	for _, w := range []string{"password", "passw0rd", "qwerty", "iloveyou", "welcome", "admin", "letmein", "abc123", "farmmanager", "farm manager"} {
+		if rest, found := strings.CutPrefix(low, w); found && strings.Trim(rest, "0123456789!@#.") == "" {
+			return true
+		}
+	}
+	box, _, _ := strings.Cut(email, "@")
+	for _, w := range []string{box, strings.ToLower(name), strings.ReplaceAll(strings.ToLower(name), " ", "")} {
+		if rest, found := strings.CutPrefix(low, w); found && len(w) > 2 && strings.Trim(rest, "0123456789!@#.") == "" {
+			return true
+		}
+	}
+	// One character again and again, or a run such as 12345678.
+	up, down, same := true, true, true
+	for i := 1; i < len(low); i++ {
+		d := int(low[i]) - int(low[i-1])
+		if low[i-1] == '9' && low[i] == '0' {
+			d = 1
+		}
+		up, down, same = up && d == 1, down && d == -1, same && d == 0
+	}
+	return up || down || same
+}
+
+// RegisterLocal makes the account of a farm kept on one phone, which the app itself signs in to. Nobody types its
+// password; pairing with a laptop replaces it with the laptop's account.
+func (s *Service) RegisterLocal(ctx context.Context, name string) (User, error) {
+	if name = strings.TrimSpace(name); name == "" {
+		name = "Farmer"
+	}
+	id := farm.NewID()
+	return s.Register(ctx, id+"@phone.invalid", name, farm.NewID())
 }
 
 // Login checks a password and returns a new session token.
@@ -177,6 +216,7 @@ type Farm struct {
 	Currency string `json:"currency"`
 	Units    string `json:"units"`
 	Language string `json:"language"`
+	Timezone string `json:"timezone"` // the farm's own clock, e.g. Asia/Kolkata
 	Role     string `json:"role,omitempty"`
 }
 
@@ -188,7 +228,8 @@ type NewFarm struct {
 	Currency string   `json:"currency"`
 	Units    string   `json:"units"`
 	Language string   `json:"language"`
-	Species  []string `json:"species"` // species to enable at the start
+	Timezone string   `json:"timezone"` // the device's, used where a country has several
+	Species  []string `json:"species"`  // species to enable at the start
 }
 
 func (s *Service) validate(f *Farm) error {
@@ -215,12 +256,21 @@ func (s *Service) validate(f *Farm) error {
 	if f.Language == "" {
 		f.Language = "en"
 	}
+	if f.Timezone == "" {
+		f.Timezone = geo.Zone(f.Country)
+	}
+	if _, ok := geo.Location(f.Timezone); !ok {
+		return farm.Invalid("unknown time zone %q", f.Timezone)
+	}
 	return nil
 }
 
 // CreateFarm creates a farm, makes the user its owner and enables the chosen species.
 func (s *Service) CreateFarm(ctx context.Context, userID string, in NewFarm) (Farm, error) {
 	f := Farm{Name: in.Name, Country: in.Country, Region: strings.TrimSpace(in.Region), Currency: in.Currency, Units: in.Units, Language: in.Language}
+	if _, ok := geo.Location(in.Timezone); ok && geo.Spans(in.Country) {
+		f.Timezone = in.Timezone
+	}
 	if err := s.validate(&f); err != nil {
 		return f, err
 	}
@@ -236,8 +286,8 @@ func (s *Service) CreateFarm(ctx context.Context, userID string, in NewFarm) (Fa
 	}
 	defer tx.Rollback()
 	now := s.Now().UTC().Format(time.RFC3339)
-	if _, err := tx.ExecContext(ctx, `INSERT INTO farms(id,name,country,region,currency,units,language,created_at) VALUES (?,?,?,?,?,?,?,?)`,
-		f.ID, f.Name, f.Country, f.Region, f.Currency, f.Units, f.Language, now); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO farms(id,name,country,region,currency,units,language,timezone,created_at) VALUES (?,?,?,?,?,?,?,?,?)`,
+		f.ID, f.Name, f.Country, f.Region, f.Currency, f.Units, f.Language, f.Timezone, now); err != nil {
 		return f, err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO farm_members(farm_id,user_id,role) VALUES (?,?,'owner')`, f.ID, userID); err != nil {
@@ -258,11 +308,17 @@ func (s *Service) CreateFarm(ctx context.Context, userID string, in NewFarm) (Fa
 
 // UpdateFarm changes farm settings (owner only; checked by the caller).
 func (s *Service) UpdateFarm(ctx context.Context, userID string, f Farm) (Farm, error) {
+	if f.Timezone == "" { // not sent: keep the farm's, unless it moved country
+		var zone, country string
+		if err := s.DB.QueryRowContext(ctx, `SELECT timezone, country FROM farms WHERE id=?`, f.ID).Scan(&zone, &country); err == nil && country == f.Country {
+			f.Timezone = zone
+		}
+	}
 	if err := s.validate(&f); err != nil {
 		return f, err
 	}
-	_, err := s.DB.ExecContext(ctx, `UPDATE farms SET name=?, country=?, region=?, currency=?, units=?, language=? WHERE id=?`,
-		f.Name, f.Country, strings.TrimSpace(f.Region), f.Currency, f.Units, f.Language, f.ID)
+	_, err := s.DB.ExecContext(ctx, `UPDATE farms SET name=?, country=?, region=?, currency=?, units=?, language=?, timezone=? WHERE id=?`,
+		f.Name, f.Country, strings.TrimSpace(f.Region), f.Currency, f.Units, f.Language, f.Timezone, f.ID)
 	if err != nil {
 		return f, err
 	}
@@ -273,7 +329,7 @@ func (s *Service) UpdateFarm(ctx context.Context, userID string, f Farm) (Farm, 
 
 // Farms lists the farms a user belongs to.
 func (s *Service) Farms(ctx context.Context, userID string) ([]Farm, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT f.id,f.name,f.country,f.region,f.currency,f.units,f.language,m.role
+	rows, err := s.DB.QueryContext(ctx, `SELECT f.id,f.name,f.country,f.region,f.currency,f.units,f.language,f.timezone,m.role
 		FROM farms f JOIN farm_members m ON m.farm_id=f.id WHERE m.user_id=? ORDER BY f.name`, userID)
 	if err != nil {
 		return nil, err
@@ -282,7 +338,7 @@ func (s *Service) Farms(ctx context.Context, userID string) ([]Farm, error) {
 	out := []Farm{}
 	for rows.Next() {
 		var f Farm
-		if err := rows.Scan(&f.ID, &f.Name, &f.Country, &f.Region, &f.Currency, &f.Units, &f.Language, &f.Role); err != nil {
+		if err := rows.Scan(&f.ID, &f.Name, &f.Country, &f.Region, &f.Currency, &f.Units, &f.Language, &f.Timezone, &f.Role); err != nil {
 			return nil, err
 		}
 		out = append(out, f)
@@ -293,9 +349,9 @@ func (s *Service) Farms(ctx context.Context, userID string) ([]Farm, error) {
 // GetFarm returns a farm if the user is a member, with their role.
 func (s *Service) GetFarm(ctx context.Context, userID, farmID string) (Farm, error) {
 	var f Farm
-	err := s.DB.QueryRowContext(ctx, `SELECT f.id,f.name,f.country,f.region,f.currency,f.units,f.language,m.role
+	err := s.DB.QueryRowContext(ctx, `SELECT f.id,f.name,f.country,f.region,f.currency,f.units,f.language,f.timezone,m.role
 		FROM farms f JOIN farm_members m ON m.farm_id=f.id WHERE m.user_id=? AND f.id=?`, userID, farmID).
-		Scan(&f.ID, &f.Name, &f.Country, &f.Region, &f.Currency, &f.Units, &f.Language, &f.Role)
+		Scan(&f.ID, &f.Name, &f.Country, &f.Region, &f.Currency, &f.Units, &f.Language, &f.Timezone, &f.Role)
 	if errors.Is(err, sql.ErrNoRows) {
 		return f, farm.ErrNotFound
 	}

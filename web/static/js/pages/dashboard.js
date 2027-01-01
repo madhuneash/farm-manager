@@ -1,7 +1,7 @@
 // Home: the farm in a few numbers, today's tasks, the year's money and shortcuts. Everything else has its own page.
 
 import { api } from "../api.js";
-import { h, money, countUp, countMoney, relDays, empty, tools } from "../ui.js";
+import { h, money, countUp, countMoney, relDays, empty, tools, farmHour, dayWords } from "../ui.js";
 import { state, farmPath, enabledSpecies, isManager, cur } from "../state.js";
 import { rerender } from "../app.js";
 import { tasksCard } from "./alerts.js";
@@ -10,7 +10,7 @@ import { sayModal } from "./improve.js";
 const REM_ICON = {
   birth_due: "🍼", overdue: "⏰", preg_check: "🩺", heat: "💗", hatch_due: "🐣", vaccine_due: "💉", low_stock: "🌾", feed_running_out: "🛒", feed_switch: "🔁", feed_excess: "⚖️",
   expiry: "📅", water: "💧", drop: "📉", deaths: "🕊️", weather: "🌦️", order_due: "📦", dues: "💵", weaning: "🍼", fertilizer_due: "🧪", water_due: "🚿", harvest_due: "🧺",
-  plant_water: "💧", plant_feed: "🧪", plant_repot: "🪴", prop_ready: "🏷️", disease: "🚨", note: "🔔",
+  plant_water: "💧", plant_feed: "🧪", plant_repot: "🪴", prop_ready: "🏷️", disease: "🚨", note: "🔔", sync: "🔀",
 };
 
 export function remindersList(rems, max = 99) {
@@ -23,7 +23,7 @@ export function remindersList(rems, max = 99) {
 }
 
 function greeting() {
-  const hr = new Date().getHours();
+  const hr = farmHour();
   if (hr < 5) return "Working late";
   if (hr < 12) return "Good morning";
   if (hr < 17) return "Good afternoon";
@@ -37,11 +37,12 @@ export async function dashboardPage(el) {
 
   el.append(h("div", { class: "page-head" },
     h("div", null, h("h1", null, `${greeting()}, ${state.user.name.split(" ")[0]} 👋`),
-      h("p", { class: "sub" }, `${state.farm.name} · ${new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}`))));
+      h("p", { class: "sub" }, `${state.farm.name} · ${dayWords({ weekday: "long", day: "numeric", month: "long" })}`))));
 
-  const [ap, plots, plants, feed] = await Promise.all([
+  const [ap, plots, plants, feed, land] = await Promise.all([
     api.get(farmPath("/apiary")).then((r) => r.apiary).catch(() => null), api.get(farmPath("/plots")).catch(() => []),
-    api.get(farmPath("/houseplants")).then((r) => r.plants || r).catch(() => []), home ? null : api.get(farmPath("/feed/track")).catch(() => null)]);
+    api.get(farmPath("/houseplants")).then((r) => r.plants || r).catch(() => []), home ? null : api.get(farmPath("/feed/track")).catch(() => null),
+    isManager() ? api.get(farmPath("/land")).catch(() => null) : null]);
   const animals = Object.values(d.counts).reduce((n, x) => n + x.total, 0), hives = ap?.kept || 0;
   const growing = plots.filter((p) => p.status === "growing").length, alive = plants.filter((p) => p.status === "active").length;
   const low = (feed?.feeds || []).filter((f) => f.low).length;
@@ -58,6 +59,12 @@ export async function dashboardPage(el) {
     !home || plots.length ? tile("🌱", plots.length, "Crop plots", growing ? `${growing} growing` : "", "#/crops") : null,
     alive || home ? tile("🪴", alive, "House plants", "", "#/plants") : null,
     feed?.feeds?.length ? tile("🌽", low ? `⚠️ ${low}` : "✅", low ? "Feeds low" : "Feed", low ? "" : "enough in store", "#/stock") : null);
+  // A farm with nothing in it yet: the first things to do, ticked off as they are done.
+  const placed = !land || (land.land || land).latitude != null, begun = animals + hives + plots.length + alive > 0;
+  const step = (done, text, href) => done ? h("p", { class: "muted" }, "✅ " + text) : h("a", { class: "btn", href }, text);
+  const first = !isManager() || (begun && placed) ? null : h("div", { class: "card" }, h("h2", null, "🌱 First steps"), h("div", { class: "row" },
+    step(animals + hives > 0, "🐾 Add your animals", "#/animals"), step(plots.length + alive > 0, "🌱 Add a field or plot", "#/crops"), step(placed, "📍 Say where your farm is", "#/farm")),
+    h("p", { class: "muted small" }, "The place gives you the weather, watering advice and disease alerts near you."));
   const start = !home || alive ? null : h("div", { class: "card" }, empty("🌱", "No animals yet. Starting a new farm? Say how much land you have, and the app plans the sheds, the animals and their feed.",
     h("div", { class: "row" }, h("a", { class: "btn primary", href: "#/planner" }, "📐 Plan a new farm"), h("a", { class: "btn", href: "#/farm/species" }, "Choose species"))));
 
@@ -67,7 +74,7 @@ export async function dashboardPage(el) {
     home ? null : ["📊", "Weekly report", "#/weekly"], home ? null : ["🌦️", "Weather and animals", "#/animal-weather"],
     boss && !home ? ["📦", "Orders & dues", "#/orders"] : null, boss && !home ? ["👷", "Workers", "#/workers"] : null,
     state.farm.role === "owner" ? ["🕘", "Recent activity", "#/farm/activity"] : null]));
-  el.append(h("div", { class: "stack" }, start, farm, h("div", { class: "grid cols-2" }, h("div", { class: "stack" }, tasksCard(d.reminders), d.money ? ways : null), d.money ? moneyCard(d.money, c) : ways)));
+  el.append(h("div", { class: "stack" }, first, start, farm, h("div", { class: "grid cols-2" }, h("div", { class: "stack" }, tasksCard(d.reminders), d.money ? ways : null), d.money ? moneyCard(d.money, c) : ways)));
 }
 
 function moneyCard(m, c) {

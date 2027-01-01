@@ -107,6 +107,9 @@ fun TasksPanel(m: AppModel) {
     Panel(t("Today's tasks") + if (now.isEmpty()) "" else " (${now.size})") {
         if (now.isEmpty()) Text(t("Nothing due.") + " 🌤️", color = Muted)
         now.take(MOST_TASKS).forEach { TaskLine(m, it) }
+        val urgent = m.dashboard?.optJSONArray("reminders").list { getJSONObject(it) }.count { it.s("level") == "alert" && it.s("group") != "task" }
+        if (urgent > 0) Text("🔔 " + t("Urgent alerts: %d").format(urgent), color = Warn, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            modifier = Modifier.fillMaxWidth().clickable { m.open(Page.Alerts(AlertPart.entries.firstOrNull { p -> m.dashboard?.optJSONArray("reminders").list { getJSONObject(it) }.any { it.s("level") == "alert" && it.s("group") == p.key } } ?: AlertPart.Care)) }.padding(vertical = 8.dp))
         ButtonRow(Modifier.padding(top = 8.dp)) {
             GhostButton({ adding = true }) { ButtonText("＋ " + t("Add a task"), "＋ " + t("Add")) }
             GhostButton({ m.open(Page.Reminders()) }) { ButtonText(t("All reminders") + if (m.openNotes > 0) " (${m.openNotes})" else "") }

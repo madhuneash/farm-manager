@@ -75,7 +75,7 @@ func (h *Host) sky(lat, lon float64) *weather.Summary {
 			at = s
 		}
 	}
-	now := h.Now()
+	now := h.now()
 	out := &weather.Summary{Latitude: lat, Longitude: lon, Today: now.Format("2006-01-02"), FetchedAt: now.UTC().Format(time.RFC3339), Source: "made up for this demo"}
 	for n := -weather.PastDays; n < 7; n++ {
 		d := weather.Day{Date: now.AddDate(0, 0, n).Format("2006-01-02"), TMaxC: 32 + at.warmer + float64((n+14)%3), TMinC: 23 + at.warmer + float64((n+14)%2),

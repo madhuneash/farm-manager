@@ -1,5 +1,6 @@
 package app.farmmanager
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.core.view.WindowCompat
 import android.Manifest
@@ -21,9 +22,6 @@ class MainActivity : ComponentActivity() {
         Look.mode = Session(this).theme
         enableEdgeToEdge()
         SyncWorker.schedule(this)
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1) // for the morning irrigation notice
-        }
         openTabFrom(intent)
         setContent {
             FarmTheme {
@@ -37,6 +35,15 @@ class MainActivity : ComponentActivity() {
                     model.phase == Phase.Main -> MainScreen(model)
                     model.phase == Phase.Setup -> SetupScreen(model)
                     else -> StartScreen(model)
+                }
+                QuestionBox()
+                RefusedBox()
+                JoinBox(model)
+                // Asked once there is something to be told about, not on the first screen.
+                val ready = model.phase == Phase.Main && farmAnimals(model) + (model.plots?.length() ?: 0) > 0
+                LaunchedEffect(ready) {
+                    if (ready && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
                 }
             }
         }

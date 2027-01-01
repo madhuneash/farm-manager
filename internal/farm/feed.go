@@ -453,7 +453,7 @@ func (s *Store) feedGroups(ctx context.Context, farmID string) (map[string][]str
 		if err := rows.Scan(&sp, &purpose, &stage, &n, &born); err != nil {
 			return nil, err
 		}
-		if what := groupText(n, purpose, stage, born, s.today()); what != "" {
+		if what := groupText(n, purpose, stage, born, s.today(farmID)); what != "" {
 			out[sp] = append(out[sp], what)
 		}
 	}

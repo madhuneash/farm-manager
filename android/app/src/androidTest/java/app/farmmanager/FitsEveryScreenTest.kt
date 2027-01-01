@@ -69,6 +69,27 @@ class FitsEveryScreenTest {
     private data class Shape(val name: String, val wide: Int, val high: Int, val text: Float = 1f, val mode: String = "dark", val lang: String = "en", val look: String = "silver",
                              val buttons: Boolean = false)
 
+    /** The first run: every question, in every shape that gives trouble. */
+    @Test(timeout = 300_000) fun welcome() {
+        for (s in listOf(Shape("welcome-small", 320, 568, lang = "hi"), Shape("welcome-huge-text", 320, 640, 2f, mode = "light"), Shape("welcome-sideways", 800, 360), Shape("welcome-tamil", 360, 800, lang = "ta"))) fits(s, welcome = true)
+    }
+
+    private fun welcomeSteps(s: Shape, m: AppModel, meta: JSONObject) {
+        tools.runOnMainSync { L.lang = s.lang; Look.style = s.look; Look.mode = s.mode; m.error = null; m.phase = Phase.Setup; m.setupMeta = meta }
+        ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+            scenario.onActivity { it.setContent { FarmTheme { SetupScreen(m) } } }
+            fun tap(words: String) { compose.onAllNodes(hasText(t(words), substring = true) or hasContentDescription(t(words), substring = true)).onFirst().performScrollTo().performClick(); compose.waitForIdle() }
+            check("${s.name} 1 language")
+            tap("My farm is on a computer"); check("${s.name} 2 pairing"); tap("Back")
+            tap("Start my farm")
+            compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Test farm"); compose.waitForIdle()
+            tools.runOnMainSync { android.view.inspector.WindowInspector.getGlobalWindowViews().forEach { it.windowInsetsController?.hide(android.view.WindowInsets.Type.ime()) } }
+            Thread.sleep(500); check("${s.name} 3 farm")
+            tap("Next"); check("${s.name} 4 animals")
+            tap("Cow"); tap("Open my farm"); check("${s.name} 5 chosen")
+        }
+    }
+
     @Test(timeout = 300_000) fun smallPhone() = fits(Shape("small", 320, 568))
     @Test(timeout = 300_000) fun narrowPhone() = fits(Shape("narrow", 360, 800, mode = "light"))
     @Test(timeout = 300_000) fun largePhone() = fits(Shape("large", 430, 932))
@@ -173,7 +194,7 @@ class FitsEveryScreenTest {
         }
     }
 
-    private fun fits(s: Shape, forms: Boolean = false, more: Boolean = false, sheds: Boolean = false, improve: Boolean = false, shop: Int = 0) {
+    private fun fits(s: Shape, forms: Boolean = false, more: Boolean = false, sheds: Boolean = false, improve: Boolean = false, shop: Int = 0, welcome: Boolean = false) {
         assumeTrue("emulator only", Build.HARDWARE in listOf("ranchu", "goldfish"))
         val farm = JSONObject(tools.context.assets.open("farm.json").use { it.readBytes().decodeToString() })
         val engine = FakeEngine(farm.getJSONObject("replies"))
@@ -182,7 +203,13 @@ class FitsEveryScreenTest {
             shell(if (s.buttons) "wm size ${s.high * 2}x${s.wide * 2}" else "wm size ${s.wide * 2}x${s.high * 2}"); shell("wm density 320"); shell("settings put system font_scale ${s.text}")
             if (s.buttons) { shell("cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton"); shell("cmd window user-rotation lock 1") }
             Thread.sleep(1200)
-            walk(s, engine, farm.getJSONObject("ids"), forms, more, sheds, improve, shop)
+            if (welcome) {
+                lateinit var m: AppModel
+                tools.runOnMainSync { m = AppModel(context.applicationContext as Application) }
+                compose.waitUntil(20_000) { m.phase != Phase.Starting }
+                tools.runOnMainSync { m.api = Api(engine.url, "test") }
+                welcomeSteps(s, m, engine.replies.getJSONObject("/api/meta"))
+            } else walk(s, engine, farm.getJSONObject("ids"), forms, more, sheds, improve, shop)
         } finally {
             if (s.buttons) { shell("cmd window user-rotation lock 0"); shell("cmd window user-rotation free"); shell("cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural") }
             shell("wm size reset"); shell("wm density reset"); shell("settings put system font_scale 1.0")
@@ -275,7 +302,7 @@ class FitsEveryScreenTest {
                 }
                 fun tap(words: String) {
                     val said = hasText(t(words), substring = true) or hasContentDescription(t(words), substring = true) // a short form keeps its full words there
-                    if (compose.onAllNodes(said).fetchSemanticsNodes().isEmpty()) row(t(words)) // further down
+                    if (compose.onAllNodes(said).fetchSemanticsNodes().none { it.layoutInfo.isPlaced }) row(t(words)) // further down, or made ready there but not shown yet
                     val n = compose.onAllNodes(said)
                     // The last one that can be tapped; on the same page, one in view goes before one hidden behind the bottom bar.
                     fun which(): Int {
@@ -384,7 +411,10 @@ class FitsEveryScreenTest {
                     } else if (shop == 3) {
                         on { m.shopView("elsewhere") }; compose.waitUntil(10_000) { m.shop.markets != null }; at("elsewhere"); down("elsewhere", 4)
                         for (x in listOf("ideas", "accounts")) { on { Ui.parts["markets"] = x }; at("markets $x"); if (x == "ideas") compose.onAllNodesWithText("▸").onFirst().performClick(); compose.waitForIdle(); at("$x open"); down("markets $x", 3) }
-                        on { Ui.parts.remove("markets") }
+                        on { Ui.parts["markets"] = "ideas"; Ui.parts["ideas"] = "houseplant" }; at("markets plant ideas")
+                        val made = m.shop.markets!!.getJSONArray("ideas").getJSONObject(0).getJSONArray("items").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.first { it.has("offer") }
+                        form("sell counted", 1) { SellSheet(m, null, it, made) }
+                        on { Ui.parts.remove("markets"); Ui.parts.remove("ideas") }
                         val ghee = m.shop.markets!!.getJSONArray("products").getJSONObject(0).s("listing_id")
                         form("sell ghee", 9) { MarketSheet(m, ghee, "amazon", it) }
                         tap("Improve"); at("improve photo"); down("improve photo", 2); compose.onAllNodesWithText(t("Cancel")).onFirst().performClick(); compose.waitForIdle()
@@ -651,7 +681,7 @@ class FitsEveryScreenTest {
             on { m.back() }; on { m.open(Page.Settings) }; row(t("Check and save")).assertIsDisplayed(); at("ai no key")
             on { m.open(Page.Ask) }; at("ask")
             on { m.farmTalk = listOf(JSONObject().put("role", "user").put("text", t("Remind me to clean the shed tomorrow")),
-                JSONObject().put("role", "assistant").put("text", t("Reminder added")).put("reminders", org.json.JSONArray().put(JSONObject().put("title", "Clean the shed").put("due_on", "2026-12-31").put("due_time", "07:00").put("about", "")))) }
+                JSONObject().put("role", "assistant").put("text", t("Reminder added")).put("entry", t("We used 5 kg of feed today")).put("reminders", org.json.JSONArray().put(JSONObject().put("title", "Clean the shed").put("due_on", "2026-12-31").put("due_time", "07:00").put("about", "")))) }
             at("ask answered"); down("ask answered", 3); on { m.farmTalk = emptyList() }
         } catch (e: Throwable) {
             runCatching { at("stopped here") }

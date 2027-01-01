@@ -118,7 +118,7 @@ func (s *Store) attachTrees(ctx context.Context, farmID string, plots []*Plot) e
 		fill := func(key string, tree *bool, n **int, lost, replaced *int, i catalog.CropInfo, age *TreeAge, planted, chosen *string) {
 			t := tally[key]
 			if *tree = catalog.IsTree(i) || t != nil; *tree {
-				*age = s.treeAge(i, planted, chosen)
+				*age = s.treeAge(farmID, i, planted, chosen)
 			}
 			if t == nil {
 				return
@@ -225,7 +225,7 @@ func (s *Store) setTrees(ctx context.Context, farmID, userID, plotID, extra stri
 	if extra != "" {
 		l.Data["plot_crop_id"] = extra
 	}
-	if planted != nil && *planted <= s.today() {
+	if planted != nil && *planted <= s.today(farmID) {
 		l.Date = *planted
 	}
 	_, err := s.AddPlotLog(ctx, farmID, userID, "", l)

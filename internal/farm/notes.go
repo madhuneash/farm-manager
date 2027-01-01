@@ -121,6 +121,11 @@ func (s *Store) CreateNote(ctx context.Context, farmID, userID string, n Note) (
 	if err := s.validateNote(ctx, farmID, &n); err != nil {
 		return n, err
 	}
+	if n.DueOn < s.today(farmID) {
+		if err := ask(ctx, "%s has already passed. Save the reminder anyway?", shortDate(n.DueOn)); err != nil {
+			return n, err
+		}
+	}
 	n.ID = NewID()
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
 		if err := insertNote(ctx, tx, farmID, userID, n, s.stamp()); err != nil {
@@ -195,7 +200,7 @@ func (s *Store) CompleteNote(ctx context.Context, farmID, userID, id string) (No
 	if cur.Repeats != "none" {
 		n := cur
 		n.ID = NewID()
-		n.DueOn = nextDue(cur.DueOn, cur.Repeats, cur.RepeatDays, s.today())
+		n.DueOn = nextDue(cur.DueOn, cur.Repeats, cur.RepeatDays, s.today(farmID))
 		next = &n
 	}
 	now := s.stamp()
@@ -331,7 +336,7 @@ func (s *Store) ListNotes(ctx context.Context, farmID string, f NoteFilter) ([]N
 
 // fillNotes works out the days left, the subject's label and the assignee's name.
 func (s *Store) fillNotes(ctx context.Context, farmID string, ns []*Note) error {
-	today := s.today()
+	today := s.today(farmID)
 	labels := map[string]string{}
 	names := map[string]string{}
 	for _, n := range ns {

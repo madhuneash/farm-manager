@@ -618,17 +618,17 @@ func (s *Store) DraftLog(ctx context.Context, farmID string, in LogParts) (Said,
 	if (k.Unit == "count" || k.Unit == "eggs") && d.Qty != math.Trunc(d.Qty) {
 		return d, Invalid("the amount must be a whole number")
 	}
-	return d, s.checkSaidDay(&d)
+	return d, s.checkSaidDay(farmID, &d)
 }
 
-func (s *Store) checkSaidDay(d *Said) error {
+func (s *Store) checkSaidDay(farmID string, d *Said) error {
 	if d.Date == "" {
-		d.Date = s.today()
+		d.Date = s.today(farmID)
 	}
 	if _, err := ParseDate(d.Date); err != nil {
 		return err
 	}
-	if d.Kind != "reminder" && d.Date > s.today() {
+	if d.Kind != "reminder" && d.Date > s.today(farmID) {
 		return Invalid("the date can't be in the future")
 	}
 	return nil

@@ -43,7 +43,7 @@ func (s *Store) FeedTracks(ctx context.Context, farmID string, withMoney bool) (
 	if err != nil {
 		return nil, err
 	}
-	today := s.today()
+	today := s.today(farmID)
 	from := addDays(today, -(trackDays - 1))
 	out := []FeedTrack{}
 	for _, it := range stock {

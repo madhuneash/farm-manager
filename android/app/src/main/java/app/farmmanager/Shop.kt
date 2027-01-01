@@ -171,7 +171,7 @@ internal fun AppModel.shopView(view: String) { shop.view = view; viewModelScope.
 internal val shopIcons = mapOf("produce" to "🥕", "dairy" to "🥛", "eggs" to "🥚", "poultry" to "🐔", "meat" to "🍗", "ornamental" to "🐠", "fish" to "🐟", "puppies" to "🐕",
     "livestock" to "🐐", "honey" to "🍯", "plants" to "🪴", "compost" to "🪱", "bundle" to "🧺", "other" to "🌾")
 
-private val WHEN = DateTimeFormatter.ofPattern("d MMM, h:mm a")
+private val WHEN get() = DateTimeFormatter.ofPattern("d MMM, h:mm a", L.locale)
 private fun at(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(WHEN)
 
 /** What a product is sold for: meat, breeding, or to grow out. */

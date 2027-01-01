@@ -480,7 +480,7 @@ func (s *Service) Slots(ctx context.Context, farmID string) ([]Slot, error) {
 	if err != nil {
 		return nil, err
 	}
-	today, _ := time.Parse("2006-01-02", s.Farms.Today())
+	today, _ := time.Parse("2006-01-02", s.Farms.Today(farmID))
 	for i := range out {
 		for d := 1; d <= 60; d++ {
 			day := today.AddDate(0, 0, d)
@@ -882,7 +882,7 @@ func (s *Service) confirm(ctx context.Context, tx *sql.Tx, sh Shop, paymentID, o
 			if len(parts) == 1 {
 				link, linkID = moneyLink(pool)
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO shop_sales(id,order_item_id,pool_id,qty_base,date) VALUES (?,?,?,?,?)`, farm.NewID(), i.ID, x.id, x.qty*i.Qty, s.Farms.Today()); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO shop_sales(id,order_item_id,pool_id,qty_base,date) VALUES (?,?,?,?,?)`, farm.NewID(), i.ID, x.id, x.qty*i.Qty, s.Farms.Today(sh.FarmID)); err != nil {
 				return err
 			}
 			if _, err := tx.ExecContext(ctx, `UPDATE shop_pools SET limit_base=MAX(0,limit_base-?) WHERE id=? AND limit_base IS NOT NULL`, x.qty*i.Qty, x.id); err != nil {
@@ -891,7 +891,7 @@ func (s *Service) confirm(ctx context.Context, tx *sql.Tx, sh Shop, paymentID, o
 		}
 		due := o.SlotOn
 		if due == "" {
-			due = max(i.PreorderOn, addDays(s.Farms.Today(), 1))
+			due = max(i.PreorderOn, addDays(s.Farms.Today(sh.FarmID), 1))
 		}
 		c, _ := category(i.Category)
 		pay := min(i.dueNow(), paid)
@@ -912,7 +912,7 @@ func (s *Service) confirm(ctx context.Context, tx *sql.Tx, sh Shop, paymentID, o
 	if o.Fee > 0 {
 		o.FeeOrderID = farm.ShopOrderPrefix + farm.NewID()
 		if err := s.Farms.BookShopLine(ctx, tx, sh.FarmID, sh.OwnerID, sh.Currency, farm.ShopLine{OrderID: o.FeeOrderID, PaymentID: farm.NewID(), Customer: shopBuyer(o.Number), Item: "Delivery",
-			Notes: o.bookNote(), Category: "other", AmountMinor: o.Fee, PaidMinor: min(o.Fee, paid), DueOn: max(o.SlotOn, s.Farms.Today())}); err != nil {
+			Notes: o.bookNote(), Category: "other", AmountMinor: o.Fee, PaidMinor: min(o.Fee, paid), DueOn: max(o.SlotOn, s.Farms.Today(sh.FarmID))}); err != nil {
 			return err
 		}
 	}
@@ -926,8 +926,8 @@ func (s *Service) confirm(ctx context.Context, tx *sql.Tx, sh Shop, paymentID, o
 	if err := tx.QueryRowContext(ctx, `UPDATE shop_settings SET invoice_no=invoice_no+1 WHERE farm_id=? RETURNING invoice_no`, sh.FarmID).Scan(&no); err != nil {
 		return err
 	}
-	o.Invoice = fmt.Sprintf("INV-%s-%04d", s.Farms.Today()[:4], no)
-	if _, err := tx.ExecContext(ctx, `INSERT INTO shop_invoices(order_id,farm_id,number,issued_on) VALUES (?,?,?,?)`, o.ID, sh.FarmID, o.Invoice, s.Farms.Today()); err != nil {
+	o.Invoice = fmt.Sprintf("INV-%s-%04d", s.Farms.Today(sh.FarmID)[:4], no)
+	if _, err := tx.ExecContext(ctx, `INSERT INTO shop_invoices(order_id,farm_id,number,issued_on) VALUES (?,?,?,?)`, o.ID, sh.FarmID, o.Invoice, s.Farms.Today(sh.FarmID)); err != nil {
 		return err
 	}
 	if err := s.event(ctx, tx, o.ID, "payment", "payment", "", farm.FormatMoney(p.Amount, o.Currency)+" received by "+p.Method+" ("+p.Payment+")"); err != nil {
@@ -1093,7 +1093,7 @@ func (s *Service) Advance(ctx context.Context, sh Shop, userID, userName, id str
 				if err != nil {
 					return err
 				}
-				if day > s.Farms.Today() {
+				if day > s.Farms.Today(sh.FarmID) {
 					return farm.Invalid("%s is under 8 weeks old: it can leave from %s", i.Title, niceDate(day))
 				}
 			}

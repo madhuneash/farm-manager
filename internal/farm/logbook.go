@@ -272,7 +272,7 @@ func (s *Store) CorrectLog(ctx context.Context, farmID, userID, currency, ref st
 		if _, err := ParseDate(ch.Date); err != nil {
 			return before, after, err
 		}
-		if kind != "reminder" && ch.Date > s.today() {
+		if kind != "reminder" && ch.Date > s.today(farmID) {
 			return before, after, Invalid("the date can't be in the future")
 		}
 	}

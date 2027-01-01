@@ -81,7 +81,7 @@ internal fun LazyListScope.storesList(m: AppModel, group: String) {
                     val st = t(stageLabel[x.s("stage")] ?: x.s("stage"))
                     val more = if (x.s("stage") == "making" && x.s("ready_on").isNotEmpty()) t("ready %s").format(shortDay(x.s("ready_on"))) else kgs(x.optDouble("left_kg")) + " " + t("left")
                     Text("$st · $more", fontSize = 13.sp)
-                    val today = java.time.LocalDate.now().toString()
+                    val today = farmToday().toString()
                     val todo = listOfNotNull(
                         x.s("next_water").takeIf { it.isNotEmpty() && it <= today }?.let { "💧 " + t("check moisture") },
                         x.s("next_turn").takeIf { it.isNotEmpty() && it <= today }?.let { "🔄 " + t("turn it") })
@@ -105,7 +105,7 @@ fun StoreDetail(m: AppModel) {
     val currency = m.farm?.currency ?: "INR"
     var section by rememberSaveable(x.s("id")) { mutableStateOf("Overview") }
     val subject = NoteSubject("store", x.s("id"), listOf(x.s("name"), x.s("code")).filter { it.isNotEmpty() }.joinToString(" · "))
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 90.dp)) {
         item {
             Header(x.s("icon"), callName(x),
                 listOf(listOf(x.s("code").takeIf { x.s("name").isNotEmpty() }.orEmpty(), t(x.s("kind_name")), x.s("crop")).filter { it.isNotEmpty() }.joinToString(" · "), t(stageLabel[x.s("stage")] ?: x.s("stage"))),
@@ -184,7 +184,7 @@ internal fun StoreLogDialog(m: AppModel, store: JSONObject?, start: String, grou
     var forWhat by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
+    var date by remember { mutableStateOf(farmToday().toString()) }
     val manager = m.farm?.role != "worker"
     val currency = m.farm?.currency ?: "INR"
     val needsQty = type in setOf("add", "harvest", "use", "sell", "spoil")
@@ -253,7 +253,7 @@ internal fun NewStoreForm(m: AppModel, group: String, x: JSONObject? = null, clo
                 InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = if (compost) "bed_name" else "")
                 InputField(site, { site = it.take(80) }, label = { Text(t("Where it stands")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "site")
                 InputField(crop, { crop = it.take(80) }, label = { Text(t(if (compost) "Made from" else "Fodder crop")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = if (compost) "compost_from" else "fodder_crop")
-                DateField(t(if (compost) "Started on" else "Made or brought in"), started.ifEmpty { java.time.LocalDate.now().toString() }, { started = it })
+                DateField(t(if (compost) "Started on" else "Made or brought in"), started.ifEmpty { farmToday().toString() }, { started = it })
                 DateField(t("Ready on (empty for the usual)"), ready, { ready = it }, optional = true, future = true)
                 InputField(amount, { amount = it.take(10) }, label = { Text(t(if (compost) "Material put in (kg)" else "Amount (kg)")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "kg_big")

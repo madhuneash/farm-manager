@@ -14,7 +14,7 @@ function periodRange(p) {
   switch (p) {
     case "month": return [t.slice(0, 8) + "01", t];
     case "year": return [y + "-01-01", t];
-    case "12m": { const d = new Date(); d.setMonth(d.getMonth() - 11); return [d.toISOString().slice(0, 8) + "01", t]; }
+    case "12m": { const [y, m] = t.split("-").map(Number); return [new Date(Date.UTC(y, m - 12, 1)).toISOString().slice(0, 10), t]; }
     case "last_year": return [`${+y - 1}-01-01`, `${+y - 1}-12-31`];
     default: return ["2000-01-01", t];
   }

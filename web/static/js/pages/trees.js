@@ -2,7 +2,7 @@
 // works the number out from the entries, so a lost tree stays on record like an animal that died.
 
 import { api, newId, postQueued } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, today, fmtDate, empty, listTabs } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, today, fmtDate, empty, listTabs, nDays } from "../ui.js";
 import { state, farmPath, isManager } from "../state.js";
 import { rerender, query } from "../app.js";
 import { correctable, holdHint } from "./correct.js";
@@ -24,7 +24,7 @@ export const stageOptions = (timber, plant) => [["", "Go by the age"], ...Object
 export function ageText(days) {
   if (days == null) return "";
   const y = Math.floor(days / 365.25);
-  return y >= 2 ? `${y} years` : y === 1 ? "1 year" : days >= 60 ? `${Math.floor(days / 30.44)} months` : `${days} days`;
+  return y >= 2 ? `${y} years` : y === 1 ? "1 year" : days >= 60 ? `${Math.floor(days / 30.44)} months` : `${nDays(days)}`;
 }
 
 // cropLabel tells apart two plantings of the same crop in one plot by the year.

@@ -46,7 +46,7 @@ func (g Growth) SwitchSoon() bool {
 // FarmGrowth works out the growth stage of every animal with a birth date and every active flock or batch on
 // the farm. Animals without a birth date, eggs in an incubator and species with no plan are left out.
 func (s *Store) FarmGrowth(ctx context.Context, farmID string) ([]Growth, error) {
-	today := s.today()
+	today := s.today(farmID)
 	out := []Growth{}
 	animals, err := s.ListAnimals(ctx, farmID, AnimalFilter{})
 	if err != nil {
@@ -212,7 +212,7 @@ func (s *Store) AdvanceStages(ctx context.Context, farmID string) ([]string, err
 		} else {
 			name = g.Stage.Name
 		}
-		_, err = s.RecordEvent(ctx, farmID, owner, currency, Event{SubjectType: "batch", SubjectID: b.ID, Type: "stage", Date: s.today(),
+		_, err = s.RecordEvent(ctx, farmID, owner, currency, Event{SubjectType: "batch", SubjectID: b.ID, Type: "stage", Date: s.today(farmID),
 			Data: map[string]any{"stage": target, "auto": true, "note": "Moved on by age: " + name + ". Feed now: " + feedOf(g, target)}})
 		if err != nil {
 			return moved, err

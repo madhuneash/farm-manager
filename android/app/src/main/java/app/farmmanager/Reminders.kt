@@ -122,7 +122,7 @@ fun NoteRow(m: AppModel, n: JSONObject, showSubject: Boolean, edit: (() -> Unit)
 
 @Composable
 private fun SnoozeDialog(n: JSONObject, close: () -> Unit, pick: (String, String) -> Unit) {
-    val today = LocalDate.now()
+    val today = farmToday()
     FormSheet(
         onDismissRequest = close,
         title = { Text("⏰ " + n.s("title")) },
@@ -141,7 +141,7 @@ private fun SnoozeDialog(n: JSONObject, close: () -> Unit, pick: (String, String
 /** Add a reminder, or change one. [n] is null for a new one. */
 @Composable
 fun NoteForm(m: AppModel, s: NoteSubject, n: JSONObject?, close: () -> Unit) {
-    val today = LocalDate.now()
+    val today = farmToday()
     var title by rememberSaveable { mutableStateOf(n?.s("title") ?: "") }
     var note by rememberSaveable { mutableStateOf(n?.s("note") ?: "") }
     var day by rememberSaveable { mutableStateOf(n?.s("due_on") ?: today.plusDays(1).toString()) }

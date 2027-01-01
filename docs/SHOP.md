@@ -101,7 +101,7 @@ nutrient such as iron, says whether you deliver to a postcode, and shows signed-
 **Sell elsewhere** is for Amazon, IndiaMART, Facebook Marketplace and Instagram. Only the owner and managers see it. It has three tabs:
 
 - **In your shop:** each product with an answer for every market: can sell, check first or not allowed, with the reason and a link to the rule.
-- **More to sell:** what else each of your crops gives, such as copra, oil, coir and husk chips from a coconut palm.
+- **More to sell:** what else your farm gives, under Animals, Crops and House plants: ghee, curd and manure from a cow, hatching eggs from hens, beeswax from hives, rooted cuttings from a house plant, or copra, oil and coir from a coconut palm. What the farm counts opens the usual form; for the rest the form is filled in and you say how many you have.
 - **Your accounts:** what each market asks for and the steps to open an account, to tick off. You open the accounts yourself.
 
 **Prepare** makes a listing in three parts. Photos are checked and can be improved. The title, description and the market's own questions are

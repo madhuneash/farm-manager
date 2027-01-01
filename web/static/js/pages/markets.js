@@ -71,12 +71,18 @@ function photoWarn(p) {
   return wrong ? h("p", { class: "small bad-text" }, `⛔ A photo doesn't show this product. It shows: ${wrong.check.shows}`) : !p.photos.length ? h("p", { class: "small warn-text" }, "📷 It has no photo yet. Every market needs one.") : null;
 }
 
-function ideas(rows, { load, sell }) {
-  if (!rows.length) return h("div", { class: "card" }, empty("🌱", "Add a crop on the Crops page. Everything that can be sold from it is then listed here."));
-  return h("div", null, rows.map((g) => h("div", { class: "card", style: { marginBottom: "14px" } }, h("h2", null, "From your " + g.crop.toLowerCase()),
+const IDEA_KINDS = [["animal", "Animals"], ["crop", "Crops"], ["houseplant", "House plants"]];
+function ideas(rows, on) {
+  if (!rows.length) return h("div", { class: "card" }, empty("🌱", "Add animals, crops or house plants. Everything that can be sold from them is then listed here."));
+  const parts = IDEA_KINDS.map(([k, name]) => [k, name, rows.filter((g) => (g.kind === "bees" ? "animal" : g.kind) === k)]).filter((p) => p[2].length);
+  return parts.length > 1 ? listTabs("ideas", parts, (list) => ideaCards(list, on)) : ideaCards(rows, on);
+}
+
+function ideaCards(rows, { load, sell }) {
+  return h("div", null, rows.map((g) => h("div", { class: "card", style: { marginBottom: "14px" } }, h("h2", null, (g.icon ? g.icon + " " : "") + "From your " + g.crop.toLowerCase()),
     h("div", { class: "list" }, g.items.map((i) => h("details", { class: "idea" },
       h("summary", null, h("span", { class: "idea-name" }, h("b", null, i.name), i.needs ? h("span", { class: "small muted" }, " needs " + i.needs) : null), h("span", { class: "idea-marks" }, view.markets.map((m) => { const v = verdict(i, m); return h("span", { title: m.name + ": " + SAYS[v.answer][1], role: "img", "aria-label": m.name + ": " + SAYS[v.answer][1], class: "mark " + v.answer }, m.icon); }))),
-      answers(i), agentLine(i, load), h("button", { class: "btn small primary", style: { marginTop: "8px" }, onclick: () => sell(i.plot_id) }, "＋ Put it in your shop")))))));
+      answers(i), agentLine(i, load), h("button", { class: "btn small primary", style: { marginTop: "8px" }, onclick: () => sell(i) }, "＋ Put it in your shop")))))));
 }
 
 // The farmer's own key for cutting products out of photos. It is kept encrypted on this computer and never comes back here.

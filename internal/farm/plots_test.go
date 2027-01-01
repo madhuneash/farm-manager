@@ -167,7 +167,7 @@ func TestAdviceLifecycle(t *testing.T) {
 func TestIrrigationKitAndWaterings(t *testing.T) {
 	s, f, u := setup(t)
 	ctx := context.Background()
-	p, err := s.CreatePlot(ctx, f, u, Plot{AreaM2: 100, CropID: "tomato", PlantedOn: str(addDays(s.today(), -80)), Irrigation: "drip", EmitterLPH: 2, Emitters: 250})
+	p, err := s.CreatePlot(ctx, f, u, Plot{AreaM2: 100, CropID: "tomato", PlantedOn: str(addDays(s.today(""), -80)), Irrigation: "drip", EmitterLPH: 2, Emitters: 250})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func TestIrrigationKitAndWaterings(t *testing.T) {
 	if _, err := s.UpdatePlot(ctx, f, u, p.ID, p); !errors.Is(err, ErrInvalid) {
 		t.Errorf("negative dripper count accepted: %v", err)
 	}
-	if _, err := s.AddPlotLog(ctx, f, u, "INR", PlotLog{PlotID: p.ID, Type: "watering", Date: s.today(), Data: map[string]any{"litres": 50.0}}); err != nil {
+	if _, err := s.AddPlotLog(ctx, f, u, "INR", PlotLog{PlotID: p.ID, Type: "watering", Date: s.today(""), Data: map[string]any{"litres": 50.0}}); err != nil {
 		t.Fatal(err)
 	}
 	plan, err := s.PlotPlan(ctx, f, p.ID, "", false)

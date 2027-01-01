@@ -191,7 +191,7 @@ fun PlaceDetail(m: AppModel) {
         onDismissRequest = { closing = false },
         title = { Text(t("Stop using %s?").format(placeName(l))) },
         text = { Text(if (l.optInt("count") > 0) t("Animals still live here. Move them to another place first.") else t("It leaves your lists. Its costs and history stay in the farm's records.")) },
-        confirmButton = { PopButton({ closing = false; m.savePlace(l.s("id"), JSONObject(l.toString()).put("closed_on", LocalDate.now().toString()), gone = true) }, enabled = l.optInt("count") == 0) { ButtonText(t("Yes, stop using it")) } },
+        confirmButton = { PopButton({ closing = false; m.savePlace(l.s("id"), JSONObject(l.toString()).put("closed_on", farmToday().toString()), gone = true) }, enabled = l.optInt("count") == 0) { ButtonText(t("Yes, stop using it")) } },
         dismissButton = { TextButton({ closing = false }) { ButtonText(t("Cancel")) } },
     )
 }

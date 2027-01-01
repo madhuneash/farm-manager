@@ -10,7 +10,7 @@ import (
 // nobody has to move an animal on by hand.
 
 // ageAt is how many days lie between a birth date and today, -1 when it isn't known.
-func (s *Store) ageAt(born *string) int {
+func (s *Store) ageAt(farmID string, born *string) int {
 	if born == nil || *born == "" {
 		return -1
 	}
@@ -18,7 +18,7 @@ func (s *Store) ageAt(born *string) int {
 	if err != nil {
 		return -1
 	}
-	now, err := ParseDate(s.today())
+	now, err := ParseDate(s.today(farmID))
 	if err != nil {
 		return -1
 	}
@@ -61,7 +61,7 @@ func (s *Store) ageAnimals(ctx context.Context, farmID string, list []Animal) er
 		if !ok {
 			sp = catalog.Species{ID: a.SpeciesID}
 		}
-		a.AgeGroup = catalog.AgeGroup(sp, "", s.ageAt(a.DOB))
+		a.AgeGroup = catalog.AgeGroup(sp, "", s.ageAt(farmID, a.DOB))
 		if parents[a.ID] || a.Status == "lactating" || a.Status == "dry" || a.Status == "pregnant" && a.AgeGroup == "" {
 			a.AgeGroup = "adult"
 		}
@@ -74,7 +74,7 @@ func (s *Store) ageAnimals(ctx context.Context, farmID string, list []Animal) er
 // bought grown, is not called chicks for the day it came.
 var batchStages = map[string]int{"spawn": 0, "fry": 0, "fingerling": 0, "brooding": 0, "growing": 1, "grow_out": 1, "laying": 2, "breeding": 2}
 
-func (s *Store) ageBatches(list []Batch) {
+func (s *Store) ageBatches(farmID string, list []Batch) {
 	for i := range list {
 		b := &list[i]
 		sp, ok := catalog.Get(b.SpeciesID)
@@ -85,7 +85,7 @@ func (s *Store) ageBatches(list []Batch) {
 		if born == nil {
 			born = &b.StartDate
 		}
-		b.AgeGroup = catalog.AgeGroup(sp, b.Purpose, s.ageAt(born))
+		b.AgeGroup = catalog.AgeGroup(sp, b.Purpose, s.ageAt(farmID, born))
 		if n, ok := batchStages[b.Stage]; ok && (b.AgeGroup == "" || b.AgeGroup == "baby" && n > 0 || b.AgeGroup == "young" && n > 1) {
 			b.AgeGroup = catalog.AgeIDs[n]
 		}

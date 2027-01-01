@@ -131,7 +131,7 @@ func (s *Service) followUps(ctx context.Context, sh Shop) error {
 
 // look finds what is stuck or doesn't add up, and keeps one alert for each until it is put right.
 func (s *Service) look(ctx context.Context, sh Shop) error {
-	today, now := s.Farms.Today(), s.ms()
+	today, now := s.Farms.Today(sh.FarmID), s.ms()
 	var found []Alert
 	list, err := s.orders(ctx, s.DB, false, `o.farm_id=? AND o.status IN ('paid','preparing','packed','out_for_delivery')`, sh.FarmID)
 	if err != nil {

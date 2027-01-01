@@ -76,6 +76,17 @@ func TestChatByRules(t *testing.T) {
 	if v = r.ask(nil, "how much calcium in country eggs"); titles(v) != "Country eggs" || !strings.Contains(v.Text, "calcium 56 mg") {
 		t.Errorf("one product: %q %q", titles(v), v.Text)
 	}
+	if v = r.ask(nil, "உங்களிடம் முட்டை இருக்கிறதா?"); titles(v) != "Country eggs,Hatching eggs" {
+		t.Errorf("a product in Tamil: %q", titles(v))
+	}
+	if v = r.ask(nil, "क्या टमाटर है?"); titles(v) != "Tomatoes" {
+		t.Errorf("a product in Hindi: %q", titles(v))
+	}
+	// A food without figures is said to have none, never to have little.
+	r.food("Mystery greens", "produce", "", 5)
+	if v = r.ask(nil, "which has sodium"); !strings.Contains(v.Text, "I don't have sodium figures for") || !strings.Contains(v.Text, "Mystery greens") {
+		t.Errorf("unknown figures: %q", v.Text)
+	}
 	if v = r.ask(nil, "do you have tomatoes?"); titles(v) != "Tomatoes" {
 		t.Errorf("search: %q", titles(v))
 	}

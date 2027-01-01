@@ -69,10 +69,10 @@ type TreeAge struct {
 	Timber bool   `json:"timber"` // yielding means ready to cut
 }
 
-func (s *Store) treeAge(i catalog.CropInfo, planted, chosen *string) TreeAge {
+func (s *Store) treeAge(farmID string, i catalog.CropInfo, planted, chosen *string) TreeAge {
 	a := TreeAge{Timber: factsOf(i).Kind == "timber"}
 	if planted != nil && *planted != "" {
-		if d := daysBetween(*planted, s.today()); d >= 0 {
+		if d := daysBetween(*planted, s.today(farmID)); d >= 0 {
 			a.Days, a.ByAge = &d, treeStageAt(i, d)
 		}
 	}
@@ -114,7 +114,7 @@ func (s *Store) SetTreeAge(ctx context.Context, farmID, userID, plotID, extra st
 	if _, err := ParseDate(*planted); err != nil {
 		return err
 	}
-	if *planted > s.today() {
+	if *planted > s.today(farmID) {
 		return Invalid("the date can't be in the future")
 	}
 	tree, table, id := p.TreeCrop && p.CropID != "", "plots", p.ID

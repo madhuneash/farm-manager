@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/madhuneash/farm-manager/internal/agent"
+	"github.com/madhuneash/farm-manager/internal/catalog"
 	"github.com/madhuneash/farm-manager/internal/farm"
 	"github.com/madhuneash/farm-manager/internal/markets"
 	"github.com/madhuneash/farm-manager/internal/pictures"
@@ -28,6 +29,9 @@ type MarketProduct struct {
 	Made      bool              `json:"made,omitempty"`
 	Needs     string            `json:"needs,omitempty"` // the machine it takes
 	PlotID    string            `json:"plot_id,omitempty"`
+	From      string            `json:"from,omitempty"`      // for an idea: where its stock is counted, such as live, eggs or houseplant
+	Stock     []string          `json:"stock_ids,omitempty"` // and which animals, flocks or plants can be sold now
+	Offer     *Candidate        `json:"offer,omitempty"`     // for an idea the farmer counts: the form, filled in
 	Product   string            `json:"product,omitempty"`
 	Kind      string            `json:"kind"`
 	What      string            `json:"what,omitempty"`
@@ -69,9 +73,11 @@ type MarketPost struct {
 	Remote  Remote            `json:"remote"`
 }
 
-// MarketIdeas are the things that can be sold from one plot's crop.
+// MarketIdeas are the things that can be sold from one crop, kind of animal or house plant.
 type MarketIdeas struct {
 	Crop  string          `json:"crop"`
+	Kind  string          `json:"kind"` // crop | animal | bees | houseplant
+	Icon  string          `json:"icon,omitempty"`
 	Items []MarketProduct `json:"items"`
 }
 
@@ -273,7 +279,7 @@ func (s *Service) Markets(ctx context.Context, sh Shop) (MarketsView, error) {
 	return out, err
 }
 
-// marketIdeas lists what each crop on the farm could be sold as, leaving out what is in the shop already.
+// marketIdeas lists what each crop, animal and house plant on the farm could be sold as, leaving out what is in the shop already.
 func (s *Service) marketIdeas(ctx context.Context, sh Shop, have []MarketProduct) ([]MarketIdeas, error) {
 	type plot struct{ id, product, crop, name string }
 	var plots []plot
@@ -306,7 +312,7 @@ func (s *Service) marketIdeas(ctx context.Context, sh Shop, have []MarketProduct
 		if err != nil {
 			return nil, err
 		}
-		g := MarketIdeas{Crop: sales.Crop, Items: []MarketProduct{}}
+		g := MarketIdeas{Crop: sales.Crop, Kind: "crop", Items: []MarketProduct{}}
 		for _, c := range sales.Choices {
 			if listed[strings.ToLower(c.Title)] {
 				continue
@@ -322,6 +328,109 @@ func (s *Service) marketIdeas(ctx context.Context, sh Shop, have []MarketProduct
 		if len(g.Items) > 0 {
 			out = append(out, g)
 		}
+	}
+	more, err := s.otherIdeas(ctx, sh, listed, checks)
+	return append(more, out...), err
+}
+
+// otherIdeas are those from animals, beehives and house plants. What the farm's records count opens the same form as
+// in the shop; for the rest the form is filled in and the farmer says how many there are.
+func (s *Service) otherIdeas(ctx context.Context, sh Shop, listed map[string]bool, checks map[string]marketCheck) ([]MarketIdeas, error) {
+	all, err := s.Candidates(ctx, sh)
+	if err != nil {
+		return nil, err
+	}
+	// free has what can be put on sale now, by where its stock comes from.
+	free, kept, hives := map[string][]string{}, map[string]bool{}, false
+	note := func(key string, c Candidate) {
+		kept[key] = true
+		if c.ListingID == "" {
+			free[key] = append(free[key], c.Source.ID)
+		}
+	}
+	for _, c := range all {
+		switch c.Source.Kind {
+		case "animal", "batch":
+			note("live:"+c.SpeciesID, c)
+		case "eggs", "milk":
+			note(c.Source.Kind+":"+c.Source.ID, c)
+		case "honey":
+			hives = true
+			note("honey:", c)
+		case "houseplant":
+			note("houseplant:"+c.Source.ID, c)
+		}
+	}
+	out := []MarketIdeas{}
+	group := func(g MarketIdeas, id string, goods []catalog.Good) {
+		g.Items = []MarketProduct{}
+		for _, x := range goods {
+			if listed[strings.ToLower(x.Name)] {
+				continue
+			}
+			i := MarketProduct{Name: x.Name, Category: x.Category, Icon: g.Icon, Made: x.Made, Needs: x.Needs, Photos: []MarketPhoto{}, Posts: []MarketPost{}}
+			from := x.From + ":" + id
+			switch {
+			case x.From == "" || x.From != "live" && x.From != "houseplant" && !kept[from]: // the farmer counts it
+				i.Offer = &Candidate{Title: x.Name, Category: x.Category, UnitLabel: x.Label, Icon: g.Icon, Source: Source{Kind: "manual", Unit: x.Unit, Qty: x.Qty}}
+				if u := UsualShelf("manual", "", x.Name, x.Category); u.Days > 0 {
+					i.Offer.Usual = &u
+				}
+			case len(free[from]) == 0:
+				continue // all of them are on sale, or none is fit to sell now
+			default:
+				i.From, i.Stock = x.From, free[from]
+			}
+			days := 0
+			if i.Offer != nil && i.Offer.Usual != nil {
+				days = i.Offer.Usual.Days
+			}
+			s.judge(&i, days, checks[marketKey(x.Name, x.Category)])
+			g.Items = append(g.Items, i)
+		}
+		if len(g.Items) > 0 {
+			out = append(out, g)
+		}
+	}
+	species := map[string]bool{}
+	if err := each(ctx, s.DB, func(scan func(...any) error) error {
+		var id string
+		err := scan(&id)
+		species[id] = true
+		return err
+	}, `SELECT species_id FROM animals WHERE farm_id=?1 AND status IN ('active','sick','quarantine') UNION SELECT species_id FROM batches WHERE farm_id=?1 AND status='active'`, sh.FarmID); err != nil {
+		return nil, err
+	}
+	for _, sp := range catalog.All() {
+		if species[sp.ID] {
+			group(MarketIdeas{Crop: sp.Name, Kind: "animal", Icon: sp.Icon}, sp.ID, catalog.AnimalGoods(sp))
+		}
+	}
+	if hives {
+		group(MarketIdeas{Crop: "Beehives", Kind: "bees", Icon: "🐝"}, "", catalog.HiveGoods())
+	}
+	plants, err := s.Farms.ListHousePlants(ctx, sh.FarmID)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	for _, h := range plants {
+		name, key := h.Name, "custom:"+strings.ToLower(h.CustomName)
+		care := h.Care
+		if p, ok := catalog.GetHousePlant(h.PlantID); ok {
+			name, key, care = p.Name, h.PlantID, &p
+		} else if h.CustomName != "" {
+			name = h.CustomName
+		}
+		if h.Status != "active" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		icon := "🪴"
+		if care != nil && care.Icon != "" {
+			icon = care.Icon
+		}
+		group(MarketIdeas{Crop: name, Kind: "houseplant", Icon: icon}, h.ID, catalog.HousePlantGoods(name, care))
 	}
 	return out, nil
 }

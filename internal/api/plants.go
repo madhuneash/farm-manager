@@ -45,7 +45,7 @@ func (s *Server) listHousePlants(w http.ResponseWriter, r *http.Request, u accou
 		}
 	}
 	lat, _, _ := s.farmSeason(r.Context(), f)
-	writeJSON(w, 200, map[string]any{"plants": hp, "propagations": props, "season": plantcare.Season(time.Now().Format("2006-01-02"), lat, southern(f.Country)),
+	writeJSON(w, 200, map[string]any{"plants": hp, "propagations": props, "season": plantcare.Season(s.Farms.Today(f.ID), lat, southern(f.Country)),
 		"identify_enabled": s.Agent != nil})
 }
 
@@ -343,7 +343,7 @@ func (s *Server) beginPlantID(ctx context.Context, f account.Farm, userID string
 	if len(in.Name) > 100 || len(in.Note) > 300 {
 		return bad(http.StatusBadRequest, "the name or note is too long")
 	}
-	req := agent.PlantRequest{Name: in.Name, Note: in.Note, Country: f.Country, Units: f.Units, Today: time.Now().Format("2006-01-02")}
+	req := agent.PlantRequest{Name: in.Name, Note: in.Note, Country: f.Country, Units: f.Units, Today: s.Farms.Today(f.ID)}
 	lat, south, err := s.farmSeason(ctx, f)
 	if err != nil {
 		return bad(http.StatusInternalServerError, "couldn't read the farm's place")

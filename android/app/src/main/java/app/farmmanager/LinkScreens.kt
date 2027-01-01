@@ -66,42 +66,13 @@ fun StartScreen(m: AppModel) {
             Text("Farm Manager", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Dark)
             Spacer(Modifier.height(16.dp))
             if (m.phase == Phase.Failed) {
-                Text(m.startError ?: "The app could not start.", color = MaterialTheme.colorScheme.error)
+                Text(m.startError ?: t("The app could not start."), color = MaterialTheme.colorScheme.error)
                 Spacer(Modifier.height(12.dp))
-                PopButton({ m.start() }) { ButtonText("Try again") }
+                PopButton({ m.start() }) { ButtonText(t("Try again")) }
             } else {
                 CircularProgressIndicator(color = Dark)
                 Spacer(Modifier.height(8.dp))
-                Text("Opening your farm…", color = Soft)
-            }
-        }
-    }
-}
-
-/** First run: bring the farm from the laptop, or start a new one on this phone. */
-@Composable
-fun SetupScreen(m: AppModel) {
-    Box(Modifier.fillMaxSize()) {
-        FarmScene()
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Spacer(Modifier.height(24.dp))
-            AppLogo()
-            Text("Farm Manager", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Dark)
-            Text("Your farm is kept on this phone. Pair it with Farm Manager on your laptop and both keep a full copy, synced whenever they can reach each other.",
-                color = Soft)
-            Box(Modifier.fillMaxWidth().card()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("💻 Pair with my laptop", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    PairForm(m)
-                }
-            }
-            Box(Modifier.fillMaxWidth().card()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("📱 Start on this phone only", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Text("Make your account and farm here. You can pair with a laptop later; the farms then merge.", color = Muted, fontSize = 13.sp)
-                    GhostButton({ m.openFullApp() }, modifier = Modifier.fillMaxWidth()) { ButtonText("Set up a new farm") }
-                }
+                Text(t("Opening your farm…"), color = Soft)
             }
         }
     }
@@ -114,26 +85,27 @@ fun PairForm(m: AppModel) {
     var code by rememberSaveable { mutableStateOf("") }
     val p = m.probe
     if (p == null) {
-        Text(t("On the laptop, open Farm Manager, then ☰ More, then 📱 Phones, then Pair a phone. Type the Tailscale address it shows (100.…): with Tailscale on in this phone, it syncs at home and away."),
+        Text(t("On the computer, open Farm Manager, then ☰ More, then Farm setup, then Phones, and press Pair a phone. It shows an address and a code."),
             fontSize = 13.sp, color = Muted)
-        InputField(address, { address = it; m.error = null }, label = { Text("Laptop address") }, singleLine = true,
+        InputField(address, { address = it; m.error = null }, label = { Text(t("Address shown on the computer")) }, singleLine = true,
             placeholder = { Text("e.g. 100.101.102.103") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
+        Text(t("An address that starts with 100. also works away from home; any other works only on your home Wi-Fi."), fontSize = 13.sp, color = Muted)
         m.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
         PopButton({ m.findLaptop(address) }, enabled = !m.busy && address.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-            ButtonText(if (m.busy) "Looking…" else "Find the laptop")
+            ButtonText(if (m.busy) t("Looking…") else t("Find the computer"))
         }
     } else {
-        Text("Found ${p.url.removePrefix("https://")}", fontWeight = FontWeight.Bold)
-        Text("Check these characters match the laptop's screen. If they don't, stop: something else answered.", fontSize = 13.sp, color = Muted)
+        Text(t("Found %s").format(p.url.removePrefix("https://")), fontWeight = FontWeight.Bold)
+        Text(t("Check that these letters are the same on the computer's screen. If they differ, stop: something else answered."), fontSize = 13.sp, color = Muted)
         Text(Api.fingerprintLines(p.fingerprint), fontFamily = FontFamily.Monospace, fontSize = 13.sp, color = Dark)
-        InputField(code, { code = it.filter { c -> c.isDigit() }.take(8); m.error = null }, label = { Text("8-digit code from the laptop") },
+        InputField(code, { code = it.filter { c -> c.isDigit() }.take(8); m.error = null }, label = { Text(t("8-digit code from the computer")) },
             singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), modifier = Modifier.fillMaxWidth())
         m.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GhostButton({ m.cancelPairing() }, enabled = !m.busy) { ButtonText("Back") }
+            GhostButton({ m.cancelPairing() }, enabled = !m.busy) { ButtonText(t("Back")) }
             PopButton({ m.pair(code) }, enabled = !m.busy && code.length == 8, modifier = Modifier.weight(1f)) {
-                ButtonText(if (m.busy) "Pairing and copying…" else "They match: pair")
+                ButtonText(if (m.busy) t("Pairing and copying…") else t("They match: pair"))
             }
         }
     }
@@ -205,8 +177,8 @@ fun FullAppScreen(m: AppModel) {
     }
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ m.closeFullApp() }) { ButtonText("Done") }
-            Text("All features", fontWeight = FontWeight.Bold, color = Dark)
+            TextButton({ m.closeFullApp() }) { ButtonText(t("Done")) }
+            Text(t("All features"), fontWeight = FontWeight.Bold, color = Dark)
         }
         AndroidView(modifier = Modifier.fillMaxSize().imePadding(), factory = { ctx ->
             val base = m.engineUrl

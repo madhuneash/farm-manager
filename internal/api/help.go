@@ -144,7 +144,7 @@ func (s *Server) beginHelp(ctx context.Context, f account.Farm, userID string, i
 	if err != nil {
 		return s.helpFail(err)
 	}
-	req := agent.HelpRequest{Question: h.Question, Language: helpLanguages[lang], Today: time.Now().Format("2006-01-02"), Country: f.Country, Region: f.Region, Subject: subject}
+	req := agent.HelpRequest{Question: h.Question, Language: helpLanguages[lang], Today: s.Farms.Today(f.ID), Country: f.Country, Region: f.Region, Subject: subject}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

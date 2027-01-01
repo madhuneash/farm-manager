@@ -197,7 +197,7 @@ func (s *Store) dropSeries(ctx context.Context, farmID, from string) (map[dropSu
 
 // EarlyWarnings lists what fell below its usual amount, the worst first, and what is being followed.
 func (s *Store) EarlyWarnings(ctx context.Context, farmID string) ([]Drop, []Watched, error) {
-	today := s.today()
+	today := s.today(farmID)
 	from := addDays(today, -(dropRecentDays + dropUsualDays))
 	series, items, err := s.dropSeries(ctx, farmID, from)
 	if err != nil {

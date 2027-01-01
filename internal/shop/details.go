@@ -183,7 +183,7 @@ func (s *Service) animalFacts(ctx context.Context, sh Shop, id string, add func(
 			born = "about " + born
 		}
 		add("Born", born)
-		add("Age", age(*a.DOB, s.Farms.Today()))
+		add("Age", age(*a.DOB, s.Farms.Today(sh.FarmID)))
 	}
 	parent := func(p *string, fallback string) string {
 		if p == nil {
@@ -231,7 +231,7 @@ func (s *Service) batchFacts(ctx context.Context, sh Shop, id string, add func(s
 	if b.BornOn != nil {
 		born = *b.BornOn
 	}
-	add("Age", age(born, s.Farms.Today()))
+	add("Age", age(born, s.Farms.Today(sh.FarmID)))
 	if !strings.HasPrefix(sp.Category, "fish") {
 		parents := strings.Trim(b.DamTags+", "+b.SireTag, ", ")
 		if b.ParentBatchTag != "" {

@@ -1,7 +1,7 @@
 // Farm setup: species (with overrides), team and roles, farm settings, activity log.
 
 import { api } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, empty, label, confirmBox } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, empty, label, confirmBox, setZone } from "../ui.js";
 import { state, farmPath, isManager, isOwner, refreshFarmData, loadMe } from "../state.js";
 import { go, rerender } from "../app.js";
 import { speciesPicker } from "./auth.js";
@@ -116,14 +116,18 @@ async function settings(el) {
   const currency = h("select", { name: "currency", disabled: !isOwner() }, meta.currencies.map((c) => h("option", { value: c, selected: c === f.currency }, c)));
   const unitsSel = h("select", { name: "units", disabled: !isOwner() }, h("option", { value: "metric" }, "Metric"), h("option", { value: "imperial" }, "Imperial"));
   unitsSel.value = f.units;
+  const zones = [...new Set([f.timezone, ...(Intl.supportedValuesOf?.("timeZone") || [])].filter(Boolean))].sort();
+  const zone = h("select", { name: "timezone", disabled: !isOwner() }, h("option", { value: "" }, "The country's usual time"), zones.map((z) => h("option", { value: z, selected: z === f.timezone }, z.replace(/_/g, " "))));
   country.addEventListener("change", () => {
     const c = meta.countries.find((x) => x.code === country.value);
-    if (c) { currency.value = c.currency; unitsSel.value = c.units; }
+    if (c) { currency.value = c.currency; unitsSel.value = c.units; zone.value = ""; }
   });
   const form = h("form", { class: "form" },
     field("name", "Farm name", { value: f.name, required: true }),
     h("label", null, "Country", country),
     h("div", { class: "two" }, h("label", null, "Currency", currency), h("label", null, "Units", unitsSel)),
+    h("label", null, "Time zone", zone),
+    h("p", { class: "hint" }, "The farm's own clock decides what counts as today, wherever this computer is."),
     h("p", { class: "hint" }, "Changing currency doesn't convert old entries: reports show only entries in the current currency."),
     err,
     isOwner() ? h("div", { class: "row" }, h("span", { class: "spacer" }), h("button", { class: "btn primary" }, "Save settings")) : h("p", { class: "faint" }, "Only the owner can change settings."));
@@ -131,7 +135,8 @@ async function settings(el) {
     e.preventDefault();
     try {
       const d = formData(form);
-      state.farm = await busy(form.querySelector("button.primary"), () => api.put(farmPath(""), { name: d.name, country: d.country, region: f.region, currency: d.currency, units: d.units, language: f.language }));
+      state.farm = await busy(form.querySelector("button.primary"), () => api.put(farmPath(""), { name: d.name, country: d.country, region: f.region, currency: d.currency, units: d.units, language: f.language, timezone: d.timezone }));
+      setZone(state.farm.timezone);
       await loadMe();
       toast("⚙️ Settings saved"); rerender();
     } catch (ex) { err.textContent = ex.message; }

@@ -1,10 +1,12 @@
 // Farm Manager web app: boot, router and the app shell (side nav, search, quick-add button).
 
-import { api, ApiError, flushOutbox, outboxCount } from "./api.js";
-import { h, clear, toast, modal, tools, strip, formTouched, confirmLeave, closeModals } from "./ui.js";
+import { api, ApiError, flushOutbox, outboxCount, onQuestion } from "./api.js";
+import { h, clear, toast, modal, confirmBox, tools, strip, formTouched, confirmLeave, closeModals, fold } from "./ui.js";
 import { initScene, cycleTheme, getThemeChoice, getLook, applyLook } from "./scene.js";
 import { initSwipe } from "./swipe.js";
 import { state, loadMeta, loadMe, openFarm, savedFarmId, farmPath, isManager, isOwner, enabledSpecies, species } from "./state.js";
+
+onQuestion((text) => confirmBox("Please check", text, "Yes, save it", "No, change it"));
 
 // Pages load when they're first opened. [page] gives a function that loads its file and calls one of its functions.
 const files = new Map();
@@ -206,6 +208,7 @@ async function render(asked = false) {
   if (MONEY_PAGES.includes(route) && !isManager()) { go("dashboard"); return; }
   try {
     await openPage(route, main, args, () => ticket === rendering);
+    if (ticket === rendering) fold(main);
     // A page with its own add button doesn't need the floating one beside it.
     const own = [...main.querySelectorAll(".page-head .btn.primary")].some((b) => b.textContent.startsWith("＋"));
     if (ticket === rendering) document.querySelector(".fab")?.toggleAttribute("hidden", own);

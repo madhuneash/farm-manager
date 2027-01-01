@@ -592,6 +592,10 @@ func describe(e Irrigation, d weather.Day, in Input, eff float64) Irrigation {
 			e.How = fmt.Sprintf("about %s litres, a layer of roughly %.0f cm over the plot: let it flow until that much has gone in (it soaks in as it spreads), then close the channel.", litres, e.DepthCM)
 		}
 	case "manual":
+		if e.Litres > 300*canLitres { // nobody carries that: say how long a pump runs
+			e.How = fmt.Sprintf("about %s litres, at the base of the plants. That is too much to carry: a pump giving 10,000 litres an hour runs for %s.", litres, duration(int(math.Max(1, math.Round(e.Litres/10000*60)))))
+			break
+		}
 		e.Cans = int(math.Max(1, math.Round(e.Litres/canLitres)))
 		e.How = fmt.Sprintf("about %s litres (%s cans of 10 L), at the base of the plants.", litres, thousands(float64(e.Cans)))
 	default:

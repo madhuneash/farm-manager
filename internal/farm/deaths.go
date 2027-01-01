@@ -80,7 +80,7 @@ func (s *Store) Deaths(ctx context.Context, farmID, species string, days int) (D
 	if days <= 0 {
 		days = 365
 	}
-	today := s.today()
+	today := s.today(farmID)
 	from := addDays(today, -days+1)
 	rep := DeathReport{Days: days, Patterns: []Insight{}, Flocks: []FlockDeaths{}, Months: []Slice{}}
 	rows, err := s.DB.QueryContext(ctx, `SELECT e.subject_type, e.subject_id, e.date, CASE e.subject_type WHEN 'batch' THEN CAST(COALESCE(json_extract(e.data,'$.count'),1) AS INTEGER) ELSE 1 END,

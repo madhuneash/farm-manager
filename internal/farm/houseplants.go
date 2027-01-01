@@ -162,7 +162,7 @@ func scanHousePlant(sc interface{ Scan(...any) error }) (HousePlant, error) {
 	return h, nil
 }
 
-func (s *Store) validateHousePlant(h *HousePlant) error {
+func (s *Store) validateHousePlant(farmID string, h *HousePlant) error {
 	h.CustomName, h.Nickname, h.Room = strings.TrimSpace(h.CustomName), strings.TrimSpace(h.Nickname), strings.TrimSpace(h.Room)
 	if h.PlantID != "" {
 		if _, ok := catalog.GetHousePlant(h.PlantID); !ok {
@@ -212,7 +212,7 @@ func (s *Store) validateHousePlant(h *HousePlant) error {
 		if _, err := ParseDate(*h.AcquiredOn); err != nil {
 			return err
 		}
-		if *h.AcquiredOn > s.today() {
+		if *h.AcquiredOn > s.today(farmID) {
 			return Invalid("the date can't be in the future")
 		}
 	}
@@ -220,7 +220,7 @@ func (s *Store) validateHousePlant(h *HousePlant) error {
 		if _, err := ParseDate(*h.PlantedOn); err != nil {
 			return err
 		}
-		if *h.PlantedOn > s.today() {
+		if *h.PlantedOn > s.today(farmID) {
 			return Invalid("the date can't be in the future")
 		}
 	}
@@ -237,7 +237,7 @@ func careJSON(c *catalog.HousePlant) string {
 
 // CreateHousePlant adds a plant.
 func (s *Store) CreateHousePlant(ctx context.Context, farmID, userID string, h HousePlant) (HousePlant, error) {
-	if err := s.validateHousePlant(&h); err != nil {
+	if err := s.validateHousePlant(farmID, &h); err != nil {
 		return h, err
 	}
 	var err error
@@ -275,7 +275,7 @@ func (s *Store) UpdateHousePlant(ctx context.Context, farmID, userID, id string,
 	if h.Growth, err = keepStage(h.Growth, cur.Growth, true); err != nil {
 		return h, err
 	}
-	if err := s.validateHousePlant(&h); err != nil {
+	if err := s.validateHousePlant(farmID, &h); err != nil {
 		return h, err
 	}
 	if _, err := s.DB.ExecContext(ctx, `UPDATE houseplants SET plant_id=?, custom_name=?, care=?, nickname=?, room=?, light=?, pot_cm=?, purpose=?, feed=?, acquired_on=?, status=?, notes=?, planted_on=?, growth=?
@@ -344,7 +344,7 @@ func (s *Store) homeSeason(ctx context.Context, farmID string) (*float64, bool, 
 func (s *Store) schedule(ctx context.Context, farmID string, plants []*HousePlant) error {
 	for _, h := range plants {
 		if h.PlantedOn != nil {
-			if d := daysBetween(*h.PlantedOn, s.today()); d >= 0 {
+			if d := daysBetween(*h.PlantedOn, s.today(farmID)); d >= 0 {
 				h.AgeDays, h.ByAge = &d, plantGrowth(d)
 			}
 		}
@@ -382,7 +382,7 @@ func (s *Store) schedule(ctx context.Context, farmID string, plants []*HousePlan
 		if !ok || h.Status != "active" || g.WaterDays[0] == 0 {
 			continue
 		}
-		in := plantcare.Input{Plant: g, Today: s.today(), Latitude: lat, Southern: southern, Light: h.Light, PotCm: h.PotCm,
+		in := plantcare.Input{Plant: g, Today: s.today(farmID), Latitude: lat, Southern: southern, Light: h.Light, PotCm: h.PotCm,
 			LastWatered: last[h.ID]["water"], LastFed: last[h.ID]["feed"], LastRepotted: last[h.ID]["repot"], OrganicFeed: h.Feed == "organic"}
 		if h.AcquiredOn != nil {
 			in.AcquiredOn = *h.AcquiredOn
@@ -444,12 +444,12 @@ func (s *Store) AddHousePlantLog(ctx context.Context, farmID, userID, currency s
 		return l, Invalid("unknown care type %q", l.Type)
 	}
 	if l.Date == "" {
-		l.Date = s.today()
+		l.Date = s.today(farmID)
 	}
 	if _, err := ParseDate(l.Date); err != nil {
 		return l, err
 	}
-	if l.Date > s.today() {
+	if l.Date > s.today(farmID) {
 		return l, Invalid("the date can't be in the future")
 	}
 	h, err := s.GetHousePlant(ctx, farmID, l.HousePlantID)
@@ -648,7 +648,7 @@ func (s *Store) validateProp(ctx context.Context, farmID string, p *Propagation)
 		return Invalid("sold and kept add up to more than have rooted")
 	}
 	if p.StartedOn == "" {
-		p.StartedOn = s.today()
+		p.StartedOn = s.today(farmID)
 	}
 	if _, err := ParseDate(p.StartedOn); err != nil {
 		return err
@@ -724,12 +724,12 @@ func (s *Store) SellPropagation(ctx context.Context, farmID, userID, currency, i
 		return p, Invalid("price can't be negative")
 	}
 	if date == "" {
-		date = s.today()
+		date = s.today(farmID)
 	}
 	if _, err := ParseDate(date); err != nil {
 		return p, err
 	}
-	if date > s.today() {
+	if date > s.today(farmID) {
 		return p, Invalid("the date can't be in the future")
 	}
 	err = s.withTx(ctx, func(tx *sql.Tx) error {
@@ -905,7 +905,7 @@ func (s *Store) FailStalePlantIDs(ctx context.Context) error {
 
 // houseplantReminders adds watering, feeding and repotting tasks.
 func (s *Store) houseplantReminders(ctx context.Context, farmID string, add func(Reminder)) error {
-	today := s.today()
+	today := s.today(farmID)
 	plants, err := s.ListHousePlants(ctx, farmID)
 	if err != nil {
 		return err
@@ -937,7 +937,7 @@ func (s *Store) houseplantReminders(ctx context.Context, farmID string, add func
 		return err
 	}
 	for _, p := range props {
-		if p.Stage != "closed" && p.Stage != "ready" && p.ReadyAround != "" && p.ReadyAround <= s.today() && p.Available > 0 {
+		if p.Stage != "closed" && p.Stage != "ready" && p.ReadyAround != "" && p.ReadyAround <= s.today(farmID) && p.Available > 0 {
 			add(Reminder{Kind: "prop_ready", Level: "info", Date: p.ReadyAround, Title: fmt.Sprintf("%s: %d %s may be ready to pot up or sell", p.Code, p.Available, p.Name), SubjectType: "propagation", SubjectID: p.ID, SubjectTag: p.Code})
 		}
 	}

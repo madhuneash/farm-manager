@@ -82,8 +82,9 @@ Use one of a cloud key, a local model or an agent URL, not more than one.
 
 **Ask your farm** answers questions from the farm's own records, such as "how much feed is left?", in the language you ask in.
 It uses the same read-only tools as [the assistant connection](ASSISTANT.md), as the person who is signed in, so a worker's
-questions never bring up money. The one thing it can do is add reminders, up to three for one question, and the app shows each
-from what was saved. The conversation isn't stored.
+questions never bring up money. The one thing it can change is to add reminders, up to three for one question, and the app shows each
+from what was saved. Tell it something you did ("Lakshmi gave 8 litres this morning") and it fills in the entry; a button
+opens it for you to check and save. It never saves an entry itself. The conversation isn't stored.
 
 It is answered by your cloud key, or by the bare model in `FARM_SHOP_CHAT_URL`. An agent set as the local model isn't used,
 because it has tools and memories of its own. A phone without a key asks the paired laptop. One question can take several

@@ -85,9 +85,12 @@ func (s *Store) insertMoney(ctx context.Context, tx *sql.Tx, farmID, userID stri
 		return m, Invalid("amount must be more than zero")
 	}
 	if m.Date == "" {
-		m.Date = s.today()
+		m.Date = s.today(farmID)
 	}
 	if _, err := ParseDate(m.Date); err != nil {
+		return m, err
+	}
+	if err := s.checkAmount(ctx, tx, farmID, m); err != nil {
 		return m, err
 	}
 	if m.LinkType == "" {
@@ -462,7 +465,7 @@ type MonthMoney struct {
 // Profit builds the profit report for [from, to].
 func (s *Store) Profit(ctx context.Context, farmID, currency, from, to string) (*ProfitReport, error) {
 	if to == "" {
-		to = s.today()
+		to = s.today(farmID)
 	}
 	if from == "" {
 		from = to[:4] + "-01-01"
@@ -487,7 +490,7 @@ func (s *Store) Profit(ctx context.Context, farmID, currency, from, to string) (
 		return rows[sp]
 	}
 	months := map[string]*MonthMoney{}
-	sixMonthsAgo := addDays(s.today(), -182)
+	sixMonthsAgo := addDays(s.today(farmID), -182)
 	var recentNet int64
 	firstDate := ""
 	for _, m := range all {
@@ -585,7 +588,7 @@ func (s *Store) Profit(ctx context.Context, farmID, currency, from, to string) (
 
 	// Payback: how long until income covers what was invested, at the recent monthly rate.
 	if firstDate != "" {
-		span := daysBetween(firstDate, s.today())
+		span := daysBetween(firstDate, s.today(farmID))
 		monthsSpan := float64(span) / 30.4
 		if monthsSpan > 6 {
 			monthsSpan = 6
@@ -667,7 +670,8 @@ func (s *Store) production(ctx context.Context, farmID, from, to string) (map[st
 		return nil, err
 	}
 	// Crop harvests, in kg, for cost per kg of each crop.
-	crows, err := s.DB.QueryContext(ctx, `SELECT COALESCE(c.crop_id,p.crop_id), COALESCE(c.crop_name,p.crop_name), COALESCE(json_extract(l.data,'$.qty_kg'),0) FROM plot_logs l JOIN plots p ON p.id=l.plot_id
+	crows, err := s.DB.QueryContext(ctx, `SELECT COALESCE(c.crop_id,p.crop_id), COALESCE(c.crop_name,p.crop_name), COALESCE(json_extract(l.data,'$.qty_kg'),0),
+		COALESCE(json_extract(l.data,'$.unit'),''), COALESCE(json_extract(l.data,'$.qty'),0) FROM plot_logs l JOIN plots p ON p.id=l.plot_id
 		LEFT JOIN plot_crops c ON c.id=json_extract(l.data,'$.plot_crop_id')
 		WHERE l.farm_id=? AND l.type='harvest' AND l.voided_at IS NULL AND l.date>=? AND l.date<=?`, farmID, from, to)
 	if err != nil {
@@ -675,14 +679,18 @@ func (s *Store) production(ctx context.Context, farmID, from, to string) (map[st
 	}
 	defer crows.Close()
 	for crows.Next() {
-		var crop, name string
-		var qty float64
-		if err := crows.Scan(&crop, &name, &qty); err != nil {
+		var crop, name, unit string
+		var qty, n float64
+		if err := crows.Scan(&crop, &name, &qty, &unit, &n); err != nil {
 			return nil, err
 		}
 		k := CropKey(crop, name)
 		if out[k] == nil {
 			out[k] = map[string]float64{}
+		}
+		if qty == 0 && unit != "" { // counted, and nobody knows the weight: nuts, bunches
+			out[k][strings.ToLower(unit)] += n
+			continue
 		}
 		out[k]["kg"] += qty
 	}

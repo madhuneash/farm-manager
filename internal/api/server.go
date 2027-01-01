@@ -3,8 +3,6 @@ package api
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -264,6 +262,7 @@ func (s *Server) Handler() http.Handler {
 	f("GET /api/farms/{farm}/say/options", "worker", s.sayOptions)
 	f("POST /api/farms/{farm}/say", "worker", s.say)
 	f("POST /api/farms/{farm}/say/save", "worker", s.saveSaid)
+	f("POST /api/farms/{farm}/join", "owner", s.joinFarm)
 	f("GET /api/farms/{farm}/qr", "worker", s.qr)
 	f("GET /api/farms/{farm}/audit", "owner", s.audit)
 	f("GET /api/farms/{farm}/land", "worker", s.getLand)
@@ -334,7 +333,7 @@ func (s *Server) Handler() http.Handler {
 	if s.Static != nil {
 		mux.Handle("/", s.static())
 	}
-	return s.secure(s.logRequests(mux))
+	return s.secure(s.logRequests(squeeze(mux)))
 }
 
 // ---------- Middleware ----------
@@ -355,7 +354,13 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	writeJSON(w, 200, map[string]any{"user": nil, "farms": []any{}})
+	// The very first visit opens on "Create account".
+	var users int
+	if err := s.Accounts.DB.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM users`).Scan(&users); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"user": nil, "farms": []any{}, "first": users == 0})
 }
 
 func (s *Server) auth(h func(http.ResponseWriter, *http.Request, account.User)) http.Handler {
@@ -383,9 +388,13 @@ func (s *Server) inFarm(minRole string, h farmHandler) func(http.ResponseWriter,
 			s.fail(w, r, err)
 			return
 		}
+		s.Farms.SetZone(f.ID, f.Timezone, f.Country)
 		if roleRank[f.Role] < roleRank[minRole] {
 			writeErr(w, http.StatusForbidden, "your role ("+f.Role+") can't do this")
 			return
+		}
+		if r.Method != http.MethodGet {
+			r = r.WithContext(farm.WithQuestions(r.Context(), strings.Split(r.Header.Get("X-Sure"), ",")))
 		}
 		h(w, r, u, f)
 	}
@@ -449,7 +458,11 @@ func writeErr(w http.ResponseWriter, status int, msg string) {
 }
 
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	var unsure *farm.Unsure
 	switch {
+	case errors.As(err, &unsure):
+		// Nothing is saved yet: the app asks, and sends the request again with the code when the answer is yes.
+		writeJSON(w, http.StatusConflict, map[string]string{"error": unsure.Question, "code": "ask", "sure": unsure.Code})
 	case errors.Is(err, farm.ErrInvalid):
 		msg := strings.TrimPrefix(err.Error(), farm.ErrInvalid.Error()+": ")
 		writeErr(w, http.StatusBadRequest, msg)
@@ -519,27 +532,4 @@ func (l *rateLimiter) allow(key string) bool {
 		l.hits = map[string][]time.Time{}
 	}
 	return true
-}
-
-// static serves the web app, falling back to index.html for app routes.
-func (s *Server) static() http.Handler {
-	files := http.FileServer(http.FS(s.Static))
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		p := strings.TrimPrefix(r.URL.Path, "/")
-		if p == "" {
-			p = "index.html"
-		}
-		if _, err := fs.Stat(s.Static, p); err != nil {
-			r.URL.Path = "/"
-			p = "index.html"
-		}
-		// Always revalidate so a new release never mixes with old modules;
-		// the content-hash ETag makes unchanged files a cheap 304.
-		w.Header().Set("Cache-Control", "no-cache")
-		if b, err := fs.ReadFile(s.Static, p); err == nil {
-			sum := sha256.Sum256(b)
-			w.Header().Set("ETag", `"`+hex.EncodeToString(sum[:8])+`"`)
-		}
-		files.ServeHTTP(w, r)
-	})
 }

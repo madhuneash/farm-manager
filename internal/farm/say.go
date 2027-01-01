@@ -3,6 +3,7 @@ package farm
 import (
 	"context"
 	"math"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,6 +37,8 @@ type Said struct {
 	Needs       []string   `json:"needs"` // kind | qty | amount | subject | item | product | title
 	Subjects    []SaidPick `json:"subjects"`
 	Items       []SaidPick `json:"items"`
+	More        []Said     `json:"more,omitempty"` // the other things the same sentence said
+	Left        string     `json:"left,omitempty"` // words that could not be made into an entry
 }
 
 // SaidPick is one animal, flock, crop or feed it could be.
@@ -344,8 +347,114 @@ func namedIn(name string, toks []string) int {
 	return 0
 }
 
-// Understand turns a spoken or typed sentence into a draft entry. Nothing is saved.
+// Understand turns a spoken or typed sentence into draft entries: the first, with any others in More. Nothing is saved.
 func (s *Store) Understand(ctx context.Context, farmID, text string) (Said, error) {
+	whole, err := s.understandOne(ctx, farmID, text)
+	if err != nil || whole.Kind == "reminder" || whole.Kind == "note" {
+		return whole, err
+	}
+	pieces := saidPieces(whole.Text, func(piece string) bool { // "watered the tomatoes" needs no number
+		d, err := s.understandOne(ctx, farmID, piece)
+		if err != nil || d.Kind == "" || d.Kind == "note" || d.Kind == "reminder" {
+			return false
+		}
+		for _, n := range d.Needs {
+			if n != "subject" {
+				return false
+			}
+		}
+		return true
+	})
+	if len(pieces) < 2 {
+		return whole, nil
+	}
+	today := s.today(farmID)
+	var got []Said
+	var left []string
+	for _, piece := range pieces {
+		d, err := s.understandOne(ctx, farmID, piece)
+		if err != nil {
+			return whole, err
+		}
+		if d.Kind == "" {
+			left = append(left, piece)
+			continue
+		}
+		if d.Date == today {
+			d.Date = whole.Date // "… yesterday" is said once
+		}
+		if d.SubjectID == "" && len(got) > 0 && len(d.Needs) > 0 { // "2 hens died and 1 was sold"
+			if first := got[0]; first.SubjectID != "" {
+				for _, x := range d.Subjects {
+					if x.Type == first.SubjectType && x.ID == first.SubjectID && x.CropID == first.CropID {
+						d.SubjectType, d.SubjectID, d.SubjectName, d.CropID = first.SubjectType, first.SubjectID, first.SubjectName, first.CropID
+						keep := []string{}
+						for _, n := range d.Needs {
+							if n != "subject" {
+								keep = append(keep, n)
+							}
+						}
+						d.Needs = keep
+						break
+					}
+				}
+			}
+		}
+		got = append(got, d)
+	}
+	if len(got) == 0 {
+		return whole, nil
+	}
+	out := got[0]
+	out.More, out.Left = got[1:], strings.Join(left, "; ")
+	return out, nil
+}
+
+// saidJoin are the words and marks between two things said in one breath. A comma inside 1,500 isn't one.
+var saidJoin = regexp.MustCompile(`(?i)\s+(?:and then|and also|and|then|also|plus|மற்றும்|அப்புறம்|பிறகு|और फिर|और|फिर|तथा)\s+|[;\n]+|,(?:\s+|$)|\.\s+`)
+
+// saidPieces cuts a sentence where it goes on to another thing. Every piece has its own number or is complete
+// without one, as "bought medicine and feed for 500" is one thing.
+func saidPieces(text string, complete func(string) bool) []string {
+	var out []string
+	carry := ""
+	at := 0
+	add := func(piece, join string) {
+		piece = strings.TrimSpace(piece)
+		if piece == "" {
+			return
+		}
+		toks := saidTokens(piece)
+		nums := saidNumbers(toks)
+		onlyMoney := len(nums) > 0
+		rest := len(toks)
+		for _, n := range nums {
+			onlyMoney = onlyMoney && n.unit == "money"
+			rest -= n.to - n.from
+		}
+		switch {
+		case len(nums) == 0 && complete(carry+piece):
+			out = append(out, carry+piece)
+			carry = ""
+		case len(out) > 0 && carry == "" && (len(nums) == 0 || onlyMoney && rest <= 2): // "…, 60 rupees"
+			out[len(out)-1] += join + piece
+		case len(nums) == 0:
+			carry += piece + " "
+		default:
+			out = append(out, carry+piece)
+			carry = ""
+		}
+	}
+	join := ""
+	for _, m := range saidJoin.FindAllStringIndex(text, -1) {
+		add(text[at:m[0]], join)
+		join, at = text[m[0]:m[1]], m[1]
+	}
+	add(text[at:], join)
+	return out
+}
+
+func (s *Store) understandOne(ctx context.Context, farmID, text string) (Said, error) {
 	text = strings.TrimSpace(text)
 	d := Said{Text: text, Needs: []string{}, Subjects: []SaidPick{}, Items: []SaidPick{}}
 	if text == "" {
@@ -480,7 +589,7 @@ func (s *Store) Understand(ctx context.Context, farmID, text string) (Said, erro
 	}
 	about, _ := GetSaidKind(d.Kind)
 
-	today := s.today()
+	today := s.today(farmID)
 	d.Date = today
 	low := " " + strings.Join(toks, " ")
 	for _, x := range saidDays {
@@ -765,7 +874,7 @@ func reminderTitle(text string) string {
 
 // SaveSaid saves a draft the farmer looked at, through the same rules as the forms.
 func (s *Store) SaveSaid(ctx context.Context, farmID, userID, currency string, d Said) error {
-	if err := s.checkSaidDay(&d); err != nil {
+	if err := s.checkSaidDay(farmID, &d); err != nil {
 		return err
 	}
 	who := func() error {

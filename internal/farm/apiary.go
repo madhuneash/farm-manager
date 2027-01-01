@@ -98,7 +98,7 @@ func optDate(v *string, what, today string) (*string, error) {
 	return &d, nil
 }
 
-func (s *Store) validateHive(h *Hive) error {
+func (s *Store) validateHive(farmID string, h *Hive) error {
 	h.Name, h.Site, h.Notes = strings.TrimSpace(h.Name), strings.TrimSpace(h.Site), strings.TrimSpace(h.Notes)
 	h.QueenMark, h.ColonySource, h.QueenSource = strings.TrimSpace(h.QueenMark), strings.TrimSpace(h.ColonySource), strings.TrimSpace(h.QueenSource)
 	if h.Bee == "" {
@@ -124,7 +124,7 @@ func (s *Store) validateHive(h *Hive) error {
 	if len(h.Name) > 60 || len(h.Site) > 80 || len(h.Notes) > 1000 || len(h.QueenMark) > 30 || len(h.ColonySource) > 40 || len(h.QueenSource) > 40 {
 		return Invalid("a field is too long")
 	}
-	today := s.today()
+	today := s.today(farmID)
 	var err error
 	if h.ColonyStartedOn, err = optDate(h.ColonyStartedOn, "colony start", today); err != nil {
 		return err
@@ -137,7 +137,7 @@ func (s *Store) validateHive(h *Hive) error {
 
 // CreateHive adds a beehive, numbered HIV-01, HIV-02 ...
 func (s *Store) CreateHive(ctx context.Context, farmID, userID string, h Hive) (Hive, error) {
-	if err := s.validateHive(&h); err != nil {
+	if err := s.validateHive(farmID, &h); err != nil {
 		return h, err
 	}
 	if h.ParentID != nil && *h.ParentID != "" {
@@ -178,7 +178,7 @@ func (s *Store) UpdateHive(ctx context.Context, farmID, userID, id string, h Hiv
 	if err != nil {
 		return h, err
 	}
-	if err := s.validateHive(&h); err != nil {
+	if err := s.validateHive(farmID, &h); err != nil {
 		return h, err
 	}
 	err = s.withTx(ctx, func(tx *sql.Tx) error {
@@ -290,7 +290,7 @@ func (s *Store) fillHives(ctx context.Context, farmID string, hs []*Hive) error 
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	today := s.today()
+	today := s.today(farmID)
 	for _, h := range hs {
 		h.HoneyKgTotal = round1(h.HoneyKgTotal)
 		h.WaxKgTotal = round1(h.WaxKgTotal)
@@ -378,12 +378,12 @@ func (s *Store) AddHiveLog(ctx context.Context, farmID, userID, currency string,
 		return l, Invalid("unknown hive entry %q", l.Type) // splits go through SplitHive
 	}
 	if l.Date == "" {
-		l.Date = s.today()
+		l.Date = s.today(farmID)
 	}
 	if _, err := ParseDate(l.Date); err != nil {
 		return l, err
 	}
-	if l.Date > s.today() {
+	if l.Date > s.today(farmID) {
 		return l, Invalid("the date can't be in the future")
 	}
 	h, err := s.GetHive(ctx, farmID, l.HiveID)
@@ -422,7 +422,7 @@ func (s *Store) AddHiveLog(ctx context.Context, farmID, userID, currency string,
 		if born == "" {
 			born = l.Date
 		}
-		if _, err := ParseDate(born); err != nil || born > s.today() {
+		if _, err := ParseDate(born); err != nil || born > s.today(farmID) {
 			return l, Invalid("the queen's date must be a past date")
 		}
 		args = []any{born, textField(l.Data, "source"), textField(l.Data, "mark"), h.ID}
@@ -508,9 +508,9 @@ func (s *Store) SplitHive(ctx context.Context, farmID, userID, parentID string, 
 		return child, Invalid("%s isn't a living colony", parent.Code)
 	}
 	if date == "" {
-		date = s.today()
+		date = s.today(farmID)
 	}
-	if _, err := ParseDate(date); err != nil || date > s.today() {
+	if _, err := ParseDate(date); err != nil || date > s.today(farmID) {
 		return child, Invalid("the split date must be a past date")
 	}
 	if child.Bee == "" {
@@ -529,7 +529,7 @@ func (s *Store) SplitHive(ctx context.Context, farmID, userID, parentID string, 
 	if child.QueenBornOn == nil && child.QueenSource == "" {
 		child.Status = "queenless" // no queen yet: the bees raise one from eggs, or one is given
 	}
-	if err := s.validateHive(&child); err != nil {
+	if err := s.validateHive(farmID, &child); err != nil {
 		return child, err
 	}
 	child.ID = NewID()
@@ -714,7 +714,7 @@ func (s *Store) apiaryReminders(ctx context.Context, farmID string, add func(Rem
 	if err != nil {
 		return err
 	}
-	today := s.today()
+	today := s.today(farmID)
 	for _, h := range hs {
 		if !h.Kept {
 			continue

@@ -269,8 +269,9 @@ fun MainScreen(m: AppModel) {
     }
     if (bell) NoticeSheet(m) { bell = false }
     LaunchedEffect(m.page) { Ui.sheet = null } // a form belongs to its page
-    Ui.sheet?.let { form -> form { Ui.sheet = null } }
-    if (Ui.quickAdd) quickContext(m)?.let { c -> QuickAdd(m, c) { Ui.quickAdd = false } } ?: run { Ui.quickAdd = false }
+    val forms = rememberCoroutineScope()
+    Ui.sheet?.let { form -> form { Closing.close(m, forms) { if (Ui.sheet === form) Ui.sheet = null } } }
+    if (Ui.quickAdd) quickContext(m)?.let { c -> QuickAdd(m, c, Ui.quickStart) { Closing.close(m, forms) { Ui.quickAdd = false; Ui.quickStart = null } } } ?: run { Ui.quickAdd = false; Ui.quickStart = null }
 }
 
 /** The main tabs side by side. They change only by tapping one below: a swipe stays inside the open one (SideSwipe.kt). */
@@ -313,7 +314,7 @@ fun quickContext(m: AppModel): QuickContext? = when (val p = m.page) {
         Tab.Crops -> when (m.cropsView) { "plots" -> QuickContext(crops = true); "plants" -> QuickContext(plants = true); else -> QuickContext(storeGroup = m.cropsView) }
         Tab.Planning -> QuickContext(planning = true)
         Tab.Shop -> if (canSetUp(m) && m.shop.data != null && m.shop.view == "products") QuickContext(shop = true) else null
-        Tab.Animals -> if (m.species == "bees") QuickContext(bees = true) else if (m.past) null else QuickContext(species = m.species)
+        Tab.Animals -> if (m.species == "bees") QuickContext(bees = true) else if (m.past) null else QuickContext(species = m.species, animals = true)
         Tab.Today -> QuickContext()
         Tab.Feed -> if (m.feedView == "fodder") QuickContext(storeGroup = "fodder") else QuickContext(feed = true)
     }
@@ -503,12 +504,19 @@ fun taskPage(r: JSONObject): Page? {
 fun TodayScreen(m: AppModel) {
     val d = m.dashboard ?: return Loading()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 90.dp)) {
+        item { FirstSteps(m, farmAnimals(m) > 0, m.plots.list { getJSONObject(it) }.isNotEmpty() || m.plants?.optJSONArray("plants").list { getJSONObject(it) }.isNotEmpty()) }
         item { TasksPanel(m) }
         item { SayPanel(m) }
         item { FarmPanel(m, d) }
         d.optJSONObject("money")?.optJSONObject("totals")?.let { tot -> item { MoneyPanel(m, tot) } }
         item { Panel(t("Shortcuts")) { ToolGrid(shortcuts(m)) } }
     }
+}
+
+/** Animals, birds, fish and hives on the farm. */
+internal fun farmAnimals(m: AppModel): Int {
+    val c = m.dashboard?.optJSONObject("counts")
+    return (c?.keys()?.asSequence()?.sumOf { c.getJSONObject(it).optInt("total") } ?: 0) + (m.apiary?.optJSONObject("apiary")?.optInt("kept") ?: 0)
 }
 
 /** The farm in a few numbers, each leading to its tab. */
@@ -594,7 +602,7 @@ fun AnimalsScreen(m: AppModel) {
             BulkAction("↗", t("Share")) { keys -> shareText(ctx, m.farm?.name ?: "Farm", keys.map { labelOf(it) }) },
             if (canRemove) BulkAction("🗂️", t("Remove")) { keys -> removing = keys.map { k -> k.split("|", limit = 2).let { Gone(it[0], it[1], labelOf(k)) } } } else null,
         )
-        LazyColumn(Modifier.weight(1f).fillMaxHeight()) {
+        LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 90.dp)) {
             if (!rail) item {
                 Row(Modifier.fillMaxWidth().testTag("species").horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
                     val one = Modifier.width(textColumn(78.dp))
@@ -625,7 +633,7 @@ fun AnimalsScreen(m: AppModel) {
                 when {
                     m.query.isNotBlank() -> Empty(t("Nothing matches \"%s\".").format(m.query), "🔍")
                     m.past -> Empty(t("No animals have left the farm yet."), "🗂️")
-                    else -> Empty(t("No animals here yet."), sel?.let { speciesIcon(it) } ?: "🐾")
+                    else -> Empty(t("No animals here yet."), sel?.let { speciesIcon(it) } ?: "🐾", t("Add animals")) { Ui.start(null) }
                 }
             }
             items(animals, key = { "a" + it.s("id") }) { a ->
@@ -699,7 +707,7 @@ private fun RowName(tag: String, name: String) {
  */
 internal fun animalParts(past: Boolean, animals: List<JSONObject>, batches: List<JSONObject>, kind: Boolean): List<Part<JSONObject>> {
     val all = animals + batches
-    fun part(id: String, name: String, rows: List<JSONObject>) = Part(id, name, rows, if (past) rows.size else rows.sumOf { if (it.has("live_count")) it.optInt("live_count") else 1 })
+    fun part(id: String, name: String, rows: List<JSONObject>) = Part(id, name, rows, if (past) rows.size else rows.sumOf { if (it.s("stage") == "incubating") 0 else if (it.has("live_count")) it.optInt("live_count") else 1 })
     fun of(vararg s: String) = all.filter { it.s("status") in s }
     val whole = part("all", "All", all)
     if (past) return listOf(whole, part("sold", "Sold", of("sold")), part("dead", "Dead", of("died", "slaughtered")), part("gone", "Given or removed", of("given_away", "removed"))).filled()
@@ -767,7 +775,7 @@ private fun LazyListScope.plantsList(m: AppModel, ctx: android.content.Context) 
     item {
         Panel { PopButton({ m.open(Page.Identify) }, modifier = Modifier.fillMaxWidth()) { ButtonText("📷 " + t("Identify a plant from a photo"), "📷 " + t("Identify a plant")) } }
     }
-    if (plants.isEmpty()) item { Empty(t("No house plants yet. Identify one from a photo, or tap + to add it."), "🪴") }
+    if (plants.isEmpty()) item { Empty(t("No house plants yet. Identify one from a photo, or tap + to add it."), "🪴", if (canSetUp(m)) t("New house plant") else null) { Ui.start(Quick.NewPlant) } }
     if (m.idList.isNotEmpty()) item {
         // Open the Identify page on that request, so results are always one tap away.
         RecentIdsLink(m)
@@ -822,7 +830,7 @@ fun waterStatus(s: JSONObject?): String = when (s?.s("water_status").orEmpty()) 
 
 /** "27 Dec" from 2026-12-27. */
 fun shortDay(iso: String): String = runCatching {
-    java.time.LocalDate.parse(iso).format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))
+    java.time.LocalDate.parse(iso).format(java.time.format.DateTimeFormatter.ofPattern("d MMM", L.locale))
 }.getOrDefault(iso)
 
 @Composable
@@ -874,14 +882,14 @@ fun CropsScreen(m: AppModel) {
     val plots = m.plots.list { getJSONObject(it) }
     if (m.plots == null) return Loading()
     val ctx = LocalContext.current
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 90.dp)) {
         if (m.cropsView == "plants") { plantsList(m, ctx); return@LazyColumn }
         if (m.cropsView != "plots") { storesList(m, m.cropsView); return@LazyColumn }
         val parts = plotParts(plots).filled()
         val part = parts.shown("plots")
         item {
             LandCard(m)
-            if (plots.isEmpty()) Panel(t("Crop plots")) { Text(t("No plots yet. Set how much land you have, then add a plot for each crop."), color = Muted) }
+            if (plots.isEmpty()) Panel(t("Crop plots")) { Text(t("No plots yet. Set how much land you have, then add a plot for each crop."), color = Muted); if (canSetUp(m)) PopButton({ Ui.start(Quick.NewPlot) }, Modifier.padding(top = 10.dp)) { ButtonText("＋ " + t("Add a plot")) } }
             else {
                 SectionHead(t("Crop plots") + " (${plots.size})")
                 if (parts.useful()) PartTabs("plots", parts, part)

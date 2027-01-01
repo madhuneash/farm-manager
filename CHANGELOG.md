@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Set up in a minute:** language, farm name and animals are asked in the app itself, with no account needed on the phone. Home then shows
+  first steps.
+- **No edit is lost in a sync:** each box of a record is merged by itself. When both sides changed the same box, the newer stays and a notice says so.
+  Update the laptop and the phone together: until both have this version, they wait to sync.
+- **Each farm has its own time zone,** used for "today" everywhere, by the assistant too.
+- **Mistakes are caught:** impossible entries are refused with the reason, and unlikely ones ask "Is that right?". On the phone, a refused
+  entry keeps its form open.
+- **Say several things in one sentence,** and ask the farm to note something: it opens the filled-in entry for you to save.
+- **More to sell** also lists what animals, bees and house plants give.
+- **Faster with years of records:** Home, Money and long lists, and pages are sent compressed. Shop and order pages are never kept in the browser.
+- **Product photos are checked in under a minute** with a local AI model, which now sees the picture directly. How others show the product is added later.
+- **The shop's assistant** says when it has no figures for a food, and knows common products by their Tamil and Hindi names without an AI model.
 - **Post to Amazon and Instagram with one press,** from the web or the phone, once you connect your own account. Instagram shows the photo and
   words at once. Amazon first checks the product and asks for what it still needs. Nothing is posted until you press Post, and nothing is posted
   twice. When your shop has fewer than Amazon offers, Amazon's number is lowered by itself. Orders made on Amazon don't come in yet.

@@ -96,7 +96,7 @@ private fun DoseCard(m: AppModel, subject: String, tag: String, doses: List<JSON
     val (status, color) = doseLook(d)
     Panel {
         Column(Modifier.fillMaxWidth().clickable { open = !open }) {
-            Text(d.s("name"), fontWeight = FontWeight.Bold)
+            Text(t(d.s("name")), fontWeight = FontWeight.Bold)
             if (d.s("disease") != d.s("name")) Text(d.s("disease"), fontSize = 13.sp, color = Muted)
             Text(status + if (d.s("status") in setOf("overdue", "due", "soon", "upcoming") && d.s("dose").isNotEmpty()) " · " + t(d.s("dose")) else "", fontSize = 14.sp, color = color)
             val given = d.optJSONArray("given").list { getString(it) }
@@ -115,7 +115,7 @@ private fun DoseCard(m: AppModel, subject: String, tag: String, doses: List<JSON
 @Composable
 internal fun GiveSheet(m: AppModel, subject: String, tag: String, doses: List<JSONObject>, vaccine: String?, close: () -> Unit) {
     var id by remember { mutableStateOf(vaccine) }
-    var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    var date by remember { mutableStateOf(farmToday().toString()) }
     var notes by remember { mutableStateOf("") }
     FormSheet(
         onDismissRequest = close,
@@ -123,8 +123,8 @@ internal fun GiveSheet(m: AppModel, subject: String, tag: String, doses: List<JS
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (vaccine == null) ChipRow {
-                    doses.forEach { d -> PickChip(id == d.s("vaccine_id"), { id = d.s("vaccine_id") }, label = { ChipText(d.s("name")) }) }
-                } else Text(doses.first { it.s("vaccine_id") == vaccine }.s("name"), fontWeight = FontWeight.Bold)
+                    doses.forEach { d -> PickChip(id == d.s("vaccine_id"), { id = d.s("vaccine_id") }, label = { ChipText(t(d.s("name"))) }) }
+                } else Text(t(doses.first { it.s("vaccine_id") == vaccine }.s("name")), fontWeight = FontWeight.Bold)
                 DateField(t("Given on"), date, { date = it })
                 InputField(notes, { notes = it.take(300) }, label = { Text(t("Notes, such as the brand or batch number")) }, modifier = Modifier.fillMaxWidth(), picks = "vaccine_note")
             }
@@ -160,7 +160,7 @@ fun VaccinesScreen(m: AppModel, page: Page.Vaccines) {
                 due.take(40).forEach { (s, d) ->
                     val (status, color) = doseLook(d)
                     Column(Modifier.fillMaxWidth().clickable { m.open(if (s.s("subject_type") == "batch") Page.Batch(s.s("subject_id")) else Page.Animal(s.s("subject_id"))) }.padding(vertical = 6.dp)) {
-                        Text("${speciesIcon(s.s("species_id"))} ${callName(s)} · ${d.s("name")}", fontWeight = FontWeight.SemiBold)
+                        Text("${speciesIcon(s.s("species_id"))} ${callName(s)} · ${t(d.s("name"))}", fontWeight = FontWeight.SemiBold)
                         Text(status, fontSize = 13.sp, color = color)
                     }
                 }
@@ -180,7 +180,7 @@ fun VaccinesScreen(m: AppModel, page: Page.Vaccines) {
             Panel {
                 Row(Modifier.fillMaxWidth().correctable(m) { edit = v }, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text((page.species?.let { speciesIcon(it) } ?: v.optJSONArray("species").list { getString(it) }.joinToString("") { speciesIcon(it) }) + " " + v.s("name"), fontWeight = FontWeight.Bold)
+                        Text((page.species?.let { speciesIcon(it) } ?: v.optJSONArray("species").list { getString(it) }.joinToString("") { speciesIcon(it) }) + " " + t(v.s("name")), fontWeight = FontWeight.Bold)
                         if (v.s("disease") != v.s("name")) Text(v.s("disease"), fontSize = 13.sp, color = Muted)
                         Text(scheduleLine(v), fontSize = 13.sp)
                         val mark = if (v.s("own").isNotEmpty()) t(when {

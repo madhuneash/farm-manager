@@ -133,7 +133,7 @@ func (s *Service) SetShelf(ctx context.Context, farmID, userID, listingID string
 			return farm.Invalid("enter how many days it keeps, from 1 to 3650")
 		}
 		since := p.Since
-		if back := addDays(s.Farms.Today(), -days); goesOff(p.Kind) && back < since {
+		if back := addDays(s.Farms.Today(farmID), -days); goesOff(p.Kind) && back < since {
 			since = back
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE shop_pools SET shelf_days=?, since=? WHERE id=?`, days, since, p.ID); err != nil {
@@ -201,7 +201,7 @@ func (s *Service) TakeOut(ctx context.Context, farmID, userID, listingID string,
 			if qty > p.OnFarm {
 				return over(p, 1)
 			}
-			if err := move(qty, s.Farms.Today()); err != nil {
+			if err := move(qty, s.Farms.Today(farmID)); err != nil {
 				return err
 			}
 		}

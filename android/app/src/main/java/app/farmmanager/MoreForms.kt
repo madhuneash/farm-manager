@@ -116,7 +116,7 @@ internal fun EventForm(m: AppModel, q: Quick, data: QuickData, animals: List<JSO
     val fish = group && kind?.s("category")?.startsWith("fish") == true
     val asks = asks(q, group, fish, kind?.optJSONArray("stages").list { getString(it) }).filter { it.kind != In.Price || canSetUp(m) }
     val said = remember { mutableStateMapOf<String, String>() }
-    var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    var date by remember { mutableStateOf(farmToday().toString()) }
     var addPlace by remember { mutableStateOf(false) }
     val currency = m.farm?.currency ?: "INR"
     val entry = eventData(asks, said, currency)
@@ -196,7 +196,7 @@ internal fun TreatmentForm(m: AppModel, animals: List<JSONObject>, batches: List
     var cost by remember { mutableStateOf("") }
     val currency = m.farm?.currency ?: "INR"
     val minor = if (cost.isBlank()) 0L else toMinor(cost, currency)?.takeIf { it >= 0 }
-    var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    var date by remember { mutableStateOf(farmToday().toString()) }
     LaunchedEffect(Unit) { known = m.ask { a, f -> JSONObject().put("list", a.getArray("$f/health-products")) }.optJSONArray("list").list { getJSONObject(it) } }
     val sp = (if (group) batches else animals).firstOrNull { it.s("id") == sel }?.s("species_id") ?: c.species
     val offered = known.filter { fits(it, sp) && it.s("kind") in if (worms) listOf("dewormer") else listOf("medicine", "supplement") }
@@ -260,7 +260,7 @@ internal fun WaterTestForm(m: AppModel, places: List<JSONObject>, own: String? =
     val waters = places.filter { it.s("kind") in setOf("pond", "tank") }.let { all -> all.filter { it.s("id") == own }.ifEmpty { all } }
     var pond by remember { mutableStateOf(waters.singleOrNull()?.s("id")) }
     val said = remember { mutableStateMapOf<String, String>() }
-    var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    var date by remember { mutableStateOf(farmToday().toString()) }
     var last by remember { mutableStateOf<JSONObject?>(null) }
     var result by remember { mutableStateOf<List<String>?>(null) }
     var error by remember { mutableStateOf("") }
@@ -326,7 +326,7 @@ internal fun MoneyForm(m: AppModel, c: QuickContext, income: Boolean, close: () 
     var cat by remember(kind) { mutableStateOf(when { kind == "income" -> firstIncome(c).takeIf { it in cats } ?: cats.first(); kind == "running" && c.subjectType == "plot" -> "seeds"; kind == "running" && c.subjectType == "location" -> "repairs"; else -> cats.first() }) }
     var amount by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    var date by remember { mutableStateOf(farmToday().toString()) }
     val currency = m.farm?.currency ?: "INR"
     val minor = toMinor(amount, currency)
     val link = c.subjectType?.takeIf { it in setOf("animal", "batch", "plot", "hive", "houseplant", "location") && c.subjectId != null }
@@ -418,7 +418,7 @@ internal fun NewPlantForm(m: AppModel, close: () -> Unit) {
 internal fun SplitHiveForm(m: AppModel, h: JSONObject, close: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var site by remember { mutableStateOf(h.s("site")) }
-    var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    var date by remember { mutableStateOf(farmToday().toString()) }
     var queen by remember { mutableStateOf("") }
     FormSheet(
         onDismissRequest = close,

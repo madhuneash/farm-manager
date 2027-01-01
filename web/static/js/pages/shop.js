@@ -1,7 +1,7 @@
 // The website shop, from the farm's side: what is for sale and how many, the orders, the order agent's log, and setup.
 
 import { api } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, empty, money, toMinor, fmtDate, confirmBox, currencyDigits, listTabs, strip } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, empty, money, toMinor, fmtDate, confirmBox, currencyDigits, listTabs, strip, today, nDays } from "../ui.js";
 import { farmPath, isManager, isOwner, cur } from "../state.js";
 import { query, rerender } from "../app.js";
 import { markets } from "./markets.js";
@@ -32,8 +32,7 @@ const tooMany = (most) => Object.assign(new Error("More than you have logged."),
 const poolText = (n, unit) => unit === "g" ? (n >= 1000 ? `${+(n / 1000).toFixed(2)} kg` : `${n} g`) : unit === "ml" ? (n >= 1000 ? `${+(n / 1000).toFixed(2)} litres` : `${n} ml`) : String(n);
 const unitOf = (kind) => kind === "milk" ? "ml" : ["crop", "honey", "store"].includes(kind) ? "g" : "piece";
 const LOTS = ["eggs", "milk", "crop", "honey", "manual"]; // used up and going off; the rest is counted on the farm
-const usual = (u) => u?.days ? h("p", { class: "muted small" }, `⏳ Usually keeps ${u.days} days ${u.where}. `, u.source ? h("a", { href: u.source, target: "_blank", rel: "noopener" }, "From a published guide") : "This is a typical figure.") : null;
-const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const usual = (u) => u?.days ? h("p", { class: "muted small" }, `⏳ Usually keeps ${nDays(u.days)} ${u.where}. `, u.source ? h("a", { href: u.source, target: "_blank", rel: "noopener" }, "From a published guide") : "This is a typical figure.") : null;
 // howMany: all of it, or a number chosen by the farmer, never more than is logged.
 function howMany(most, all, value, lots, unit = "") {
   const box = field("units", `How many to sell${unit ? ` (${unit})` : ""}`, { picks: "count", type: "number", min: 0, step: 1, inputmode: "numeric", value: String(value), hint: most() == null ? "" : `At most ${most()}` });
@@ -57,14 +56,14 @@ export async function shopPage(el) {
   if (!d.key_saved && d.open && isOwner() && tab !== "setup") el.append(h("div", { class: "card row between", style: { marginBottom: "14px" } }, h("p", null, "🔑 Write down the recovery key. Without it, a lost or broken computer means customers' details can't be read again."), h("a", { class: "btn small", href: "#/shop?tab=setup" }, "See the key")));
   if (d.alerts.length && tab !== "log") el.append(alerts(d.alerts, d));
   if (tab === "orders") await orders(el, d, q.get("order"));
-  else if (tab === "elsewhere" && isManager()) await markets(el, { shrink, sell: (plot) => publish(d, "plot:" + plot) });
+  else if (tab === "elsewhere" && isManager()) await markets(el, { shrink, sell: (i) => i.offer ? editModal(d, null, i.offer) : i.stock_ids ? publish(d, "", i) : publish(d, "plot:" + i.plot_id) });
   else if (tab === "log") await log(el, d);
   else if (tab === "setup" && isManager()) setup(el, d);
   else { if (d.sales?.orders) el.append(sales(d.sales)); products(el, d); }
   if (isManager() && (q.get("add") || q.get("about"))) { history.replaceState(null, "", "#/shop"); publish(d, q.get("about") || ""); }
 }
 const note = (text) => h("div", { class: "card small", style: { marginBottom: "14px" } }, "ℹ️ " + text);
-const sales = (s) => h("div", { class: "card", style: { marginBottom: "14px" } }, h("h2", null, `Sold in ${s.days} days`), line("Paid", money(s.paid_minor, cur())), line("Orders", String(s.orders)), s.top.map((x) => line(`${x.qty} × ${x.title}`, money(x.amount_minor, cur()))), s.tests ? h("p", { class: "muted small" }, `${s.tests} of these were test orders.`) : null);
+const sales = (s) => h("div", { class: "card", style: { marginBottom: "14px" } }, h("h2", null, `Sold in ${nDays(s.days)}`), line("Paid", money(s.paid_minor, cur())), line("Orders", String(s.orders)), s.top.map((x) => line(`${x.qty} × ${x.title}`, money(x.amount_minor, cur()))), s.tests ? h("p", { class: "muted small" }, `${s.tests} of these were test orders.`) : null);
 const alerts = (list, d) => h("div", { class: "card", style: { marginBottom: "14px" } }, h("h2", null, "👀 Needs a look"), h("div", { class: "list" }, list.map((a) => h("a", { class: "item", href: a.order_id ? "#/shop?tab=orders&order=" + a.order_id : "#/shop" }, h("span", { class: "ico" }, a.level === "alert" ? "🚨" : "⚠️"), h("div", { class: "main-text" }, h("div", { class: "title" }, a.title), h("div", { class: "meta wrap" }, a.detail))))));
 
 // ---------- Products and stock ----------
@@ -105,7 +104,7 @@ function stockModal(l) {
   const m = formModal("How many of " + l.title, "🔢", [h("p", { class: "muted" }, manual ? "You keep this count yourself." : `Your records have enough for ${l.on_farm}.`), manual ? field("units", `For sale now (${l.unit_label})`, { picks: "count", type: "number", min: 0, step: 1, required: true, inputmode: "numeric", value: String(l.stock) }) : both,
     manual ? field("made_on", "New ones were made on", { type: "date", max: today(), value: today() }) : null,
     l.held ? h("p", { class: "muted small" }, `${l.held} of these are in customers' carts.`) : null,
-    lots && p.shelf_days ? h("p", { class: "muted small" }, `⏳ Comes off the website after ${p.shelf_days} days.` + (l.use_by ? ` The oldest is best before ${fmtDate(l.use_by)}.` : "")) : null,
+    lots && p.shelf_days ? h("p", { class: "muted small" }, `⏳ Comes off the website after ${nDays(p.shelf_days)}.` + (l.use_by ? ` The oldest is best before ${fmtDate(l.use_by)}.` : "")) : null,
     lots ? h("div", { class: "row", style: { flexWrap: "wrap" } }, h("button", { class: "btn", type: "button", onclick: next(outModal) }, l.expired ? "🧹 Clear away what expired" : "➖ Used or broken"), h("button", { class: "btn", type: "button", onclick: next(shelfModal) }, "⏳ Expiry")) : null],
     "Save", (f) => {
       const all = !manual && f.sell === "all", n = all ? null : whole(f.units || "-", "how many are for sale");
@@ -130,7 +129,7 @@ function shelfModal(l, p) {
 }
 
 // publish picks what to sell: something from the farm's records, something counted by hand, or a box of other products.
-async function publish(d, about = "") {
+async function publish(d, about = "", idea = null) {
   let list;
   try { list = await api.get(at("/candidates")); } catch (ex) { return toast(ex.message, "bad"); }
   if (about) {
@@ -139,6 +138,13 @@ async function publish(d, about = "") {
     const own = list.filter((c) => c.subject_id === id || c.source.id === id);
     if (own.length === 1) return own[0].source.kind === "crop" ? produceModal(d, own[0]) : editModal(d, null, own[0]);
     if (own.length) list = own; else return toast("This can't be sold right now: it may be sick, sold or not old enough.", "bad");
+  }
+  if (idea) {
+    const kinds = idea.from === "live" ? ["animal", "batch"] : [idea.from];
+    list = list.filter((c) => kinds.includes(c.source.kind) && idea.stock_ids.includes(c.source.id) && !c.listing_id);
+    if (!list.length) return toast("This can't be sold right now: it may be sick, sold or not old enough.", "bad");
+    if (list.length === 1) return editModal(d, null, list[0]);
+    about = idea.from; // only these, without the other ways to add a product
   }
   const rows = h("div", { class: "list" });
   const draw = (word) => {
@@ -454,8 +460,9 @@ function setup(el, d) {
   const s = d.settings, yes = (on, text) => line(text, on ? "✅ Ready" : "Not set", on ? "ok-text" : "muted");
   const save = (btn, fn, done) => busy(btn, async () => { try { await fn(); toast(done); rerender(); } catch (ex) { toast(ex.message, "bad"); } });
   const btn = h("button", { class: "btn primary" }, "Save");
+  const missing = [(d.listings || []).some((l) => l.status === "live") ? "" : "Nothing is on sale yet, so customers would see an empty shop.", d.zones?.length ? "" : "No delivery area is set, so customers can only collect from the farm."].filter(Boolean);
   const form = h("form", { class: "form card", onsubmit: (e) => { e.preventDefault(); const f = formData(form); save(btn, () => api.put(at("/settings"), { name: f.name, open: f.open, settings: { ...s, chat_off: !f.chat, ...Object.fromEntries(["tagline", "about", "phone", "email", "address", "tax_number", "food_licence", "dog_breeder_reg", "live_fish_policy", "live_animal_policy", "refund_policy"].map((k) => [k, f[k]])), pack_hours: whole(f.pack_hours, "the hours"), dispatch_hours: whole(f.dispatch_hours, "the hours") } }), "Saved"); } },
-    h("h2", null, "The shop"), tick("open", "Open: customers can see and buy", d.open), tick("chat", "Assistant: customers can ask about products, nutrients and their orders", !s.chat_off), field("name", "Shop name", { required: true, value: d.name }), field("tagline", "Welcome line", { value: s.tagline }), field("about", "About the farm", { type: "textarea", value: s.about }),
+    h("h2", null, "The shop"), tick("open", "Open: customers can see and buy", d.open), missing.length ? h("p", { class: "warn-text" }, missing.join(" ")) : null, tick("chat", "Assistant: customers can ask about products, nutrients and their orders", !s.chat_off), field("name", "Shop name", { required: true, value: d.name }), field("tagline", "Welcome line", { value: s.tagline }), field("about", "About the farm", { type: "textarea", value: s.about }),
     h("div", { class: "two" }, field("phone", "Phone customers can call", { type: "tel", value: s.phone }), field("email", "Email", { type: "email", value: s.email })), field("address", "Address on invoices", { type: "textarea", value: s.address, hint: "Everyone who opens the shop can see this" }),
     h("div", { class: "two" }, field("tax_number", "GSTIN", { value: s.tax_number }), field("food_licence", "FSSAI number", { value: s.food_licence })), field("dog_breeder_reg", "Dog breeder registration", { value: s.dog_breeder_reg, hint: "From the State Animal Welfare Board. Needed before puppies can be sold." }),
     field("refund_policy", "If something is wrong", { type: "textarea", value: s.refund_policy }), field("live_fish_policy", "Live fish terms", { type: "textarea", value: s.live_fish_policy }), field("live_animal_policy", "Animals and birds terms", { type: "textarea", value: s.live_animal_policy }),

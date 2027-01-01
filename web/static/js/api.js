@@ -10,9 +10,14 @@ export class ApiError extends Error {
   }
 }
 
-async function request(method, path, body) {
+// The engine asks before it saves something unlikely ("590 eggs from 100 birds?"). app.js shows the question.
+let asker = null;
+export function onQuestion(fn) { asker = fn; }
+
+async function request(method, path, body, sure = []) {
   const opts = { method, headers: {}, credentials: "same-origin" };
   if (method !== "GET") opts.headers["X-Requested-With"] = "farm-manager";
+  if (sure.length) opts.headers["X-Sure"] = sure.join(",");
   if (body !== undefined) {
     opts.headers["Content-Type"] = "application/json";
     opts.body = JSON.stringify(body);
@@ -22,6 +27,10 @@ async function request(method, path, body) {
   const text = await res.text();
   if (text) {
     try { data = JSON.parse(text); } catch { data = { error: text }; }
+  }
+  if (res.status === 409 && data?.code === "ask" && data.sure && !sure.includes(data.sure)) {
+    if (asker && await asker(data.error)) return request(method, path, body, [...sure, data.sure]);
+    throw new ApiError(res.status, "Not saved.", data);
   }
   if (!res.ok) throw new ApiError(res.status, (data && data.error) || res.statusText, data);
   if (method !== "GET" && path.startsWith("/api/farms/")) window.dispatchEvent(new Event("fm:saved"));

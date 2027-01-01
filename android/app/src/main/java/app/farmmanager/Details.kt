@@ -200,7 +200,7 @@ fun AnimalDetail(m: AppModel) {
             }
             else -> item {
                 if (here) { NotesPanel(m, subject, ifAny = true); GrowthPanel(m, a.s("id")) }
-                val milkDays = dailyTotals(events, "milk", LocalDate.now())
+                val milkDays = dailyTotals(events, "milk", farmToday())
                 if (milkDays.any { it.second != null }) ProductionChart("🥛 " + t("Milk, last 30 days"), "L", milkDays)
                 Panel(t("Details")) {
                     Field(t("Breed"), a.s("breed"))
@@ -262,7 +262,7 @@ fun BatchDetail(m: AppModel) {
             "Health" -> { if (here) item { HelpPanel(m, "batch", b.s("id"), subject.label) }; if (!isFish(b.s("species_id"))) vaccineSection(m, "batch", b) }
             else -> item {
                 if (here) { NotesPanel(m, subject, ifAny = true); GrowthPanel(m, b.s("id")) }
-                val eggDays = dailyTotals(events, "eggs", LocalDate.now())
+                val eggDays = dailyTotals(events, "eggs", farmToday())
                 if (poultry && eggDays.any { it.second != null }) ProductionChart("🥚 " + t("Eggs, last 30 days"), t("eggs"), eggDays)
                 Panel(t("Details")) {
                     Field(t("Purpose"), b.s("purpose"))

@@ -148,11 +148,13 @@ func KindOf(p Product) string {
 	switch {
 	case has(n, "puppy", "puppies", "kitten", "guppy", "koi"):
 		return "pet"
+	case has(n, "fingerling", "for stocking"):
+		return "farm_animal"
 	case has(n, "chick", "goat", "calf", "cow", "buffalo", "sheep", "rabbit", "hen", "rooster", "duck", "quail") && !has(n, "manure", "dung", "feed", "compost"):
 		return "farm_animal"
 	case has(n, "egg", "milk", "curd", "paneer", "butter", "meat", "mutton", "chicken", "fish") && !has(n, "manure", "feed", "coconut milk", "plant", "eggplant"):
 		return "animal_fresh"
-	case has(n, "honey", "ghee"):
+	case has(n, "honey", "ghee", "bee pollen"):
 		return "animal_packed"
 	case has(n, "beeswax", "wool", "leather", "hide", "feather", "bone"):
 		return "animal_other"
@@ -167,7 +169,7 @@ func KindOf(p Product) string {
 		return "soil"
 	case has(n, "timber", "log", "firewood", "pole", "sandalwood", "sanders"):
 		return "timber"
-	case has(n, "neem oil", "medicinal", "medicine", "ayurvedic", "dried herb", "essential oil"):
+	case has(n, "neem oil", "aloe vera gel", "medicinal", "medicine", "ayurvedic", "dried herb", "essential oil"):
 		return "remedy"
 	case has(n, "coir", "fibre", "fiber", "rope", "mat", "basket", "plate", "shell", "husk", "broom", "cotton", "yarn") && !has(n, "in the shell"):
 		return "craft"

@@ -228,12 +228,15 @@ func (s *Store) validatePlot(ctx context.Context, farmID, selfID string, p *Plot
 		if _, err := ParseDate(*p.PlantedOn); err != nil {
 			return err
 		}
-		if p.Status == "planned" && *p.PlantedOn <= s.today() {
+		if p.Status == "planned" && *p.PlantedOn <= s.today(farmID) {
 			p.Status = "growing"
+		}
+		if p.Status == "growing" && *p.PlantedOn > addDays(s.today(farmID), 1) {
+			return Invalid("a growing crop can't be planted in the future; mark the plot as planned")
 		}
 	}
 	if p.Status == "growing" && p.PlantedOn == nil {
-		t := s.today()
+		t := s.today(farmID)
 		p.PlantedOn = &t
 	}
 	if p.CropID == "" && p.Status == "growing" {
@@ -444,12 +447,12 @@ func (s *Store) AddPlotLog(ctx context.Context, farmID, userID, currency string,
 		return l, Invalid("unknown work type %q", l.Type)
 	}
 	if l.Date == "" {
-		l.Date = s.today()
+		l.Date = s.today(farmID)
 	}
 	if _, err := ParseDate(l.Date); err != nil {
 		return l, err
 	}
-	if l.Date > s.today() {
+	if l.Date > s.today(farmID) {
 		return l, Invalid("the date can't be in the future")
 	}
 	plot, err := s.GetPlot(ctx, farmID, l.PlotID)
@@ -484,6 +487,11 @@ func (s *Store) AddPlotLog(ctx context.Context, farmID, userID, currency string,
 	}
 	if l.Type == "harvest" {
 		if err := checkHarvest(l.Data); err != nil {
+			return l, err
+		}
+	}
+	if l.Type == "harvest" {
+		if err := s.harvestSanity(ctx, farmID, whole, extra, l); err != nil {
 			return l, err
 		}
 	}
@@ -647,7 +655,7 @@ func (s *Store) planFor(ctx context.Context, farmID string, p Plot, land Land, m
 	if p.AreaM2 > 0 && p.ShareM2 > 0 {
 		part = p.ShareM2 / p.AreaM2
 	}
-	in := advisor.Input{AreaM2: p.AreaM2 * part, Today: s.today(), Irrigation: p.Irrigation, Soil: p.Soil, Method: method,
+	in := advisor.Input{AreaM2: p.AreaM2 * part, Today: s.today(farmID), Irrigation: p.Irrigation, Soil: p.Soil, Method: method,
 		Kit:  advisor.Kit{EmitterLPH: p.EmitterLPH, Emitters: int(math.Ceil(float64(p.Emitters) * part)), SprinklerMMH: p.Sprinkler},
 		Herd: map[string]int{}, HerdCat: map[string]string{}, DoneDoses: map[string]bool{}}
 	if in.Soil == "" {

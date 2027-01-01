@@ -32,7 +32,7 @@ func TestTreeStagesByAge(t *testing.T) {
 func TestTreesOfDifferentAges(t *testing.T) {
 	s, f, u := setup(t)
 	ctx := context.Background()
-	day := func(d int) string { return addDays(s.today(), -d) }
+	day := func(d int) string { return addDays(s.today(""), -d) }
 	young := 20
 	p, err := s.CreatePlot(ctx, f, u, Plot{AreaM2: 4000, CropID: "custom", CropName: "Coconut", CropInfo: infoOf("coconut"), Status: "growing", PlantedOn: ptrTo(day(3 * 365)), Trees: &young})
 	if err != nil {
@@ -82,15 +82,15 @@ func TestTreesOfDifferentAges(t *testing.T) {
 	}
 	old := g.Crops[0].ID
 	// Two old ones die and saplings take their place: a third group.
-	if err := add(s.today(), map[string]any{"change": "died", "count": 2.0, "plot_crop_id": old, "replanted": 2.0, "replanted_with": "new"}); err != nil {
+	if err := add(s.today(""), map[string]any{"change": "died", "count": 2.0, "plot_crop_id": old, "replanted": 2.0, "replanted_with": "new"}); err != nil {
 		t.Fatal(err)
 	}
 	g = get()
 	group(g, 12, "yielding")
 	group(g, 2, "sapling")
 	// A refused entry plants nothing.
-	if add(s.today(), map[string]any{"change": "died", "count": 99.0, "plot_crop_id": old, "replanted": 1.0, "replanted_with": "new"}) == nil ||
-		add(s.today(), map[string]any{"change": "planted", "count": 0.0, "new_group": true}) == nil || len(get().Crops) != 2 {
+	if add(s.today(""), map[string]any{"change": "died", "count": 99.0, "plot_crop_id": old, "replanted": 1.0, "replanted_with": "new"}) == nil ||
+		add(s.today(""), map[string]any{"change": "planted", "count": 0.0, "new_group": true}) == nil || len(get().Crops) != 2 {
 		t.Error("a refused entry must not plant a group")
 	}
 	// The farmer's word goes over the age, stays when an older app saves the crop, and can be taken back.
@@ -110,7 +110,7 @@ func TestTreesOfDifferentAges(t *testing.T) {
 	}
 	for name, e := range map[string]error{
 		"stage":  s.SetTreeAge(ctx, f, u, p.ID, "", ptrTo(day(1)), "huge"),
-		"future": s.SetTreeAge(ctx, f, u, p.ID, "", ptrTo(addDays(s.today(), 2)), ""),
+		"future": s.SetTreeAge(ctx, f, u, p.ID, "", ptrTo(addDays(s.today(""), 2)), ""),
 		"no day": s.SetTreeAge(ctx, f, u, p.ID, "", nil, ""),
 		"crop":   s.SetTreeAge(ctx, f, u, p.ID, "nope", ptrTo(day(1)), ""),
 	} {
@@ -127,7 +127,7 @@ func TestTreesOfDifferentAges(t *testing.T) {
 func TestHousePlantStages(t *testing.T) {
 	s, f, u := setup(t)
 	ctx := context.Background()
-	h, err := s.CreateHousePlant(ctx, f, u, HousePlant{CustomName: "Fern", PlantedOn: ptrTo(addDays(s.today(), -400))})
+	h, err := s.CreateHousePlant(ctx, f, u, HousePlant{CustomName: "Fern", PlantedOn: ptrTo(addDays(s.today(""), -400))})
 	if err != nil || h.AgeStage != "growing" || h.AgeDays == nil || *h.AgeDays != 400 {
 		t.Fatalf("%+v %v", h, err)
 	}
@@ -142,7 +142,7 @@ func TestHousePlantStages(t *testing.T) {
 	if bare, err := s.CreateHousePlant(ctx, f, u, HousePlant{CustomName: "Palm"}); err != nil || bare.AgeStage != "" {
 		t.Fatalf("no date, no stage: %q %v", bare.AgeStage, err)
 	}
-	h.PlantedOn = ptrTo(addDays(s.today(), 3))
+	h.PlantedOn = ptrTo(addDays(s.today(""), 3))
 	if _, err := s.UpdateHousePlant(ctx, f, u, h.ID, h); err == nil {
 		t.Error("a future date should be refused")
 	}

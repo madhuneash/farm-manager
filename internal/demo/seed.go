@@ -62,6 +62,7 @@ func (m *maker) send(method, path string, body, out any) {
 	}
 	r.RemoteAddr = "127.0.0.1:1"
 	r.Header.Set("X-Requested-With", m.header)
+	r.Header.Set("X-Sure", "*") // nobody is here to answer "is that right?"
 	for k, v := range m.cookies {
 		r.AddCookie(&http.Cookie{Name: k, Value: v})
 	}
@@ -110,7 +111,7 @@ func (h *Host) makeSeed(ctx context.Context, file string) (owner string, err err
 		return "", err
 	}
 	defer rm.stop()
-	m := &maker{ctx: ctx, host: rm.farm, header: "farm-manager", cookies: map[string]string{}, today: h.Now()}
+	m := &maker{ctx: ctx, host: rm.farm, header: "farm-manager", cookies: map[string]string{}, today: h.now()}
 	farmID, goat, listed := m.farm()
 	m.shopOrders(rm.shop, listed)
 	if m.err != nil {

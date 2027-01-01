@@ -84,7 +84,7 @@ internal fun orderParts(all: List<JSONObject>): List<Part<JSONObject>> {
 }
 
 /** Reminders by day; what is late comes first. */
-internal fun reminderParts(all: List<JSONObject>, today: String = LocalDate.now().toString()): List<Part<JSONObject>> {
+internal fun reminderParts(all: List<JSONObject>, today: String = farmToday().toString()): List<Part<JSONObject>> {
     val (open, done) = all.partition { it.s("status") == "open" }
     return listOf(Part("late", "Late", open.filter { it.s("due_on") < today }), Part("today", "Today", open.filter { it.s("due_on") == today }),
         Part("coming", "Coming up", open.filter { it.s("due_on") > today }), Part("done", "Done", done))

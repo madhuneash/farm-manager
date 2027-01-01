@@ -561,7 +561,7 @@ func (s *Server) answer(ctx context.Context, name string, args map[string]any) (
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]any{"farm": farmHeader(f), "today": s.now().Format("2006-01-02")}
+	out := map[string]any{"farm": farmHeader(f), "today": s.at(f.ID).Format("2006-01-02")}
 	switch name {
 	case "orders_to_send":
 		out["send_within_days"] = 5
@@ -705,7 +705,7 @@ func (s *Server) overview(ctx context.Context, f account.Farm) (map[string]any, 
 		"alerts":      map[string]int{"disease": len(inGroup(rem, farm.GroupDisease)), "vaccination": len(inGroup(rem, farm.GroupVaccination)), "schemes": len(inGroup(rem, farm.GroupScheme))},
 		"pregnancies": len(preg), "crop_plots": len(plots), "house_plants": len(plants), "land": land}
 	if canSeeMoney(f) {
-		now := s.now()
+		now := s.at(f.ID)
 		rep, err := s.Farms.Profit(ctx, f.ID, f.Currency, now.AddDate(0, -11, 0).Format("2006-01")+"-01", now.Format("2006-01-02"))
 		if err != nil {
 			return nil, err
@@ -946,7 +946,7 @@ func (s *Server) profit(ctx context.Context, f account.Farm, args map[string]any
 	if !canSeeMoney(f) {
 		return refuse("money is only for the farm's owner and managers")
 	}
-	now := s.now()
+	now := s.at(f.ID)
 	from, to := str(args, "from"), str(args, "to")
 	if from == "" {
 		from = now.AddDate(0, -11, 0).Format("2006-01") + "-01"

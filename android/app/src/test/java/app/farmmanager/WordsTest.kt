@@ -190,8 +190,8 @@ class WordsTest {
         for (s in listOf("Kutty laid 20% fewer eggs and ate 12% less feed than usual", "Kutty laid 20% fewer eggs than usual", "Gauri gave 31% less milk than usual", "Goats ate 15% less feed than usual",
             "Mash: 25% less is being used than usual", "About 3.2 kg a day in the last days, usually 4.1. Check that every drinker gives clean, cool water.", "Order for Ravi: 30 eggs", "Ravi still owes you for an order from 20 days ago"))
             assertTrue(s + " -> " + said(s), said(s) != s && !Regex("[A-Za-z]{4,} [a-z]{3,}").containsMatchIn(said(s)))
-        assertEquals("CHK-26-B001: FMD vaccine आज लगाना है। Foot-and-mouth disease (FMD) से बचाता है", said("FMD vaccine due today for CHK-26-B001: protects against Foot-and-mouth disease (FMD)"))
-        assertEquals("PLT-01: FMD vaccine लगाना है, Mon 28 Dec को। FMD से बचाता है", said("FMD vaccine due on Mon 28 Dec for PLT-01: protects against FMD"))
+        assertEquals("CHK-26-B001: आज खुरपका-मुँहपका (FMD) का टीका लगना है। Foot-and-mouth disease (FMD) से बचाता है", said("FMD vaccine due today for CHK-26-B001: protects against Foot-and-mouth disease (FMD)"))
+        assertEquals("PLT-01: खुरपका-मुँहपका (FMD) का टीका लगाना है, Mon 28 Dec को। FMD से बचाता है", said("FMD vaccine due on Mon 28 Dec for PLT-01: protects against FMD"))
         assertEquals("पशुओं के लिए गर्मी, 26 Dec को: 39 °C तक", said("Hot for your animals on 26 Dec: up to 39 °C"))
         assertEquals("9 में से 4 पहले 3 हफ़्तों में मरे", said("4 of 9 died in their first 3 weeks"))
     }

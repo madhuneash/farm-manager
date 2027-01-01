@@ -2,7 +2,7 @@
 // month-by-month chart out. The engine does the sums. The last answers are remembered in this browser only.
 
 import { api } from "../api.js";
-import { h, clear, field, formData, busy, money, toMinor, currencyDigits } from "../ui.js";
+import { h, clear, field, formData, busy, money, toMinor, currencyDigits, nDays } from "../ui.js";
 import { state, farmPath, cur } from "../state.js";
 
 const FT = 0.3048;
@@ -99,7 +99,7 @@ function result(p, feet, c) {
     h("div", { class: "card" }, h("h2", null, "📅 Month by month"), h("p", { class: "muted small" }, `Counted from the first ${p.hatching ? "eggs set" : fish ? "spawning" : bees ? "division" : "matings"}. From month ${t.full_month} it repeats.`), chart(p), table(p)),
     h("div", { class: "card" }, h("h2", null, "🌾 Feed for each stage of life"), h("div", { class: "table-wrap" }, h("table", null,
       h("thead", null, h("tr", null, h("th", null, "Stage"), h("th", { class: "num" }, "Age in days"), h("th", { class: "num" }, "At a time"), h("th", { class: "num" }, "Each eats"), h("th", { class: "num" }, "All, a month"))),
-      h("tbody", null, p.hatching ? h("tr", null, h("td", null, "Eggs in the incubator"), h("td", { class: "num" }, `${k.carry_days} days`), h("td", { class: "num" }, n0(y.incubator_eggs)), h("td", { class: "num" }, "—"), h("td", { class: "num" }, "—")) : null,
+      h("tbody", null, p.hatching ? h("tr", null, h("td", null, "Eggs in the incubator"), h("td", { class: "num" }, `${nDays(k.carry_days)}`), h("td", { class: "num" }, n0(y.incubator_eggs)), h("td", { class: "num" }, "—"), h("td", { class: "num" }, "—")) : null,
         p.stages.map((x) => h("tr", null, h("td", null, up(x.name), h("div", { class: "faint small" }, x.feed)), h("td", { class: "num" }, `${x.from_days} to ${x.to_days}`), h("td", { class: "num" }, n0(x.count)), h("td", { class: "num" }, kg(x.each_kg)), h("td", { class: "num" }, kg(x.month_kg)))),
         h("tr", null, h("td", null, bees ? "Colonies to divide" : "Parents"), h("td", { class: "num" }, "all year"), h("td", { class: "num" }, n0(a.females + a.males)), h("td", { class: "num" }, "—"), h("td", { class: "num" }, kg(t.parents_feed_kg_month)))))),
       ["rabbit", "goat", "sheep", "cow", "buffalo", "horse"].includes(k.species) ? h("p", { class: "hint" }, "Green and dry fodder come on top of this.") : null),

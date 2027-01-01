@@ -157,7 +157,7 @@ func (s *Server) askCrop(ctx context.Context, f account.Farm, in cropAsk) (int, 
 	case <-ctx.Done():
 		return bad(http.StatusServiceUnavailable, "the AI helper is busy; try again in a few minutes")
 	}
-	res, err := s.Agent.Crop(ctx, agent.CropRequest{Name: in.Name, Scientific: in.Scientific, Country: f.Country, Today: time.Now().Format("2006-01-02")})
+	res, err := s.Agent.Crop(ctx, agent.CropRequest{Name: in.Name, Scientific: in.Scientific, Country: f.Country, Today: s.Farms.Today(f.ID)})
 	if err != nil {
 		s.Log.Warn("crop look-up failed", "err", err)
 		return bad(http.StatusBadGateway, err.Error())

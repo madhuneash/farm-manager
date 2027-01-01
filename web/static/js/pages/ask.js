@@ -2,10 +2,11 @@
 // this tab and is gone when it is closed. The one thing an answer can change is to add a reminder, which is shown from what was saved.
 
 import { api } from "../api.js";
-import { h, clear, fmtDate } from "../ui.js";
+import { h, clear, fmtDate, busy, toast } from "../ui.js";
 import { state, farmPath } from "../state.js";
+import { sayDraft } from "./improve.js";
 
-const IDEAS = ["What needs doing today?", "How much feed is left?", "Which animals need a vaccine soon?", "How are my crops doing?", "Remind me to clean the shed tomorrow"];
+const IDEAS = ["What needs doing today?", "How much feed is left?", "Which animals need a vaccine soon?", "How are my crops doing?", "Remind me to clean the shed tomorrow", "We used 5 kg of feed today"];
 let log = [], farm = "", waiting = false;
 
 export async function askPage(el) {
@@ -20,12 +21,13 @@ export async function askPage(el) {
     return;
   }
   el.append(h("div", { class: "card" }, list, h("form", { class: "ask-form", onsubmit: (e) => { e.preventDefault(); send(text.value); } }, text, go),
-    h("p", { class: "faint" }, "It can make mistakes, so check anything important. It can add reminders and print address labels, and nothing else.")));
+    h("p", { class: "faint" }, "It can make mistakes, so check anything important. It can add reminders, print address labels and fill in an entry for you to save, and nothing else.")));
 
   function draw(problem) {
     again.style.display = log.length ? "" : "none";
     clear(list).append(...log.map((m) => h("div", { class: "ask-say" + (m.role === "user" ? " mine" : "") }, m.text,
       m.reminders?.map((r) => h("div", { class: "ask-saved" }, "🔔 Reminder added: ", h("strong", null, r.title), " · ", [fmtDate(r.due_on), r.due_time, r.about].filter(Boolean).join(" · "))),
+      m.entry ? h("button", { type: "button", class: "btn small primary", style: { marginTop: "8px" }, onclick: (e) => busy(e.currentTarget, () => sayDraft(m.entry).catch((ex) => toast(ex.message, "bad"))) }, "✍️ Check and save the entry") : null,
       m.used?.length ? h("div", { class: "faint" }, "Looked at: " + m.used.join(", ")) : null)));
     if (waiting) list.append(h("div", { class: "ask-say" }, "🔎 Looking through your records…"));
     if (problem) list.append(h("p", { class: "error-text", role: "alert" }, problem));

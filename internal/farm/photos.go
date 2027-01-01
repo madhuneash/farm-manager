@@ -110,8 +110,8 @@ func (s *Store) AddPhoto(ctx context.Context, farmID, userID string, p Photo, da
 		return p, err
 	}
 	p.Mime = mime
-	if p.TakenOn == "" || p.TakenOn > s.today() {
-		p.TakenOn = s.today()
+	if p.TakenOn == "" || p.TakenOn > s.today(farmID) {
+		p.TakenOn = s.today(farmID)
 	}
 	if _, err := ParseDate(p.TakenOn); err != nil {
 		return p, err

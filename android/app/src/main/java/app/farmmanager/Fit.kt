@@ -106,7 +106,7 @@ fun RowScope.ButtonText(vararg forms: String, color: Color = Color.Unspecified, 
 
 /** A chip's words: one line, whatever the name is. */
 @Composable
-fun ChipText(vararg forms: String) = FitText(*forms, style = LocalTextStyle.current)
+fun ChipText(vararg forms: String) = FitText(*forms.map { f -> f.replaceFirstChar { it.uppercase() } }.toTypedArray(), style = LocalTextStyle.current)
 
 /** A round chip that can be picked. Takes FilterChip's arguments; the label is a [ChipText]. */
 @Composable

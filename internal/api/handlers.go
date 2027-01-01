@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/csv"
 	"fmt"
 	"net/http"
@@ -100,6 +101,7 @@ func (s *Server) meta(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]any{
 		"countries":            geo.Countries(),
+		"zones":                geo.Zones(),
 		"currencies":           geo.Currencies(),
 		"currency_digits":      digits,
 		"species":              catalog.All(),
@@ -145,6 +147,26 @@ func (s *Server) createFarm(w http.ResponseWriter, r *http.Request, u account.Us
 		return
 	}
 	writeJSON(w, http.StatusCreated, f)
+}
+
+// joinFarm puts another farm's records into this one: the same farm, set up on two devices before they were paired.
+func (s *Server) joinFarm(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	var in struct {
+		From string `json:"from"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	other, err := s.Accounts.GetFarm(r.Context(), u.ID, in.From)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if other.Role != "owner" {
+		writeErr(w, http.StatusForbidden, "only the owner of both farms can join them")
+		return
+	}
+	s.reply(w, r, map[string]bool{"ok": true}, s.Farms.JoinFarm(r.Context(), u.ID, in.From, f.ID))
 }
 
 func (s *Server) getFarm(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
@@ -622,7 +644,7 @@ func (s *Server) moneyCSV(w http.ResponseWriter, r *http.Request, u account.User
 	}
 	digits := geo.MinorDigits(f.Currency)
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="farm-money-%s.csv"`, time.Now().Format("2006-01-02")))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="farm-money-%s.csv"`, s.Farms.Today(f.ID)))
 	cw := csv.NewWriter(w)
 	_ = cw.Write([]string{"Date", "Kind", "Category", "Amount", "Currency", "For", "Description", "Entered by"})
 	for _, m := range entries {
@@ -747,38 +769,42 @@ func (s *Server) reminders(w http.ResponseWriter, r *http.Request, u account.Use
 }
 
 func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
-	ctx := r.Context()
-	counts, err := s.Farms.HeadCounts(ctx, f.ID)
+	out, err := s.Farms.Memo(r.Context(), f.ID, "home|"+f.Role, func() (any, error) { return s.home(r.Context(), f) })
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	writeJSON(w, 200, out)
+}
+
+func (s *Server) home(ctx context.Context, f account.Farm) (any, error) {
+	counts, err := s.Farms.HeadCounts(ctx, f.ID)
+	if err != nil {
+		return nil, err
 	}
 	rem, err := s.Farms.Reminders(ctx, f.ID)
 	if err != nil {
-		s.fail(w, r, err)
-		return
+		return nil, err
 	}
 	preg, err := s.Farms.Pregnancies(ctx, f.ID)
 	if err != nil {
-		s.fail(w, r, err)
-		return
+		return nil, err
 	}
 	recent, err := s.Farms.ListEvents(ctx, f.ID, farm.EventFilter{Limit: 8})
 	if err != nil {
-		s.fail(w, r, err)
-		return
+		return nil, err
 	}
 	out := map[string]any{"farm": f, "counts": counts, "reminders": rem, "pregnancies": len(preg), "recent": recent}
 	if f.Role != "worker" {
-		now := time.Now()
-		rep, err := s.Farms.Profit(ctx, f.ID, f.Currency, now.AddDate(0, -11, 0).Format("2006-01")+"-01", now.Format("2006-01-02"))
+		now := s.Farms.NowAt(f.ID)
+		first := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC) // from the 1st, or 31 March less 11 months lands in May
+		rep, err := s.Farms.Profit(ctx, f.ID, f.Currency, first.AddDate(0, -11, 0).Format("2006-01-02"), now.Format("2006-01-02"))
 		if err != nil {
-			s.fail(w, r, err)
-			return
+			return nil, err
 		}
 		out["money"] = rep
 	}
-	writeJSON(w, 200, out)
+	return out, nil
 }
 
 // qr returns a QR code PNG that opens the record in the app when scanned with a phone camera.

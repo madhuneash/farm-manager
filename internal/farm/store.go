@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
+	"sync"
 	"time"
 
 	"github.com/madhuneash/farm-manager/internal/catalog"
@@ -24,10 +26,42 @@ type Store struct {
 	Weather *weather.Client
 	// WebBuyers reads the website shop's customers; nil where there is no shop.
 	WebBuyers func(ctx context.Context, farmID string) ([]WebBuy, error)
+
+	zones sync.Map // farm id → *time.Location
+	memos sync.Map // what Memo keeps
 }
 
 // New returns a Store using the real clock.
 func New(db *sql.DB) *Store { return &Store{DB: db, Now: time.Now} }
+
+type memo struct {
+	stamp string
+	val   any
+}
+
+// Memo returns what make worked out last time, for as long as nothing at all was written to the database and it is still the
+// same hour. The app has one connection, so SQLite's own count of changes says whether anything was.
+func (s *Store) Memo(ctx context.Context, farmID, key string, make func() (any, error)) (any, error) {
+	stamp := func() (string, error) {
+		var n int64
+		err := s.DB.QueryRowContext(ctx, `SELECT total_changes()`).Scan(&n)
+		return strconv.FormatInt(n, 10) + s.NowAt(farmID).Format("|2006-01-02T15"), err
+	}
+	now, err := stamp()
+	if err != nil {
+		return nil, err
+	}
+	key = farmID + "|" + key
+	if m, ok := s.memos.Load(key); ok && m.(memo).stamp == now {
+		return m.(memo).val, nil
+	}
+	v, err := make()
+	if err != nil {
+		return nil, err
+	}
+	s.memos.Store(key, memo{now, v}) // a write meanwhile changes the count, so this is then not used
+	return v, nil
+}
 
 // Errors the API maps to HTTP status codes.
 var (
@@ -59,10 +93,6 @@ func NewID() string {
 
 const dateLayout = "2006-01-02"
 
-func (s *Store) today() string { return s.Now().Format(dateLayout) }
-
-// Today is the farm's date, YYYY-MM-DD.
-func (s *Store) Today() string { return s.today() }
 func (s *Store) stamp() string { return s.Now().UTC().Format(time.RFC3339) }
 
 // ParseDate checks a YYYY-MM-DD date.

@@ -157,7 +157,7 @@ func (s *Store) AddPlace(ctx context.Context, farmID, userID, currency string, i
 		}
 		date := l.BuiltOn
 		if date == "" {
-			date = s.today()
+			date = s.today(farmID)
 		}
 		_, err = s.insertMoney(ctx, tx, farmID, userID, MoneyEntry{Kind: "setup", Category: category, AmountMinor: in.CostMinor, Currency: currency,
 			Date: date, Description: "Building " + called(l.Name, l.Code), LinkType: "location", LinkID: l.ID})

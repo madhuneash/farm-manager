@@ -256,6 +256,32 @@ class GestureTest {
         assertTrue(confirmed)
     }
 
+    /** A refused entry keeps the form and what was typed, with the reason over it; a saved one closes it. */
+    @Test
+    fun aRefusedEntryKeepsItsForm() {
+        var end = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        var open by mutableStateOf(true)
+        rule.setContent {
+            val sc = rememberCoroutineScope()
+            FarmTheme {
+                var eggs by remember { mutableStateOf("") }
+                if (open) FormSheet({}, confirmButton = { TextButton({ Closing.close(end, sc, { "9000 eggs in a day is not possible" }) { open = false } }) { Text("Save") } },
+                    title = { Text("Eggs") }, text = { InputField(eggs, { eggs = it }, label = { Text("How many") }) })
+                RefusedBox()
+            }
+        }
+        rule.onNodeWithText("How many").performTextInput("9000")
+        rule.onNodeWithText("Save").performClick()
+        rule.runOnIdle { assertTrue(open && Closing.waiting); end.complete(false) }
+        rule.onNodeWithText("9000 eggs in a day is not possible").assertIsDisplayed()
+        rule.onNodeWithText("OK").performClick()
+        rule.onNodeWithText("9000").assertIsDisplayed()
+        rule.runOnIdle { end = kotlinx.coroutines.CompletableDeferred() }
+        rule.onNodeWithText("Save").performClick()
+        rule.runOnIdle { assertTrue(open); end.complete(true) }
+        rule.runOnIdle { assertTrue(!open && !Closing.waiting) }
+    }
+
     @Test
     fun emptyStateButtonLeadsOn() {
         var added = false

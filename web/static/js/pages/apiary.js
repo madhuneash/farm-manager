@@ -3,7 +3,7 @@
 // moves and losses. The apiary page adds up honey per box per year and the money.
 
 import { api, newId, postQueued } from "../api.js";
-import { h, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, age, callName, nameAndCode, sections, listTabs, filled, useful } from "../ui.js";
+import { h, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, age, callName, nameAndCode, sections, listTabs, filled, useful, nDays } from "../ui.js";
 import { farmPath, isManager, cur } from "../state.js";
 import { notesCard } from "./notes.js";
 import { writtenCard } from "./written.js";
@@ -27,7 +27,7 @@ const kg = (v) => `${Number(v || 0).toLocaleString(undefined, { maximumFractionD
 export async function apiaryPage(el) {
   const data = await api.get(farmPath("/apiary"));
   const a = data.apiary;
-  const year = String(new Date().getFullYear());
+  const year = today().slice(0, 4);
   a.years ||= [];
   const thisYear = a.years.find((y) => y.year === year);
   el.append(h("div", { class: "page-head" },
@@ -91,7 +91,7 @@ function beeGuide(a) {
     h("div", { class: "list" }, a.bees.filter((b) => b.id !== "other").map((b) => h("div", { class: "item" }, h("span", { class: "ico" }, b.icon),
       h("div", { class: "main-text" },
         h("div", { class: "title" }, b.name, " ", h("i", { class: "faint" }, b.scientific)),
-        h("div", { class: "meta" }, [`${b.honey_kg_year[0]}–${b.honey_kg_year[1]} kg honey a year per colony`, `inspect every ${b.inspect_days[0]}–${b.inspect_days[1]} days in flowering season`,
+        h("div", { class: "meta" }, [`${b.honey_kg_year[0]}–${b.honey_kg_year[1]} kg honey a year per colony`, `inspect every ${b.inspect_days[0]}–${nDays(b.inspect_days[1])} in flowering season`,
           b.requeen_months ? `new queen every ${b.requeen_months} months` : null].filter(Boolean).join(" · ")),
         b.notes ? h("div", { class: "small" }, b.notes) : null,
         b.watch?.length ? h("div", { class: "faint small" }, "Watch for: ", b.watch.join(", ")) : null)))),
@@ -160,7 +160,7 @@ function historyCard(logs) {
     }
     if (l.type === "harvest") for (const [k, u] of [["honey_kg", "kg honey"], ["wax_kg", "kg wax"], ["pollen_kg", "kg pollen"], ["propolis_g", "g propolis"]]) if (d[k]) bits.push(`${d[k]} ${u}`);
     if (l.type === "feed") bits.push([d.feed_type, d.qty_kg ? `${d.qty_kg} kg` : null].filter(Boolean).join(", "));
-    if (l.type === "treatment") bits.push([d.product, d.withdrawal_days ? `no honey for ${d.withdrawal_days} days` : null].filter(Boolean).join(", "));
+    if (l.type === "treatment") bits.push([d.product, d.withdrawal_days ? `no honey for ${nDays(d.withdrawal_days)}` : null].filter(Boolean).join(", "));
     if (l.type === "queen") bits.push([label(d.source), d.mark ? `marked ${d.mark}` : null].filter(Boolean).join(", "));
     if (l.type === "move") bits.push(`to ${d.site}`);
     if (l.type === "loss") bits.push(label(d.status || "dead"));

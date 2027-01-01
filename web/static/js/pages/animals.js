@@ -1,7 +1,7 @@
 // Animals: list by species, add animal / batch, and the profile page for one animal or batch.
 
 import { api } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate, age, relDays, daysFromToday, empty, confirmBox, callName, nameAndCode, sections, listTabs, filled, pickTab, keepInView } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, today, label, money, toMinor, fmtDate, age, relDays, daysFromToday, empty, confirmBox, callName, nameAndCode, sections, listTabs, filled, pickTab, keepInView, nDays } from "../ui.js";
 import { state, farmPath, species, enabledSpecies, isManager, locationOptions, locationLabel, conv, cur } from "../state.js";
 import { go, query, rerender, showKind } from "../app.js";
 import { notesCard } from "./notes.js";
@@ -45,7 +45,7 @@ export async function animalsPage(el) {
   // Of those on the farm: by age, in the animal's own words when one kind is picked, then who is in milk, pregnant or sick. Of those
   // that left: how. A flock counts as its birds. Tabs with nobody in them are left out.
   const partsOf = (animals, batches) => {
-    const all = [...batches, ...animals], of = (...st) => all.filter((x) => st.includes(x.status)), heads = (l) => l.reduce((n, x) => n + (x.live_count ?? 1), 0);
+    const all = [...batches, ...animals], of = (...st) => all.filter((x) => st.includes(x.status)), heads = (l) => l.reduce((n, x) => n + (x.stage === "incubating" ? 0 : x.live_count ?? 1), 0);
     if (left) return filled([["all", "All", all], ["sold", "Sold", of("sold")], ["dead", "Dead", of("died", "slaughtered")], ["gone", "Given or removed", of("given_away", "removed")]]);
     const ages = [["baby", "Little ones"], ["young", "Young ones"], ["adult", "Adults"], ["", "Age not known"]].map(([id, name]) => { const l = all.filter((x) => (x.age_group || "") === id); return ["age-" + id, (sp && id && l[0]?.age_name) || name, l]; }).filter((p) => p[2].length);
     return filled([["all", "All", all], ...(ages.length > 1 ? ages : []), ["milk", "In milk", of("lactating")], ["pregnant", "Pregnant", of("pregnant")], ["sick", "Sick or apart", of("sick", "quarantine")]]).map((p) => [...p, heads(p[2])]);
@@ -188,10 +188,10 @@ export function addBatchModal(preset = "") {
   const drawSpecies = () => {
     const s = species(speciesSel.querySelector("select").value);
     clear(placeWrap).append(field("location_id", s.category.startsWith("fish") ? "Pond / tank" : "Shed / pen", { options: locationOptions(s.id) }));
-    clear(stageWrap).append(field("stage", "Starting stage", { options: s.stages?.length ? s.stages : ["growing"] }));
+    clear(stageWrap).append(field("stage", "Stage now", { required: true, value: "", options: [["", "Choose"], ...(s.stages?.length ? s.stages : ["growing"]).map((x) => [x, label(x)])] }));
     clear(purposeWrap).append(s.purposes ? field("purpose", "Purpose", { options: s.purposes }) : field("purpose", "Purpose (optional)", { picks: "purpose", placeholder: "e.g. grow-out, breeding, sale" }));
     const bits = [];
-    if (s.incubation_days) bits.push(`Incubation ${s.incubation_days} days${s.incubation_note ? ` (${s.incubation_note})` : ""}. Choose "incubating" to track eggs until they hatch.`);
+    if (s.incubation_days) bits.push(`Incubation ${nDays(s.incubation_days)}${s.incubation_note ? ` (${s.incubation_note})` : ""}. Choose "incubating" to track eggs until they hatch.`);
     if (s.temperature_c) bits.push(`Water ${s.temperature_c.optimal_min}–${s.temperature_c.optimal_max} °C`);
     if (s.ph) bits.push(`pH ${s.ph.min}–${s.ph.max}`);
     if (s.target_harvest_g) bits.push(`harvest ${s.target_harvest_g.min}–${s.target_harvest_g.max} g`);
@@ -490,7 +490,7 @@ async function batchProfileBody(el, id) {
   let incub = null;
   if (b.stage === "incubating" && sp.incubation_days) {
     const left = sp.incubation_days - ageDays;
-    incub = h("div", { class: "banner info" }, "🐣", `Incubating: day ${ageDays} of ${sp.incubation_days}. ${left > 0 ? `Should hatch in ${left} days.` : "Hatching is due now: record the hatch."}`);
+    incub = h("div", { class: "banner info" }, "🐣", `Incubating: day ${ageDays} of ${sp.incubation_days}. ${left > 0 ? `Should hatch in ${nDays(left)}.` : "Hatching is due now: record the hatch."}`);
   }
 
   el.append(
@@ -506,8 +506,8 @@ async function batchProfileBody(el, id) {
       h("div", { class: "facts", style: { marginTop: "16px" } },
         fact(b.stage === "incubating" ? "Eggs" : "Head count", b.live_count.toLocaleString()),
         fact("Stage", label(b.stage)),
-        fact("Started", `${fmtDate(b.start_date)} (${ageDays} days)`),
-        b.born_on ? fact("Hatched / born", `${fmtDate(b.born_on)} (${-daysFromToday(b.born_on)} days old)`) : null,
+        fact("Started", `${fmtDate(b.start_date)} (${nDays(ageDays)})`),
+        b.born_on ? fact("Hatched / born", `${fmtDate(b.born_on)} (${nDays(-daysFromToday(b.born_on))} old)`) : null,
         fact("Location", b.location_id ? h("a", { href: `#/place/${b.location_id}` }, locationLabel(b.location_id)) : "—"),
         d.stats.survival_pct != null ? fact("Survival", `${d.stats.survival_pct}%`) : null,
         b.dam_id ? fact("Mother", h("a", { href: `#/animal/${b.dam_id}` }, b.dam_tag)) : null,

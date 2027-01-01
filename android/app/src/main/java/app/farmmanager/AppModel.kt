@@ -22,7 +22,7 @@ import org.json.JSONObject
 import java.io.File
 
 /** A farm the account can open. */
-data class Farm(val id: String, val name: String, val currency: String, val role: String)
+data class Farm(val id: String, val name: String, val currency: String, val role: String, val zone: String = "", val country: String = "")
 
 enum class Tab(val label: String, val icon: String) { Today("Today", "🏡"), Animals("Animals", "🐄"), Feed("Feed", "🌽"), Crops("Crops", "🌾"), Planning("Planning", "🗓️"), Shop("Shop", "🛒") }
 
@@ -167,10 +167,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var aiUsage by mutableStateOf<Pair<Int, Int>?>(null)
     var aiTest by mutableStateOf<String?>(null)
 
+    var aiChat by mutableStateOf(false) // this phone's own engine has an AI to talk to
+
     fun loadAi() = work { a -> readAi(a.getJson("/api/meta")) }
 
     private fun readAi(meta: JSONObject) {
         aiName = meta.optString("agent_name")
+        aiChat = meta.optBoolean("agent_chat")
         aiUsage = meta.optJSONObject("agent_usage")?.let { it.optInt("requests") to it.optInt("limit") }
     }
 
@@ -259,7 +262,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         L.lang = lang
     }
 
-    private fun today() = LocalDate.now().toString()
+    private fun today() = farmToday().toString()
 
     /** Starts the engine, then opens the farm or the first-run setup. */
     fun start() {
@@ -289,14 +292,39 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    var setupMeta by mutableStateOf<JSONObject?>(null) // countries and species, for the first-run setup
+    var joinAsk by mutableStateOf<Pair<Farm, Farm>?>(null) // the phone's own farm and the computer's, just paired
+
+    fun loadSetup() = work { a -> if (setupMeta == null) setupMeta = a.getJson("/api/meta") }
+
+    /** Makes the farm on this phone. The account behind it has no email or password until the phone is paired. */
+    fun startFarm(name: String, country: String, species: List<String>) = work { a ->
+        if (!a.status().optBoolean("has_account")) a.localAccount(name)
+        a.newSession()
+        val f = a.post("/api/farms", JSONObject().put("name", name).put("country", country).put("timezone", java.util.TimeZone.getDefault().id).put("language", L.lang)
+            .put("species", org.json.JSONArray(species)))
+        session.farmId = f.s("id")
+        loadFarmsNow()
+        phase = Phase.Main
+    }
+
+    fun joinFarms(from: Farm, into: Farm) = work { a ->
+        a.post("/api/farms/${into.id}/join", JSONObject().put("from", from.id))
+        joinAsk = null
+        session.farmId = into.id
+        loadFarmsNow()
+        message = "✅ " + t("The two are now one farm.")
+        syncNow(quiet = true)
+    }
+
     private fun readLink(st: JSONObject) {
         val l = st.optJSONObject("link")
         link = l?.let { LinkState(it.optString("url"), it.optString("last_sync_at").ifEmpty { null }, it.optString("last_error")) }
     }
 
     /** Runs a request, showing the spinner and any error. */
-    private fun work(block: suspend (Api) -> Unit) {
-        val a = api ?: return
+    private fun work(after: () -> Unit = {}, block: suspend (Api) -> Unit) {
+        val a = api ?: return after()
         viewModelScope.launch {
             busy = true
             error = null
@@ -306,14 +334,20 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 if (e.status == 401) runCatching { a.newSession() } // sessions last 30 days; get a fresh one
                 error = e.message
             } catch (e: java.io.IOException) {
-                error = "The farm engine on this phone did not answer. Close and reopen the app."
+                error = t("The farm engine on this phone did not answer. Close and reopen the app.")
             } catch (e: org.json.JSONException) {
                 error = "A reply was not understood."
             } finally {
                 busy = false
+                after()
             }
         }
     }
+
+    /** The change being saved now. A form waits for it, and stays open with what was typed when it is refused; see [Closing]. */
+    var saving: kotlinx.coroutines.CompletableDeferred<Boolean>? = null
+        private set
+    fun saved() { saving = null }
 
     // ---------------------------------------------------------------- pairing and sync
 
@@ -328,15 +362,19 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun pair(code: String) {
         val p = probe ?: return
         work { a ->
+            val own = farms.map { it.id }.toSet()
             val r = a.pair(p.url, p.fingerprint, code.trim())
             probe = null
             readLink(a.status())
             a.newSession()
             loadFarmsNow()
+            val here = farms.firstOrNull { it.id in own && it.role == "owner" }
+            val there = farms.firstOrNull { it.id !in own && it.role == "owner" }
+            if (here != null && there != null && here.currency == there.currency) joinAsk = here to there
             phase = Phase.Main
             val s = r.optJSONObject("summary")
-            message = r.optString("sync_error").ifEmpty { null }?.let { "Paired, but the first sync failed: $it" }
-                ?: "✅ Paired. ${s?.optInt("received") ?: 0} records came from the laptop."
+            message = r.optString("sync_error").ifEmpty { null }?.let { t("Paired, but the first sync failed: %s").format(it) }
+                ?: "✅ " + t("Paired. %d records came from the computer.").format(s?.optInt("received") ?: 0)
         }
     }
 
@@ -423,7 +461,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun suggestPlaces(q: String, session: String, near: String) {
         val a = api ?: return
         val n = ++suggestAsked
-        val country = if (farm?.currency == "INR") "IN" else ""
+        val country = farm?.country.orEmpty()
         val enc = { s: String -> java.net.URLEncoder.encode(s, "UTF-8") }
         placeSearching = true
         viewModelScope.launch {
@@ -445,7 +483,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun findPlace(q: String) {
         val a = api ?: return
         val n = ++suggestAsked
-        val country = if (farm?.currency == "INR") "IN" else ""
+        val country = farm?.country.orEmpty()
         placeSearching = true
         viewModelScope.launch {
             val r = runCatching { a.getArray("/api/geocode?q=" + java.net.URLEncoder.encode(q.trim(), "UTF-8") + "&country=" + country) }
@@ -460,9 +498,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val list = a.farms()
         farms = (0 until list.length()).map {
             val f = list.getJSONObject(it)
-            Farm(f.getString("id"), f.getString("name"), f.optString("currency", "INR"), f.optString("role", "worker"))
+            Farm(f.getString("id"), f.getString("name"), f.optString("currency", "INR"), f.optString("role", "worker"), f.optString("timezone"), f.optString("country"))
         }
         farm = farms.firstOrNull { it.id == session.farmId } ?: farms.firstOrNull()
+        useFarmZone(farm?.zone.orEmpty())
         refreshNow(a)
     }
 
@@ -470,6 +509,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         farmTalk = emptyList()
         farmTalkError = null
         farm = f
+        useFarmZone(f.zone)
         session.farmId = f.id
         dashboard = null; landInfo = null; planning = null; animals = null; batches = null; plants = null; plots = null; stack = emptyList(); detail = null; species = null; past = false; shop.forget()
         refresh()
@@ -629,11 +669,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Saves something, says so, and shows the page with it. */
-    fun change(done: String, block: suspend (Api, String) -> Any?) = work { a ->
-        block(a, "/api/farms/${farm!!.id}")
-        message = saved(done)
-        if (page != null) loadDetail(a)
-        refreshNow(a)
+    fun change(done: String, block: suspend (Api, String) -> Any?) {
+        if (Closing.waiting) return // the form's button was pressed twice
+        val end = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        saving = end
+        work({ end.complete(false); if (!Closing.waiting && saving === end) saving = null }) { a ->
+            block(a, "/api/farms/${farm!!.id}")
+            end.complete(true)
+            message = saved(done)
+            if (page != null) loadDetail(a)
+            refreshNow(a)
+        }
     }
 
     private suspend fun loadWritten(a: Api) {

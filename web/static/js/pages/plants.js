@@ -4,7 +4,7 @@
 
 import { stageName, stageOptions, ageText } from "./trees.js";
 import { api, newId, postQueued } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, nameAndCode, sections, listTabs, filled, useful } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, nameAndCode, sections, listTabs, filled, useful, nDays } from "../ui.js";
 import { state, farmPath, isManager, cur, enabledSpecies } from "../state.js";
 import { notesCard } from "./notes.js";
 import { writtenCard } from "./written.js";
@@ -171,9 +171,9 @@ export async function houseplantProfile(el, id) {
     const tile = (ico, title, main, sub, cls = "") => h("div", { class: "care-tile " + cls }, h("div", { class: "care-ico" }, ico), h("div", null, h("div", { class: "lbl" }, title), h("div", { class: "care-main" }, main), h("div", { class: "faint small" }, sub)));
     el.append(h("div", { class: "care-grid stagger" },
       tile("💧", "Water", s.water_status === "unknown" ? "Feel the soil now" : s.water_status === "due" ? "Check today" : relDays(s.next_water),
-        s.water_every_days === 1 ? "about every day" : `about every ${s.water_every_days} days now`, s.water_status === "due" ? "due" : ""),
+        s.water_every_days === 1 ? "about every day" : `about every ${nDays(s.water_every_days)} now`, s.water_status === "due" ? "due" : ""),
       tile("🧪", "Feed", s.feed_status === "resting" ? "Resting" : s.feed_status === "due" ? "Due now" : relDays(s.next_feed),
-        s.feed_every_days ? `every ${s.feed_every_days} days in growth` : "no feeding in the rest season", s.feed_status === "due" ? "due" : ""),
+        s.feed_every_days ? `every ${nDays(s.feed_every_days)} in growth` : "no feeding in the rest season", s.feed_status === "due" ? "due" : ""),
       tile("🪴", "Repot", s.repot_status === "due" ? "Due" : s.repot_due ? fmtDate(s.repot_due) : "—", g?.repot_years ? `every ${g.repot_years} year${g.repot_years > 1 ? "s" : ""}` : "", s.repot_status === "due" ? "due" : ""),
       tile(s.light_match === "good" ? "🌤️" : "⚠️", "Light", LIGHT_SHORT[p.light || g?.light] || "—", s.light_match === "good" ? "suits it" : s.light_match === "too_dark" ? "too dark" : "too bright", s.light_match !== "good" ? "due" : "")));
 
@@ -203,7 +203,7 @@ function guideFacts(g, book) {
     h("div", { class: "facts" },
       fact("Difficulty", DIFF[g.difficulty] || "—"),
       fact("Light", LIGHT_SHORT[g.light]),
-      fact("Water", `${g.water_days[0]}–${g.water_days[1]} days`),
+      fact("Water", `${g.water_days[0]}–${nDays(g.water_days[1])}`),
       fact("Humidity", label(g.humidity)),
       fact("Temperature", g.temp_c ? `${g.temp_c[0]}–${g.temp_c[1]} °C` : "—"),
       fact("Pets", g.pet_safe ? "✅ Safe" : "⚠️ Toxic")),
@@ -287,7 +287,7 @@ function guideTab(el, book) {
       h("div", { class: "guide-ico" }, g.icon),
       h("div", { class: "title" }, g.name), h("div", { class: "faint small" }, h("i", null, g.scientific)),
       h("div", { class: "guide-tags" },
-        h("span", { class: "pill" }, DIFF[g.difficulty]), h("span", { class: "pill" }, `💧 ${g.water_days[0]}–${g.water_days[1]} days`),
+        h("span", { class: "pill" }, DIFF[g.difficulty]), h("span", { class: "pill" }, `💧 ${g.water_days[0]}–${nDays(g.water_days[1])}`),
         h("span", { class: "pill" }, LIGHT_SHORT[g.light]), g.pet_safe ? h("span", { class: "pill active" }, "🐾 safe") : null))) :
       [empty("🔎", "No plant matches. Try another name, or identify it from a photo.", h("a", { class: "btn", href: "#/plants?tab=identify" }, "📷 Identify"))]));
   };
@@ -314,9 +314,9 @@ function careSheet(g, book) {
   wrap.append(h("div", { class: "grid cols-2" }, guideFacts(g, book),
     h("div", { class: "card" }, h("h2", null, "💧 Watering & light"),
       h("p", { class: "small" }, h("b", null, "How: "), g.water_how),
-      h("p", { class: "small" }, h("b", null, "How often: "), `about every ${g.water_days[0]} days while growing (spring–summer, or all year in warm climates) and every ${g.water_days[1]} days in the rest season. Small pots, bright spots and hot weather mean more often.`),
+      h("p", { class: "small" }, h("b", null, "How often: "), `about every ${nDays(g.water_days[0])} while growing (spring–summer, or all year in warm climates) and every ${nDays(g.water_days[1])} in the rest season. Small pots, bright spots and hot weather mean more often.`),
       h("p", { class: "small" }, h("b", null, "Light: "), g.light_note || book.lights[g.light]),
-      g.fertilizer ? h("p", { class: "small" }, h("b", null, "Feeding: "), `every ${g.fertilizer.every_days} days in the growing season, none in the rest season.`) : null,
+      g.fertilizer ? h("p", { class: "small" }, h("b", null, "Feeding: "), `every ${nDays(g.fertilizer.every_days)} in the growing season, none in the rest season.`) : null,
       g.tips?.length ? h("ul", { class: "small tips" }, g.tips.map((t) => h("li", null, t))) : null)));
   wrap.append(guideDetails(g, book));
   return wrap;

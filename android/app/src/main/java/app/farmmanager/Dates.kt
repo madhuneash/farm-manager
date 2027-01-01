@@ -34,13 +34,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
+/** The farm's own clock, so "today" is the farm's day even while the phone is in another country. */
+@Volatile private var farmZone: ZoneId? = null
+fun useFarmZone(name: String) { farmZone = runCatching { ZoneId.of(name) }.getOrNull() }
+fun farmClock(): ZoneId = farmZone ?: ZoneId.systemDefault()
+fun farmToday(): LocalDate = LocalDate.now(farmClock())
+fun farmNow(): java.time.LocalDateTime = java.time.LocalDateTime.now(farmClock())
+
 /** "18 Dec", with the year when it isn't this year. */
-fun dayText(iso: String, today: LocalDate = LocalDate.now()): String = runCatching {
+fun dayText(iso: String, today: LocalDate = farmToday()): String = runCatching {
     val d = LocalDate.parse(iso)
-    d.format(DateTimeFormatter.ofPattern(if (d.year == today.year) "d MMM" else "d MMM yyyy"))
+    d.format(DateTimeFormatter.ofPattern(if (d.year == today.year) "d MMM" else "d MMM yyyy", L.locale))
 }.getOrDefault(iso)
 
 /**
@@ -52,7 +60,7 @@ fun dayText(iso: String, today: LocalDate = LocalDate.now()): String = runCatchi
 @Composable
 fun DateField(label: String, value: String, change: (String) -> Unit, optional: Boolean = false, future: Boolean = false, days: List<Pair<LocalDate, String>>? = null) {
     var open by remember { mutableStateOf(false) }
-    val today = LocalDate.now()
+    val today = farmToday()
     val quick = days ?: if (optional) emptyList() else listOf(today to t("Today"), if (future) today.plusDays(1) to t("Tomorrow") else today.minusDays(1) to t("Yesterday"))
     val other = value.isNotEmpty() && quick.none { it.first.toString() == value }
     Column {

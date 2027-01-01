@@ -311,7 +311,7 @@ func TestOtherPeoplesFarmsStayOnTheLaptop(t *testing.T) {
 	// A phone can't write into a farm its user doesn't run.
 	res, err := p.laptop.sync.Apply(ctx, []Row{{Table: "animals", PK: []any{"x1"}, Farm: other.ID, Version: "9999", Node: "evil",
 		Data: map[string]any{"id": "x1", "farm_id": other.ID, "tag": "X", "species_id": "cow", "sex": "male", "created_at": "now"}}},
-		nil, AsHub, p.laptop.sync.acceptFrom(ctx, p.user.ID, mustScope(t, p.laptop.sync, p.user.ID), nil))
+		nil, AsHub, p.laptop.sync.acceptFrom(ctx, p.user.ID, mustScope(t, p.laptop.sync, p.user.ID), nil), -1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -676,5 +676,138 @@ func TestShedsAndFarmPlansTravel(t *testing.T) {
 	p.syncOK(t)
 	if left, _ := p.phone.farms.FarmPlans(ctx, p.farmID); len(left) != 0 {
 		t.Fatal("removing the plan did not reach the phone")
+	}
+}
+
+func text(t *testing.T, d device, q string, args ...any) string {
+	t.Helper()
+	var v sql.NullString
+	if err := d.db.QueryRow(q, args...).Scan(&v); err != nil {
+		t.Fatal(err)
+	}
+	return v.String
+}
+
+// Two people change different boxes of one cow before a sync: both changes must survive on both devices.
+func TestEditsOfDifferentBoxesBothSurvive(t *testing.T) {
+	ctx := context.Background()
+	str := func(s string) *string { return &s }
+	for _, phoneFirst := range []bool{true, false} {
+		p := pairUp(t, nil)
+		a, _ := p.laptop.farms.CreateAnimal(ctx, p.farmID, p.user.ID, "INR", farm.NewAnimal{Animal: farm.Animal{SpeciesID: "cow", Sex: "female"}})
+		p.syncOK(t)
+		phone := func() {
+			if _, err := p.phone.farms.UpdateAnimal(ctx, p.farmID, p.user.ID, a.ID, farm.AnimalPatch{Nickname: str("Ganga")}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		laptop := func() {
+			if _, err := p.laptop.farms.UpdateAnimal(ctx, p.farmID, p.user.ID, a.ID, farm.AnimalPatch{Breed: str("Gir")}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if phoneFirst {
+			phone()
+			time.Sleep(5 * time.Millisecond)
+			laptop()
+		} else {
+			laptop()
+			time.Sleep(5 * time.Millisecond)
+			phone()
+		}
+		p.syncOK(t)
+		for nm, d := range map[string]device{"laptop": p.laptop, "phone": p.phone} {
+			if got := text(t, d, `SELECT nickname||'/'||breed FROM animals WHERE id=?`, a.ID); got != "Ganga/Gir" {
+				t.Errorf("phoneFirst=%v: %s has %q", phoneFirst, nm, got)
+			}
+			if n := count(t, d, `SELECT COUNT(*) FROM sync_notices`); n != 0 {
+				t.Errorf("%s: nothing was lost, yet %d notices", nm, n)
+			}
+		}
+		if s := p.syncOK(t); s.Sent+s.Received != 0 {
+			t.Errorf("phoneFirst=%v: a second sync moved %+v", phoneFirst, s)
+		}
+	}
+}
+
+// The same box changed twice: the newer is kept and both devices say what was replaced, once.
+func TestAReplacedEditIsTold(t *testing.T) {
+	ctx := context.Background()
+	str := func(s string) *string { return &s }
+	p := pairUp(t, nil)
+	a, _ := p.laptop.farms.CreateAnimal(ctx, p.farmID, p.user.ID, "INR", farm.NewAnimal{Animal: farm.Animal{SpeciesID: "cow", Sex: "female"}})
+	p.syncOK(t)
+	p.laptop.farms.UpdateAnimal(ctx, p.farmID, p.user.ID, a.ID, farm.AnimalPatch{Nickname: str("Older"), Breed: str("Gir")})
+	time.Sleep(5 * time.Millisecond)
+	p.phone.farms.UpdateAnimal(ctx, p.farmID, p.user.ID, a.ID, farm.AnimalPatch{Nickname: str("Newer")})
+	p.syncOK(t)
+	p.syncOK(t)
+	for nm, d := range map[string]device{"laptop": p.laptop, "phone": p.phone} {
+		if got := text(t, d, `SELECT nickname||'/'||breed FROM animals WHERE id=?`, a.ID); got != "Newer/Gir" {
+			t.Errorf("%s has %q", nm, got)
+		}
+		if got := text(t, d, `SELECT group_concat(box||':'||kept||'<'||lost) FROM sync_notices`); got != "nickname:Newer<Older" {
+			t.Errorf("%s notices: %q", nm, got)
+		}
+	}
+	// A later edit, made after both had heard, replaces nothing unheard.
+	p.phone.farms.UpdateAnimal(ctx, p.farmID, p.user.ID, a.ID, farm.AnimalPatch{Nickname: str("Third")})
+	p.syncOK(t)
+	p.laptop.farms.UpdateAnimal(ctx, p.farmID, p.user.ID, a.ID, farm.AnimalPatch{Nickname: str("Fourth")})
+	p.syncOK(t)
+	if n := count(t, p.phone, `SELECT COUNT(*) FROM sync_notices`); n != 1 {
+		t.Errorf("%d notices, want 1", n)
+	}
+	if got := text(t, p.phone, `SELECT nickname FROM animals WHERE id=?`, a.ID); got != "Fourth" {
+		t.Errorf("phone has %q", got)
+	}
+}
+
+// Set up apart with the same farm, then paired and joined: one farm is left, with everything from both.
+func TestTheSameFarmMadeTwiceIsJoined(t *testing.T) {
+	ctx := context.Background()
+	var own account.Farm
+	p := pairUp(t, func(phone device) {
+		u, err := phone.acc.Register(ctx, "phone@example.test", "Ann", "correct horse battery")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if own, err = phone.acc.CreateFarm(ctx, u.ID, account.NewFarm{Name: "Phone farm", Country: "IN", Species: []string{"cow", "goat"}}); err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range []string{"Gowri", "Lakshmi"} {
+			if _, err := phone.farms.CreateAnimal(ctx, own.ID, u.ID, "INR", farm.NewAnimal{Animal: farm.Animal{SpeciesID: "cow", Sex: "female", Nickname: n}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := phone.farms.AddMoney(ctx, own.ID, u.ID, "INR", farm.MoneyEntry{Kind: "running", Category: "labour", AmountMinor: 5000}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if _, err := p.laptop.farms.CreateAnimal(ctx, p.farmID, p.user.ID, "INR", farm.NewAnimal{Animal: farm.Animal{SpeciesID: "cow", Sex: "female", Nickname: "Nandini"}}); err != nil {
+		t.Fatal(err)
+	}
+	p.syncOK(t)
+	if err := p.phone.farms.JoinFarm(ctx, p.user.ID, own.ID, p.farmID); err != nil {
+		t.Fatal(err)
+	}
+	p.syncOK(t)
+	p.syncOK(t)
+	for name, d := range map[string]device{"phone": p.phone, "laptop": p.laptop} {
+		if n := count(t, d, `SELECT COUNT(*) FROM animals WHERE farm_id=?`, p.farmID); n != 3 {
+			t.Errorf("%s: %d animals in the joined farm: %s", name, n, tags(t, d, p.farmID))
+		}
+		if n := count(t, d, `SELECT COUNT(DISTINCT tag) FROM animals WHERE farm_id=?`, p.farmID); n != 3 {
+			t.Errorf("%s: numbers clash", name)
+		}
+		if n := count(t, d, `SELECT COUNT(*) FROM money_entries WHERE farm_id=?`, p.farmID); n != 1 {
+			t.Errorf("%s: %d costs", name, n)
+		}
+		if n := count(t, d, `SELECT COUNT(*) FROM farm_members WHERE farm_id=?`, own.ID); n != 0 {
+			t.Errorf("%s: the old farm is still listed", name)
+		}
+	}
+	if a, b := tags(t, p.phone, p.farmID), tags(t, p.laptop, p.farmID); a != b {
+		t.Errorf("phone %s, laptop %s", a, b)
 	}
 }

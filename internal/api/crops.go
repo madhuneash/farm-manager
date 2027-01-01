@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"time"
 
 	"github.com/madhuneash/farm-manager/internal/account"
 	"github.com/madhuneash/farm-manager/internal/advisor"
@@ -291,7 +290,7 @@ func (s *Server) adviceRequest(ctx context.Context, f account.Farm, plotID, ques
 	plan.Weather = nil // sent once, at the top level
 	return agent.Request{
 		Question: question,
-		Today:    time.Now().Format("2006-01-02"),
+		Today:    s.Farms.Today(f.ID),
 		Farm:     info,
 		Plot: agent.PlotInfo{Crop: plan.CropName, CropID: p.CropID, Variety: p.Variety, AreaM2: p.AreaM2, Status: p.Status, PlantedOn: planted,
 			DayOfCrop: plan.DayOfCrop, Stage: plan.Stage.Name, Method: p.Method, Irrigation: p.Irrigation, Soil: p.Soil},

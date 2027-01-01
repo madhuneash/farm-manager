@@ -136,7 +136,7 @@ func (s *Store) createAnimalTx(ctx context.Context, tx *sql.Tx, farmID, userID s
 		a.Source = "purchased"
 	}
 	if in.Date == "" {
-		in.Date = s.today()
+		in.Date = s.today(farmID)
 	}
 	if _, err := ParseDate(in.Date); err != nil {
 		return a, err
@@ -146,6 +146,20 @@ func (s *Store) createAnimalTx(ctx context.Context, tx *sql.Tx, farmID, userID s
 	}
 	if a.DOB != nil {
 		if _, err := ParseDate(*a.DOB); err != nil {
+			return a, err
+		}
+		if err := s.checkBirthDay(ctx, farmID, *a.DOB, in.Date); err != nil {
+			return a, err
+		}
+	}
+	if in.Date > addDays(s.today(farmID), 1) {
+		return a, Invalid("the date can't be in the future")
+	}
+	if in.PurchasePriceMinor < 0 {
+		return a, Invalid("the price can't be below zero")
+	}
+	if a.DOB == nil && a.Sex == "unknown" && strings.TrimSpace(a.Nickname+a.OwnTag+a.Breed+a.Notes) == "" {
+		if err := ask(ctx, "Only the kind of animal is filled in. Save it like this?"); err != nil {
 			return a, err
 		}
 	}
@@ -457,11 +471,27 @@ func (s *Store) createBatchTx(ctx context.Context, tx *sql.Tx, farmID, userID st
 	if b.LiveCount < 0 {
 		return b, Invalid("count cannot be negative")
 	}
+	if b.LiveCount > 10_000_000 {
+		return b, Invalid("that number is too large")
+	}
+	if b.LiveCount > 100_000 {
+		if err := ask(ctx, "%d is a very large number. Is that right?", b.LiveCount); err != nil {
+			return b, err
+		}
+	}
+	if b.LiveCount == 0 {
+		if err := ask(ctx, "No number is filled in. Save an empty group?"); err != nil {
+			return b, err
+		}
+	}
 	if b.StartDate == "" {
-		b.StartDate = s.today()
+		b.StartDate = s.today(farmID)
 	}
 	if _, err := ParseDate(b.StartDate); err != nil {
 		return b, err
+	}
+	if b.StartDate > addDays(s.today(farmID), 1) {
+		return b, Invalid("the date can't be in the future")
 	}
 	if b.BornOn != nil && *b.BornOn == "" {
 		b.BornOn = nil
@@ -552,7 +582,7 @@ func (s *Store) ListBatches(ctx context.Context, farmID, speciesID, status, quer
 		}
 		out = append(out, b)
 	}
-	s.ageBatches(out)
+	s.ageBatches(farmID, out)
 	return out, rows.Err()
 }
 

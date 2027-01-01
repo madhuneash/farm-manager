@@ -97,9 +97,25 @@ private fun FeedCard(m: AppModel, f: JSONObject, onMove: (String) -> Unit, onOpe
         Spacer(Modifier.height(6.dp))
         ButtonRow {
             PopButton({ onMove("out") }) { ButtonText("➖ " + t("Used")) }
+            if (f.optDouble("on_hand", 0.0) < 0) GhostButton({ Ui.sheet = { c -> CountFeedForm(m, f, c) } }) { ButtonText("⚖️ " + t("Count it again"), "⚖️ " + t("Count")) }
             GhostButton({ onMove("in") }) { ButtonText("➕ " + t("Bought")) }
         }
     }
+}
+
+/** More was used than was bought: what is really there now puts it right. */
+@Composable
+private fun CountFeedForm(m: AppModel, f: JSONObject, close: () -> Unit) {
+    var have by rememberSaveable { mutableStateOf("") }
+    val n = have.replace(',', '.').toDoubleOrNull()
+    FormSheet(onDismissRequest = close, title = { Text("⚖️ " + f.s("name")) }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(t("More was used than was bought. How much is there now?"))
+            InputField(have, { have = it.take(9) }, label = { Text(t("What you have now") + " (" + t(f.s("unit")) + ")") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+        }
+    }, confirmButton = { PopButton({ m.feedMove(f.s("id"), JSONObject().put("direction", "in").put("qty", Math.round((n!! - f.optDouble("on_hand")) * 1000) / 1000.0).put("date", farmToday().toString()).put("note", "Counted again"), f.s("name")); close() },
+        enabled = n != null && n >= 0) { ButtonText(t("Save")) } }, dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } })
 }
 
 /** Name, what it is for, what's left (marked "about" when estimated), days left and the monthly cost. */
@@ -383,7 +399,7 @@ fun FeedMoveDialog(m: AppModel, f: JSONObject, dir: String, ate: String? = null,
     var qty by rememberSaveable { mutableStateOf("") }
     var weight by rememberSaveable { mutableStateOf("") }
     var price by rememberSaveable { mutableStateOf("") }
-    var date by rememberSaveable { mutableStateOf(java.time.LocalDate.now().toString()) }
+    var date by rememberSaveable { mutableStateOf(farmToday().toString()) }
     var who by rememberSaveable { mutableStateOf(ate.orEmpty()) }
     var missed by rememberSaveable { mutableStateOf(false) }
     if (out && m.quick == null) androidx.compose.runtime.LaunchedEffect(Unit) { m.loadQuick() }
@@ -488,7 +504,7 @@ private fun amountsToTap(f: JSONObject, who: String, eaters: List<Eater>, inKg: 
 
 /** What was logged as used today, or that nothing was. */
 private fun todayLine(f: JSONObject): String {
-    val now = java.time.LocalDate.now().toString()
+    val now = farmToday().toString()
     val used = f.optJSONArray("recent_moves").list { getJSONObject(it) }.filter { it.s("direction") == "out" && it.s("date") == now }.sumOf { it.optDouble("qty") }
     return if (used > 0) "✅ " + t("Logged today: %s").format(feedAmount(f, used)) else "📝 " + t("Nothing logged today yet.")
 }

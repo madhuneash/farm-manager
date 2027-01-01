@@ -65,7 +65,7 @@ object HealthNotice {
             }
             api.healthPlan(farm).getJSONArray("due").list { getJSONObject(it) }.forEach { g ->
                 val late = g.optBoolean("overdue")
-                val days = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.parse(g.getString("due")))
+                val days = java.time.temporal.ChronoUnit.DAYS.between(farmToday(), LocalDate.parse(g.getString("due")))
                 if (!late && days > 7) return@forEach
                 val keys = g.getJSONArray("subjects").list { "$farm|${g.optString("vaccine_id")}|${getString(it)}|$late" }
                 dueNow += keys
@@ -112,7 +112,7 @@ object HealthNotice {
     }
 
     private fun shortDate(d: String): String = try {
-        LocalDate.parse(d).format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))
+        LocalDate.parse(d).format(java.time.format.DateTimeFormatter.ofPattern("d MMM", L.locale))
     } catch (e: Exception) { d }
 
     private fun alertLine(a: JSONObject): String {

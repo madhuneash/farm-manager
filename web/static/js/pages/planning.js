@@ -2,7 +2,7 @@
 // three months hold: births, eggs hatching, vaccines, harvests and the farmer's own reminders.
 
 import { api } from "../api.js";
-import { h, empty, fmtDate, relDays, listTabs, filled } from "../ui.js";
+import { h, empty, fmtDate, relDays, listTabs, filled, nDays } from "../ui.js";
 import { farmPath } from "../state.js";
 import { rerender } from "../app.js";
 import { noteModal } from "./notes.js";
@@ -30,7 +30,7 @@ export async function planningPage(el) {
   };
   const all = d.coming_up, parts = filled([["all", "All", all], ...Object.keys(KINDS).map((k) => [k, KINDS[k][1], all.filter((r) => r.kind === k)])]);
   el.append(h("div", { class: "stack" },
-    h("div", { class: "card" }, h("h2", null, `🗓️ Coming up in ${d.days} days`), !all.length ? empty("🗓️", "Nothing coming up yet. Births, vaccines, harvests and your reminders show here.") : parts.length > 2 ? listTabs("coming", parts, soon) : h("div", null, soon(all))),
+    h("div", { class: "card" }, h("h2", null, `🗓️ Coming up in ${nDays(d.days)}`), !all.length ? empty("🗓️", "Nothing coming up yet. Births, vaccines, harvests and your reminders show here.") : parts.length > 2 ? listTabs("coming", parts, soon) : h("div", null, soon(all))),
     d.plans.length ? h("div", { class: "card" }, h("h2", null, "🗺️ Your farm plans"), h("div", { class: "list" }, d.plans.map((p) =>
         row(`#/planner/${p.id}`, "🗺️", p.name, fmtDate(p.created_at.slice(0, 10)) + (p.built_at ? " · sheds added" : ""))))) : null));
 }

@@ -1,7 +1,7 @@
 // Shared app state: who is signed in, which farm is open, and cached reference data.
 
 import { api } from "./api.js";
-import { setCurrencyDigits, setPicks } from "./ui.js";
+import { setCurrencyDigits, setPicks, setZone } from "./ui.js";
 
 export const state = {
   user: null,
@@ -27,6 +27,7 @@ export async function loadMe() {
   const me = await api.get("/api/session"); // user is null when nobody is signed in
   state.user = me.user;
   state.farms = me.farms;
+  state.firstVisit = !!me.first; // no account has been made on this computer yet
   return me;
 }
 
@@ -35,6 +36,7 @@ export async function openFarm(id) {
   if (!f) { state.farm = null; return null; }
   localStorage.setItem(FARM_KEY, f.id);
   state.farm = await api.get(`/api/farms/${f.id}`);
+  setZone(state.farm.timezone);
   await refreshFarmData();
   return state.farm;
 }

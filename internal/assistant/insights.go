@@ -12,7 +12,7 @@ import (
 func (s *Server) insights(ctx context.Context, f account.Farm, args map[string]any, out map[string]any) error {
 	topic, days, day := str(args, "topic"), num(args, "days", 90), str(args, "date")
 	if day == "" {
-		day = s.now().Format("2006-01-02")
+		day = s.at(f.ID).Format("2006-01-02")
 	}
 	switch topic {
 	case "earners", "sell_time", "prices", "orders", "workers":

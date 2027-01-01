@@ -1,7 +1,7 @@
 // Feed and stock: what's in store, how fast it's used and how many days are left.
 
 import { api } from "../api.js";
-import { h, modal, field, formData, busy, toast, today, toMinor, empty, label, money, fmtDate, confirmBox, sections, listTabs, filled, useful } from "../ui.js";
+import { h, modal, field, formData, busy, toast, today, toMinor, empty, label, money, fmtDate, confirmBox, sections, listTabs, filled, useful, nDays, promptBox } from "../ui.js";
 import { farmPath, species, enabledSpecies, isManager, cur } from "../state.js";
 import { rerender } from "../app.js";
 import { feedSuggestions } from "./feed.js";
@@ -32,7 +32,7 @@ export async function stockPage(el) {
       h("div", { class: "faint" }, [label(it.kind), sp ? `${sp.icon} ${sp.name}` : "all animals", it.expiry_date ? `expires ${it.expiry_date}` : null].filter(Boolean).join(" · ")),
       h("div", { style: { fontSize: "1.8rem", fontWeight: 800, margin: "10px 0 4px" } }, `${+it.on_hand.toFixed(2)} ${it.unit}`),
       h("div", { class: "progress" }, h("span", { style: { width: pct + "%", background: it.low ? "var(--alert)" : undefined } })),
-      h("p", { class: "muted small" }, it.avg_daily_use ? `Using about ${it.avg_daily_use} ${it.unit}/day · ${days != null ? `${Math.floor(days)} days left` : ""}` : "No use recorded in the last 30 days"),
+      h("p", { class: "muted small" }, it.avg_daily_use ? `Using about ${it.avg_daily_use} ${it.unit}/day · ${days != null ? `${nDays(Math.floor(days))} left` : ""}` : "No use recorded in the last 30 days"),
       h("div", { class: "actions" },
         h("button", { class: "btn small", onclick: () => moveModal(it, "out") }, "➖ Use"),
         h("button", { class: "btn small primary", onclick: () => moveModal(it, "in") }, "➕ Bought / received"), notesButton(it), editButton(it)));
@@ -157,7 +157,7 @@ export function moveModal(it, dir, mv = null, whoId = "") {
     qtyField.firstChild.textContent = `${days() > 1 ? "How much each day" : "How much"} (${typed()})`;
     weight.style.display = inKg && !known ? "" : "none";
     missed.style.display = gap() >= 2 && gap() <= 31 ? "" : "none";
-    if (first) missedText.textContent = `Same for all ${gap()} days since ${fmtDate(first)}`;
+    if (first) missedText.textContent = `Same for all ${nDays(gap())} since ${fmtDate(first)}`;
     // The usual amount for whoever is eating, and what was logged last time, to fill in with one click.
     const w = who.find((x) => x.id === whoSel.value);
     const usual = !whoSel.value ? (it.typical_daily_use || 0) * known : (it.typical_per_head_per_day || 0) * (w?.head || 0);
@@ -225,7 +225,7 @@ function feedCard(t) {
     h("div", { class: "faint" }, [sp ? `${sp.icon} ${sp.name}${t.head ? ` · ${t.head} animals` : ""}` : "all animals", t.expiry_date ? `expires ${t.expiry_date}` : null].filter(Boolean).join(" · ")),
     h("div", { class: "row", style: { gap: "18px", alignItems: "baseline", margin: "10px 0 2px", flexWrap: "wrap" } },
       h("div", null, h("div", { style: { fontSize: "1.8rem", fontWeight: 800 } }, `${est ? "about " : ""}${amount(t, left)}`), h("div", { class: "faint small" }, t.kg_per_unit && !isKg(t.unit) ? `${qtyText(left)} ${t.unit} · ` : "", est ? "probably left today" : "in store")),
-      days != null ? h("div", null, h("div", { style: { fontSize: "1.3rem", fontWeight: 700, color: t.low ? "var(--alert)" : undefined } }, `${Math.floor(days)} days`),
+      days != null ? h("div", null, h("div", { style: { fontSize: "1.3rem", fontWeight: 700, color: t.low ? "var(--alert)" : undefined } }, `${nDays(Math.floor(days))}`),
         h("div", { class: "faint small" }, t.runs_out_on ? `runs out about ${fmtDate(t.runs_out_on)}` : "left")) : null,
       t.monthly_cost_minor ? h("div", null, h("div", { style: { fontSize: "1.3rem", fontWeight: 700 } }, money(t.monthly_cost_minor, t.currency)),
         h("div", { class: "faint small" }, `a month (${money(t.price_per_unit_minor, t.currency)}/${t.unit})`)) : null),
@@ -233,6 +233,12 @@ function feedCard(t) {
     lines.map((l) => h("p", { class: "muted small", style: { margin: "4px 0" } }, l)),
     h("p", { class: "faint small", style: { margin: "4px 0" } }, `Last 30 days: bought ${amount(t, t.bought_last_30_days)}, used ${amount(t, t.used_last_30_days)} (logged).`),
     h("p", { class: "small", style: { margin: "4px 0" } }, usedToday ? `✅ Logged today: ${amount(t, usedToday)}` : "📝 Nothing logged today yet."),
+    t.on_hand < 0 ? h("p", { class: "warn-text" }, "More was used than was bought. ", h("button", { class: "btn small", onclick: async () => {
+      const v = await promptBox(`Count ${t.name} again`, `How many ${t.unit} you have now`), n = Number(String(v || "").replace(",", "."));
+      if (!v) return;
+      if (!(n >= 0)) return toast("Type a number", "bad");
+      try { await api.post(farmPath(`/stock/${t.id}/moves`), { direction: "in", qty: Math.round((n - t.on_hand) * 1000) / 1000, date: today(), note: "Counted again" }); toast("✅ Saved"); rerender(); } catch (ex) { toast(ex.message, "bad"); }
+    } }, "⚖️ Count it again")) : null,
     h("div", { class: "actions" },
       h("button", { class: "btn small primary", onclick: () => moveModal(t, "out") }, "➖ Used"),
       h("button", { class: "btn small", onclick: () => moveModal(t, "in") }, "➕ Bought / received"), notesButton(t), editButton(t)),

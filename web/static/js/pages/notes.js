@@ -2,7 +2,7 @@
 // house plant, compost bed or fodder store, or on the farm. Done, snoozed and cancelled ones stay in the history.
 
 import { api } from "../api.js";
-import { h, clear, modal, confirmBox, toast, field, formData, busy, empty, fmtDate, relDays, today, listTabs } from "../ui.js";
+import { h, clear, modal, confirmBox, toast, field, formData, busy, empty, fmtDate, relDays, today, listTabs, nDays } from "../ui.js";
 import { farmPath } from "../state.js";
 
 const SUGGEST = {
@@ -25,7 +25,7 @@ function plusDays(n) {
 
 // "Tomorrow · 07:00 · every week · for Ravi"
 export function noteWhen(n) {
-  const rep = n.repeats === "days" ? `every ${n.repeat_days} days` : n.repeats && n.repeats !== "none" ? (REPEATS.find((r) => r[0] === n.repeats) || [, ""])[1].toLowerCase() : "";
+  const rep = n.repeats === "days" ? `every ${nDays(n.repeat_days)}` : n.repeats && n.repeats !== "none" ? (REPEATS.find((r) => r[0] === n.repeats) || [, ""])[1].toLowerCase() : "";
   return [relDays(n.due_on), n.due_time, rep, n.assigned_name ? `for ${n.assigned_name}` : ""].filter(Boolean).join(" · ");
 }
 

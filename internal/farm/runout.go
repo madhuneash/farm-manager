@@ -97,7 +97,7 @@ func (s *Store) FeedRunningOut(ctx context.Context, farmID string) ([]FeedRunOut
 	}
 	var offers []FeedOffer
 	out := []FeedRunOut{}
-	today := s.today()
+	today := s.today(farmID)
 	for _, it := range stock {
 		if it.Kind != "feed" || it.AvgDailyUse <= 0 {
 			continue // no logged use and no typical amount for its animals: no rate to go by

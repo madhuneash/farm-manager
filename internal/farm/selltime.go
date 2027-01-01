@@ -136,7 +136,7 @@ func (s *Store) feedPrices(ctx context.Context, farmID, currency string) (map[st
 
 // TimeToSell judges every animal and flock raised to sell, laying or in milk.
 func (s *Store) TimeToSell(ctx context.Context, farmID, currency string) ([]SellTime, error) {
-	today := s.today()
+	today := s.today(farmID)
 	weights, err := s.weighings(ctx, farmID)
 	if err != nil {
 		return nil, err

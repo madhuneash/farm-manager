@@ -71,6 +71,9 @@ func (s *Server) now() time.Time {
 	return time.Now()
 }
 
+// at is now on the farm's own clock: "tomorrow" is the farm's, wherever the computer is set to.
+func (s *Server) at(farmID string) time.Time { return s.Farms.In(farmID, s.now()) }
+
 func (s *Server) allow() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -71,7 +71,7 @@ internal fun WorkChart(kind: String, rows: List<JSONObject>, currency: String) {
     val w = workMonths(kind, rows)
     if (w.total <= 0) return
     val max = w.months.maxOf { it.second }
-    val names = DateTimeFormatter.ofPattern("MMM")
+    val names = DateTimeFormatter.ofPattern("MMM", L.locale)
     val say = { v: Double -> if (w.unit == "money") money(v.toLong(), currency) else "${fmtQty(v)} ${t(w.unit)}" }
     val desc = w.months.joinToString { (m, v) -> "${m.format(names)} ${say(v)}" }
     Panel {

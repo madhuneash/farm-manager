@@ -116,7 +116,7 @@ private fun SyncPill(m: AppModel, sharing: Boolean) {
     else StatusPill(text.uppercase(), dot, Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = open))
 }
 
-private val WHEN = DateTimeFormatter.ofPattern("d MMM, HH:mm")
+private val WHEN get() = DateTimeFormatter.ofPattern("d MMM, HH:mm", L.locale)
 
 /** The bell's list: what needs attention first, then the rest, newest first. Swipe one away, or mark them all read. */
 @Composable

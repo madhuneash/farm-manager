@@ -276,7 +276,7 @@ private fun PlotCropForm(m: AppModel, p: JSONObject, c: JSONObject?, main: Boole
     val empty = c == null || c.s("crop_id").isEmpty()
     val unit = m.landInfo?.optString("area_unit")?.ifEmpty { null } ?: "m2"
     var crop by remember { mutableStateOf(if (empty) null else CropPick(c!!.s("crop_id"), c.s("crop_name"), c.s("icon"), c.optJSONObject("crop_info"))) }
-    var date by remember { mutableStateOf(if (empty) LocalDate.now().toString() else c!!.s("planted_on")) }
+    var date by remember { mutableStateOf(if (empty) farmToday().toString() else c!!.s("planted_on")) }
     var status by remember { mutableStateOf(if (empty) "growing" else c!!.s("status")) }
     var variety by remember { mutableStateOf(if (empty) "" else c!!.s("variety")) }
     var area by remember { mutableStateOf(c?.optDouble("area_m2", 0.0)?.takeIf { it > 0 && !main }?.let { areaInput(it, unit) } ?: "") }
@@ -384,7 +384,7 @@ fun PlotWorkForm(m: AppModel, start: String = "harvest", close: () -> Unit) {
     var job by remember { mutableStateOf(if (start == "labour") labourWork[0] else "Harvesting") }
     // A harvest starts on the trees that bear, when the field's first ones of that kind are still too young.
     var crop by remember { mutableStateOf(if (start != "harvest" || !p.optBoolean("tree_crop") || p.s("age_stage") !in setOf("sapling", "growing")) "" else crops.firstOrNull { it.s("crop_name") == p.s("crop_name") && it.s("age_stage") in setOf("yielding", "old") }?.s("id").orEmpty()) }
-    var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    var date by remember { mutableStateOf(farmToday().toString()) }
     var qty by remember { mutableStateOf("") }
     var product by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }

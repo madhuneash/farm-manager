@@ -128,7 +128,7 @@ const benefitCols = `id, key, title, kind, species, crops, place, scope, starts_
 // Benefits returns the items still of use: not past their end date or deadline, and for those without one,
 // found again in the last 60 days. Dismissed ones are left out unless asked for. Soonest first.
 func (s *Store) Benefits(ctx context.Context, farmID string, withDismissed bool) ([]Benefit, error) {
-	today := s.today()
+	today := s.today(farmID)
 	cutoff := s.Now().AddDate(0, 0, -benefitAge).UTC().Format(time.RFC3339)
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+benefitCols+` FROM farm_benefits WHERE farm_id=? ORDER BY updated_at DESC LIMIT 300`, farmID)
 	if err != nil {

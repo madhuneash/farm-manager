@@ -15,6 +15,9 @@ object L {
     /** The language shown; screens read it, so changing it redraws them. */
     var lang by mutableStateOf("en")
 
+    /** For the names of months and days. */
+    val locale: Locale get() = Locale(lang, "IN")
+
     /** The phone's own language if the app has it, else English. */
     fun default(): String = Locale.getDefault().language.takeIf { l -> languages.any { it.first == l } } ?: "en"
 }
@@ -47,7 +50,7 @@ fun said(en: String): String {
 }
 
 private val patterns: List<Pair<Regex, Pair<String, String>>> by lazy {
-    (WordsShop.sentences + WordsImprove.sentences).map { (k, v) -> Regex(k.split("{}").joinToString("(.+?)") { Regex.escape(it) }) to v }
+    (WordsChecks.sentences + WordsShop.sentences + WordsImprove.sentences).map { (k, v) -> Regex(k.split("{}").joinToString("(.+?)") { Regex.escape(it) }) to v }
 }
 
 /** English → (Tamil, Hindi). */

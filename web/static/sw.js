@@ -1,5 +1,7 @@
 // Service worker: keeps the app shell available offline and shows the last data seen when there's no signal.
-const VERSION = "fm-v86";
+const VERSION = "fm-v89";
+// Never kept in the browser: the website shop's customers (their details are encrypted on the laptop), and keys.
+const PRIVATE = /\/(shop|buyers|orders|members|ai|ai-key|picture-key)(\/|$)|\/qr/;
 const SHELL = [
   "./", "styles.css", "stickers.ttf", "manifest.webmanifest", "icon-192.png", "icon-512.png",
   "js/app.js", "js/api.js", "js/ui.js", "js/swipe.js", "js/state.js", "js/scene.js", "js/location.js", "js/label.js", "js/waiting.js",
@@ -25,7 +27,7 @@ self.addEventListener("fetch", (e) => {
   if (url.pathname.startsWith("/api/")) {
     // Network first; fall back to the last copy so the farm can still be viewed offline.
     e.respondWith(fetch(req).then((res) => {
-      if (res.ok && !url.pathname.includes("/qr")) {
+      if (res.ok && !PRIVATE.test(url.pathname)) {
         const copy = res.clone();
         caches.open(VERSION + "-data").then((c) => c.put(req, copy));
       }

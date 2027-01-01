@@ -193,7 +193,7 @@ func (s *Store) Market(ctx context.Context, farmID, currency string) ([]MarketIt
 	if err != nil {
 		return nil, err
 	}
-	old := addDays(s.today(), -marketAge)
+	old := addDays(s.today(farmID), -marketAge)
 	for i := range items {
 		it := &items[i]
 		if p, ok := sales[it.Item]; ok {
@@ -262,7 +262,7 @@ func (s *Store) SellingPrices(ctx context.Context, farmID, currency string) (map
 	if err != nil {
 		return nil, err
 	}
-	old := addDays(s.today(), -marketAge)
+	old := addDays(s.today(farmID), -marketAge)
 	web := map[string][]MarketPrice{}
 	for _, p := range prices {
 		if p.Source == "own" {
@@ -294,7 +294,7 @@ func (s *Store) SetOwnPrice(ctx context.Context, farmID, userID, currency string
 		return p, Invalid("enter the price")
 	}
 	if p.PriceOn == "" {
-		p.PriceOn = s.today()
+		p.PriceOn = s.today(farmID)
 	}
 	if _, err := ParseDate(p.PriceOn); err != nil {
 		return p, err
@@ -340,7 +340,7 @@ func (s *Store) FinishMarketRun(ctx context.Context, farmID, runID, currency, su
 	if err != nil {
 		return err
 	}
-	today := s.today()
+	today := s.today(farmID)
 	scale := math.Pow10(geo.MinorDigits(currency))
 	saved := 0
 	return s.withTx(ctx, func(tx *sql.Tx) error {

@@ -53,7 +53,7 @@ type OrderBook struct {
 	TotalOwed int64          `json:"total_owed"`
 }
 
-func (s *Store) checkOrder(o *Order) error {
+func (s *Store) checkOrder(farmID string, o *Order) error {
 	var err error
 	if o.Customer = strings.Join(strings.Fields(o.Customer), " "); o.Customer == "" || len([]rune(o.Customer)) > 80 {
 		return Invalid("enter the customer's name")
@@ -77,7 +77,7 @@ func (s *Store) checkOrder(o *Order) error {
 		return Invalid("enter the price of the order")
 	}
 	if o.DueOn == "" {
-		o.DueOn = s.today()
+		o.DueOn = s.today(farmID)
 	}
 	if _, err := ParseDate(o.DueOn); err != nil {
 		return err
@@ -88,7 +88,7 @@ func (s *Store) checkOrder(o *Order) error {
 
 // SaveOrder adds an order, or changes one when o.ID is known.
 func (s *Store) SaveOrder(ctx context.Context, farmID, userID string, o Order) (Order, error) {
-	if err := s.checkOrder(&o); err != nil {
+	if err := s.checkOrder(farmID, &o); err != nil {
 		return o, err
 	}
 	if o.ID != "" {
@@ -226,12 +226,12 @@ func (s *Store) SetOrderStatus(ctx context.Context, farmID, userID, id, status, 
 	switch status {
 	case "delivered":
 		if day == "" {
-			day = s.today()
+			day = s.today(farmID)
 		}
 		if _, err := ParseDate(day); err != nil {
 			return o, err
 		}
-		if day > addDays(s.today(), 1) {
+		if day > addDays(s.today(farmID), 1) {
 			return o, Invalid("the date can't be in the future")
 		}
 	case "cancelled":
@@ -280,7 +280,7 @@ func (s *Store) PayOrder(ctx context.Context, farmID, userID, currency string, p
 		return o, Invalid("that is more than the %s still to pay", FormatMoney(o.Owed, currency))
 	}
 	if p.Date == "" {
-		p.Date = s.today()
+		p.Date = s.today(farmID)
 	}
 	err = s.withTx(ctx, func(tx *sql.Tx) error {
 		m, err := s.insertMoney(ctx, tx, farmID, userID, MoneyEntry{Kind: "income", Category: o.Category, AmountMinor: p.AmountMinor, Currency: currency, Date: p.Date, Description: o.Item + ": " + o.Customer})
@@ -316,7 +316,7 @@ func (s *Store) orderReminders(ctx context.Context, farmID string, add func(Remi
 	if err != nil {
 		return err
 	}
-	today := s.today()
+	today := s.today(farmID)
 	for _, o := range book.Orders {
 		if o.Status == "open" && daysBetween(today, o.DueOn) <= 1 {
 			level, what := "info", o.Item

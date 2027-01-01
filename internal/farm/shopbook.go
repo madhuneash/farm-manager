@@ -55,13 +55,13 @@ func (s *Store) payShopLine(ctx context.Context, tx *sql.Tx, farmID, ownerID, cu
 	if linkType == "" {
 		linkType = "farm"
 	}
-	m, err := s.insertMoney(ctx, tx, farmID, ownerID, MoneyEntry{Kind: "income", Category: category, AmountMinor: amount, Currency: currency, Date: s.today(),
+	m, err := s.insertMoney(ctx, tx, farmID, ownerID, MoneyEntry{Kind: "income", Category: category, AmountMinor: amount, Currency: currency, Date: s.today(farmID),
 		Description: item + ": " + customer, LinkType: linkType, LinkID: linkID})
 	if err != nil {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO order_payments(id,farm_id,order_id,date,amount_minor,money_entry_id,created_by,created_at) VALUES (?,?,?,?,?,?,?,?)`,
-		paymentID, farmID, orderID, s.today(), amount, m.ID, ownerID, s.stamp())
+		paymentID, farmID, orderID, s.today(farmID), amount, m.ID, ownerID, s.stamp())
 	return err
 }
 
@@ -133,7 +133,7 @@ func (s *Store) RefundShopLine(ctx context.Context, tx *sql.Tx, farmID, ownerID,
 func (s *Store) SetShopLineStatus(ctx context.Context, tx *sql.Tx, farmID, orderID, status string) error {
 	day := ""
 	if status == "delivered" {
-		day = s.today()
+		day = s.today(farmID)
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE orders SET status=?, delivered_on=? WHERE id=? AND farm_id=?`, status, day, orderID, farmID)
 	return err
@@ -175,7 +175,7 @@ func (s *Store) SellForShop(ctx context.Context, tx *sql.Tx, farmID, ownerID, ki
 		return err
 	case "store":
 		_, err := tx.ExecContext(ctx, `INSERT INTO store_logs(id,farm_id,store_id,type,date,qty_kg,data,notes,created_by,created_at) VALUES (?,?,?,'sell',?,?,'{}',?,?,?)`,
-			key, farmID, id, s.today(), float64(qty)/1000, note, ownerID, s.stamp())
+			key, farmID, id, s.today(farmID), float64(qty)/1000, note, ownerID, s.stamp())
 		return err
 	}
 	return Invalid("nothing to take stock from")
@@ -203,7 +203,7 @@ func (s *Store) shopReminders(ctx context.Context, farmID string, add func(Remin
 	}
 	defer rows.Close()
 	for rows.Next() {
-		r := Reminder{Kind: "shop", Date: s.today(), SubjectType: "shop_order"}
+		r := Reminder{Kind: "shop", Date: s.today(farmID), SubjectType: "shop_order"}
 		if err := rows.Scan(&r.SubjectID, &r.Level, &r.Title, &r.Detail); err != nil {
 			return err
 		}

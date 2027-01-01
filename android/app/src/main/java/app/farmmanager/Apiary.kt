@@ -51,7 +51,7 @@ private fun kg(v: Double) = "${fmtQty(Math.round(v * 10) / 10.0)} kg"
 
 /** "1 y 3 m", "5 months" or "12 days" from a date. */
 internal fun ageSince(iso: String): String = runCatching {
-    val days = ChronoUnit.DAYS.between(LocalDate.parse(iso), LocalDate.now()).toInt()
+    val days = ChronoUnit.DAYS.between(LocalDate.parse(iso), farmToday()).toInt()
     when {
         days < 0 -> ""
         days < 60 -> t("%d days").format(days)
@@ -73,7 +73,7 @@ internal fun LazyListScope.beesList(m: AppModel) {
     if (a == null) { item { Loading() }; return }
     if (hives.isEmpty()) { item { Empty(t("No hives yet. Tap + to add each box with its colony.")) }; return }
     item {
-        val year = LocalDate.now().year.toString()
+        val year = farmToday().year.toString()
         val y = a.optJSONArray("years").list { getJSONObject(it) }.firstOrNull { it.s("year") == year }
         Panel {
             Field(t("Colonies"), "${a.optInt("kept")}" + listOfNotNull(
@@ -91,7 +91,7 @@ internal fun LazyListScope.beesList(m: AppModel) {
         }
     }
     val (kept, past) = hives.partition { it.optBoolean("kept") }
-    val today = LocalDate.now().toString()
+    val today = farmToday().toString()
     val parts = listOf(Part("kept", "All", kept), Part("look", "Needs a look", kept.filter { it.s("status") in setOf("weak", "queenless") || it.optBoolean("swarm_risk") || it.s("next_inspection").let { d -> d.isNotEmpty() && d <= today } }),
         Part("past", "Past hives", past)).filled()
     val part = parts.shown("hives")
@@ -126,7 +126,7 @@ fun HiveDetail(m: AppModel) {
     var section by rememberSaveable(h.s("id")) { mutableStateOf("Colony") }
     val currency = m.farm?.currency ?: "INR"
     val subject = NoteSubject("hive", h.s("id"), listOf(h.s("name"), h.s("code")).filter { it.isNotEmpty() }.joinToString(" · "))
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 90.dp)) {
         item {
             Header(h.s("bee_icon").ifEmpty { "🐝" }, callName(h),
                 listOf(listOf(h.s("code").takeIf { h.s("name").isNotEmpty() }.orEmpty(), h.s("bee_name"), h.s("site")).filter { it.isNotEmpty() }.joinToString(" · "), t(hiveStatus[h.s("status")] ?: h.s("status"))),
@@ -226,7 +226,7 @@ internal fun HiveLogDialog(m: AppModel, hive: JSONObject?, start: String, close:
     val hives = m.apiary?.optJSONObject("apiary")?.optJSONArray("hives").list { getJSONObject(it) }.filter { it.optBoolean("kept") }
     var hiveId by remember { mutableStateOf(hive?.s("id") ?: hives.singleOrNull()?.s("id")) }
     var type by remember { mutableStateOf(start) }
-    var date by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
+    var date by remember { mutableStateOf(farmToday().toString()) }
     val v = remember { mutableStateOf(mapOf<String, String>()) }
     fun put(k: String, s: String) { v.value = v.value + (k to s) }
     fun get(k: String) = v.value[k].orEmpty()
@@ -292,7 +292,7 @@ internal fun HiveLogDialog(m: AppModel, hive: JSONObject?, start: String, close:
                     }
                     "treatment" -> { text("product", "Treatment (e.g. formic acid)"); num("withdrawal_days", "Days before honey can be taken") }
                     "queen" -> {
-                        DateField(t("Born or introduced on"), get("born_on").ifEmpty { LocalDate.now().toString() }, { put("born_on", it) })
+                        DateField(t("Born or introduced on"), get("born_on").ifEmpty { farmToday().toString() }, { put("born_on", it) })
                         chips("source", "Queen", listOf("reared" to "Reared here", "bought" to "Bought", "natural" to "The bees raised her"))
                         text("mark", "Mark (paint colour)")
                     }

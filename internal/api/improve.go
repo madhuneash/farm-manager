@@ -288,7 +288,7 @@ func (s *Server) startMarketCheck(ctx context.Context, farmID, userID string) (f
 	if len(items) == 0 {
 		return farm.MarketRun{}, farm.Invalid("add your animals or crops first: the check looks up what they sell for")
 	}
-	req := agent.MarketRequest{Today: time.Now().Format("2006-01-02"), Country: country, State: region, District: district, Currency: currency}
+	req := agent.MarketRequest{Today: s.Farms.Today(farmID), Country: country, State: region, District: district, Currency: currency}
 	for _, it := range items {
 		if len(req.Items) < 20 {
 			req.Items = append(req.Items, agent.MarketThing{ID: it.Item, Name: it.Name, Unit: it.Unit})

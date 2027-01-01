@@ -2,7 +2,7 @@
 // farm-made inputs from the herd), work logs, and optional research from the local agent.
 
 import { api, newId, postQueued } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, sections, listTabs, filled, useful } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, sections, listTabs, filled, useful, nDays } from "../ui.js";
 import { state, farmPath, isManager, conv, species } from "../state.js";
 import { notesCard } from "./notes.js";
 import { plotRotation } from "./improve.js";
@@ -14,7 +14,7 @@ import { treesCard, treesField, treesIn, treeLine, treeSwap, cropLabel } from ".
 import { rerender, go } from "../app.js";
 
 // A plot by the farmer's own name, then its crops and its number.
-const ownName = (p) => p.name === p.code ? "" : p.name || "";
+const ownName = (p) => p.name === p.code || p.name === p.crop_name ? "" : p.name || "";
 const plotName = (p) => [ownName(p), cropNames(p), p.code].filter(Boolean).join(" · ");
 const plotLabel = (p) => [ownName(p) || p.crop_name, p.code].filter(Boolean).join(" · ");
 
@@ -197,7 +197,7 @@ export function plotModal(plot, land, opts = {}) {
   const syncCrop = () => {
     trees.sync(crop);
     const c = cropById(crop?.crop_id);
-    cropInfo.textContent = c ? `${c.icon} About ${c.stage_days.reduce((a, b) => a + b, 0)} days to harvest${c.perennial ? " (keeps producing)" : ""}. Grows best at ${c.temp_c[0]}–${c.temp_c[1]} °C.${c.legume ? " A legume: it feeds its own nitrogen." : ""}` : crop ? "" : "Leave it empty if nothing grows here yet.";
+    cropInfo.textContent = c ? `${c.icon} About ${nDays(c.stage_days.reduce((a, b) => a + b, 0))} to harvest${c.perennial ? " (keeps producing)" : ""}. Grows best at ${c.temp_c[0]}–${c.temp_c[1]} °C.${c.legume ? " A legume: it feeds its own nitrogen." : ""}` : crop ? "" : "Leave it empty if nothing grows here yet.";
   };
   const dripKit = h("div", { class: "two" },
     field("emitters", "Drippers on this plot", { picks: "drippers", type: "number", min: 0, step: 1, value: p.emitters || "", hint: "Count or estimate: rows × drippers per row. Gives the run time." }),
@@ -285,7 +285,7 @@ function stageCard(plan) {
   const cycleDay = plan.cycle > 0 ? null : day;
   return h("div", { class: "card" },
     h("div", { class: "row between" },
-      h("h2", null, "🌿 ", plan.stage.name, plan.stage.index < 4 && plan.stage.days_left > 0 ? h("span", { class: "faint small" }, ` · next stage in ${plan.stage.days_left} days`) : null),
+      h("h2", null, "🌿 ", plan.stage.name, plan.stage.index < 4 && plan.stage.days_left > 0 ? h("span", { class: "faint small" }, ` · next stage in ${nDays(plan.stage.days_left)}`) : null),
       h("div", { class: "row" }, h("span", { class: "pill" }, `day ${plan.day_of_crop}`),
         plan.harvest ? h("span", { class: "pill active" }, `🧺 ${plan.harvest.label} ${plan.harvest.days_left > 0 ? "in " + plan.harvest.days_left + " days" : "now"}`) : null)),
     h("div", { class: "stage-track" },
@@ -375,7 +375,7 @@ function irrigationCard(plan, p, land) {
     w.status !== "flooded" && w.taw_mm ? h("div", { class: "facts", style: { marginTop: "10px" } },
       fact("Soil water now", `${Math.round(w.soil_pct)}%`),
       fact("Roots reach", `${Math.round(w.root_depth_m * 100)} cm`),
-      fact("Typical cycle", w.interval_days === 1 ? "every day" : `every ${w.interval_days} days`),
+      fact("Typical cycle", w.interval_days === 1 ? "every day" : `every ${nDays(w.interval_days)}`),
       fact("This week", `${Math.round(w.per_week_l).toLocaleString()} L`)) : null,
     (w.timing || []).length ? h("ul", { class: "small", style: { margin: "10px 0 0", paddingLeft: "20px" } }, w.timing.map((t) => h("li", null, t))) : null,
     p.irrigation === "drip" && !w.kit?.emitters && isManager() ? h("p", { class: "hint" }, "Add how many drippers this plot has to get the drip run time. ",
@@ -505,7 +505,7 @@ function farmMadeCard(plan) {
       h("div", { class: "row" }, h("span", { style: { fontSize: "1.5rem" } }, r.icon), h("div", null, h("b", null, r.name),
         h("div", { class: r.have ? "pos small" : "faint small" }, r.have ? `✅ You can make this${r.using?.length ? " (" + r.using.map(herdName).join(", ") + ")" : ""}` : `Needs: ${r.needs_any.map(herdName).join(" or ")}`))),
       h("div", { class: "small", style: { marginTop: "6px" } }, h("b", null, "You need: "), r.ingredients),
-      h("div", { class: "small" }, h("b", null, "Use: "), r.use, r.ready_days ? ` · ready in about ${r.ready_days} days` : ""),
+      h("div", { class: "small" }, h("b", null, "Use: "), r.use, r.ready_days ? ` · ready in about ${nDays(r.ready_days)}` : ""),
       h("button", { class: "btn small ghost", style: { marginTop: "6px" }, onclick: (e) => { steps.classList.toggle("hidden"); e.target.textContent = steps.classList.contains("hidden") ? "How to make it ▾" : "Hide steps ▴"; } }, "How to make it ▾"),
       steps);
   })));
@@ -563,7 +563,7 @@ function adviceView(a) {
     r.summary ? h("p", { style: { marginTop: "8px" } }, r.summary) : null,
     sec("📍 Local conditions", r.local_conditions ? h("p", { class: "small" }, r.local_conditions) : null),
     sec("💧 Watering", r.watering ? h("p", { class: "small" }, r.watering.advice,
-      r.watering.interval_days ? h("b", null, r.watering.interval_days === 1 ? " Every day" : ` Every ${r.watering.interval_days} days`) : null, r.watering.litres_per_m2 ? h("b", null, `, ${r.watering.litres_per_m2} L/m²`) : null) : null),
+      r.watering.interval_days ? h("b", null, r.watering.interval_days === 1 ? " Every day" : ` Every ${nDays(r.watering.interval_days)}`) : null, r.watering.litres_per_m2 ? h("b", null, `, ${r.watering.litres_per_m2} L/m²`) : null) : null),
     sec("🧪 Fertilizer", r.fertilizer?.length ? h("div", { class: "table-wrap" }, h("table", null,
       h("thead", null, h("tr", null, h("th", null, "When"), h("th", null, "What"), h("th", null, "Amount"), h("th", null, "How"))),
       h("tbody", null, r.fertilizer.map((f) => h("tr", null, h("td", null, f.when), h("td", null, f.what, f.type ? h("span", { class: "pill", style: { marginLeft: "4px" } }, f.type) : null), h("td", null, f.amount), h("td", { class: "small" }, f.how)))))) : null),

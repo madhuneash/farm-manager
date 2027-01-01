@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/madhuneash/farm-manager/internal/account"
@@ -8,7 +9,8 @@ import (
 
 // listPicks gives the answers the forms' drop-downs offer.
 func (s *Server) listPicks(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
-	p, err := s.Farms.Picks(r.Context(), f.ID, f.Role != "worker")
+	boss := f.Role != "worker"
+	p, err := s.Farms.Memo(r.Context(), f.ID, fmt.Sprint("picks|", boss), func() (any, error) { return s.Farms.Picks(r.Context(), f.ID, boss) })
 	if err != nil {
 		s.fail(w, r, err)
 		return

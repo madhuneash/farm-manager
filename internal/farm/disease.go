@@ -128,7 +128,7 @@ func scanAlert(sc interface{ Scan(...any) error }) (DiseaseAlert, error) {
 // DiseaseAlerts returns the current alerts: recent outbreak reports and today's signs on the farm.
 // Dismissed ones are left out unless asked for.
 func (s *Store) DiseaseAlerts(ctx context.Context, farmID string, withDismissed bool) ([]DiseaseAlert, error) {
-	cutoff := addDays(s.today(), -alertAge)
+	cutoff := addDays(s.today(farmID), -alertAge)
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+alertCols+` FROM disease_alerts WHERE farm_id=? ORDER BY updated_at DESC LIMIT 500`, farmID)
 	if err != nil {
 		return nil, err
@@ -213,7 +213,7 @@ func (s *Store) markUnprotected(ctx context.Context, farmID string, alerts []Dis
 				if !ids[d.VaccineID] {
 					continue
 				}
-				if len(d.Given) == 0 && d.Due > plan.Today {
+				if len(d.Given) == 0 && d.Due > plan.Today && !d.Unrecorded {
 					continue // too young for its first dose yet
 				}
 				applies = true
@@ -265,7 +265,7 @@ func (s *Store) DismissAlert(ctx context.Context, farmID, userID, key string) er
 // SpreadSigns looks at the last week's deaths, sick animals and treatments for each species and batch, and
 // warns when they look like a disease moving through the animals rather than one-off losses.
 func (s *Store) SpreadSigns(ctx context.Context, farmID string) ([]DiseaseAlert, error) {
-	today := s.today()
+	today := s.today(farmID)
 	week := addDays(today, -6)
 	evs, err := s.ListEvents(ctx, farmID, EventFilter{Types: []string{"death", "treatment"}, From: addDays(today, -13), Limit: 5000})
 	if err != nil {

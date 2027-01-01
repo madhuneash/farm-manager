@@ -2,7 +2,8 @@
 // the copies over the local network, the way the Money tracker's phone link does.
 //
 // Every record change is stamped by a trigger with its time and device (sync_rows). A sync sends the
-// records changed since the other side last heard, and each side keeps the newer copy of a record.
+// records changed since the other side last heard. When both sides changed one record, the newer value
+// of each box is kept (sync_cols, merge.go), so two edits of different boxes both survive.
 // Records are voided rather than deleted, so most syncs only add records. Two exceptions are handled
 // on purpose: a flock's live count is worked out again from both sides' events, and two records given
 // the same number on different devices (COW-26-0005) are told apart by giving the phone's a new number.
@@ -78,6 +79,7 @@ var tables = []table{
 	{"market_runs", []string{"id"}, "farm_id"},
 	{"crop_history", []string{"id"}, "farm_id"},
 	{"crop_finds", []string{"id"}, "farm_id"},
+	{"sync_notices", []string{"id"}, "farm_id"},
 }
 
 func tableByName(name string) (table, bool) {
@@ -90,7 +92,7 @@ func tableByName(name string) (table, bool) {
 }
 
 // SchemaVersion is the newest migration both sides must have to sync.
-const SchemaVersion = "029_tree_ages.sql"
+const SchemaVersion = "033_sync_boxes.sql"
 
 // Store is the sync state of one device's database.
 type Store struct {
@@ -119,7 +121,7 @@ func Open(ctx context.Context, db *sql.DB) (*Store, error) {
 			return nil, err
 		}
 		s.cols[t.name] = cols
-		for _, sql := range triggerSQL(t) {
+		for _, sql := range triggerSQL(t, cols) {
 			if _, err := db.ExecContext(ctx, sql); err != nil {
 				return nil, fmt.Errorf("sync trigger on %s: %w", t.name, err)
 			}
@@ -171,7 +173,7 @@ func farmExpr(t table, ref string) string {
 const nowExpr = `strftime('%Y-%m-%dT%H:%M:%fZ','now')`
 
 // triggerSQL makes the three triggers that stamp each change of a table in sync_rows.
-func triggerSQL(t table) []string {
+func triggerSQL(t table, cols map[string]bool) []string {
 	stamp := func(ref string, deleted int) string {
 		pk := pkExpr(t, ref)
 		// A local change is never older than the copy it replaces, even if this device's clock is behind.
@@ -187,8 +189,8 @@ func triggerSQL(t table) []string {
 		`DROP TRIGGER IF EXISTS sync_` + n + `_upd`,
 		`DROP TRIGGER IF EXISTS sync_` + n + `_del`,
 		`CREATE TRIGGER sync_` + n + `_ins AFTER INSERT ON ` + n + ` BEGIN ` + stamp("NEW", 0) + ` END`,
-		`CREATE TRIGGER sync_` + n + `_upd AFTER UPDATE ON ` + n + ` BEGIN ` + stamp("NEW", 0) + ` END`,
-		`CREATE TRIGGER sync_` + n + `_del AFTER DELETE ON ` + n + ` BEGIN ` + stamp("OLD", 1) + ` END`,
+		`CREATE TRIGGER sync_` + n + `_upd AFTER UPDATE ON ` + n + ` BEGIN ` + stamp("NEW", 0) + boxSQL(t, cols) + ` END`,
+		`CREATE TRIGGER sync_` + n + `_del AFTER DELETE ON ` + n + ` BEGIN ` + stamp("OLD", 1) + ` DELETE FROM sync_cols WHERE tbl='` + n + `' AND pk=` + pkExpr(t, "OLD") + `; END`,
 	}
 }
 

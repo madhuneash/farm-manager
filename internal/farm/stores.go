@@ -75,7 +75,7 @@ func scanStore(sc interface{ Scan(...any) error }) (FarmStore, error) {
 	return st, err
 }
 
-func (s *Store) validateStore(st *FarmStore, creating bool) error {
+func (s *Store) validateStore(farmID string, st *FarmStore, creating bool) error {
 	st.Name, st.Site, st.Crop, st.Notes = strings.TrimSpace(st.Name), strings.TrimSpace(st.Site), strings.TrimSpace(st.Crop), strings.TrimSpace(st.Notes)
 	k, ok := catalog.GetStoreKind(st.Kind)
 	if !ok {
@@ -87,7 +87,7 @@ func (s *Store) validateStore(st *FarmStore, creating bool) error {
 	if st.InputKg < 0 || st.WormsKg < 0 || st.InputKg > 1e7 || st.WormsKg > 1e4 {
 		return Invalid("amounts must be between 0 and 10,000 tonnes")
 	}
-	today := s.today()
+	today := s.today(farmID)
 	if st.StartedOn == "" {
 		st.StartedOn = today
 	}
@@ -120,7 +120,7 @@ func (s *Store) validateStore(st *FarmStore, creating bool) error {
 // CreateStore adds a compost heap (CMP-01 ...) or fodder store (FOD-01 ...). Its ready date comes from
 // the kind unless one is given.
 func (s *Store) CreateStore(ctx context.Context, farmID, userID string, st FarmStore) (FarmStore, error) {
-	if err := s.validateStore(&st, true); err != nil {
+	if err := s.validateStore(farmID, &st, true); err != nil {
 		return st, err
 	}
 	k, _ := catalog.GetStoreKind(st.Kind)
@@ -155,7 +155,7 @@ func (s *Store) UpdateStore(ctx context.Context, farmID, userID, id string, st F
 		return st, err
 	}
 	st.Kind = cur.Kind
-	if err := s.validateStore(&st, false); err != nil {
+	if err := s.validateStore(farmID, &st, false); err != nil {
 		return st, err
 	}
 	err = s.withTx(ctx, func(tx *sql.Tx) error {
@@ -220,7 +220,7 @@ func (s *Store) fillStores(ctx context.Context, farmID string, ps []*FarmStore) 
 	if len(ps) == 0 {
 		return nil
 	}
-	today := s.today()
+	today := s.today(farmID)
 	byID := map[string]*FarmStore{}
 	for _, st := range ps {
 		byID[st.ID] = st
@@ -351,12 +351,12 @@ func (s *Store) AddStoreLog(ctx context.Context, farmID, userID, currency string
 		return l, Invalid("unknown entry %q", l.Type)
 	}
 	if l.Date == "" {
-		l.Date = s.today()
+		l.Date = s.today(farmID)
 	}
 	if _, err := ParseDate(l.Date); err != nil {
 		return l, err
 	}
-	if l.Date > s.today() {
+	if l.Date > s.today(farmID) {
 		return l, Invalid("the date can't be in the future")
 	}
 	st, err := s.GetStore(ctx, farmID, l.StoreID)
@@ -583,7 +583,7 @@ func (s *Store) storeReminders(ctx context.Context, farmID string, add func(Remi
 	if err != nil {
 		return err
 	}
-	today := s.today()
+	today := s.today(farmID)
 	has := map[string]bool{} // kinds of fodder the farm keeps: only those can run low
 	for _, st := range sum.Stores {
 		if st.Status == "closed" {

@@ -98,10 +98,10 @@ func init() {
 	}
 }
 
-func (s *Server) day(args map[string]any) string {
+func (s *Server) day(farmID string, args map[string]any) string {
 	d := strings.ToLower(str(args, "day"))
 	if n, ok := map[string]int{"yesterday": -1, "today": 0, "tomorrow": 1}[d]; ok {
-		return s.now().AddDate(0, 0, n).Format("2006-01-02")
+		return s.at(farmID).AddDate(0, 0, n).Format("2006-01-02")
 	}
 	return d
 }
@@ -178,7 +178,7 @@ func (s *Server) addLog(ctx context.Context, f account.Farm, args map[string]any
 		return err
 	}
 	d, err := s.Farms.DraftLog(ctx, f.ID, farm.LogParts{Kind: str(args, "kind"), About: str(args, "about"), Qty: amount(args, "amount"), Unit: str(args, "unit"),
-		AmountMinor: minor(amount(args, "money"), f.Currency), Product: str(args, "product"), Text: str(args, "text"), Date: s.day(args)})
+		AmountMinor: minor(amount(args, "money"), f.Currency), Product: str(args, "product"), Text: str(args, "text"), Date: s.day(f.ID, args)})
 	if err != nil {
 		return plain(err)
 	}
@@ -200,7 +200,7 @@ func (s *Server) addLog(ctx context.Context, f account.Farm, args map[string]any
 }
 
 func (s *Server) logs(ctx context.Context, f account.Farm, args map[string]any, out map[string]any) error {
-	list, err := s.Farms.Logbook(ctx, f.ID, farm.LogFilter{About: str(args, "about"), Type: str(args, "type"), From: s.now().AddDate(0, 0, -num(args, "days", 30)).Format("2006-01-02")})
+	list, err := s.Farms.Logbook(ctx, f.ID, farm.LogFilter{About: str(args, "about"), Type: str(args, "type"), From: s.at(f.ID).AddDate(0, 0, -num(args, "days", 30)).Format("2006-01-02")})
 	if err != nil {
 		return plain(err)
 	}
@@ -222,7 +222,7 @@ func (s *Server) editLog(ctx context.Context, f account.Farm, args map[string]an
 			return refuse("%s can't be set to nothing; the owner can delete an entry in the Farm Manager app", k)
 		}
 	}
-	ch := farm.LogChange{Date: s.day(args), Amount: amount(args, "amount"), AmountMinor: minor(amount(args, "money"), f.Currency), Product: str(args, "product"), Text: str(args, "text"), About: str(args, "about")}
+	ch := farm.LogChange{Date: s.day(f.ID, args), Amount: amount(args, "amount"), AmountMinor: minor(amount(args, "money"), f.Currency), Product: str(args, "product"), Text: str(args, "text"), About: str(args, "about")}
 	ref := str(args, "id")
 	before, after, err := s.Farms.CorrectLog(ctx, f.ID, u.ID, f.Currency, ref, ch, false)
 	if err != nil {

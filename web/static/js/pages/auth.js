@@ -6,7 +6,7 @@ import { state } from "../state.js";
 import { locationFields, saveLocation } from "../location.js";
 
 export function authPage(el, onDone) {
-  let mode = "login";
+  let mode = state.firstVisit ? "register" : "login"; // nobody can sign in before the first account is made
   const err = h("p", { class: "error-text" });
   const form = h("form", { class: "form" });
   const tabs = h("div", { class: "tabs", role: "tablist" });
@@ -20,7 +20,7 @@ export function authPage(el, onDone) {
       mode === "register" ? field("name", "Your name", { required: true, autocomplete: "name" }) : null,
       field("email", "Email", { type: "email", required: true, autocomplete: "email" }),
       field("password", "Password", { type: "password", required: true, autocomplete: mode === "login" ? "current-password" : "new-password",
-        hint: mode === "register" ? "At least 8 characters" : null }),
+        hint: mode === "register" ? "At least 8 characters. Three words that don't belong together are easy to remember and hard to guess." : null }),
       err,
       h("button", { class: "btn primary", type: "submit" }, mode === "login" ? "Sign in 🚜" : "Create account 🌱")].filter(Boolean));
   };
@@ -77,7 +77,7 @@ export function speciesPicker(selected, catalog) {
 
 export function onboardingPage(el, onDone, first) {
   const meta = state.meta;
-  const selected = new Set(["cow", "goat", "chicken"]);
+  const selected = new Set();
   const err = h("p", { class: "error-text" });
   const country = h("select", { name: "country", required: true },
     h("option", { value: "" }, "Choose your country…"),
@@ -85,8 +85,9 @@ export function onboardingPage(el, onDone, first) {
   const currency = h("select", { name: "currency" }, meta.currencies.map((c) => h("option", { value: c }, c)));
   const unitsSel = h("select", { name: "units" }, h("option", { value: "metric" }, "Metric (kg, °C, litre)"), h("option", { value: "imperial" }, "Imperial (lb, °F, gallon)"));
   const note = h("div", { class: "hint" }, "Currency and units fill in from your country. You can change them.");
-  // Guess the country from the browser's language (e.g. en-IN → India).
-  const guess = (navigator.language || "").split("-")[1];
+  // Guess the country from the computer's time zone, else its language: English (US) is common everywhere.
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+  const guess = (meta.zones || {})[zone] || (navigator.language || "").split("-")[1];
   if (guess && meta.countries.some((c) => c.code === guess)) country.value = guess;
   const syncCountry = () => {
     const c = meta.countries.find((x) => x.code === country.value);
@@ -123,7 +124,7 @@ export function onboardingPage(el, onDone, first) {
     if ((where.latitude == null) !== (where.longitude == null)) { err.textContent = "Give both latitude and longitude, or neither."; return; }
     try {
       const f = await busy(submit, async () => {
-        const made = await api.post("/api/farms", { name: d.name, country: d.country, region: where.region, currency: d.currency, units: d.units, species: [...selected] });
+        const made = await api.post("/api/farms", { name: d.name, country: d.country, region: where.region, currency: d.currency, units: d.units, timezone: zone, species: [...selected] });
         if (where.district || where.latitude != null) {
           await saveLocation((p) => `/api/farms/${made.id}${p}`, where).catch(() => {});
         }

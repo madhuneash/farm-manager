@@ -534,7 +534,7 @@ func (s *Service) Create(ctx context.Context, sh Shop, userID string, l Listing,
 			}
 			if first > 0 && f.Kind == "manual" && f.PoolID == "" {
 				if _, err := tx.ExecContext(ctx, `INSERT INTO shop_stock_moves(id,farm_id,pool_id,qty_base,date,note,user_id,at_ms) VALUES (?,?,?,?,?,'opening stock',?,?)`,
-					farm.NewID(), sh.FarmID, pool, first*f.Qty, max(s.Farms.Today(), l.PreorderOn), userID, s.ms()); err != nil {
+					farm.NewID(), sh.FarmID, pool, first*f.Qty, max(s.Farms.Today(sh.FarmID), l.PreorderOn), userID, s.ms()); err != nil {
 					return err
 				}
 			}
@@ -616,7 +616,7 @@ func (s *Service) pool(ctx context.Context, tx *sql.Tx, farmID string, f Source,
 		}
 	}
 	id = farm.NewID()
-	since := s.Farms.Today()
+	since := s.Farms.Today(farmID)
 	if goesOff(f.Kind) {
 		since = addDays(since, -shelf) // what was logged and is still fresh can be sold too
 	}

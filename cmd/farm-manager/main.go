@@ -130,6 +130,9 @@ func main() {
 		static = os.DirFS(*devWeb)
 	}
 	farms := farm.New(conn)
+	if err := farms.LoadZones(context.Background()); err != nil {
+		log.Warn("farm time zones", "err", err)
+	}
 	if !*noWeather {
 		farms.Weather = weather.New()
 	}

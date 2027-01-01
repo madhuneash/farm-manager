@@ -77,7 +77,7 @@ func (s *Store) CreateHelp(ctx context.Context, farmID, userID string, h HelpReq
 		}
 		for _, p := range pics {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO photos(id,farm_id,subject_type,subject_id,mime,data,taken_on,created_by,created_at) VALUES (?,?,'help',?,?,?,?,?,?)`,
-				NewID(), farmID, h.ID, p.mime, base64.StdEncoding.EncodeToString(p.raw), s.today(), userID, h.CreatedAt); err != nil {
+				NewID(), farmID, h.ID, p.mime, base64.StdEncoding.EncodeToString(p.raw), s.today(farmID), userID, h.CreatedAt); err != nil {
 				return err
 			}
 		}

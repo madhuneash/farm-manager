@@ -42,7 +42,7 @@ func monday(day string) string {
 
 // WeeklyReport sums up the week that begins on or before day; "" is the last whole week. Money is left out for workers.
 func (s *Store) WeeklyReport(ctx context.Context, farmID, currency, day string, withMoney bool) (WeekReport, error) {
-	today := s.today()
+	today := s.today(farmID)
 	if day == "" {
 		day = addDays(monday(today), -7)
 	}

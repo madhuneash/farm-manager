@@ -26,7 +26,7 @@ func (s *Server) addReminder(ctx context.Context, f account.Farm, args map[strin
 	if err != nil {
 		return err
 	}
-	now := s.now()
+	now := s.at(f.ID)
 	today := now.Format("2006-01-02")
 	day := strings.ToLower(strings.TrimSpace(str(args, "day")))
 	switch day {

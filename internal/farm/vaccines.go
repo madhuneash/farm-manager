@@ -28,17 +28,18 @@ type FarmVaccine struct {
 
 // VaccineDose is the next dose of one vaccine for one animal or batch.
 type VaccineDose struct {
-	VaccineID string   `json:"vaccine_id"`
-	Name      string   `json:"name"`
-	Disease   string   `json:"disease"`
-	Controls  string   `json:"controls"`
-	Dose      string   `json:"dose"` // first dose | booster | repeat
-	Due       string   `json:"due,omitempty"`
-	DaysLeft  int      `json:"days_left"`
-	Status    string   `json:"status"` // overdue | due | soon | upcoming | done | not_recorded | too_old
-	Given     []string `json:"given,omitempty"`
-	Note      string   `json:"note,omitempty"`
-	Verified  bool     `json:"verified"`
+	Unrecorded bool     `json:"unrecorded,omitempty"` // old enough to have had it before it came, and nobody has said
+	VaccineID  string   `json:"vaccine_id"`
+	Name       string   `json:"name"`
+	Disease    string   `json:"disease"`
+	Controls   string   `json:"controls"`
+	Dose       string   `json:"dose"` // first dose | booster | repeat
+	Due        string   `json:"due,omitempty"`
+	DaysLeft   int      `json:"days_left"`
+	Status     string   `json:"status"` // overdue | due | soon | upcoming | done | not_recorded | too_old
+	Given      []string `json:"given,omitempty"`
+	Note       string   `json:"note,omitempty"`
+	Verified   bool     `json:"verified"`
 }
 
 // SubjectVaccines is the plan for one animal or batch.
@@ -300,7 +301,7 @@ func (s *Store) RemoveFarmVaccine(ctx context.Context, farmID, userID, vaccineID
 
 // VaccinePlan works out the next dose of every vaccine for every animal and batch on the farm.
 func (s *Store) VaccinePlan(ctx context.Context, farmID string) (VaccinePlan, error) {
-	today := s.today()
+	today := s.today(farmID)
 	sched, vaccines, err := s.FarmVaccines(ctx, farmID)
 	if err != nil {
 		return VaccinePlan{}, err
@@ -342,6 +343,7 @@ func (s *Store) VaccinePlan(ctx context.Context, farmID string) (VaccinePlan, er
 		sv := SubjectVaccines{SubjectType: "animal", SubjectID: a.ID, Tag: a.Tag, Name: a.Nickname, SpeciesID: a.SpeciesID, Sex: a.Sex, Count: 1, Born: *a.DOB}
 		sv.AgeDays = daysBetween(sv.Born, today)
 		sv.Doses = dosesFor(list, a.SpeciesID, a.Sex, sv.Born, today, given["animal|"+a.ID])
+		sinceAdded(sv.Doses, a.CreatedAt, today)
 		plan.Subjects = append(plan.Subjects, sv)
 	}
 	batches, err := s.ListBatches(ctx, farmID, "", "", "")
@@ -359,9 +361,32 @@ func (s *Store) VaccinePlan(ctx context.Context, farmID string) (VaccinePlan, er
 		}
 		sv.AgeDays = daysBetween(sv.Born, today)
 		sv.Doses = dosesFor(list, b.SpeciesID, "", sv.Born, today, given["batch|"+b.ID])
+		sinceAdded(sv.Doses, b.CreatedAt, today)
 		plan.Subjects = append(plan.Subjects, sv)
 	}
 	return plan, nil
+}
+
+// sinceAdded keeps a grown animal that is new in the app from being years late with every vaccine: what it was given
+// before is not known, so a first dose that fell before it was added is asked for a week after it was added.
+func sinceAdded(doses []VaccineDose, created, today string) {
+	if len(created) < 10 {
+		return
+	}
+	added := created[:10]
+	for i := range doses {
+		d := &doses[i]
+		if len(d.Given) > 0 || d.Status != "overdue" || daysBetween(d.Due, added) <= recentGiven {
+			continue
+		}
+		d.Due, d.Unrecorded = addDays(added, 7), true
+		d.DaysLeft = daysBetween(today, d.Due)
+		if d.DaysLeft >= 0 {
+			d.Status = "due"
+		}
+		d.Note = strings.TrimSpace("No dose is written down yet. If it was given before, record the date it was given. " + d.Note)
+	}
+	sort.SliceStable(doses, func(i, j int) bool { return doseRank(doses[i]) < doseRank(doses[j]) })
 }
 
 func hasVaccines(list []FarmVaccine, species string) bool {

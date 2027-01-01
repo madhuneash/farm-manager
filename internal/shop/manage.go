@@ -129,6 +129,7 @@ func (s *Service) RemovePhoto(ctx context.Context, farmID, id string) error {
 // Candidate is something on the farm that could be sold, with a listing half filled in.
 type Candidate struct {
 	Group      string  `json:"group"`
+	SpeciesID  string  `json:"species_id,omitempty"`
 	Icon       string  `json:"icon,omitempty"`
 	Label      string  `json:"label"`
 	Title      string  `json:"title"`
@@ -231,15 +232,16 @@ func (s *Service) Candidates(ctx context.Context, sh Shop) ([]Candidate, error) 
 	live := func(c Candidate, sp catalog.Species, purpose, born string) Candidate {
 		w := weights[c.Source.Kind+"|"+c.Source.ID]
 		c.WeightG, c.WeighedOn = int64(w.Kg*1000+0.5), w.Date
+		c.SpeciesID = sp.ID
 		c.Ways, c.Price = ways(c.Source.Kind, sp, c.WeightG), price("live:"+sp.ID)
 		c.Stages = stages(sp)
 		if purpose == "breeder" {
 			c.Purpose = "breeding"
 		}
 		if t, err := farm.ParseDate(born); err == nil {
-			today, _ := farm.ParseDate(s.Farms.Today())
+			today, _ := farm.ParseDate(s.Farms.Today(sh.FarmID))
 			c.Stage = stageAt(sp, purpose, int(today.Sub(t).Hours()/24))
-			if on := addDays(born, sp.WeaningDays); sp.WeaningDays > 0 && on > s.Farms.Today() {
+			if on := addDays(born, sp.WeaningDays); sp.WeaningDays > 0 && on > s.Farms.Today(sh.FarmID) {
 				c.WeanedOn = on
 			}
 		}
@@ -251,6 +253,9 @@ func (s *Service) Candidates(ctx context.Context, sh Shop) ([]Candidate, error) 
 		if statusWhy[a.Status] != "" && a.Status != "sick" && a.Status != "quarantine" {
 			continue
 		}
+		if a.DOB != nil && sp.Category == "livestock" && *a.DOB > addDays(s.Farms.Today(sh.FarmID), -15) {
+			continue // newborn: not sold in its first two weeks
+		}
 		name := a.Tag
 		if a.Nickname != "" {
 			name = a.Nickname + " (" + a.Tag + ")"
@@ -260,7 +265,7 @@ func (s *Service) Candidates(ctx context.Context, sh Shop) ([]Candidate, error) 
 			title = sp.Name
 		}
 		cat := liveCategory(sp)
-		if cat == "puppies" && a.DOB != nil && *a.DOB < addDays(s.Farms.Today(), -365) {
+		if cat == "puppies" && a.DOB != nil && *a.DOB < addDays(s.Farms.Today(sh.FarmID), -365) {
 			cat = "livestock"
 		}
 		add(live(Candidate{Group: "Animals", Icon: sp.Icon, Label: name + " · " + sp.Name, Title: title, Category: cat, Source: Source{Kind: "animal", ID: a.ID}, SubjectTyp: "animal", SubjectID: a.ID}, sp, "", deref(a.DOB)))
@@ -298,7 +303,7 @@ func (s *Service) Candidates(ctx context.Context, sh Shop) ([]Candidate, error) 
 		}
 		return err
 	}, `SELECT DISTINCT json_extract(e.data,'$.product'), COALESCE(a.species_id,b.species_id,'') FROM events e LEFT JOIN animals a ON e.subject_type='animal' AND a.id=e.subject_id LEFT JOIN batches b ON e.subject_type='batch' AND b.id=e.subject_id
-		WHERE e.farm_id=? AND e.type='production' AND e.voided_at IS NULL AND e.date>=?`, sh.FarmID, addDays(s.Farms.Today(), -60)); err != nil {
+		WHERE e.farm_id=? AND e.type='production' AND e.voided_at IS NULL AND e.date>=?`, sh.FarmID, addDays(s.Farms.Today(sh.FarmID), -60)); err != nil {
 		return nil, err
 	}
 	for _, id := range keys(laying) {
@@ -413,7 +418,7 @@ func (s *Service) Candidates(ctx context.Context, sh Shop) ([]Candidate, error) 
 		out = append(out, Candidate{Group: "Coming up (pre-order)", Label: r.Title + " · " + niceDate(r.Date), Title: title, Category: cat, UnitLabel: unit, Source: Source{Kind: "manual", Unit: base, Qty: per}, PreorderOn: r.Date, SubjectTyp: r.SubjectType, SubjectID: r.SubjectID, Stage: map[bool]string{true: "baby"}[r.Kind != "harvest_due"]})
 	}
 	if hives > 0 {
-		out = append(out, Candidate{Group: "Coming up (pre-order)", Label: "The next honey harvest", Title: "Farm honey (next harvest)", Category: "honey", UnitLabel: "500 g", Source: Source{Kind: "manual", Unit: "g", Qty: 500}, PreorderOn: addDays(s.Farms.Today(), 30)})
+		out = append(out, Candidate{Group: "Coming up (pre-order)", Label: "The next honey harvest", Title: "Farm honey (next harvest)", Category: "honey", UnitLabel: "500 g", Source: Source{Kind: "manual", Unit: "g", Qty: 500}, PreorderOn: addDays(s.Farms.Today(sh.FarmID), 30)})
 	}
 	for i := range out {
 		c := &out[i]
@@ -431,7 +436,7 @@ func (s *Service) Candidates(ctx context.Context, sh Shop) ([]Candidate, error) 
 		if c.Usual != nil {
 			p.ShelfDays = c.Usual.Days
 		}
-		p.Since = addDays(s.Farms.Today(), -p.ShelfDays)
+		p.Since = addDays(s.Farms.Today(sh.FarmID), -p.ShelfDays)
 		err := s.DB.QueryRowContext(ctx, `SELECT id,shelf_days,since FROM shop_pools WHERE farm_id=? AND kind=? AND source_id=? AND product=?`, sh.FarmID, p.Kind, p.SourceID, p.Product).Scan(&p.ID, &p.ShelfDays, &p.Since)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err

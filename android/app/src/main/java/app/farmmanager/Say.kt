@@ -26,6 +26,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -94,18 +96,20 @@ fun SayPanel(m: AppModel) = Panel {
 }
 
 @Composable
-fun SayForm(m: AppModel, listen: Boolean, close: () -> Unit) {
+fun SayForm(m: AppModel, listen: Boolean, close: () -> Unit, words: String = "") {
     val scope = rememberCoroutineScope()
-    var text by rememberSaveable { mutableStateOf("") }
+    var text by rememberSaveable { mutableStateOf(words) }
     val context = LocalContext.current
     val kept = remember { context.getSharedPreferences("say", Context.MODE_PRIVATE) }
     var speech by rememberSaveable { mutableStateOf(kept.getString("language", null) ?: L.lang) }
     var draft by remember { mutableStateOf<JSONObject?>(null) }
+    var place by remember { mutableIntStateOf(0) } // which of the things said is being looked at
     var problem by remember { mutableStateOf("") }
     fun read(words: String) { if (words.isNotBlank()) scope.launch {
         val r = m.ask { a, f -> a.post("$f/say", JSONObject().put("text", words)) }
-        if (r.has("error")) problem = r.s("error") else { problem = ""; draft = r }
+        if (r.has("error")) problem = r.s("error") else { problem = ""; place = 0; draft = r }
     } }
+    LaunchedEffect(words) { if (draft == null) read(words) } // said elsewhere, such as to the AI
     val noSpeech = t("This phone has no speech service. Type it instead.")
     val hear = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val heard = if (r.resultCode == Activity.RESULT_OK) r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty() else ""
@@ -137,7 +141,13 @@ fun SayForm(m: AppModel, listen: Boolean, close: () -> Unit) {
     var begun by rememberSaveable { mutableStateOf(!listen) }
     LaunchedEffect(Unit) { if (!begun) { begun = true; speak() } }
     val d = draft
-    if (d != null) return DraftForm(m, d, { draft = null }, close)
+    if (d != null) {
+        val all = listOf(d) + d.optJSONArray("more").list { getJSONObject(it) }
+        key(place) {
+            DraftForm(m, all[place], if (all.size > 1) "${place + 1}/${all.size}" else "", if (place == 0) d.s("left") else "", { draft = null }, close) { if (place + 1 < all.size) place++ else close() }
+        }
+        return
+    }
     FormSheet(close, title = { Text("🎤 " + t("Say what you did")) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Segments(L.languages.map { it.first }, speech, listOf { l -> L.languages.first { it.first == l }.second }, { speech = it; kept.edit().putString("language", it).apply(); if (ears.on) speak() })
@@ -164,23 +174,23 @@ fun SayForm(m: AppModel, listen: Boolean, close: () -> Unit) {
 
 /** What was understood, as a small form: everything can be put right before it is saved. */
 @Composable
-private fun DraftForm(m: AppModel, d: JSONObject, again: () -> Unit, close: () -> Unit) {
+private fun DraftForm(m: AppModel, d: JSONObject, place: String, left: String, again: () -> Unit, close: () -> Unit, next: () -> Unit) {
     var options by remember { mutableStateOf<JSONObject?>(null) }
     var problem by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { val r = m.ask { a, f -> a.getObject("$f/say/options") }; if (r.has("error")) problem = r.s("error") else options = r }
     val o = options
     if (o == null) FormSheet(close, title = { Text(t("Is this right?")) }, text = { if (problem.isEmpty()) Loading() else Text(problem, color = Bad) }, confirmButton = {}, dismissButton = { TextButton(again) { ButtonText(t("Say it again"), t("Again")) } })
-    else DraftFields(m, d, o, again, close)
+    else DraftFields(m, d, o, place, left, again, close, next)
 }
 
 private const val OTHER_UNIT = "~other"
 
 @Composable
-private fun DraftFields(m: AppModel, d: JSONObject, o: JSONObject, again: () -> Unit, close: () -> Unit) {
+private fun DraftFields(m: AppModel, d: JSONObject, o: JSONObject, place: String, left: String, again: () -> Unit, close: () -> Unit, next: () -> Unit) {
     val cur = m.farm?.currency ?: "INR"
     val worker = m.farm?.role == "worker"
     val rules = o.optJSONArray("kinds").list { getJSONObject(it) }.associateBy { it.s("kind") }
-    var kind by rememberSaveable { mutableStateOf(d.s("kind")) }
+    var kind by rememberSaveable { mutableStateOf(d.s("kind").ifEmpty { "note" }) }
     var who by rememberSaveable { mutableStateOf(if (d.s("subject_id").isEmpty()) "" else sayKey(JSONObject().put("type", d.s("subject_type")).put("id", d.s("subject_id")).put("crop_id", d.s("crop_id")))) }
     var item by rememberSaveable { mutableStateOf(d.s("item_id")) }
     var bag by rememberSaveable { mutableStateOf(d.s("unit") == "bag") }
@@ -188,7 +198,7 @@ private fun DraftFields(m: AppModel, d: JSONObject, o: JSONObject, again: () -> 
     var qty by rememberSaveable { mutableStateOf(if (was > 0) plainNumber(was) else "") }
     var amount by rememberSaveable { mutableStateOf(d.optLong("amount_minor").takeIf { it > 0 }?.let { plainNumber(it / Math.pow(10.0, java.util.Currency.getInstance(cur).defaultFractionDigits.coerceAtLeast(0).toDouble())) }.orEmpty()) }
     var category by rememberSaveable { mutableStateOf(d.s("category").ifEmpty { "other" }) }
-    var title by rememberSaveable { mutableStateOf(d.s("title")) }
+    var title by rememberSaveable { mutableStateOf(d.s("title").ifEmpty { if (d.s("kind").isEmpty()) d.s("text") else "" }) }
     var product by rememberSaveable { mutableStateOf(d.s("product")) }
     var date by rememberSaveable { mutableStateOf(d.s("date")) }
     val rule = rules[kind] ?: JSONObject()
@@ -218,9 +228,10 @@ private fun DraftFields(m: AppModel, d: JSONObject, o: JSONObject, again: () -> 
     val ready = kind.isNotEmpty() && (rule.s("qty") != "need" || !counted || (n ?: 0.0) > 0) && (qty.isEmpty() || !counted || n != null) && (rule.s("money") != "need" || (minor ?: 0) > 0) && (amount.isEmpty() || !money || minor != null) &&
         (!rule.optBoolean("who") || subject != null) && (!rule.optBoolean("item") || item.isNotEmpty()) && (!rule.optBoolean("title") || title.isNotBlank() || kind != "reminder" && kind != "note") &&
         (rule.s("product") != "need" || product.isNotBlank()) && (kind != "harvest" || unit != OTHER_UNIT || ownUnit.isNotBlank())
-    FormSheet(close, title = { Text(t("Is this right?")) }, text = {
+    FormSheet(close, title = { Text(t("Is this right?") + if (place.isEmpty()) "" else "  $place") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("“" + d.s("text") + "”", color = Muted, fontSize = 14.sp)
+            if (left.isNotEmpty()) Text(t("Not understood, so not included: “%s”. Say that part again afterwards.").format(left), color = Warn, fontSize = 14.sp)
             PickField(t("What it is"), kind, sayChoices(o, worker, d.s("kind")).flatMap { (g, l) -> l.map { (k, w) -> Choice(k, t(w), t(g)) } }) { kind = it }
             if (kind.isNotEmpty() && kind != "feed_bought" && subjects.isNotEmpty()) PickField(t(if (kind == "feed") "Who ate it" else "Which one"), chosen,
                 (if (!rule.optBoolean("who")) listOf(Choice("", t(if (kind == "feed") "All of them" else "The farm"))) else emptyList()) + subjects) { who = it }
@@ -253,7 +264,7 @@ private fun DraftFields(m: AppModel, d: JSONObject, o: JSONObject, again: () -> 
                 .put("unit_g", if (kind != "harvest") 0.0 else if (inUnit?.optBoolean("weight") == true) inUnit.optDouble("grams", 0.0) else (weight.replace(',', '.').toDoubleOrNull() ?: 0.0) * 1000)
                 .put("amount_minor", if (money) minor ?: 0L else 0L).put("category", category).put("title", title.ifBlank { d.s("text") }).put("date", if (kind == "note") "" else date)
                 .put("subject_type", chosen.substringBefore('|', "")).put("subject_id", chosen.split('|').getOrElse(1) { "" }).put("crop_id", chosen.split('|').getOrElse(2) { "" })
-            m.change(t("Saved")) { a, f -> a.post("$f/say/save", b) }; close()
+            m.change(t("Saved")) { a, f -> a.post("$f/say/save", b) }; next()
         }, enabled = ready) { ButtonText(t("Save")) }
     }, dismissButton = { TextButton(again) { ButtonText(t("Say it again"), t("Again")) } })
 }

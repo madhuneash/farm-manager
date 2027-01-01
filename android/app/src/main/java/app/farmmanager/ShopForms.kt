@@ -109,7 +109,7 @@ private fun UsualLine(u: JSONObject?) {
 
 /** Picks what to put on the website: from the farm's records, counted by hand, or a box. [about] is the record it was opened from. */
 @Composable
-internal fun SellSheet(m: AppModel, about: Pair<String, String>?, close: () -> Unit) {
+internal fun SellSheet(m: AppModel, about: Pair<String, String>?, close: () -> Unit, idea: JSONObject? = null) {
     var list by remember { mutableStateOf<List<JSONObject>?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     var chosen by remember { mutableStateOf<JSONObject?>(null) }
@@ -122,7 +122,15 @@ internal fun SellSheet(m: AppModel, about: Pair<String, String>?, close: () -> U
         val r = m.shopSend("GET", "/candidates")
         if (m.shop.data == null || r.has("error")) { problem = r.s("error").ifEmpty { m.shop.problem ?: t("No answer. Check the connection and try again.") }; return@launch }
         var all = r.optJSONArray("list").list { getJSONObject(it) }
-        if (about != null) {
+        val offer = idea?.optJSONObject("offer")
+        if (offer != null) chosen = offer // the farmer counts it: the form opens filled in
+        else if (idea != null) {
+            val kinds = if (idea.s("from") == "live") listOf("animal", "batch") else listOf(idea.s("from"))
+            val ids = idea.optJSONArray("stock_ids").list { getString(it) }
+            all = all.filter { val x = it.optJSONObject("source") ?: JSONObject(); x.s("kind") in kinds && x.s("id") in ids && it.s("listing_id").isEmpty() }
+            if (all.isEmpty()) problem = t("This can't be sold right now: it may be sick, sold or not old enough.")
+            if (all.size == 1) chosen = all[0]
+        } else if (about != null) {
             all = all.filter { it.s("subject_id") == about.second || it.optJSONObject("source")?.s("id") == about.second }
             if (all.isEmpty()) problem = t("This can't be sold right now: it may be sick, sold or not old enough.")
             if (all.size == 1) chosen = all[0]
@@ -145,7 +153,7 @@ internal fun SellSheet(m: AppModel, about: Pair<String, String>?, close: () -> U
                 problem?.let { Text("⚠️ $it", color = Bad) }
                 val all = list
                 if (all == null) { if (problem == null) Text(t("Loading…")); return@Column }
-                if (about == null) {
+                if (about == null && idea == null) {
                     ButtonRow {
                         GhostButton({ chosen = byHand() }) { ButtonText("✍️ " + t("Something I count myself"), "✍️ " + t("My own count")) }
                         if (m.shop.listings.count { it.s("category") != "bundle" } > 1) GhostButton({ box = true }) { ButtonText("🧺 " + t("A box of products")) }
@@ -314,7 +322,7 @@ internal fun ProductForm(m: AppModel, l: JSONObject?, c: JSONObject?, close: () 
     var most by remember { mutableStateOf(if (l != null) l.optLong("max_per_cart").toString() else if (kind == "animal") "1" else "10") }
     var all by remember { mutableStateOf(true) }
     var count by remember { mutableStateOf("") }
-    var made by remember { mutableStateOf(LocalDate.now().toString()) }
+    var made by remember { mutableStateOf(farmToday().toString()) }
     var keeps by remember { mutableStateOf("") }
     var about by remember { mutableStateOf(v.s("description")) }
     var care by remember { mutableStateOf(v.s("care")) }
@@ -385,12 +393,12 @@ internal fun ProductForm(m: AppModel, l: JSONObject?, c: JSONObject?, close: () 
                     if (sell != null && kind != "manual") put("sell", sell)
                     keeps.toIntOrNull()?.let { put("shelf_days", it) }
                 }
-                m.shopSend("POST", "/listings", JSONObject().put("listing", body).put("from", JSONArray().put(from)).put("stock", if (kind == "manual" && (ahead.isNotEmpty() || made == LocalDate.now().toString())) count.toLong() else 0).put("farm_photo", if (useFarmPhoto) farmPhoto else ""))
+                m.shopSend("POST", "/listings", JSONObject().put("listing", body).put("from", JSONArray().put(from)).put("stock", if (kind == "manual" && (ahead.isNotEmpty() || made == farmToday().toString())) count.toLong() else 0).put("farm_photo", if (useFarmPhoto) farmPhoto else ""))
             }
             if (r.has("error")) return@send r
             // From here it is saved: what fails now is told, without saving it twice.
             val id = l?.s("id") ?: r.s("id")
-            if (kind == "manual" && ahead.isEmpty() && made != LocalDate.now().toString() && count.toLong() > 0) m.shopSend("PUT", "/listings/$id/stock", JSONObject().put("units", count.toLong()).put("note", "").put("made_on", made)).let { if (it.has("error")) m.error = it.s("error") }
+            if (kind == "manual" && ahead.isEmpty() && made != farmToday().toString() && count.toLong() > 0) m.shopSend("PUT", "/listings/$id/stock", JSONObject().put("units", count.toLong()).put("note", "").put("made_on", made)).let { if (it.has("error")) m.error = it.s("error") }
             new.forEach { x -> m.shopSend("POST", "/listings/$id/photos", JSONObject().put("data", x.base64)).let { if (it.has("error")) m.error = it.s("error") } }
             JSONObject()
         }) {
@@ -497,7 +505,7 @@ internal fun StockSheet(m: AppModel, l: JSONObject, close: () -> Unit) {
     val path = "/listings/${l.s("id")}"
     var all by remember { mutableStateOf(!manual && p.isNull("limit")) }
     var count by remember { mutableStateOf(l.optLong("stock").toString()) }
-    var made by remember { mutableStateOf(LocalDate.now().toString()) }
+    var made by remember { mutableStateOf(farmToday().toString()) }
     var over by remember { mutableStateOf<Pair<Long, Long>?>(null) }
     var part by remember { mutableStateOf("") }
     over?.let { (n, asked) -> OverLogged(n, asked, { count = it.toString() }) { over = null } }
@@ -750,6 +758,8 @@ internal fun OpenShopForm(m: AppModel, d: JSONObject, close: () -> Unit) {
     ShopForm(m, t(if (open) "Open the shop?" else "Close the shop?"), close, t(if (open) "Open the shop" else "Close the shop"), t(if (open) "The shop is open" else "The shop is closed"), danger = !open,
         send = { m.shopSend("PUT", "/settings", settingsBody(d, open)) }) {
         Text(t(if (open) "Customers can then see your products and buy them." else "Customers then see nothing. Orders already made stay."))
+        if (open && m.shop.listings.none { it.s("status") == "live" }) Text(t("Nothing is on sale yet, so customers would see an empty shop."), color = Warn)
+        if (open && (d.optJSONArray("zones")?.length() ?: 0) == 0) Text(t("No delivery area is set, so customers can only collect from the farm."), color = Warn)
         if (open && d.s("payments") == "sandbox") Text(t("Test payments are on, so no money is taken. A test order still changes your stock and money until you refund it."), color = Warn)
     }
 }

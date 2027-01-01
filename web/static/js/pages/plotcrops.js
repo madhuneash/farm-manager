@@ -1,7 +1,7 @@
 // Several crops in one plot, whether they suit each other, and any plant found by its name.
 
 import { api } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, today, fmtDate, label, confirmBox } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, today, fmtDate, label, confirmBox, nDays } from "../ui.js";
 import { state, farmPath, isManager } from "../state.js";
 import { rerender } from "../app.js";
 import { holdable } from "./correct.js";
@@ -16,7 +16,7 @@ export const cropNames = (p) => [...new Set([p.crop_name, ...extraCrops(p).map((
 export function harvestWait(i) {
   if (i.rotation_years?.length === 2) return `ready to cut in ${i.rotation_years[0]}–${i.rotation_years[1]} years`;
   if (i.first_harvest_days >= 730) return `first harvest in about ${Math.round(i.first_harvest_days / 365)} years`;
-  return i.first_harvest_days > 0 ? `first harvest in ${i.first_harvest_days} days` : "growth period not known yet";
+  return i.first_harvest_days > 0 ? `first harvest in ${nDays(i.first_harvest_days)}` : "growth period not known yet";
 }
 
 // cropPicker finds a crop by any name: the app's own list as one types, the web when asked, and the AI helper for how it
@@ -84,7 +84,7 @@ function facts(i, change) {
   return h("div", { class: "form", style: { marginTop: "8px" } },
     i.scientific ? h("p", { class: "muted small" }, [i.scientific, i.family].filter(Boolean).join(" · ")) : null,
     i.about ? h("p", { class: "small" }, i.about.length > 400 ? i.about.slice(0, 400) + "…" : i.about) : null,
-    h("p", { class: "small" }, [`🧺 ${harvestWait(i)}`, i.harvest_every_days ? `then every ${i.harvest_every_days} days` : "", i.spacing ? `spacing ${i.spacing}` : "", i.temp_c?.length === 2 ? `${i.temp_c[0]}–${i.temp_c[1]} °C` : "", i.soil].filter(Boolean).join(" · ")),
+    h("p", { class: "small" }, [`🧺 ${harvestWait(i)}`, i.harvest_every_days ? `then every ${nDays(i.harvest_every_days)}` : "", i.spacing ? `spacing ${i.spacing}` : "", i.temp_c?.length === 2 ? `${i.temp_c[0]}–${i.temp_c[1]} °C` : "", i.soil].filter(Boolean).join(" · ")),
     days, h("div", { class: "two" }, choice("kind", "Kind of crop", [["annual", "One season"], ["perennial", "Bears for years"], ["timber", "Timber"]]),
       choice("water", "Water it needs", [["low", "Little"], ["medium", "Medium"], ["high", "Much"], ["flooded", "Standing water"]])),
     (i.tips || []).slice(0, 3).map((t) => h("p", { class: "small" }, "💡 ", t)),

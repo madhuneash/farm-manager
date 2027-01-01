@@ -13,7 +13,7 @@ const ComingUpDays = 90
 // ComingUp lists what the next [days] days hold, soonest first: the farmer's own reminders, births, eggs hatching,
 // vaccine doses and harvests. What is due today or overdue is on Today's page, not here.
 func (s *Store) ComingUp(ctx context.Context, farmID string, days int) ([]Reminder, error) {
-	today := s.today()
+	today := s.today(farmID)
 	out := []Reminder{}
 	add := func(r Reminder) {
 		if r.DaysLeft = daysBetween(today, r.Date); r.DaysLeft < 1 || r.DaysLeft > days {

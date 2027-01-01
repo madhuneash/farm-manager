@@ -76,7 +76,7 @@ func (s *Store) EditEvent(ctx context.Context, farmID, userID, currency, id stri
 		}
 		oldDate, oldCount, oldPrice, oldCost := e.Date, num(e.Data, "count"), num(e.Data, "price_minor"), num(e.Data, "cost_minor")
 		oldAvg := num(e.Data, "avg_weight_g")
-		if e.Date, err = ed.date(e.Date, s.today()); err != nil {
+		if e.Date, err = ed.date(e.Date, s.today(farmID)); err != nil {
 			return err
 		}
 		if err := ed.merge(e.Data, fixedEventKeys); err != nil {
@@ -367,7 +367,7 @@ func (s *Store) EditLog(ctx context.Context, farmID, userID, currency, kind, id 
 		data := map[string]any{}
 		_ = json.Unmarshal([]byte(raw), &data)
 		oldDate := date
-		if date, err = ed.date(date, s.today()); err != nil {
+		if date, err = ed.date(date, s.today(farmID)); err != nil {
 			return err
 		}
 		before := maps.Clone(data)
@@ -584,7 +584,7 @@ func (s *Store) EditStockMove(ctx context.Context, farmID, userID, currency, id 
 		if err != nil {
 			return err
 		}
-		if mv.Date, err = (Edit{Date: ed.Date}).date(mv.Date, s.today()); err != nil {
+		if mv.Date, err = (Edit{Date: ed.Date}).date(mv.Date, s.today(farmID)); err != nil {
 			return err
 		}
 		if ed.Qty != nil {

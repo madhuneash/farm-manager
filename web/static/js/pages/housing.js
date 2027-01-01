@@ -2,7 +2,7 @@
 // cost. And the planner: land and animals in, a drawn farm with its feed, water and first steps out.
 
 import { api } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, empty, label, money, toMinor, fmtDate, today, confirmBox, nameAndCode, currencyDigits, listTabs, filled, useful } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, empty, label, money, toMinor, fmtDate, today, confirmBox, nameAndCode, currencyDigits, listTabs, filled, useful, nDays } from "../ui.js";
 import { state, farmPath, isManager, isFish, species, cur, refreshFarmData } from "../state.js";
 import { go, rerender } from "../app.js";
 import { openable, moneyView } from "./correct.js";
@@ -287,7 +287,7 @@ function showPlan(body, p, guide, unit) {
         h("p", { class: "faint small" }, t.build_minor ? "Only the roofed parts, at the price you gave. Fences, ponds, wells, power and the animals are extra." : "Give a local building price to see what the sheds would cost."))),
     h("div", { class: "grid cols-2" }, p.animals.map((a) => !a.count ? h("div", { class: "card" }, h("h2", null, `${a.icon} ${a.name}`), h("p", { class: "error-text" }, "No room left. The others use all the land: ask for fewer of them, or give more land.")) : h("div", { class: "card" }, h("h2", null, `${a.icon} ${a.name}`), h("p", null, h("b", { style: { fontSize: "1.3rem" } }, `${a.count.toLocaleString()} fit here`), a.asked > a.count ? h("span", { class: "error-text" }, ` · you asked for ${a.asked.toLocaleString()}`) : null),
       h("div", { class: "grid cols-3" }, fact("Kept in", a.system_name + (a.tiers ? `, ${a.tiers} high` : "")), fact(a.water ? "Ponds" : "Sheds", String(a.sheds)), a.roam_m2 ? fact("Open ground to run on", `${surface(a.roam_m2, feet)} each`) : null, a.pens > a.sheds ? fact("Groups to split them into", String(a.pens)) : null,
-        a.feed_kg_day ? fact("Feed", day(kg(a.feed_kg_day))) : null, a.cycle_days ? fact(`Feed until they are sold (${a.cycle_days} days)`, kg(a.cycle_feed_kg)) : null, a.green_kg_day ? fact("Green fodder", day(kg(a.green_kg_day))) : null, a.dry_kg_day ? fact("Dry fodder", day(kg(a.dry_kg_day))) : null,
+        a.feed_kg_day ? fact("Feed", day(kg(a.feed_kg_day))) : null, a.cycle_days ? fact(`Feed until they are sold (${nDays(a.cycle_days)})`, kg(a.cycle_feed_kg)) : null, a.green_kg_day ? fact("Green fodder", day(kg(a.green_kg_day))) : null, a.dry_kg_day ? fact("Dry fodder", day(kg(a.dry_kg_day))) : null,
         a.water_l_day ? fact("Drinking and washing water", day(`${a.water_l_day.toLocaleString()} L`)) : null, a.manure_kg_day ? fact("Manure", day(kg(a.manure_kg_day))) : null, a.first_income ? fact("First income", a.first_income) : null),
       h("p", { class: "muted small" }, a.note)))),
     h("div", { class: "grid cols-2" }, h("div", { class: "stack" }, advice("🧭 Direction and building", p.direction), advice("↔️ Distances to keep", p.keep)), advice("✅ What to do first", p.steps, true)),

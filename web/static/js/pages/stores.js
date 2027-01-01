@@ -2,7 +2,7 @@
 // and fodder stores (silage, hay, straw, cut green fodder) with how long they last for the farm's animals.
 
 import { api, newId, postQueued } from "../api.js";
-import { h, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, callName, nameAndCode, sections, listTabs } from "../ui.js";
+import { h, modal, field, formData, busy, toast, today, fmtDate, relDays, empty, label, money, toMinor, callName, nameAndCode, sections, listTabs, nDays } from "../ui.js";
 import { farmPath, isManager, cur } from "../state.js";
 import { notesCard } from "./notes.js";
 import { writtenCard } from "./written.js";
@@ -53,8 +53,8 @@ export async function storesPage(el, only = "") {
   el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, "📖 Guide"),
     h("div", { class: "list" }, s.kinds.filter((k) => !only || k.group === only).map((k) => h("div", { class: "item" }, h("span", { class: "ico" }, k.icon),
       h("div", { class: "main-text" }, h("div", { class: "title" }, k.name),
-        h("div", { class: "meta" }, [k.ready_days ? `ready in about ${k.ready_days} days` : "ready at once", k.water_every_days ? `check moisture every ${k.water_every_days} days` : null,
-          k.turn_every_days ? `turn every ${k.turn_every_days} days` : null].filter(Boolean).join(" · ")),
+        h("div", { class: "meta" }, [k.ready_days ? `ready in about ${nDays(k.ready_days)}` : "ready at once", k.water_every_days ? `check moisture every ${nDays(k.water_every_days)}` : null,
+          k.turn_every_days ? `turn every ${nDays(k.turn_every_days)}` : null].filter(Boolean).join(" · ")),
         h("div", { class: "small" }, k.note), k.verified ? null : h("div", { class: "faint small" }, "Typical value: please verify")))))));
 }
 
@@ -108,7 +108,7 @@ export async function storeProfile(el, id) {
   el.append(sections([["overview", "Overview", h("div", { class: "grid cols-2" },
     h("div", { class: "card" }, h("h2", null, "📋 Details"),
       h("div", { class: "facts" },
-        fact(compost ? "Started" : "Made or brought in", `${fmtDate(x.started_on)} (${x.age_days} days ago)`),
+        fact(compost ? "Started" : "Made or brought in", `${fmtDate(x.started_on)} (${nDays(x.age_days)} ago)`),
         fact("Ready", x.ready_on ? (x.ready_on > today() ? relDays(x.ready_on) : fmtDate(x.ready_on)) : "at once"),
         fact(compost ? "Material in" : "Amount at start", kg(x.input_kg)),
         compost ? fact("Worms", x.worms_kg ? kg(x.worms_kg) : "—") : null,

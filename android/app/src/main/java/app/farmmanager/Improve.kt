@@ -397,7 +397,7 @@ private fun LazyListScope.weekly(m: AppModel, d: JSONObject) {
             Text(shortDay(d.s("from")) + " – " + shortDay(d.s("to")), style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
             ButtonRow(Modifier.padding(top = 8.dp)) {
                 GhostButton({ m.turnTo(Page.Improve(Improve.Weekly, from.minusDays(7).toString())) }) { ButtonText("← " + t("Week before"), "← " + t("Before")) }
-                if (from.plusDays(7) <= LocalDate.now()) GhostButton({ m.turnTo(Page.Improve(Improve.Weekly, from.plusDays(7).toString())) }) { ButtonText(t("Week after") + " →", t("After") + " →") }
+                if (from.plusDays(7) <= farmToday()) GhostButton({ m.turnTo(Page.Improve(Improve.Weekly, from.plusDays(7).toString())) }) { ButtonText(t("Week after") + " →", t("After") + " →") }
             }
         }
         if (d.optBoolean("empty")) Empty(t("Nothing was logged that week. Log eggs, milk, feed, sales or costs, and the report fills itself."), "📊")
@@ -660,7 +660,7 @@ private fun OrderCard(m: AppModel, o: JSONObject, cur: String) {
             LedgerLine(o.s("customer"), if (o.optLong("amount_minor") > 0) money(o.optLong("amount_minor"), cur) else "")
             Text((if (o.optDouble("qty") > 0) fmtQty(o.optDouble("qty")) + (if (web && o.s("unit").isNotEmpty()) " × " else " ") + (if (o.s("unit").equals(o.s("item"), true)) "" else o.s("unit") + " ") else "") + o.s("item"))
             Text(when (status) { "open" -> t("Due %s").format(dayText(o.s("due_on"))); "delivered" -> "✅ " + t("Delivered %s").format(dayText(o.s("delivered_on"))); else -> t("Cancelled") }, fontSize = 13.sp,
-                color = if (status == "open" && o.s("due_on") < LocalDate.now().toString()) Bad else Muted)
+                color = if (status == "open" && o.s("due_on") < farmToday().toString()) Bad else Muted)
             if (o.s("notes").isNotEmpty()) Text(o.s("notes"), fontSize = 13.sp, color = Muted)
         }
         o.rows("payments").forEach { p -> HoldRow(m, !web, t("Remove this payment? Its money entry goes too."), "order-payments/" + p.s("id")) { LedgerLine(t("Paid %s").format(shortDay(p.s("date"))), "+" + money(p.optLong("amount_minor"), cur), Good, strong = false) } }
@@ -691,7 +691,7 @@ private fun OrderForm(m: AppModel, o: JSONObject?, close: () -> Unit) {
     var qty by rememberSaveable { mutableStateOf(o?.optDouble("qty")?.takeIf { it > 0 }?.let { plainNumber(it) }.orEmpty()) }
     var unit by rememberSaveable { mutableStateOf(was("unit")) }
     var amount by rememberSaveable { mutableStateOf(o?.optLong("amount_minor")?.takeIf { it > 0 }?.let { digits(it, cur) }.orEmpty()) }
-    var due by rememberSaveable { mutableStateOf(was("due_on").ifEmpty { LocalDate.now().toString() }) }
+    var due by rememberSaveable { mutableStateOf(was("due_on").ifEmpty { farmToday().toString() }) }
     var notes by rememberSaveable { mutableStateOf(was("notes")) }
     val known = m.detail?.optJSONArray("orders").list { getJSONObject(it) }
     val minor = if (amount.isBlank()) 0L else toMinor(amount, cur)
@@ -723,7 +723,7 @@ private fun OrderForm(m: AppModel, o: JSONObject?, close: () -> Unit) {
 private fun PayForm(m: AppModel, title: String, owed: Long, path: String, note: String, close: () -> Unit) {
     val cur = m.farm?.currency ?: "INR"
     var amount by rememberSaveable { mutableStateOf(if (owed > 0) digits(owed, cur) else "") }
-    var date by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var date by rememberSaveable { mutableStateOf(farmToday().toString()) }
     val id = rememberSaveable { java.util.UUID.randomUUID().toString().replace("-", "") }
     val minor = toMinor(amount, cur)
     FormSheet(close, title = { Text(title) }, text = {
@@ -750,8 +750,9 @@ private fun LazyListScope.workers(m: AppModel, d: JSONObject) {
             if (month < YearMonth.now()) GhostButton({ m.turnTo(Page.Improve(Improve.Workers, month.plusMonths(1).toString())) }) { ButtonText(t("Month after") + " →", t("After") + " →") }
         }
         SectionHead(monthText(month))
+        if (list.all { it.optDouble("month_days", 0.0) == 0.0 && it.rows("payments").isEmpty() }) Text(t("Nothing is marked in this month yet."), color = Muted, modifier = Modifier.padding(horizontal = 16.dp))
     }
-    val (gone, here) = list.partition { it.s("left_on").isNotEmpty() && it.s("left_on") < LocalDate.now().toString() }
+    val (gone, here) = list.partition { it.s("left_on").isNotEmpty() && it.s("left_on") < farmToday().toString() }
     val paid = list.flatMap { w -> w.rows("payments").map { w to it } }.sortedByDescending { it.second.s("date") }
     val parts = listOfNotNull(Part("days", "Days worked", here), Part("wages", "Wages", list.filter { it in here || it.optLong("owed") != 0L }),
         Part("paid", "Payments", paid), Part("left", "Left work", gone).takeIf { gone.isNotEmpty() })
@@ -812,7 +813,7 @@ private fun WorkerForm(m: AppModel, w: JSONObject?, close: () -> Unit) {
     var phone by rememberSaveable { mutableStateOf(w?.s("phone").orEmpty()) }
     var pay by rememberSaveable { mutableStateOf(w?.s("pay") ?: "day") }
     var rate by rememberSaveable { mutableStateOf(w?.optLong("rate_minor")?.takeIf { it > 0 }?.let { digits(it, cur) }.orEmpty()) }
-    var from by rememberSaveable { mutableStateOf(w?.s("started_on") ?: LocalDate.now().toString()) }
+    var from by rememberSaveable { mutableStateOf(w?.s("started_on") ?: farmToday().toString()) }
     var left by rememberSaveable { mutableStateOf(w?.s("left_on").orEmpty()) }
     val minor = toMinor(rate, cur)
     FormSheet(close, title = { Text("👷 " + t(if (w == null) "Add a worker" else "Change the worker")) }, text = {
@@ -835,7 +836,7 @@ private fun WorkerForm(m: AppModel, w: JSONObject?, close: () -> Unit) {
 /** One day for everybody: a full day unless changed. */
 @Composable
 private fun DayForm(m: AppModel, workers: List<JSONObject>, close: () -> Unit) {
-    var date by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var date by rememberSaveable { mutableStateOf(farmToday().toString()) }
     val here = workers.filter { it.s("started_on") <= date && (it.s("left_on").isEmpty() || it.s("left_on") >= date) }
     val marked = remember { mutableStateMapOf<String, Double>() }
     fun part(w: JSONObject) = marked[date + w.s("id")] ?: w.rows("days").firstOrNull { it.s("date") == date }?.optDouble("part") ?: 1.0
@@ -860,4 +861,4 @@ private fun DayForm(m: AppModel, workers: List<JSONObject>, close: () -> Unit) {
 }
 
 /** "Dec 2026". */
-internal fun monthText(m: YearMonth): String = m.format(java.time.format.DateTimeFormatter.ofPattern("MMM yyyy"))
+internal fun monthText(m: YearMonth): String = m.format(java.time.format.DateTimeFormatter.ofPattern("MMM yyyy", L.locale))

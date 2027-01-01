@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"math"
 	"strings"
 	"time"
@@ -65,7 +66,7 @@ func cleanPhone(p string) (string, error) {
 	return p, nil
 }
 
-func (s *Store) checkWorker(w *Worker) error {
+func (s *Store) checkWorker(farmID string, w *Worker) error {
 	var err error
 	if w.Name = strings.TrimSpace(w.Name); w.Name == "" || len([]rune(w.Name)) > 80 {
 		return Invalid("enter the worker's name")
@@ -80,7 +81,7 @@ func (s *Store) checkWorker(w *Worker) error {
 		return Invalid("enter the pay as an amount")
 	}
 	if w.StartedOn == "" {
-		w.StartedOn = s.today()
+		w.StartedOn = s.today(farmID)
 	}
 	for _, d := range []string{w.StartedOn, w.LeftOn} {
 		if d != "" {
@@ -98,11 +99,15 @@ func (s *Store) checkWorker(w *Worker) error {
 
 // SaveWorker adds a worker, or changes one when w.ID is set. A changed rate counts from today: days already marked keep theirs.
 func (s *Store) SaveWorker(ctx context.Context, farmID, userID string, w Worker) (Worker, error) {
-	if err := s.checkWorker(&w); err != nil {
+	if err := s.checkWorker(farmID, &w); err != nil {
 		return w, err
 	}
 	what := "worker.update"
 	if w.ID == "" {
+		if err := alreadyThere(ctx, s.DB, `SELECT COUNT(*) FROM workers WHERE farm_id=? AND lower(trim(name))=lower(?) AND left_on=''`,
+			"There is already a worker called %s. Add another?", w.Name, farmID, w.Name); err != nil {
+			return w, err
+		}
 		w.ID, what = NewID(), "worker.add"
 		if _, err := s.DB.ExecContext(ctx, `INSERT INTO workers(id,farm_id,name,phone,pay,rate_minor,started_on,left_on,notes,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
 			w.ID, farmID, w.Name, w.Phone, w.Pay, w.RateMinor, w.StartedOn, w.LeftOn, w.Notes, userID, s.stamp()); err != nil {
@@ -141,7 +146,7 @@ func (s *Store) MarkWork(ctx context.Context, farmID, userID string, days []Work
 			if _, err := ParseDate(d.Date); err != nil {
 				return err
 			}
-			if d.Date > addDays(s.today(), 1) {
+			if d.Date > addDays(s.today(farmID), 1) {
 				return Invalid("the date can't be in the future")
 			}
 			w, err := s.worker(ctx, tx, farmID, d.WorkerID)
@@ -199,7 +204,7 @@ func (s *Store) PayWorker(ctx context.Context, farmID, userID, currency string, 
 		return p, Invalid("enter the amount paid")
 	}
 	if p.Date == "" {
-		p.Date = s.today()
+		p.Date = s.today(farmID)
 	}
 	p.Note = clipRunes(strings.TrimSpace(p.Note), 200)
 	if p.ID == "" {
@@ -208,6 +213,19 @@ func (s *Store) PayWorker(ctx context.Context, farmID, userID, currency string, 
 		var n int
 		if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM worker_payments WHERE id=?`, p.ID).Scan(&n); err != nil || n > 0 {
 			return p, err // sent twice
+		}
+	}
+	if list, err := s.Workers(ctx, farmID, ""); err != nil {
+		return p, err
+	} else {
+		for _, o := range list {
+			if o.ID != w.ID || p.AmountMinor <= o.Owed {
+				continue
+			}
+			q := fmt.Sprintf("%s is owed %s. Pay %s, the rest as an advance?", w.Name, FormatMoney(max(o.Owed, 0), currency), FormatMoney(p.AmountMinor, currency))
+			if err := ask(ctx, "%s", q); err != nil {
+				return p, err
+			}
 		}
 	}
 	return p, s.withTx(ctx, func(tx *sql.Tx) error {
@@ -252,7 +270,7 @@ func (s *Store) VoidWorkerPayment(ctx context.Context, farmID, userID, id string
 // Workers lists the farm's workers with their days and pay in one month (YYYY-MM, "" for this one) and what is owed in all.
 func (s *Store) Workers(ctx context.Context, farmID, month string) ([]Worker, error) {
 	if month == "" {
-		month = s.today()[:7]
+		month = s.today(farmID)[:7]
 	}
 	if _, err := ParseDate(month + "-01"); err != nil {
 		return nil, err

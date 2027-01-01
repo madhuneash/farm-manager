@@ -106,3 +106,41 @@ func TestLiveAsk(t *testing.T) {
 		}
 	}
 }
+
+func TestAskPreparesAnEntry(t *testing.T) {
+	s, _ := setup(t)
+	ctx := context.Background()
+	farms, err := s.Accounts.Farms(ctx, "u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := talker(t, use("prepare_entry", `{"text":"Lakshmi gave 8 litres of milk this morning"}`), `{"role":"assistant","content":"Press the button to check and save it."}`)
+	a, err := s.Ask(ctx, b, farms[0], []agent.Turn{{Role: "user", Text: "Lakshmi gave 8 litres of milk this morning"}})
+	if err != nil || a.Entry != "Lakshmi gave 8 litres of milk this morning" || a.Added || len(a.Used) != 0 {
+		t.Fatalf("the entry is only prepared: %+v %v", a, err)
+	}
+}
+
+// Past midnight on the farm but not yet where the computer is set: tomorrow is the farm's.
+func TestTomorrowIsTheFarms(t *testing.T) {
+	s, _ := setup(t)
+	ctx := context.Background()
+	farms, err := s.Accounts.Farms(ctx, "u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := farms[0]
+	zone, err := time.LoadLocation("Pacific/Kiritimati") // 14 hours ahead
+	if err != nil {
+		t.Skip("no time zone data")
+	}
+	s.Farms.SetZone(f.ID, "Pacific/Kiritimati", "")
+	now := time.Now().UTC().Truncate(24 * time.Hour).Add(20 * time.Hour) // 10 the next morning on the farm
+	s.Now = func() time.Time { return now }
+	s.Farms.Now = s.Now
+	b, _ := talker(t, use("add_reminder", `{"title":"Deworm","day":"tomorrow"}`), `{"role":"assistant","content":"Done."}`)
+	a, err := s.Ask(ctx, b, f, []agent.Turn{{Role: "user", Text: "remind me to deworm tomorrow"}})
+	if want := now.In(zone).AddDate(0, 0, 1).Format("2006-01-02"); err != nil || len(a.Reminders) != 1 || a.Reminders[0].DueOn != want {
+		t.Fatalf("want %s: %+v %v", want, a.Reminders, err)
+	}
+}

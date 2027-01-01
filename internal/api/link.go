@@ -24,6 +24,7 @@ func (s *Server) linkRoutes(mux *http.ServeMux) {
 	if s.LocalToken != "" && s.LinkClient != nil {
 		mux.Handle("GET /api/local/status", s.local(s.localStatus))
 		mux.Handle("POST /api/local/session", s.local(s.localSession))
+		mux.Handle("POST /api/local/account", s.local(s.localAccount))
 		mux.Handle("POST /api/local/probe", s.local(s.localProbe))
 		mux.Handle("POST /api/local/pair", s.local(s.localPair))
 		mux.Handle("DELETE /api/local/pair", s.local(s.localUnpair))
@@ -121,6 +122,29 @@ func (s *Server) localSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"token": token})
+}
+
+// localAccount starts a farm on a phone without an email or password: the phone's own lock guards it.
+func (s *Server) localAccount(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Name string }
+	if !decode(w, r, &in) {
+		return
+	}
+	var users int
+	if err := s.Accounts.DB.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM users`).Scan(&users); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if users > 0 {
+		writeErr(w, http.StatusConflict, "this phone already has an account")
+		return
+	}
+	u, err := s.Accounts.RegisterLocal(r.Context(), in.Name)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, u)
 }
 
 func (s *Server) localProbe(w http.ResponseWriter, r *http.Request) {

@@ -389,7 +389,7 @@ func (s *Server) runSellCheck(on *shop.Service, farmID, key, name, category stri
 		country, _, _, err := s.Farms.FarmPlace(ctx, farmID)
 		var found agent.MarketCheck
 		if err == nil {
-			found, err = s.Agent.MarketCheck(ctx, agent.MarketCheckRequest{Name: name, Category: category, Country: country, Today: s.Farms.Today()})
+			found, err = s.Agent.MarketCheck(ctx, agent.MarketCheckRequest{Name: name, Category: category, Country: country, Today: s.Farms.Today(farmID)})
 		}
 		if err != nil {
 			s.Log.Warn("where a product can be sold", "farm", farmID, "err", err)
@@ -401,6 +401,29 @@ func (s *Server) runSellCheck(on *shop.Service, farmID, key, name, category stri
 func (s *Server) runPhotoCheck(on *shop.Service, farmID, photo string, req agent.PhotoCheckRequest) {
 	finish := func(found agent.PhotoCheck, problem string) {
 		s.noteMarket("photo", on.FinishPhotoCheck(context.Background(), photo, req.Title, found, problem))
+	}
+	if s.Agent.Cloud() == "" {
+		// A local model looks first, in under a minute or two. How similar products are shown online is added later and never holds the answer up.
+		quick, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		req.Country, _, _, _ = s.Farms.FarmPlace(quick, farmID)
+		found, ok, err := s.Talker.PhotoCheck(quick, req)
+		cancel()
+		if err != nil {
+			s.Log.Warn("product photo: first look", "farm", farmID, "err", err)
+		}
+		if ok {
+			finish(found, "")
+			s.withAgent(func(ctx context.Context) {
+				said, from, err := s.Agent.PhotoCompare(ctx, req, found.Shows)
+				if err != nil {
+					s.Log.Warn("product photo: compared with others", "farm", farmID, "err", err)
+				} else if said != "" {
+					found.Compared, found.Sources = said, from
+					finish(found, "")
+				}
+			}, func(string) {})
+			return
+		}
 	}
 	s.withAgent(func(ctx context.Context) {
 		var found agent.PhotoCheck

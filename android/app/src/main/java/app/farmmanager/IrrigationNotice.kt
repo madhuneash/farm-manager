@@ -22,7 +22,7 @@ object IrrigationNotice {
     private const val PREFS = "irrigation-notice"
 
     suspend fun check(context: Context, api: Api) {
-        val today = LocalDate.now().toString()
+        val today = farmToday().toString()
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (LocalTime.now().hour < 5 || prefs.getString("day", "") == today) return
         if (Build.VERSION.SDK_INT >= 33 &&

@@ -56,7 +56,7 @@ func (s *Server) answerFarm(ctx context.Context, u account.User, f account.Farm,
 		s.Log.Warn("ask your farm", "err", err)
 		msg := err.Error()
 		if errors.Is(err, context.DeadlineExceeded) {
-			msg = "the answer took too long; ask something shorter, or try again"
+			msg = "the AI is busy or slow just now; try again in a few minutes"
 		}
 		return http.StatusBadGateway, map[string]string{"error": msg}
 	}

@@ -189,7 +189,7 @@ fun PastTreesScreen(m: AppModel, page: Page.PastTrees) {
     val kinds = all.groupBy(::kind)
     var only by remember { mutableStateOf("") }
     val shown = kinds[only] ?: all
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 90.dp)) {
         if (all.isEmpty()) { item { Empty(t("No trees lost so far. When one dies or is replaced, record it on its plot's page and it is kept here."), "🌳") }; return@LazyColumn }
         item {
             if (kinds.size > 1) {
@@ -239,7 +239,7 @@ fun TreeForm(m: AppModel, start: String, first: String? = null, close: () -> Uni
     var crop by remember { mutableStateOf(crops.firstOrNull { it.id == first } ?: crops.first()) }
     var change by remember { mutableStateOf(start) }
     var count by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    var date by remember { mutableStateOf(farmToday().toString()) }
     var cause by remember { mutableStateOf("") }
     var with by remember { mutableStateOf("") } // what replaced them: "" nothing, "same", "main", another crop's id, or "other"
     var other by remember { mutableStateOf("") }

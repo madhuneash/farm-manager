@@ -54,12 +54,12 @@ var (
 func (s *Store) RecordEvent(ctx context.Context, farmID, userID, currency string, e Event) (EventResult, error) {
 	var res EventResult
 	if e.Date == "" {
-		e.Date = s.today()
+		e.Date = s.today(farmID)
 	}
 	if _, err := ParseDate(e.Date); err != nil {
 		return res, err
 	}
-	if e.Date > addDays(s.today(), 1) { // a day's grace for a phone in another time zone
+	if e.Date > addDays(s.today(farmID), 1) { // a day's grace for a phone in another time zone
 		return res, Invalid("the date can't be in the future")
 	}
 	if e.Data == nil {
@@ -282,6 +282,18 @@ func (a *applier) animal() error {
 		return Invalid("%s is no longer on the farm (%s)", an.Tag, an.Status)
 	}
 	female := an.Sex == "female"
+	born := ""
+	if an.DOB != nil {
+		born = *an.DOB
+	}
+	if err := a.sanity(sp, an.Sex, born, "", 1); err != nil {
+		return err
+	}
+	if female && (a.e.Type == "preg_check" || a.e.Type == "birth") {
+		if err := a.breedingSanity(an, sp); err != nil {
+			return err
+		}
+	}
 	switch a.e.Type {
 	case "heat":
 		if !female {
@@ -482,6 +494,13 @@ func (a *applier) batch() error {
 	}
 	sp, err := a.s.SpeciesFor(a.ctx, a.tx, a.farmID, b.SpeciesID)
 	if err != nil {
+		return err
+	}
+	born := ""
+	if b.BornOn != nil {
+		born = *b.BornOn
+	}
+	if err := a.sanity(sp, "", born, b.StartDate, b.LiveCount); err != nil {
 		return err
 	}
 	switch a.e.Type {

@@ -196,7 +196,7 @@ func (s *Server) feedRequest(ctx context.Context, farmID string) (agent.FeedRequ
 	if len(needs) == 0 {
 		return agent.FeedRequest{}, "", farm.Invalid("add your animals first: the check looks for feeds that suit them")
 	}
-	req := agent.FeedRequest{Today: time.Now().Format("2006-01-02"), Country: country, State: region, District: district, Currency: currency,
+	req := agent.FeedRequest{Today: s.Farms.Today(farmID), Country: country, State: region, District: district, Currency: currency,
 		Animals: []agent.FeedAnimals{}, Current: []agent.FeedNow{}}
 	// The farm's rough position (about 10 km) helps find the closest shops; never the exact spot.
 	if land, err := s.Farms.GetLand(ctx, farmID); err == nil && land.Latitude != nil && land.Longitude != nil {
@@ -369,5 +369,5 @@ func (s *Server) feedTrack(w http.ResponseWriter, r *http.Request, u account.Use
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"feeds": tracks, "today": s.Farms.Today()})
+	writeJSON(w, 200, map[string]any{"feeds": tracks, "today": s.Farms.Today(f.ID)})
 }

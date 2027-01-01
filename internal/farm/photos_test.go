@@ -24,7 +24,7 @@ func TestPhotos(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Mime != "image/jpeg" || p.Size != 104 || p.TakenOn != s.today() {
+	if p.Mime != "image/jpeg" || p.Size != 104 || p.TakenOn != s.today("") {
 		t.Fatalf("photo %+v", p)
 	}
 	if again, err := s.AddPhoto(ctx, f, u, Photo{ID: p.ID, SubjectType: "animal", SubjectID: a.ID}, jpeg(5)); err != nil || again.Size != 104 {

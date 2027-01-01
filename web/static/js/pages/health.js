@@ -3,7 +3,7 @@
 
 import { helpLink } from "./help.js";
 import { api } from "../api.js";
-import { h, modal, field, formData, busy, toast, fmtDate, empty, today, relDays, confirmBox, callName } from "../ui.js";
+import { h, modal, field, formData, busy, toast, fmtDate, empty, today, relDays, confirmBox, callName, nDays } from "../ui.js";
 import { state, farmPath, isManager, refreshFarmData, species, enabledSpecies, fits } from "../state.js";
 import { rerender, query, go } from "../app.js";
 import { eventIcon, eventName, eventSummary } from "./events.js";
@@ -107,7 +107,7 @@ function dueRow(g) {
 }
 
 function ageText(days) {
-  if (days < 60) return days === 1 ? "1 day old" : `${days} days old`;
+  if (days < 60) return days === 1 ? "1 day old" : `${nDays(days)} old`;
   if (days < 730) return `${Math.round(days / 30.4)} months old`;
   return `${(days / 365).toFixed(1)} years old`;
 }
@@ -207,10 +207,10 @@ function scheduleModal(plan, kind = "", of = "", tag = "") {
 
 function whenText(v) {
   const age = (d) => d < 14 ? `day ${d}` : d < 90 ? `${Math.round(d / 7)} weeks` : `${Math.round(d / 30.4)} months`;
-  const every = (d) => d % 365 === 0 ? (d === 365 ? "yearly" : `every ${d / 365} years`) : d >= 170 && d <= 190 ? "every 6 months" : `every ${d} days`;
+  const every = (d) => d % 365 === 0 ? (d === 365 ? "yearly" : `every ${d / 365} years`) : d >= 170 && d <= 190 ? "every 6 months" : `every ${nDays(d)}`;
   const parts = [`from ${age(v.first_age_days)}`];
   if (v.until_age_days) parts.push(`until ${age(v.until_age_days)}`);
-  if (v.booster_after_days) parts.push(`booster ${v.booster_after_days} days later`);
+  if (v.booster_after_days) parts.push(`booster ${nDays(v.booster_after_days)} later`);
   if (v.repeat_days) parts.push(every(v.repeat_days));
   if (!v.repeat_days && !v.booster_after_days) parts.push("once");
   if (v.months?.length) parts.push("in " + v.months.map((m) => new Date(2000, m - 1, 1).toLocaleString(undefined, { month: "short" })).join("/"));

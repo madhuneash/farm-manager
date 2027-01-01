@@ -305,7 +305,7 @@ fun PlotDialog(m: AppModel, close: () -> Unit) {
     var pick by remember { mutableStateOf<CropPick?>(null) }
     var bare by rememberSaveable { mutableStateOf(false) } // nothing planted yet
     var status by rememberSaveable { mutableStateOf("growing") }
-    var sown by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var sown by rememberSaveable { mutableStateOf(farmToday().toString()) }
     var watering by rememberSaveable { mutableStateOf("drip") }
     var method by rememberSaveable { mutableStateOf("organic") }
     var trees by rememberSaveable { mutableStateOf("") }

@@ -84,7 +84,7 @@ func (s *Store) ActiveWithdrawals(ctx context.Context, farmID, subjectType, subj
 	if err != nil {
 		return nil, err
 	}
-	return withdrawalsFrom(evs, s.today()), nil
+	return withdrawalsFrom(evs, s.today(farmID)), nil
 }
 
 func withdrawalsFrom(evs []Event, today string) []Withdrawal {
@@ -200,6 +200,15 @@ func (s *Store) AddStockItem(ctx context.Context, farmID, userID string, it Stoc
 		if _, err := ParseDate(*it.ExpiryDate); err != nil {
 			return it, err
 		}
+		if *it.ExpiryDate < s.today(farmID) {
+			if err := ask(ctx, "%s is already past its expiry date. Save it anyway?", it.Name); err != nil {
+				return it, err
+			}
+		}
+	}
+	if err := alreadyThere(ctx, s.DB, `SELECT COUNT(*) FROM stock_items WHERE farm_id=? AND kind=? AND lower(trim(name))=lower(?)`,
+		"%s is already in the store. Add a second one with the same name?", it.Name, farmID, it.Kind, it.Name); err != nil {
+		return it, err
 	}
 	it.ID = NewID()
 	_, err := s.DB.ExecContext(ctx, `INSERT INTO stock_items(id,farm_id,name,kind,unit,species_id,low_days_threshold,expiry_date,created_at,kg_per_unit) VALUES (?,?,?,?,?,?,?,?,?,?)`,
@@ -216,7 +225,7 @@ func (s *Store) MoveStock(ctx context.Context, farmID, userID, currency string, 
 		return mv, Invalid("direction must be in or out")
 	}
 	if mv.Date == "" {
-		mv.Date = s.today()
+		mv.Date = s.today(farmID)
 	}
 	if _, err := ParseDate(mv.Date); err != nil {
 		return mv, err
@@ -322,7 +331,7 @@ func (s *Store) MoveStock(ctx context.Context, farmID, userID, currency string, 
 
 // ListStock returns stock items with on-hand quantity and days of stock left.
 func (s *Store) ListStock(ctx context.Context, farmID string) ([]StockItem, error) {
-	since := addDays(s.today(), -30)
+	since := addDays(s.today(farmID), -30)
 	rows, err := s.DB.QueryContext(ctx, `SELECT i.id, i.name, i.kind, i.unit, i.species_id, i.kg_per_unit, i.low_days_threshold, i.expiry_date,
 		COALESCE((SELECT SUM(CASE direction WHEN 'in' THEN qty ELSE -qty END) FROM stock_moves m WHERE m.item_id=i.id),0),
 		COALESCE((SELECT SUM(qty) FROM stock_moves m WHERE m.item_id=i.id AND m.direction='out' AND m.date>=?),0),
@@ -335,7 +344,7 @@ func (s *Store) ListStock(ctx context.Context, farmID string) ([]StockItem, erro
 	}
 	defer rows.Close()
 	out := []StockItem{}
-	today := s.today()
+	today := s.today(farmID)
 	lastOut, lastMove, logged := []string{}, []string{}, []logSpan{}
 	for rows.Next() {
 		var it StockItem
@@ -534,7 +543,7 @@ type WaterLog struct {
 // AddWaterLog saves a water test and returns any readings outside the range of the fish kept there.
 func (s *Store) AddWaterLog(ctx context.Context, farmID, userID string, w WaterLog) (WaterLog, error) {
 	if w.Date == "" {
-		w.Date = s.today()
+		w.Date = s.today(farmID)
 	}
 	if _, err := ParseDate(w.Date); err != nil {
 		return w, err
@@ -663,7 +672,7 @@ type Reminder struct {
 
 // Reminders works out today's tasks and alerts from the records and catalog rules.
 func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error) {
-	today := s.today()
+	today := s.today(farmID)
 	out := []Reminder{}
 	add := func(r Reminder) {
 		r.DaysLeft = daysBetween(today, r.Date)
@@ -877,6 +886,9 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 	}
 
 	// What the website shop's order agent found stuck.
+	if err := s.syncReminders(ctx, farmID, add); err != nil {
+		return nil, err
+	}
 	if err := s.shopReminders(ctx, farmID, add); err != nil {
 		return nil, err
 	}
@@ -897,11 +909,14 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 	}
 	for _, it := range stock {
 		if it.Low && !soon[it.ID] {
-			title := fmt.Sprintf("%s is out of stock", it.Name)
+			title, detail := fmt.Sprintf("%s is out of stock", it.Name), ""
+			if it.OnHand < 0 {
+				title, detail = fmt.Sprintf("Count %s again", it.Name), "More was used than was bought. Add what you bought, or what you have now."
+			}
 			if it.DaysLeft != nil && it.OnHand > 0 {
 				title = fmt.Sprintf("%s lasts about %.0f more days", it.Name, *it.DaysLeft)
 			}
-			add(Reminder{Kind: "low_stock", Level: "warn", Date: today, Title: title})
+			add(Reminder{Kind: "low_stock", Level: "warn", Date: today, Title: title, Detail: detail})
 		}
 		if it.ExpiryDate != nil && daysBetween(today, *it.ExpiryDate) <= 30 {
 			add(Reminder{Kind: "expiry", Level: "warn", Date: *it.ExpiryDate, Title: fmt.Sprintf("%s expires", it.Name)})

@@ -139,6 +139,7 @@ data class QuickContext(
     val label: String = "", val female: Boolean = false, val plants: Boolean = false, val crops: Boolean = false,
     val bees: Boolean = false, val storeGroup: String? = null, val feed: Boolean = false, val planning: Boolean = false,
     val shop: Boolean = false,
+    val animals: Boolean = false, // the Animals tab: nothing about crops, compost or wages
     val trees: Boolean = false, // a plot with trees to count
     val status: String = "", // the animal's status, or the batch's stage
 )
@@ -173,6 +174,8 @@ private fun baseOptions(c: QuickContext): List<Quick> {
             listOfNotNull(Quick.Eggs.takeIf { sp in poultry && !eggs }, Quick.Candling.takeIf { eggs }, Quick.Hatch.takeIf { eggs }, Quick.Feed.takeIf { !eggs }, Quick.Water.takeIf { fish }, Quick.Labour, Quick.Cleaning, Quick.Note, Quick.Illness.takeIf { !eggs }, Quick.VetVisit.takeIf { !eggs },
                 Quick.Treatment, Quick.Vaccines.takeIf { !fish && !eggs && sp !in litters }, Quick.Weigh.takeIf { !eggs }, Quick.KeepBreeder.takeIf { !fish && !eggs }, Quick.AddMore, Quick.Stage, Quick.Move, Quick.Split, Quick.Expense, Quick.Income, Quick.Website.takeIf { !eggs }, Quick.Sale, Quick.Death, Quick.Cull)
         }
+        sp == null && c.animals -> listOf(Quick.NewAnimal, Quick.NewBatch, Quick.Breeder, Quick.NewFish, Quick.NewHive, Quick.NewPlace, Quick.Eggs, Quick.Milk, Quick.Feed, Quick.Water, Quick.Treatment, Quick.Vaccines,
+            Quick.Weigh, Quick.Condition, Quick.Heat, Quick.Mating, Quick.PregCheck, Quick.Birth, Quick.Hatch, Quick.PlanBreeding, Quick.Move, Quick.Sale, Quick.Death)
         sp == null -> listOf(Quick.Say, Quick.Eggs, Quick.Milk, Quick.Feed, Quick.Water, Quick.Treatment, Quick.Vaccines, Quick.Weigh, Quick.Condition,
             Quick.Heat, Quick.Mating, Quick.PregCheck, Quick.Birth, Quick.Hatch, Quick.PlanBreeding, Quick.Move, Quick.FeedBought, Quick.Expense, Quick.Income, Quick.Order, Quick.Wages, Quick.Sale, Quick.Website, Quick.Death,
             Quick.NewAnimal, Quick.NewBatch, Quick.Breeder, Quick.NewFish, Quick.NewHive, Quick.NewPlot, Quick.NewPlant, Quick.NewStock, Quick.NewPlace, Quick.PlanFarm, Quick.NewCompost, Quick.NewFodder)
@@ -326,7 +329,7 @@ fun QuickAdd(m: AppModel, c: QuickContext, start: Quick? = null, close: () -> Un
 internal fun callName(o: JSONObject) = o.s("nickname").ifEmpty { o.s("name").ifEmpty { o.s("tag").ifEmpty { o.s("code") } } }
 
 /** A plot's own name; the engine keeps its number there until it has one. */
-internal fun plotOwn(p: JSONObject) = p.s("name").takeIf { it != p.s("code") }.orEmpty()
+internal fun plotOwn(p: JSONObject) = p.s("name").takeIf { it != p.s("code") && it != p.s("crop_name") }.orEmpty()
 internal fun plotCall(p: JSONObject) = plotOwn(p).ifEmpty { t(p.s("crop_name")).ifEmpty { p.s("code") } }
 internal fun plotLabel(p: JSONObject) = listOf(plotCall(p), p.s("code")).distinct().joinToString(" · ")
 
@@ -349,7 +352,7 @@ private fun PickAndQty(m: AppModel, title: String, items: List<Pair<String, Stri
                        close: () -> Unit, pre: String? = null, add: Pair<String, () -> Unit>? = null, picks: String = "", save: (String, Double, String) -> Unit) {
     var sel by remember { mutableStateOf(pre?.takeIf { id -> items.any { it.first == id } } ?: items.singleOrNull()?.first) }
     var text by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    var date by remember { mutableStateOf(farmToday().toString()) }
     val qty = text.replace(',', '.').toDoubleOrNull()
     FormSheet(
         onDismissRequest = close,
@@ -396,7 +399,7 @@ private fun DeathForm(m: AppModel, animals: List<JSONObject>, batches: List<JSON
     var sel by remember { mutableStateOf(c.subjectId ?: onlyOne(if (group) batches else animals)) }
     var count by remember { mutableStateOf("1") }
     var cause by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    var date by remember { mutableStateOf(farmToday().toString()) }
     val n = count.toIntOrNull()
     FormSheet(
         onDismissRequest = close,
@@ -427,7 +430,7 @@ private fun SaleForm(m: AppModel, animals: List<JSONObject>, batches: List<JSONO
     var sel by remember { mutableStateOf(c.subjectId ?: onlyOne(if (group) batches else animals)) }
     var count by remember { mutableStateOf("1") }
     var price by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    var date by remember { mutableStateOf(farmToday().toString()) }
     var buyer by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
@@ -482,7 +485,7 @@ private fun BirthForm(m: AppModel, mothers: List<JSONObject>, pre: String?, clos
     var sel by remember { mutableStateOf(pre?.takeIf { id -> mothers.any { it.getString("id") == id } } ?: mothers.singleOrNull()?.getString("id")) }
     var alive by remember { mutableStateOf("1") }
     var dead by remember { mutableStateOf("0") }
-    var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    var date by remember { mutableStateOf(farmToday().toString()) }
     val nAlive = alive.toIntOrNull()
     val nDead = dead.toIntOrNull()
     FormSheet(
@@ -521,7 +524,7 @@ private fun MatingForm(m: AppModel, animals: List<JSONObject>, pre: String?, clo
     val females = animals.filter { it.s("sex") == "female" && it.s("species_id") in mammals && it.s("status") != "pregnant" }
     var sel by remember { mutableStateOf(pre?.takeIf { id -> females.any { it.getString("id") == id } } ?: females.singleOrNull()?.getString("id")) }
     var sire by remember { mutableStateOf<String?>(null) }
-    var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    var date by remember { mutableStateOf(farmToday().toString()) }
     var related by remember { mutableStateOf("") }
     LaunchedEffect(sel, sire) { related = if (sel != null && sire != null) m.relation(sel!!, sire!!) else "" }
     var note by remember { mutableStateOf("") }
@@ -573,7 +576,7 @@ private fun NewAnimalForm(m: AppModel, q: QuickData, preset: String?, birds: Boo
     var source by remember { mutableStateOf("purchased") }
     var mother by remember { mutableStateOf<String?>(null) }
     var father by remember { mutableStateOf<String?>(null) }
-    var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    var date by remember { mutableStateOf(farmToday().toString()) }
     var price by remember { mutableStateOf("") }
     val currency = m.farm?.currency ?: "INR"
     val minor = toMinor(price, currency)
@@ -646,7 +649,7 @@ private fun NewBatchForm(m: AppModel, q: QuickData, preset: String?, close: () -
     var name by remember { mutableStateOf("") }
     var count by remember { mutableStateOf("") }
     var cost by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    var date by remember { mutableStateOf(farmToday().toString()) }
     var born by remember { mutableStateOf("") }
     var family by remember { mutableStateOf(false) }
     var parents by remember(sp) { mutableStateOf(Parents()) }
@@ -1003,7 +1006,7 @@ private fun NewFishForm(m: AppModel, q: QuickData, preset: String?, close: () ->
     var name by remember { mutableStateOf("") }
     var count by remember { mutableStateOf("") }
     var cost by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    var date by remember { mutableStateOf(farmToday().toString()) }
     val currency = m.farm?.currency ?: "INR"
     val minor = toMinor(cost, currency)
     val n = count.toIntOrNull()

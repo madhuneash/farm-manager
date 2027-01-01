@@ -134,4 +134,4 @@ func TestHandMadeExpires(t *testing.T) {
 	r.want("a pre-order doesn't expire before it is picked", r.free(ahead), 9)
 }
 
-func f1Today(r *rig) string { return r.s.Farms.Today() }
+func f1Today(r *rig) string { return r.s.Farms.Today("") }

@@ -240,7 +240,7 @@ func (s *Server) watchRequest(ctx context.Context, farmID string) (agent.WatchRe
 	if err != nil {
 		return agent.WatchRequest{}, err
 	}
-	req := agent.WatchRequest{Today: time.Now().Format("2006-01-02"), Country: country, State: region, District: district,
+	req := agent.WatchRequest{Today: s.Farms.Today(farmID), Country: country, State: region, District: district,
 		Species: []agent.WatchSpecies{}, Vaccines: []agent.WatchVaccine{}, Known: []string{}, KnownHelp: []string{}}
 	for sp, c := range counts {
 		if c.Total <= 0 {

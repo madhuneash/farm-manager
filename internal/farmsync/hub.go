@@ -286,7 +286,7 @@ func (h *Hub) pair(w http.ResponseWriter, r *http.Request) {
 // userRow is the account record with its sync stamp, sent to a phone at pairing.
 func (s *Store) userRow(ctx context.Context, userID string) (Row, error) {
 	t, _ := tableByName("users")
-	data, err := s.load(ctx, t, []any{userID})
+	data, err := load(ctx, s.DB, t, []any{userID})
 	if err != nil {
 		return Row{}, err
 	}
@@ -381,7 +381,7 @@ func (h *Hub) sync(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "could not read the farms")
 		return
 	}
-	res, err := h.Store.Apply(ctx, req.Rows, req.Sequences, AsHub, h.Store.acceptFrom(ctx, p.user, scope, req.Rows))
+	res, err := h.Store.Apply(ctx, req.Rows, req.Sequences, AsHub, h.Store.acceptFrom(ctx, p.user, scope, req.Rows), req.Since)
 	if err != nil {
 		h.Log.Error("phone link: apply", "err", err)
 		writeErr(w, 500, "the laptop could not save the phone's changes: "+err.Error())

@@ -43,14 +43,14 @@ object ReminderAlarm {
     fun plan(context: Context, farmId: String, notes: List<JSONObject>) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val now = LocalDateTime.now()
+        val now = farmNow()
         val until = now.plusDays(8)
         val wanted = mutableMapOf<String, Long>()
         for (n in notes) {
             if (n.optString("status") != "open") continue
             val at = fireAt(n) ?: continue
             if (at.isBefore(now) || at.isAfter(until)) continue
-            wanted[n.optString("id")] = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            wanted[n.optString("id")] = at.atZone(farmClock()).toInstant().toEpochMilli()
             val pi = pending(context, farmId, n, PendingIntent.FLAG_UPDATE_CURRENT) ?: continue
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, wanted.getValue(n.optString("id")), pi)
         }
@@ -120,7 +120,7 @@ class ReminderReceiver : BroadcastReceiver() {
                         if (done) api.post("/api/farms/$farm/notes/$id/done", JSONObject())
                         else {
                             val n = api.getArray("/api/farms/$farm/notes?status=open").list { getJSONObject(it) }.firstOrNull { it.optString("id") == id }
-                            api.post("/api/farms/$farm/notes/$id/snooze", JSONObject().put("due_on", LocalDate.now().plusDays(1).toString())
+                            api.post("/api/farms/$farm/notes/$id/snooze", JSONObject().put("due_on", farmToday().plusDays(1).toString())
                                 .put("due_time", n?.optString("due_time").orEmpty()))
                         }
                         context.getSystemService(NotificationManager::class.java).cancel(id.hashCode())

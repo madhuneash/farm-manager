@@ -183,7 +183,7 @@ private fun PickBreeder(m: AppModel, b: JSONObject, close: () -> Unit) {
     val sp = b.s("species_id")
     var sex by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
+    var date by remember { mutableStateOf(farmToday().toString()) }
     FormSheet(
         onDismissRequest = close,
         title = { Text("🏅 " + t("Pick a breeder")) },

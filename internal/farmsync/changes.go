@@ -21,6 +21,7 @@ type Row struct {
 	Node    string         `json:"n"`
 	Deleted bool           `json:"d,omitempty"`
 	Data    map[string]any `json:"r,omitempty"` // every column; absent when deleted
+	Boxes   map[string]Box `json:"b,omitempty"` // when each box last changed, for those changed since the record was made
 }
 
 // Sequence is a number counter (COW, 2026 → 7), merged by keeping the higher.
@@ -95,7 +96,7 @@ func (s *Store) Export(ctx context.Context, since int64, limit int, sc *Scope) (
 			return nil, since, false, fmt.Errorf("sync: bad key %s %s", e.Table, e.pkText)
 		}
 		if !e.Deleted {
-			data, err := s.load(ctx, t, e.PK)
+			data, err := load(ctx, s.DB, t, e.PK)
 			if err == sql.ErrNoRows {
 				continue // changed and then removed again; the removal has its own entry
 			}
@@ -103,6 +104,16 @@ func (s *Store) Export(ctx context.Context, since int64, limit int, sc *Scope) (
 				return nil, since, false, err
 			}
 			e.Data = data
+			known, err := boxes(ctx, s.DB, t.name, e.pkText)
+			if err != nil {
+				return nil, since, false, err
+			}
+			if len(known) > 0 {
+				e.Boxes = make(map[string]Box, len(known))
+				for c, b := range known {
+					e.Boxes[c] = b.Box
+				}
+			}
 			for _, v := range data {
 				if str, ok := v.(string); ok {
 					size += len(str)
@@ -153,8 +164,8 @@ func where(t table) string {
 	return strings.Join(parts, " AND ")
 }
 
-func (s *Store) load(ctx context.Context, t table, pk []any) (map[string]any, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT * FROM `+t.name+` WHERE `+where(t), pk...)
+func load(ctx context.Context, q rowQuerier, t table, pk []any) (map[string]any, error) {
+	rows, err := q.QueryContext(ctx, `SELECT * FROM `+t.name+` WHERE `+where(t), pk...)
 	if err != nil {
 		return nil, err
 	}
@@ -229,8 +240,9 @@ type Result struct {
 // Accept decides whether a record from the other device may be written (the laptop's check of a phone).
 type Accept func(r Row) bool
 
-// Apply writes other devices' changes in one transaction, keeping the newer copy of each record.
-func (s *Store) Apply(ctx context.Context, rows []Row, seqs []Sequence, role Role, accept Accept) (Result, error) {
+// Apply writes other devices' changes in one transaction, keeping the newer value of each box. heard is
+// the last change of this device the sender had already received, or -1 when that isn't known.
+func (s *Store) Apply(ctx context.Context, rows []Row, seqs []Sequence, role Role, accept Accept, heard int64) (Result, error) {
 	var res Result
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -262,7 +274,24 @@ func (s *Store) Apply(ctx context.Context, rows []Row, seqs []Sequence, role Rol
 		if err != nil && err != sql.ErrNoRows {
 			return res, err
 		}
-		if err == nil && (r.Version < lv || (r.Version == lv && r.Node <= ln)) {
+		known := err == nil
+		if known && r.Version == lv && r.Node == ln {
+			res.Skipped++
+			continue
+		}
+		if known && !r.Deleted && t.name != "users" { // an account keeps its newest copy whole
+			done, err := s.applyMerged(ctx, tx, t, r, pkText, role, Box{lv, ln}, heard, &res)
+			if err != nil {
+				return res, fmt.Errorf("sync: %s %v: %w", t.name, r.PK, err)
+			}
+			if done {
+				if t.name == "batches" {
+					recount[[2]string{str(r.Data["farm_id"]), str(r.Data["id"])}] = true
+				}
+				continue
+			}
+		}
+		if known && !(Box{r.Version, r.Node}).after(Box{lv, ln}) {
 			res.Skipped++
 			continue
 		}
@@ -333,7 +362,10 @@ func (s *Store) applyRow(ctx context.Context, tx *sql.Tx, t table, r Row, pkText
 		data[c] = r.PK[i]
 	}
 	err := upsert(ctx, tx, t, data)
-	if err == nil || !isUnique(err) {
+	if err == nil {
+		return saveBoxes(ctx, tx, t.name, pkText, s.trusted(t, r.Boxes))
+	}
+	if !isUnique(err) {
 		return err
 	}
 	col := farm.CodeColumn(t.name)
@@ -368,6 +400,108 @@ func (s *Store) applyRow(ctx context.Context, tx *sql.Tx, t table, r Row, pkText
 		}
 		return upsert(ctx, tx, t, data)
 	}
+}
+
+// trusted keeps only boxes this table really has.
+func (s *Store) trusted(t table, in map[string]Box) map[string]Box {
+	out := make(map[string]Box, len(in))
+	for c, b := range in {
+		if s.cols[t.name][c] && b.Version != "" && b.Node != "" {
+			out[c] = b
+		}
+	}
+	return out
+}
+
+// applyMerged puts an incoming record together with the copy here. It reports false when there is no
+// copy to merge with, so the record is written whole.
+func (s *Store) applyMerged(ctx context.Context, tx *sql.Tx, t table, r Row, pkText string, role Role, rowHere Box, heard int64, res *Result) (bool, error) {
+	for k := range r.Data {
+		if !s.cols[t.name][k] {
+			return false, fmt.Errorf("unknown column %q", k)
+		}
+	}
+	here, err := load(ctx, tx, t, r.PK)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	mine, err := boxes(ctx, tx, t.name, pkText)
+	if err != nil {
+		return false, err
+	}
+	r.Boxes = s.trusted(t, r.Boxes)
+	m := merge(t, r, here, mine, rowHere, heard)
+	if m.same && !m.mixed {
+		// Same values on both sides; keep the newer stamps so neither sends it again.
+		if (Box{r.Version, r.Node}).after(rowHere) {
+			if _, err := tx.ExecContext(ctx, `UPDATE sync_rows SET version=?, node=? WHERE tbl=? AND pk=?`, r.Version, r.Node, t.name, pkText); err != nil {
+				return false, err
+			}
+		}
+		res.Skipped++
+		return true, saveBoxes(ctx, tx, t.name, pkText, m.boxes)
+	}
+	if m.same && rowHere.after(Box{r.Version, r.Node}) && len(m.clashes) == 0 {
+		res.Skipped++ // the copy here is newer in every box, and is already on its way to the other device
+		return true, nil
+	}
+	version, node := r.Version, r.Node
+	if m.mixed {
+		// Neither copy: stamp it as made here and now, so the other device gets the result.
+		version, node = max(s.nowVersion(), rowHere.Version, r.Version), s.Node
+	}
+	if err := setApply(ctx, tx, version, node); err != nil {
+		return false, err
+	}
+	if m.same {
+		// Nothing to write here, but the other device still needs this copy.
+		if _, err := tx.ExecContext(ctx, `UPDATE sync_rows SET version=?, node=?, seq=(SELECT MAX(seq)+1 FROM sync_rows) WHERE tbl=? AND pk=?`, version, node, t.name, pkText); err != nil {
+			return false, err
+		}
+		res.Skipped++
+	} else {
+		err := update(ctx, tx, t, r.PK, m.data)
+		if isUnique(err) {
+			if (Box{r.Version, r.Node}).after(rowHere) {
+				r.Data = m.data
+				if err := s.applyRow(ctx, tx, t, r, pkText, role, res); err != nil {
+					return false, err
+				}
+				res.Applied++
+				return true, nil
+			}
+			res.Skipped++
+			return true, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		res.Applied++
+	}
+	if err := saveBoxes(ctx, tx, t.name, pkText, m.boxes); err != nil {
+		return false, err
+	}
+	return true, s.tell(ctx, tx, t, m, r.PK)
+}
+
+func update(ctx context.Context, tx *sql.Tx, t table, pk []any, data map[string]any) error {
+	isPK := map[string]bool{}
+	for _, c := range t.pk {
+		isPK[c] = true
+	}
+	var sets []string
+	var args []any
+	for c, v := range data {
+		if !isPK[c] {
+			sets = append(sets, c+"=?")
+			args = append(args, v)
+		}
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE `+t.name+` SET `+strings.Join(sets, ",")+` WHERE `+where(t), append(args, pk...)...)
+	return err
 }
 
 func setApply(ctx context.Context, tx *sql.Tx, version, node string) error {

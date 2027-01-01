@@ -204,3 +204,42 @@ func TestVaccineSaidCountsInSchedule(t *testing.T) {
 	}
 	t.Skip("no cow vaccine in the schedule")
 }
+
+func TestSeveralThingsInOneSentence(t *testing.T) {
+	s, f, _, id := sayFarm(t)
+	type want struct {
+		kind, subject string
+		qty           float64
+		date          string
+	}
+	for _, c := range []struct {
+		text string
+		want []want
+		left string
+	}{
+		{"Lakshmi gave 7 litres milk and harvested 200 coconuts", []want{{"milk", "cow", 7, "2026-06-01"}, {"harvest", "coconut", 200, "2026-06-01"}}, ""},
+		{"Lakshmi gave 7 litres milk, harvested 1,200 coconuts yesterday", []want{{"milk", "cow", 7, "2026-05-31"}, {"harvest", "coconut", 1200, "2026-05-31"}}, ""},
+		{"Hill flock ate 5 kg, then 2 died", []want{{"feed", "hill", 5, "2026-06-01"}, {"death", "hill", 2, "2026-06-01"}}, ""},
+		{"Watered the tomatoes and harvested 200 coconuts", []want{{"watering", "tomato", 0, "2026-06-01"}, {"harvest", "coconut", 200, "2026-06-01"}}, ""},
+		{"லட்சுமி 7 லிட்டர் பால் கொடுத்தது மற்றும் 200 தேங்காய் அறுவடை", []want{{"milk", "cow", 7, "2026-06-01"}, {"harvest", "coconut", 200, "2026-06-01"}}, ""},
+		{"लक्ष्मी ने 7 लीटर दूध दिया और 25 किलो टमाटर तोड़े", []want{{"milk", "cow", 7, "2026-06-01"}, {"harvest", "tomato", 25, "2026-06-01"}}, ""},
+		{"Lakshmi gave 7 litres milk and 3 zebras", []want{{"milk", "cow", 7, "2026-06-01"}}, "3 zebras"},
+		{"Bought medicine and tonic for 500 rupees", []want{{"expense", "", 0, "2026-06-01"}}, ""},
+		{"Remind me to buy 2 bags feed and call the vet at 5", []want{{"reminder", "", 0, "2026-06-01"}}, ""},
+	} {
+		d, err := s.Understand(context.Background(), f, c.text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all := append([]Said{d}, d.More...)
+		if len(all) != len(c.want) || d.Left != c.left {
+			t.Errorf("%q: %d entries, left %q: %+v", c.text, len(all), d.Left, all)
+			continue
+		}
+		for i, w := range c.want {
+			if g := all[i]; g.Kind != w.kind || g.SubjectID != id[w.subject] || g.Qty != w.qty || g.Date != w.date {
+				t.Errorf("%q, %d: want %+v, got %s %s %v %s", c.text, i+1, w, g.Kind, g.SubjectName, g.Qty, g.Date)
+			}
+		}
+	}
+}

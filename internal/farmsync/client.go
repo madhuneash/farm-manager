@@ -322,7 +322,7 @@ func (c *Client) run(ctx context.Context, l Link) (Summary, error) {
 			return sum, errors.New("a different laptop answered: pair again")
 		}
 		normalize(reply.Rows)
-		res, err := c.Store.Apply(ctx, reply.Rows, reply.Sequences, AsSpoke, nil)
+		res, err := c.Store.Apply(ctx, reply.Rows, reply.Sequences, AsSpoke, nil, -1)
 		if err != nil {
 			return sum, err
 		}

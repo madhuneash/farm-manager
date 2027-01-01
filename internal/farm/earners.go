@@ -42,7 +42,7 @@ func (s *Store) Earners(ctx context.Context, farmID, currency string, days int) 
 	if days <= 0 {
 		days = 90
 	}
-	today := s.today()
+	today := s.today(farmID)
 	from := addDays(today, -days+1)
 	rep := EarnersReport{Days: days, Currency: currency, Items: []Earner{}}
 

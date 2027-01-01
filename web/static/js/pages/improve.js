@@ -2,7 +2,7 @@
 // weather for the animals and the next crop. And the farm's business: selling prices, orders, and workers.
 
 import { api, newId } from "../api.js";
-import { h, clear, modal, field, formData, busy, toast, empty, label, money, toMinor, fmtDate, today, confirmBox, currencyDigits, callName, listTabs } from "../ui.js";
+import { h, clear, modal, field, formData, busy, toast, empty, label, money, toMinor, fmtDate, today, confirmBox, currencyDigits, callName, listTabs, nDays } from "../ui.js";
 import { state, farmPath, isManager, species, cur } from "../state.js";
 import { go, query, rerender } from "../app.js";
 import { locationFields } from "../location.js";
@@ -139,7 +139,7 @@ export async function weeklyPage(el) {
         h("div", { class: "main-text" }, h("div", { class: "title" }, r.title), r.detail ? h("div", { class: "meta wrap" }, r.detail) : null))))) : null)));
 }
 
-const cropLine = (c) => h("div", { class: "item" }, h("span", { class: "ico" }, c.icon || "🌱"), h("div", { class: "main-text" }, h("div", { class: "title" }, c.name + (c.days ? ` · ${c.days} days` : "")), h("div", { class: "meta wrap" }, (c.reasons || []).join(". "))));
+const cropLine = (c) => h("div", { class: "item" }, h("span", { class: "ico" }, c.icon || "🌱"), h("div", { class: "main-text" }, h("div", { class: "title" }, c.name + (c.days ? ` · ${nDays(c.days)}` : "")), h("div", { class: "meta wrap" }, (c.reasons || []).join(". "))));
 
 // nextCropCard is one plot's advice; the plot's own page shows all of it.
 export function nextCropCard(p, full = false) {
@@ -276,7 +276,13 @@ function dayModal(workers) {
 }
 
 export async function workersPage(el) {
-  const month = query().get("month") || today().slice(0, 7), d = await api.get(farmPath("/workers?month=" + month)), c = d.currency, list = d.workers || [];
+  const now = today().slice(0, 7), at = (m) => api.get(farmPath("/workers?month=" + m)), marked = (x) => (x.workers || []).some((w) => w.month_days || w.days?.length || w.payments?.length);
+  let month = query().get("month") || now, d = await at(month);
+  if (!query().get("month") && !marked(d)) { // early in a month nothing is marked yet: show the last one that was
+    const last = shift(now + "-01", -1).slice(0, 7), was = await at(last);
+    if (marked(was)) [month, d] = [last, was];
+  }
+  const c = d.currency, list = d.workers || [];
   const next = shift(month + "-28", 7).slice(0, 7), before = shift(month + "-01", -1).slice(0, 7);
   el.append(head("👷 Workers and wages", new Date(month + "-01T00:00:00").toLocaleDateString(undefined, { month: "long", year: "numeric" }),
     list.length ? h("button", { class: "btn primary", onclick: () => dayModal(list) }, "✅ Mark a day") : null, h("button", { class: "btn" + (list.length ? "" : " primary"), onclick: () => workerModal() }, "＋ Add a worker"),
@@ -313,7 +319,7 @@ export function sayModal() {
   const mic = h("button", { class: "btn", type: "button" }, "🎤 Speak"), langs = h("select", { "aria-label": "Language", onchange: (e) => { tongue = e.target.value; localStorage.setItem("fm-say", tongue); } }, TONGUES.map(([v, n]) => h("option", { value: v, selected: v === tongue }, n)));
   const form = formModal("Say what you did", "🎤", [field("text", "What happened", { required: true, placeholder: "The chickens ate 5 kg today" }), Speech ? h("div", { class: "row" }, langs, mic) : null,
     h("p", { class: "faint small" }, "In English, Tamil or Hindi. For example: “12 eggs yesterday”, “கோழி இன்று 5 கிலோ தீவனம் சாப்பிட்டது”, “दवा खरीदी 350 रुपये”. Harvests, medicines, watering, honey, sales and notes work too.")], "Next",
-  async (f) => { draftModal(await api.post(farmPath("/say"), { text: f.text })); }, "Check it, then save", () => {});
+  async (f) => { draftsModal(await api.post(farmPath("/say"), { text: f.text })); }, "Check it, then save", () => {});
   // Browsers stop at a pause, so listening starts again and the words are joined, until the button is pressed or ten seconds pass
   // without a new word. Closing the form ends it too.
   const QUIET = 10, hint = h("p", { class: "faint small", role: "status" }), box = form.elements.text;
@@ -342,20 +348,30 @@ export function sayModal() {
   };
 }
 
+// sayDraft opens the entry for a sentence that came from elsewhere, such as the AI's conversation.
+export async function sayDraft(text) { draftsModal(await api.post(farmPath("/say"), { text })); }
+
 // groupedSelect is a drop-down with headings: groups are [heading, [[value, words]…]].
 const groupedSelect = (name, value, groups) => h("select", { name }, groups.filter(([, l]) => l.length).map(([g, l]) => {
   const list = l.map(([v, w]) => h("option", { value: v, selected: v === value }, w));
   return g ? h("optgroup", { label: g }, list) : list;
 }));
 
-async function draftModal(d) {
+// draftsModal shows each thing that was said, one after the other, and what could not be understood.
+function draftsModal(d) {
+  const all = [d, ...(d.more || [])];
+  const next = (i) => { if (i < all.length) draftModal(all[i], all.length > 1 ? `${i + 1} of ${all.length}` : "", i === 0 ? d.left : "", () => next(i + 1)); };
+  next(0);
+}
+
+async function draftModal(d, place = "", left = "", then = () => {}) {
   const o = await api.get(farmPath("/say/options"));
   const rules = Object.fromEntries(o.kinds.map((k) => [k.kind, k]));
   const key = (s) => [s.type, s.id, s.crop_id || ""].join("|");
   const guessed = new Set((d.subjects || []).map(key));
   const box = h("div", { class: "form" });
-  const kept = { kind: d.kind || "feed", who: d.subject_id ? key({ type: d.subject_type, id: d.subject_id, crop_id: d.crop_id }) : "", item: d.item_id || o.items[0]?.id || "", bag: d.unit === "bag" ? "bag" : "kg", qty: d.qty || "", product: d.product || "",
-    unit: d.kind === "harvest" ? d.unit || "" : "", one_kg: "", amount: plain(d.amount_minor), category: d.category || "other", title: d.title || (d.kind === "note" || d.kind === "reminder" ? d.text : ""), date: d.date || today() };
+  const kept = { kind: d.kind || "note", who: d.subject_id ? key({ type: d.subject_type, id: d.subject_id, crop_id: d.crop_id }) : "", item: d.item_id || o.items[0]?.id || "", bag: d.unit === "bag" ? "bag" : "kg", qty: d.qty || "", product: d.product || "",
+    unit: d.kind === "harvest" ? d.unit || "" : "", one_kg: "", amount: plain(d.amount_minor), category: d.category || "other", title: d.title || (!d.kind || d.kind === "note" || d.kind === "reminder" ? d.text : ""), date: d.date || today() };
   let now = {}; // what the form asks for the chosen kind
   const draw = () => {
     const k = kept.kind, rule = rules[k] || {}, fits = o.subjects.filter((s) => s.kinds.includes(k));
@@ -405,13 +421,13 @@ async function draftModal(d) {
     kept[name] = e.target.value; draw();
     box.querySelector(`[name=${name}]`)?.focus();
   });
-  formModal("Is this right?", "✅", [h("p", { class: "muted" }, `“${d.text}”`), box], "Save", () => {
+  formModal(place ? `Is this right? (${place})` : "Is this right?", "✅", [h("p", { class: "muted" }, `“${d.text}”`), left ? h("p", { class: "warn-text" }, `Not understood, so not included: “${left}”. Say that part again afterwards.`) : null, box], "Save", () => {
     const [type, id, crop] = kept.who.split("|"), k = kept.kind;
     if (now.rule.who && !id) throw new Error("Choose which one it was.");
     if (k === "note" && !kept.title.trim()) throw new Error("Write the note.");
     return api.post(farmPath("/say/save"), { ...d, kind: k, subject_type: type || "", subject_id: id || "", crop_id: crop || "", item_id: kept.item, product: now.rule.product ? kept.product.trim() : "", qty: now.one ? 1 : now.counted ? number(kept.qty) || 0 : 0,
       unit: now.harvest ? kept.unit.trim() : now.rule.item ? kept.bag : "kg", unit_g: now.harvest ? now.weight || (number(kept.one_kg) || 0) * 1000 : 0,
       amount_minor: now.cash && kept.amount ? amount(kept.amount) : 0, category: kept.category, title: kept.title || d.text, date: k === "note" ? "" : kept.date });
-  }, "✅ Saved");
+  }, "✅ Saved", then);
 }
 

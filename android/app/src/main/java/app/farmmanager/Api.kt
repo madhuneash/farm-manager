@@ -10,7 +10,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** A refusal or failure to show the user, in plain words. */
-class ApiError(message: String, val status: Int = 0, val code: String = "", val most: Long = 0) : IOException(message)
+class ApiError(message: String, val status: Int = 0, val code: String = "", val most: Long = 0, val sure: String = "") : IOException(message)
 
 /**
  * Talks to the Farm Manager engine running on this phone, through the same REST API the web app uses.
@@ -30,6 +30,8 @@ class Api(private val base: String, private val localToken: String, var session:
     }
 
     /** Finds the laptop and returns its address and certificate fingerprint, to compare before pairing. */
+    suspend fun localAccount(name: String) = call("POST", "/api/local/account", JSONObject().put("name", name), local = true)
+
     suspend fun probe(address: String): JSONObject =
         JSONObject(call("POST", "/api/local/probe", JSONObject().put("address", address), local = true, timeout = 30_000))
 
@@ -108,7 +110,21 @@ class Api(private val base: String, private val localToken: String, var session:
 
     private suspend fun get(path: String): String = call("GET", path, null)
 
-    private suspend fun call(method: String, path: String, body: JSONObject?, local: Boolean = false, timeout: Int = 20_000): String =
+    private suspend fun call(method: String, path: String, body: JSONObject?, local: Boolean = false, timeout: Int = 20_000): String {
+        val sure = mutableListOf<String>()
+        while (true) {
+            try {
+                return callOnce(method, path, body, local, timeout, sure)
+            } catch (e: ApiError) {
+                // The engine asks before it saves something unlikely: nothing is saved yet.
+                if (e.code != "ask" || e.sure.isEmpty() || e.sure in sure) throw e
+                if (!Question.ask(e.message.orEmpty())) throw ApiError(t("Not saved."), e.status)
+                sure += e.sure
+            }
+        }
+    }
+
+    private suspend fun callOnce(method: String, path: String, body: JSONObject?, local: Boolean, timeout: Int, sure: List<String>): String =
         withContext(Dispatchers.IO) {
             val c = URL(base.trimEnd('/') + path).openConnection() as HttpURLConnection
             c.requestMethod = method
@@ -117,6 +133,7 @@ class Api(private val base: String, private val localToken: String, var session:
             c.instanceFollowRedirects = false
             c.setRequestProperty("Accept", "application/json")
             c.setRequestProperty("X-Requested-With", "farm-manager") // the engine's check against cross-site requests
+            if (sure.isNotEmpty()) c.setRequestProperty("X-Sure", sure.joinToString(","))
             if (local) c.setRequestProperty("X-Local-Token", localToken)
             session?.let { c.setRequestProperty("Cookie", "fm_session=$it") }
             if (body != null) {
@@ -132,7 +149,7 @@ class Api(private val base: String, private val localToken: String, var session:
     private fun failure(c: HttpURLConnection, status: Int): ApiError {
         val text = runCatching { c.errorStream?.bufferedReader()?.use { it.readText() } }.getOrNull()
         val o = runCatching { JSONObject(text ?: "") }.getOrNull()
-        return ApiError(errorMessage(text, status), status, o?.optString("code").orEmpty(), o?.optLong("most") ?: 0)
+        return ApiError(said(errorMessage(text, status)), status, o?.optString("code").orEmpty(), o?.optLong("most") ?: 0, o?.optString("sure").orEmpty())
     }
 
     companion object {

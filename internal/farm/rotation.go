@@ -54,7 +54,7 @@ func (s *Store) keepCrop(ctx context.Context, farmID, userID, plotID, cropID, na
 		return nil // nothing was in the ground
 	}
 	_, err := s.DB.ExecContext(ctx, `INSERT INTO crop_history(id,farm_id,plot_id,crop_id,crop_name,planted_on,ended_on,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?)`,
-		NewID(), farmID, plotID, cropID, name, *planted, s.today(), userID, s.stamp())
+		NewID(), farmID, plotID, cropID, name, *planted, s.today(farmID), userID, s.stamp())
 	return err
 }
 
@@ -83,7 +83,7 @@ func (s *Store) AddPastCrop(ctx context.Context, farmID, userID string, c PastCr
 	if _, err := ParseDate(c.EndedOn); err != nil {
 		return c, Invalid("choose when it was harvested")
 	}
-	if c.EndedOn > s.today() {
+	if c.EndedOn > s.today(farmID) {
 		return c, Invalid("the date can't be in the future")
 	}
 	c.ID = NewID()
@@ -169,7 +169,7 @@ func (s *Store) Rotations(ctx context.Context, farmID, plotID string) ([]Rotatio
 			warm /= float64(len(w.Past))
 		}
 	}
-	today := s.today()
+	today := s.today(farmID)
 	out := []Rotation{}
 	for _, p := range plots {
 		if plotID != "" && p.ID != plotID {

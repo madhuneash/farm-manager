@@ -79,8 +79,8 @@ func TestPhoneRunsTheShop(t *testing.T) {
 		}
 		return out
 	}
-	hen := do("POST", "/animals", map[string]any{"species_id": "chicken", "sex": "female"}, 201)["id"]
-	do("POST", "/events", map[string]any{"subject_type": "animal", "subject_id": hen, "type": "production", "data": map[string]any{"product": "eggs", "qty": 20}}, 201)
+	hen := do("POST", "/batches", map[string]any{"species_id": "chicken", "live_count": 30, "stage": "laying"}, 201)["id"]
+	do("POST", "/events", map[string]any{"subject_type": "batch", "subject_id": hen, "type": "production", "data": map[string]any{"product": "eggs", "qty": 20}}, 201)
 	if out := do("GET", "/shop/candidates", nil, 200); len(out["list"].([]any)) < 2 {
 		t.Fatal("the phone's hen and eggs aren't offered:", out)
 	}

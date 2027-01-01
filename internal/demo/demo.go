@@ -29,6 +29,7 @@ import (
 	"github.com/madhuneash/farm-manager/internal/api"
 	"github.com/madhuneash/farm-manager/internal/db"
 	"github.com/madhuneash/farm-manager/internal/farm"
+	"github.com/madhuneash/farm-manager/internal/geo"
 	"github.com/madhuneash/farm-manager/internal/shop"
 	"github.com/madhuneash/farm-manager/internal/vault"
 	"github.com/madhuneash/farm-manager/internal/weather"
@@ -120,11 +121,19 @@ func (h *Host) closeAll() {
 	}
 }
 
+// now is the time on the made-up farm, which is in India.
+func (h *Host) now() time.Time {
+	if l, ok := geo.Location(geo.Zone("IN")); ok {
+		return h.Now().In(l)
+	}
+	return h.Now()
+}
+
 // seed returns the file to copy and its owner. It is made again each day, so its records always end today.
 func (h *Host) seed(ctx context.Context) (string, string, error) {
 	h.seedMu.Lock()
 	defer h.seedMu.Unlock()
-	file, day := filepath.Join(h.Dir, "seed.db"), h.Now().Format("2006-01-02")
+	file, day := filepath.Join(h.Dir, "seed.db"), h.now().Format("2006-01-02")
 	if h.seedDay == day {
 		return file, h.owner, nil
 	}
@@ -245,6 +254,10 @@ func (h *Host) build(file string) (*room, error) {
 	}
 	quiet := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelError}))
 	farms := farm.New(conn)
+	if err := farms.LoadZones(context.Background()); err != nil {
+		conn.Close()
+		return nil, err
+	}
 	farms.Weather = &weather.Client{Made: h.sky}
 	s := shop.New(farms)
 	h.keyOnce.Do(func() { h.key, h.keyErr = vault.New() }) // one for every copy, as they start from the same made-up orders; never stored

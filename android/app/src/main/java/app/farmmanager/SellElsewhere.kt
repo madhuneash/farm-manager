@@ -96,10 +96,14 @@ internal fun LazyListScope.sellElsewhere(m: AppModel) {
     when (part.id) {
         "products" -> if (part.rows.isEmpty()) item { EmptyState("🌐", t("Put a product in your shop first. Then you can see where else it can be sold.")) }
             else items(part.rows, key = { "p" + it.s("listing_id") }) { MarketProduct(m, v, it) }
-        "ideas" -> if (part.rows.isEmpty()) item { EmptyState("🌱", t("Add a crop on the Crops page. Everything that can be sold from it is then listed here.")) }
-            else items(part.rows, key = { "i" + it.s("crop") }) { g ->
-                Panel(t("From your %s").format(t(g.s("crop")).lowercase())) { g.rows("items").forEach { Idea(m, v, it) } }
-            }
+        "ideas" -> if (part.rows.isEmpty()) item { EmptyState("🌱", t("Add animals, crops or house plants. Everything that can be sold from them is then listed here.")) }
+            else {
+                val kinds = listOf("animal" to "Animals", "crop" to "Crops", "houseplant" to "House plants").map { (k, name) -> Part(k, name, part.rows.filter { (if (it.s("kind") == "bees") "animal" else it.s("kind").ifEmpty { "crop" }) == k }) }.filter { it.rows.isNotEmpty() }
+                val kind = kinds.firstOrNull { it.id == Ui.parts["ideas"] } ?: kinds[0]
+                if (kinds.size > 1) item(key = "ideas") { PartTabs("ideas", kinds, kind) }
+                items(kind.rows, key = { "i" + it.s("kind") + it.s("crop") }) { g ->
+                Panel((if (g.s("icon").isNotEmpty()) g.s("icon") + " " else "") + (if (g.s("kind").let { it.isEmpty() || it == "crop" }) t("From your %s").format(t(g.s("crop")).lowercase()) else t(g.s("crop")))) { g.rows("items").forEach { Idea(m, v, it) } }
+            } }
         else -> items(part.rows, key = { "a" + it.s("id") }) { MarketAccount(m, v, it) }
     }
 }
@@ -161,11 +165,11 @@ private fun AgentSays(m: AppModel, v: JSONObject, p: JSONObject) {
 private fun Idea(m: AppModel, v: JSONObject, i: JSONObject) {
     var open by remember(i.s("name")) { mutableStateOf(false) }
     val good = v.rows("markets").filter { i.verdict(it.s("id")).s("answer") != "no" }
-    OpenRow(if (open) "▾" else "▸", i.s("name") + if (i.s("needs").isNotEmpty()) " (" + t("needs %s").format(i.s("needs")) + ")" else "", if (good.isEmpty()) t("Not allowed on any of these") else good.joinToString(", ") { it.s("name") }) { open = !open }
+    OpenRow(if (open) "▾" else "▸", i.s("name") + if (i.s("needs").isNotEmpty()) " (" + t("needs %s").format(t(i.s("needs"))) + ")" else "", if (good.isEmpty()) t("Not allowed on any of these") else good.joinToString(", ") { it.s("name") }) { open = !open }
     if (!open) return
     v.rows("markets").forEach { Answer(it, i.verdict(it.s("id"))) }
     AgentSays(m, v, i)
-    PopButton({ Ui.sheet = { SellSheet(m, "plot" to i.s("plot_id"), it) } }, Modifier.padding(vertical = 8.dp)) { ButtonText("＋ " + t("Put it in your shop"), "＋ " + t("Sell it")) }
+    PopButton({ Ui.sheet = { if (i.s("plot_id").isNotEmpty()) SellSheet(m, "plot" to i.s("plot_id"), it) else SellSheet(m, null, it, i) } }, Modifier.padding(vertical = 8.dp)) { ButtonText("＋ " + t("Put it in your shop"), "＋ " + t("Sell it")) }
 }
 
 @Composable

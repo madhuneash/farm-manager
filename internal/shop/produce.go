@@ -179,7 +179,7 @@ func (s *Service) StartLook(ctx context.Context, farmID, plotID, product string,
 		return "", req, false, err
 	}
 	n, err := res.RowsAffected()
-	return p.key, agent.ProduceRequest{Name: p.name, Scientific: p.scientific, Today: s.Farms.Today()}, n > 0, err
+	return p.key, agent.ProduceRequest{Name: p.name, Scientific: p.scientific, Today: s.Farms.Today(farmID)}, n > 0, err
 }
 
 // FinishLook keeps the agent's answer. After a failure an earlier answer stays.

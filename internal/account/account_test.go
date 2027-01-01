@@ -46,3 +46,16 @@ func TestOldPasswordsMoveOver(t *testing.T) {
 		}
 	}
 }
+
+func TestEasyPasswordsAreRefused(t *testing.T) {
+	for _, pw := range []string{"12345678", "87654321", "aaaaaaaa", "password", "Password123", "qwerty123", "abcdefgh", "ravikumar1", "ravi2024", "farmmanager"} {
+		if !easyPassword(pw, "ravi@example.test", "Ravi Kumar") {
+			t.Errorf("%q was taken", pw)
+		}
+	}
+	for _, pw := range []string{"correct horse battery", "mango-tractor-well", "Xk29!pq7", "phone password 1"} {
+		if easyPassword(pw, "ravi@example.test", "Ravi Kumar") {
+			t.Errorf("%q was refused", pw)
+		}
+	}
+}

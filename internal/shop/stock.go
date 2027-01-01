@@ -196,7 +196,7 @@ func (s *Service) countLots(ctx context.Context, q queryer, farmID string, p *Po
 	if err != nil {
 		return err
 	}
-	today := s.Farms.Today()
+	today := s.Farms.Today(farmID)
 	sum, over, rest := left(in, out, p.ShelfDays, today)
 	p.OnHand = sum
 	for i, l := range rest {
@@ -336,21 +336,21 @@ func (s *Service) SetStock(ctx context.Context, farmID, userID, listingID string
 			if units == nil {
 				return farm.Invalid("enter how many are for sale")
 			}
-			day := s.Farms.Today()
+			day := s.Farms.Today(farmID)
 			if len(made) > 0 && made[0] != "" {
 				if _, err := farm.ParseDate(made[0]); err != nil {
 					return err
 				}
-				if day = made[0]; day > s.Farms.Today() {
+				if day = made[0]; day > s.Farms.Today(farmID) {
 					return farm.Invalid("the day it was made can't be in the future")
 				}
-				if p.ShelfDays > 0 && addDays(day, p.ShelfDays) < s.Farms.Today() {
+				if p.ShelfDays > 0 && addDays(day, p.ShelfDays) < s.Farms.Today(farmID) {
 					return farm.Invalid("made then, it is already past its %d days", p.ShelfDays)
 				}
 			}
 			if d := *units*part.Qty - p.OnHand; d != 0 {
 				if d < 0 {
-					day = s.Farms.Today()
+					day = s.Farms.Today(farmID)
 				}
 				if _, err := tx.ExecContext(ctx, `INSERT INTO shop_stock_moves(id,farm_id,pool_id,qty_base,date,note,user_id,at_ms) VALUES (?,?,?,?,?,?,?,?)`,
 					farm.NewID(), farmID, p.ID, d, day, note, userID, s.ms()); err != nil {

@@ -163,7 +163,7 @@ fun MoneyScreen(m: AppModel) {
             if (shown.isEmpty()) Empty(t("Nothing recorded yet."), "💰")
         }
         items(shown.groupBy { it.s("date").take(7) }.toList(), key = { it.first }) { (month, rows) ->
-            val head = runCatching { YearMonth.parse(month) }.getOrDefault(YearMonth.from(LocalDate.now()))
+            val head = runCatching { YearMonth.parse(month) }.getOrDefault(YearMonth.from(farmToday()))
             Panel {
                 LedgerLine(monthText(head), signed(sum(rows)), Palette.Muted)
                 rows.forEach { MoneyLine(m, it, currency, Modifier.padding(vertical = 8.dp), whose = true) }
