@@ -43,7 +43,7 @@ of ours. The steps are in [PHONE-APP.md](PHONE-APP.md#first-start).
 `SHA256SUMS.txt` on the release page lists the fingerprint of each file. In PowerShell:
 
 ```powershell
-Get-FileHash .\FarmManager-1.1.0-setup.exe
+Get-FileHash .\FarmManager-1.2.0-setup.exe
 ```
 
 The result should match the line for that file. Letter case doesn't matter.

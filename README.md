@@ -36,7 +36,7 @@ Get these from the [latest release](https://github.com/madhuneash/farm-manager/r
 | **Windows, without installing** | `FarmManager-…-windows.zip` | Unzip it and open **Start Farm Manager** |
 | **Android 9 or later (64-bit)** | `FarmManager-….apk` | Open it on the phone and allow the install |
 
-Version 1.1.0 adds the website shop, the work log, grouped tabs and more: see [what changed](CHANGELOG.md#110). Update the laptop and
+Version 1.2.0 adds selling on other online markets, a one-minute setup, encrypted customer details and more: see [what changed](CHANGELOG.md#120). Update the laptop and
 the phone together. The customers' Farm Shop app isn't in the download, because each farm
 [builds it with its own shop's address](docs/SHOP.md#the-customers-phone-app).
 

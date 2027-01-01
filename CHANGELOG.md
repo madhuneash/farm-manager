@@ -1,6 +1,8 @@
 # Changes
 
-## Unreleased
+## 1.2.0
+
+Released on 1 January 2027.
 
 - **Set up in a minute:** language, farm name and animals are asked in the app itself, with no account needed on the phone. Home then shows
   first steps.
