@@ -85,7 +85,7 @@ fun PairForm(m: AppModel) {
     var code by rememberSaveable { mutableStateOf("") }
     val p = m.probe
     if (p == null) {
-        Text(t("On the computer, open Farm Manager, then ☰ More, then Farm setup, then Phones, and press Pair a phone. It shows an address and a code."),
+        Text(t("On the computer, open Farm Manager, then Farm setup, then Phones, and press Pair a phone. It shows an address and a code."),
             fontSize = 13.sp, color = Muted)
         InputField(address, { address = it; m.error = null }, label = { Text(t("Address shown on the computer")) }, singleLine = true,
             placeholder = { Text("e.g. 100.101.102.103") },

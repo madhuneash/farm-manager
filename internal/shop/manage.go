@@ -347,6 +347,9 @@ func (s *Service) Candidates(ctx context.Context, sh Shop) ([]Candidate, error) 
 		return nil, err
 	}
 	for _, p := range plots {
+		if p.CropID == "" && p.CropName == "Nothing planted" {
+			continue
+		}
 		name := p.Name
 		if name == "" {
 			name = p.Code
@@ -419,7 +422,7 @@ func (s *Service) Candidates(ctx context.Context, sh Shop) ([]Candidate, error) 
 		return nil, err
 	}
 	for _, r := range soon {
-		cat, unit, base, title := "", "each", "piece", r.Title
+		cat, unit, base, title, icon := "", "each", "piece", r.Title, ""
 		var per int64 = 1
 		switch r.Kind {
 		case "birth_due":
@@ -427,6 +430,7 @@ func (s *Service) Candidates(ctx context.Context, sh Shop) ([]Candidate, error) 
 			for _, a := range animals {
 				if a.ID == r.SubjectID {
 					sp, _ := catalog.Get(a.SpeciesID)
+					icon = sp.Icon
 					if title = "Young " + strings.ToLower(sp.Name); a.SpeciesID == "dog" {
 						cat, title = "puppies", "Puppy"
 					}
@@ -437,7 +441,7 @@ func (s *Service) Candidates(ctx context.Context, sh Shop) ([]Candidate, error) 
 			for _, b := range batches {
 				if b.ID == r.SubjectID {
 					sp, _ := catalog.Get(b.SpeciesID)
-					title = sp.Name + " (just hatched)"
+					icon, title = sp.Icon, sp.Name+" (just hatched)"
 				}
 			}
 		case "harvest_due":
@@ -451,7 +455,7 @@ func (s *Service) Candidates(ctx context.Context, sh Shop) ([]Candidate, error) 
 		default:
 			continue
 		}
-		out = append(out, Candidate{Group: "Coming up (pre-order)", Label: r.Title + " · " + niceDate(r.Date), Title: title, Category: cat, UnitLabel: unit, Source: Source{Kind: "manual", Unit: base, Qty: per}, PreorderOn: r.Date, SubjectTyp: r.SubjectType, SubjectID: r.SubjectID, Stage: map[bool]string{true: "baby"}[r.Kind != "harvest_due"]})
+		out = append(out, Candidate{Group: "Coming up (pre-order)", Icon: icon, Label: r.Title + " · " + niceDate(r.Date), Title: title, Category: cat, UnitLabel: unit, Source: Source{Kind: "manual", Unit: base, Qty: per}, PreorderOn: r.Date, SubjectTyp: r.SubjectType, SubjectID: r.SubjectID, Stage: map[bool]string{true: "baby"}[r.Kind != "harvest_due"]})
 	}
 	if hives > 0 {
 		out = append(out, Candidate{Group: "Coming up (pre-order)", Label: "The next honey harvest", Title: "Farm honey (next harvest)", Category: "honey", UnitLabel: "500 g", Source: Source{Kind: "manual", Unit: "g", Qty: 500}, PreorderOn: addDays(s.Farms.Today(sh.FarmID), 30)})
@@ -462,7 +466,7 @@ func (s *Service) Candidates(ctx context.Context, sh Shop) ([]Candidate, error) 
 		if c.Ways == nil {
 			c.Ways = ways(c.Source.Kind, catalog.Species{}, 0)
 		}
-		if u := UsualShelf(c.Source.Kind, s.cropID(ctx, s.DB, &Pool{SourceID: c.Source.ID, Product: c.Source.Product}), c.Title, c.Category); u.Days > 0 {
+		if u := UsualShelfIn(sh.Country, c.Source.Kind, s.cropID(ctx, s.DB, &Pool{SourceID: c.Source.ID, Product: c.Source.Product}), c.Title, c.Category); u.Days > 0 {
 			c.Usual = &u
 		}
 		if c.Source.Kind == "manual" {

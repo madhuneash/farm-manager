@@ -2,7 +2,7 @@
 
 import { api } from "../api.js";
 import { h, clear, modal, field, formData, busy, toast, empty, money, toMinor, fmtDate, confirmBox, currencyDigits, listTabs, strip, today, nDays } from "../ui.js";
-import { farmPath, isManager, isOwner, cur } from "../state.js";
+import { farmPath, isManager, isOwner, cur, state } from "../state.js";
 import { query, rerender } from "../app.js";
 import { markets } from "./markets.js";
 
@@ -18,7 +18,7 @@ const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", 
 
 function formModal(title, icon, fields, text, save, done, wide) {
   const err = h("p", { class: "error-text", role: "alert" }), btn = h("button", { class: "btn primary" }, text);
-  const form = h("form", { class: "form", onsubmit: (e) => { e.preventDefault(); err.textContent = ""; busy(btn, async () => { try { await save(formData(form), form); m.close(); if (done) toast(done); rerender(); } catch (ex) { if (ex.data?.code === "over_logged") overLogged(ex.data.most, form); else err.textContent = ex.message; } }); } }, fields, err, h("div", { class: "modal-foot" }, btn));
+  const form = h("form", { class: "form", onsubmit: (e) => { e.preventDefault(); err.textContent = ""; busy(btn, async () => { try { const said = await save(formData(form), form); m.close(); if (said?.say || done) toast(said?.say || done); rerender(); } catch (ex) { if (ex.data?.code === "over_logged") overLogged(ex.data.most, form); else err.textContent = ex.message; } }); } }, fields, err, h("div", { class: "modal-foot" }, btn));
   const m = modal({ title, icon, body: form, wide });
   return m;
 }
@@ -77,6 +77,7 @@ const perUnit = (l) => !l.price ? "No price yet / " + (l.per_kg ? "kg" : l.unit_
 const weight = (i) => i.weighed_g ? kg(i.weighed_g) + " weighed" : "about " + kg(i.unit_g * i.qty);
 // By weight, "each" is left out and several say "in total", so that nobody reads the weight of all as the weight of one.
 const itemText = (i, c) => `${i.qty} × ${i.title} (${i.rate_minor ? `${i.unit_label === "each" ? "" : i.unit_label + ", "}${weight(i)}${i.qty > 1 ? " in total," : ""} at ${money(i.rate_minor, c)} a kg` : i.unit_label})`;
+const inIndia = () => state.farm.country === "IN";
 const body = (l, change) => { const o = {}; for (const k of ["title", "description", "care", "category", "unit_label", "price_minor", "deposit_minor", "tax_bp", "hsn", "max_per_cart", "status", "preorder_on", "subject_type", "subject_id", "reserved_note", "purpose", "stage", "per_kg", "unit_g"]) o[k] = l[k]; return { ...o, ...change }; };
 
 function products(el, d) {
@@ -89,6 +90,7 @@ function products(el, d) {
       h("span", { class: "pill plain" + (!on ? " sold" : l.available ? " active" : " served") }, !on ? "Paused" : l.expired ? "Expired" : l.reserved_note ? "Reserved" : l.available ? "For sale" : "Sold out")),
       line("Free to buy", String(l.available), l.available ? "ok-text" : "warn-text"), l.held ? line("In carts now", String(l.held)) : null, l.waiting ? line("Waiting to be told", String(l.waiting)) : null, l.parts.length === 1 && l.parts[0].kind !== "manual" && l.on_farm > l.stock ? line("Your records have enough for", String(l.on_farm)) : null,
       l.preorder_on ? line("Pre-order, ready around", fmtDate(l.preorder_on)) : l.use_by ? line("Best before", fmtDate(l.use_by), l.soon ? "warn-text" : "") : null, l.soon ? h("p", { class: "small warn-text" }, `⏳ ${l.soon} expire soon`) : null,
+      l.late ? h("p", { class: "small muted" }, `${l.late} more are left out: they would pass their best-before date by your next delivery or pickup day.`) : null,
       l.why ? h("p", { class: "small warn-text" }, l.why) : null, !l.price ? h("p", { class: "small warn-text" }, "Customers can't see it until it has a price.") : null,
       isManager() ? h("div", { class: "row", style: { marginTop: "10px", flexWrap: "wrap" } }, l.parts.length === 1 ? h("button", { class: "btn small primary", onclick: () => stockModal(l) }, "🔢 How many") : null, h("button", { class: "btn small", onclick: () => editModal(d, l) }, "✏️ Edit"),
         act(on ? "⏸ Pause" : "▶ Put on sale", put({ status: on ? "paused" : "live" }), on ? "Taken off the website" : "On the website"),
@@ -276,7 +278,7 @@ function editModal(d, l, c = null, also = null) {
     field("description", "About it", { type: "textarea", value: v.description }), field("care", "Care or storage", { picks: "care:" + v.category, value: v.care, maxlength: 2000 }),
     h("div", null, h("b", null, "Photos"), photos, file, c?.farm_photo ? tick("farm_photo", "Use the farm's own photo", true) : null),
     h("details", null, h("summary", null, "Deposit, pre-order and tax"), h("div", { class: "form", style: { marginTop: "10px" } }, h("div", { class: "two" }, field("deposit", `Deposit to reserve (${cur()})`, { picks: "money", inputmode: "decimal", value: plain(v.deposit_minor), hint: "The rest is paid on collection" }), field("preorder_on", "Pre-order: ready around", { type: "date", value: v.preorder_on })),
-      h("div", { class: "two" }, field("tax", "Tax included in the price, %", { picks: "tax", type: "number", min: 0, max: 50, step: "0.01", value: String(v.tax_bp / 100) }), field("hsn", "HSN code", { value: v.hsn, hint: "The usual code is filled in. Ask your accountant if unsure." })), d.settings?.tax_number ? null : h("p", { class: "small muted" }, "GST is shown on invoices only after you add your GSTIN in Setup."))),
+      h("div", { class: "two" }, field("tax", "Tax included in the price, %", { picks: "tax", type: "number", min: 0, max: 50, step: "0.01", value: String(v.tax_bp / 100) }), inIndia() ? field("hsn", "HSN code", { value: v.hsn, hint: "The usual code is filled in. Ask your accountant if unsure." }) : h("input", { type: "hidden", name: "hsn", value: v.hsn })), d.settings?.tax_number || !inIndia() ? null : h("p", { class: "small muted" }, "GST is shown on invoices only after you add your GSTIN in Setup."))),
     l && c?.ways?.some((w) => w.stage) ? h("button", { class: "btn", type: "button", onclick: () => { document.querySelector(".modal .x")?.click(); editModal(d, null, c, l); } }, "＋ Sell these another way too") : null,
     l ? h("button", { class: "btn ghost", type: "button", onclick: async (e) => { if (await confirmBox(`Remove ${l.title} from the shop?`, "Past orders keep it. Your farm record isn't touched.", "Remove")) { try { await api.del(at("/listings/" + l.id)); document.querySelector(".modal .x")?.click(); toast("Removed from the shop"); rerender(); } catch (ex) { toast(ex.message, "bad"); } } } }, "🗑 Remove from the shop") : null,
   ], "Save", async (f) => {
@@ -290,6 +292,9 @@ function editModal(d, l, c = null, also = null) {
     const saved = l ? await api.put(at("/listings/" + l.id), next) : await api.post(at("/listings"), { listing: next, from: [{ ...src, ...(base && { qty: each() }), ...(sell != null && { sell }), ...(f.shelf_days && { shelf_days: whole(f.shelf_days, "the days") }) }], stock: byHand && !older ? whole(f.first, "how many") : 0, farm_photo: f.farm_photo ? c.farm_photo : "" });
     if (older && whole(f.first, "how many")) try { await api.put(at(`/listings/${saved.id}/stock`), { units: whole(f.first, "how many"), note: "", made_on: f.made_on }); } catch (ex) { toast("Saved, but the count wasn't: " + ex.message, "bad"); }
     for (const one of file.files) try { await api.post(at(`/listings/${saved.id}/photos`), { data: await shrink(one) }); } catch (ex) { toast(`Saved, but ${one.name} wasn't added: ${ex.message}`, "bad"); }
+    // Say at once when nobody can buy it yet, and why.
+    if (!f.live) return { say: l ? "Saved" : "Saved, not on sale yet" };
+    if (saved.meat_wait) return { say: saved.why };
   }, l ? "Saved" : "On the website", true);
   reStage(v.purpose);
 }
@@ -316,7 +321,7 @@ async function shrink(file) {
 
 // ---------- Orders ----------
 
-const NEXT = { preparing: "🧑‍🌾 Start preparing", packed: "📦 Packed", out_for_delivery: "🚚 Out for delivery", delivered: "✅ Mark as delivered", cancelled: "Cancel" };
+const NEXT = { preparing: "🧺 Start preparing", packed: "📦 Packed", out_for_delivery: "🚚 Out for delivery", delivered: "✅ Mark as delivered", cancelled: "Cancel" };
 const tone = (s) => ({ delivered: " active", cancelled: " sold", refunded: " sold", awaiting_payment: " served" }[s] || " dry");
 
 async function orders(el, d, openID) {
@@ -373,14 +378,16 @@ export async function orderModal(id, deliver = false) {
   id = o.id;
   if (deliver && !o.to_weigh && !o.over_minor && !o.owed_minor) return deliverModal(o);
   const c = o.currency, a = o.address, again = () => { m.close(); rerender(); };
+  // After a step the order opens again, ready for the next one.
+  const reopen = (s) => { if (s !== "cancelled") setTimeout(() => orderModal(id), 300); };
   const run = (btn, fn, done) => busy(btn, async () => { try { await fn(); toast(done); again(); } catch (ex) { toast(ex.message, "bad"); } });
   const body = (s, f = {}) => ({ status: s, ...shipment(f), note: f.note || "", healthy: !!f.healthy });
   const step = (s) => {
     const check = o.live && !o.checked_by && s !== "preparing" && s !== "cancelled";
     const b = h("button", { class: "btn" + (s === o.next?.[0] && s !== "cancelled" ? " primary" : ""), type: "button" }, s === "delivered" && o.mode === "pickup" ? "✅ Handed over" : NEXT[s] || s);
     b.onclick = () => s === "delivered" ? deliverModal(o, m)
-      : s === "out_for_delivery" || check ? formModal(NEXT[s], "", [s === "out_for_delivery" ? shipFields(o) : null, check ? tick("healthy", "I checked the animals today: healthy and fit to travel", false) : null, field("note", "Note for the customer (optional)", { picks: "customer_note" })], "Save", async (f) => { await api.post(at(`/orders/${id}/step`), body(s, f)); m.close(); }, "The customer is told")
-      : run(b, () => api.post(at(`/orders/${id}/step`), body(s)), "The customer is told");
+      : s === "out_for_delivery" || check ? formModal(NEXT[s], "", [s === "out_for_delivery" ? shipFields(o) : null, check ? tick("healthy", "I checked the animals today: healthy and fit to travel", false) : null, field("note", "Note for the customer (optional)", { picks: "customer_note" })], "Save", async (f) => { await api.post(at(`/orders/${id}/step`), body(s, f)); m.close(); reopen(s); }, "The customer is told")
+      : run(b, async () => { await api.post(at(`/orders/${id}/step`), body(s)); reopen(s); }, "The customer is told");
     return b;
   };
   const sending = o.mode === "delivery" && ["paid", "preparing", "packed", "out_for_delivery", "delivered"].includes(o.status), known = o.courier || o.tracking || o.bill_no;
@@ -488,14 +495,14 @@ function setup(el, d) {
   const form = h("form", { class: "form card", onsubmit: (e) => { e.preventDefault(); const f = formData(form); save(btn, () => api.put(at("/settings"), { name: f.name, open: f.open, settings: { ...s, chat_off: !f.chat, ...Object.fromEntries(["tagline", "about", "phone", "email", "address", "tax_number", "food_licence", "dog_breeder_reg", "live_fish_policy", "live_animal_policy", "refund_policy"].map((k) => [k, f[k]])), pack_hours: whole(f.pack_hours, "the hours"), dispatch_hours: whole(f.dispatch_hours, "the hours") } }), "Saved"); } },
     h("h2", null, "The shop"), tick("open", "Open: customers can see and buy", d.open), missing.length ? h("p", { class: "warn-text" }, missing.join(" ")) : null, tick("chat", "Assistant: customers can ask about products, nutrients and their orders", !s.chat_off), field("name", "Shop name", { required: true, value: d.name }), field("tagline", "Welcome line", { value: s.tagline }), field("about", "About the farm", { type: "textarea", value: s.about }),
     h("div", { class: "two" }, field("phone", "Phone customers can call", { type: "tel", value: s.phone }), field("email", "Email", { type: "email", value: s.email })), field("address", "Address on invoices", { type: "textarea", value: s.address, hint: "Everyone who opens the shop can see this" }),
-    h("div", { class: "two" }, field("tax_number", "GSTIN", { value: s.tax_number }), field("food_licence", "FSSAI number", { value: s.food_licence })), field("dog_breeder_reg", "Dog breeder registration", { value: s.dog_breeder_reg, hint: "From the State Animal Welfare Board. Needed before puppies can be sold." }),
+    h("div", { class: "two" }, field("tax_number", inIndia() ? "GSTIN" : "VAT or tax number (optional)", { value: s.tax_number }), field("food_licence", inIndia() ? "FSSAI number" : "Food business number (optional)", { value: s.food_licence })), field("dog_breeder_reg", inIndia() ? "Dog breeder registration" : "Dog breeding licence", { value: s.dog_breeder_reg, hint: inIndia() ? "From the State Animal Welfare Board. Needed before puppies can be sold." : "From your local council. Needed before puppies can be sold." }),
     field("refund_policy", "If something is wrong", { type: "textarea", value: s.refund_policy }), field("live_fish_policy", "Live fish terms", { type: "textarea", value: s.live_fish_policy }), field("live_animal_policy", "Animals and birds terms", { type: "textarea", value: s.live_animal_policy }),
     h("div", { class: "two" }, field("pack_hours", "Warn me if not packed within (hours)", { picks: "hours", type: "number", min: 1, step: 1, value: String(s.pack_hours) }), field("dispatch_hours", "Warn me if not sent within (hours)", { picks: "hours", type: "number", min: 1, step: 1, value: String(s.dispatch_hours) })), h("div", null, btn));
 
   const kinds = [["", "Everything except live animals"], ...d.categories.map((x) => [x.id, x.name])], zones = h("div", { class: "stack" }), slots = h("div", { class: "stack" });
   const cut = () => h("button", { class: "btn ghost small", type: "button", onclick: (e) => e.target.closest("fieldset").remove() }, "✕ Remove");
   const group = (...kids) => h("fieldset", { class: "form", style: { border: "1px solid var(--border)", borderRadius: "12px", padding: "12px" } }, kids);
-  const zone = (z = {}) => zones.append(group(h("div", { class: "two" }, field("category", "What", { value: z.category || "", options: kinds }), field("prefixes", "PIN codes, or how they begin", { value: z.prefixes || "", placeholder: "600, 601204" })), h("div", { class: "two" }, field("fee", `Delivery fee (${cur()})`, { picks: "fee", inputmode: "decimal", value: plain(z.fee_minor) }), field("free", `Free above (${cur()})`, { picks: "free_above", inputmode: "decimal", value: plain(z.free_minor) })), cut()));
+  const zone = (z = {}) => zones.append(group(h("div", { class: "two" }, field("category", "What", { value: z.category || "", options: kinds }), field("prefixes", inIndia() ? "PIN codes, or how they begin" : "Postcodes, or how they begin", { value: z.prefixes || "", placeholder: inIndia() ? "600, 601204" : "BN, TN22" })), h("div", { class: "two" }, field("fee", `Delivery fee (${cur()})`, { picks: "fee", inputmode: "decimal", value: plain(z.fee_minor) }), field("free", `Free above (${cur()})`, { picks: "free_above", inputmode: "decimal", value: plain(z.free_minor) })), cut()));
   const slot = (x = {}) => slots.append(group(h("div", { class: "two" }, field("mode", "For", { value: x.mode || "delivery", options: [["delivery", "Delivery"], ["pickup", "Pickup or farm visit"]] }), field("weekday", "Day", { value: String(x.weekday ?? 6), options: DAYS.map((n, i) => [String(i), n]) })), h("div", { class: "two" }, field("from", "From", { type: "time", value: x.from || "07:00" }), field("to", "To", { type: "time", value: x.to || "09:00" })), field("capacity", "Most orders", { picks: "count", type: "number", min: 1, step: 1, value: String(x.capacity || 20) }), cut()));
   d.zones.forEach(zone); d.slots.forEach(slot);
   const read = (box) => [...box.querySelectorAll("fieldset")].map((f) => formData({ elements: f.elements }));

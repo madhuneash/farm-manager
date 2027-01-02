@@ -281,7 +281,7 @@ internal fun MarketSheet(m: AppModel, listing: String, market: String, close: ()
     var title by remember(d?.s("title")) { mutableStateOf(d?.s("title").orEmpty()) }
     var body by remember(d?.s("body")) { mutableStateOf(d?.s("body").orEmpty()) }
     var url by remember(d?.s("url")) { mutableStateOf(d?.s("url").orEmpty()) }
-    val fields = marketDetails[market].orEmpty()
+    val fields = marketDetails[market].orEmpty().filter { it.first != "mrp" || m.inIndia } // only India prints one on every pack
     val kept = d?.optJSONObject("details")
     val details = remember(kept?.toString()) { mutableStateMapOf<String, String>().apply { fields.forEach { (f, _) -> put(f, kept?.s(f).orEmpty()) }
         if (market == "amazon") { put("price", kept?.s("price").orEmpty().ifEmpty { plain(p.optLong("price"), "INR") }); put("offer", kept?.s("offer").orEmpty().ifEmpty { p.optLong("available").toString() }) } } }

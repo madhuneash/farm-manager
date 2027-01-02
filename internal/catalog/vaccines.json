@@ -161,6 +161,7 @@
          "first_age_days": 56, "booster_after_days": 35, "repeat_days": 365,
          "note": "Two-dose primary course 4 to 6 weeks apart, then a yearly booster. Start age depends on the product.",
          "sources": ["https://ahdb.org.uk/knowledge-library/use-of-vaccines-in-cattle", "https://noah.co.uk/assets/livestock-vaccination-guideline-for-dairy-beef-and-sheep-sectors"], "verified": false},
+        {"id": "clostridial_goat", "species": ["goat"], "name": "Clostridial vaccine (e.g. Lambivac)", "disease": "Pulpy kidney, lamb dysentery, struck and tetanus", "controls": "Sudden death in kids and goats, and tetanus after wounds, disbudding or kidding.", "first_age_days": 70, "booster_after_days": 35, "repeat_days": 182, "note": "From the British Goat Society: two doses 4 to 6 weeks apart, then every 6 months, and a dose 2 to 4 weeks before kidding. Kids of vaccinated does start at 10 to 12 weeks, of unvaccinated does at 2 to 4 weeks. No vaccine is licensed for goats here, so a vet has to agree to it; some advise a yearly booster.", "sources": ["https://www.britishgoatsociety.com/about-us/health/vaccines/"], "verified": false},
         {"id": "clostridial_past_sheep", "species": ["sheep"], "name": "Clostridial and pasteurella vaccine (e.g. Heptavac P Plus)", "disease": "Clostridial diseases (pulpy kidney, lamb dysentery, tetanus, braxy, blackleg) and pasteurellosis (pneumonia)",
          "controls": "Sudden death in lambs and ewes, and pneumonia.",
          "first_age_days": 21, "booster_after_days": 35, "repeat_days": 365,
@@ -224,7 +225,44 @@
          "controls": "A harsh, honking cough that spreads where dogs meet: kennels, shows, boarding.",
          "first_age_days": 56, "repeat_days": 365, "risk_based": true,
          "note": "Yearly, for dogs that board or mix with many dogs; kennels usually ask for it.",
-         "sources": ["https://bsava.com/?p=3293"], "verified": false}
+         "sources": ["https://bsava.com/?p=3293"], "verified": false},
+        {
+          "id": "bluetongue_sheep",
+          "species": [
+            "sheep"
+          ],
+          "name": "Bluetongue vaccine (BTV-3)",
+          "disease": "Bluetongue",
+          "controls": "Fever, swollen face, sores in the mouth, lameness and deaths in sheep, and lost or deformed lambs. Midges spread it.",
+          "first_age_days": 90,
+          "repeat_days": 365,
+          "risk_based": true,
+          "note": "Turn it on if bluetongue is near you or your vet advises it. Bultavo 3 is one dose from 1 month old, Syvazul one dose from 3 months, Bluevac-3 two doses 3 weeks apart from 2 months. Ask your vet about the yearly dose. By law, report each vaccination within 3 days in Great Britain; in Northern Ireland, read DAERA's general licence first.",
+          "sources": [
+            "https://www.gov.uk/guidance/bluetongue-serotype-3-btv-3-vaccine-information-for-keepers",
+            "https://nationalsheep.org.uk/assets/documents/BTV-Vaccines-comparison-table-to-share-update-16.9.24.pdf"
+          ],
+          "verified": false
+        },
+        {
+          "id": "bluetongue_cattle",
+          "species": [
+            "cow"
+          ],
+          "name": "Bluetongue vaccine (BTV-3)",
+          "disease": "Bluetongue",
+          "controls": "Less milk, fever, sore teats and mouth, and lost or deformed calves. Midges spread it.",
+          "first_age_days": 60,
+          "booster_after_days": 21,
+          "repeat_days": 365,
+          "risk_based": true,
+          "note": "Turn it on if bluetongue is near you or your vet advises it. All three vaccines need two doses 3 weeks apart: Bultavo 3 from 1 month old, Syvazul and Bluevac-3 from 2 months. Ask your vet about the yearly dose. By law, report each vaccination within 3 days in Great Britain; in Northern Ireland, read DAERA's general licence first.",
+          "sources": [
+            "https://www.gov.uk/guidance/bluetongue-serotype-3-btv-3-vaccine-information-for-keepers",
+            "https://nationalsheep.org.uk/assets/documents/BTV-Vaccines-comparison-table-to-share-update-16.9.24.pdf"
+          ],
+          "verified": false
+        }
       ],
       "states": []
     },

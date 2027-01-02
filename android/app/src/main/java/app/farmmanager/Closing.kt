@@ -5,6 +5,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -27,11 +28,17 @@ internal object Closing {
         if (end == null || end.isCompleted && end.getCompleted()) return gone()
         waiting = true
         scope.launch {
-            try {
-                if (end.await()) gone() else refused = why()
-            } finally { waiting = false }
+            val ok = try { end.await() } finally { waiting = false }
+            if (ok) gone() else refused = why()
         }
     }
+}
+
+/** How a form opened inside a page closes: [gone] runs once its entry is saved. */
+@Composable
+internal fun closing(m: AppModel, gone: () -> Unit): () -> Unit {
+    val scope = rememberCoroutineScope()
+    return { Closing.close(m, scope, gone) }
 }
 
 @Composable

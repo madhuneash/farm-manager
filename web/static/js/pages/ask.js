@@ -7,7 +7,7 @@ import { state, farmPath } from "../state.js";
 import { sayDraft } from "./improve.js";
 
 const IDEAS = ["What needs doing today?", "How much feed is left?", "Which animals need a vaccine soon?", "How are my crops doing?", "Remind me to clean the shed tomorrow", "We used 5 kg of feed today"];
-let log = [], farm = "", waiting = false;
+let log = [], farm = "", waiting = false, slow = false;
 
 export async function askPage(el) {
   if (farm !== state.farm.id) { farm = state.farm.id; log = []; }
@@ -29,7 +29,7 @@ export async function askPage(el) {
       m.reminders?.map((r) => h("div", { class: "ask-saved" }, "🔔 Reminder added: ", h("strong", null, r.title), " · ", [fmtDate(r.due_on), r.due_time, r.about].filter(Boolean).join(" · "))),
       m.entry ? h("button", { type: "button", class: "btn small primary", style: { marginTop: "8px" }, onclick: (e) => busy(e.currentTarget, () => sayDraft(m.entry).catch((ex) => toast(ex.message, "bad"))) }, "✍️ Check and save the entry") : null,
       m.used?.length ? h("div", { class: "faint" }, "Looked at: " + m.used.join(", ")) : null)));
-    if (waiting) list.append(h("div", { class: "ask-say" }, "🔎 Looking through your records…"));
+    if (waiting) list.append(h("div", { class: "ask-say" }, slow ? "⏳ Still waiting. The AI does one job at a time, so it may be finishing another one first. You can leave this open for up to 4 minutes." : "🔎 Looking through your records…"));
     if (problem) list.append(h("p", { class: "error-text", role: "alert" }, problem));
     if (!log.length && !waiting) list.append(h("div", { class: "chips" }, IDEAS.map((q) => h("button", { type: "button", class: "chip", onclick: () => send(q) }, q))));
     go.disabled = waiting;
@@ -45,6 +45,7 @@ export async function askPage(el) {
     log.push({ role: "user", text: q });
     draw();
     let problem = "";
+    const timer = setTimeout(() => { slow = true; if (list.isConnected) draw(); }, 30000);
     try {
       const a = await api.post(farmPath("/ask"), { turns: log.slice(-11).map(({ role, text }) => ({ role, text })) });
       if (mine === farm) log.push({ role: "assistant", ...a });
@@ -52,7 +53,7 @@ export async function askPage(el) {
       problem = ex.message;
       if (mine === farm) log.pop();
       text.value = q;
-    } finally { waiting = false; }
+    } finally { clearTimeout(timer); waiting = slow = false; }
     if (list.isConnected) { draw(problem); text.focus(); }
   }
   draw();

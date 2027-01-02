@@ -63,7 +63,7 @@ fun SetupScreen(m: AppModel) {
                         pairing -> {
                             Head("💻 " + t("Bring my farm from the computer"))
                             PairForm(m)
-                            TextButton({ pairing = false; m.cancelPairing() }) { ButtonText(t("Back")) }
+                            if (m.probe == null) TextButton({ pairing = false; m.cancelPairing() }) { ButtonText(t("Back")) } // once the computer is found, the form has its own Back
                         }
                         step == 0 -> {
                             Head("English · தமிழ் · हिन्दी")
@@ -138,7 +138,7 @@ fun FirstSteps(m: AppModel, animals: Boolean, crops: Boolean) {
             Text(t("The place gives you the weather, watering advice and disease alerts near you."), fontSize = 13.sp, color = Muted)
         }
     }
-    if (land) LandDialog(m) { land = false }
+    if (land) LandDialog(m, closing(m) { land = false })
 }
 
 @Composable

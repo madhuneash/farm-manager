@@ -1,5 +1,48 @@
 # Changes
 
+## Not released yet
+
+From a test as a British smallholder with sheep, goats, hens and house plants.
+
+- **The farm assistant** finishes its answers, looks at the house plants, animals in young and early warnings with every question, and no
+  longer gives way without checking the record. Asked about a poisonous plant near animals, the app adds the plant guide's own warning.
+- **Pasture and hay** are grass, not a crop with a harvest date, and have their own advice.
+- **A flock and single animals** of one kind can be kept side by side.
+- **Weight loss** is an early warning, and an urgent one when the animal is in young.
+- **Britain and other cool countries** get their own breeds, crops to plant next, and a goat vaccine for Britain.
+- **House plants:** care guides for basil, mint and rosemary, and boxes for the potting mix, cold draughts and misting.
+- **Asked first:** the same ear tag twice, care logged before the plant was yours, a medicine with no name, and a harvest from a plot that
+  was never sown.
+- **Forms fit the country:** couriers, feeds, illnesses, vaccines, usual prices, tax numbers and address boxes are the farm's own country's.
+  British couriers have a tracking link.
+- **The add-animal form** starts with no animal chosen when you keep more than one kind, and the phone's has a box for the ear tag.
+- **Website orders** stay open after each step. The shop says how many are held back because they would be past their date by delivery day, and
+  tells you at once when something you put on sale can't be bought yet.
+- **For customers:** the date of a refund, and a checkout that no longer stumbles over an empty postcode.
+- **Invoices** show pence on every line. Eggs keep 28 days in Britain and the EU.
+- **On the phone, a form keeps what you typed** when you answer "No, don't save" or the entry is refused. Save works with one tap after typing a
+  number, long animal lists fold away once you have chosen, and an individual animal can be given its own leg ring or ear tag.
+- **Selling an animal still in its medicine's waiting time** asks first, and names the day its meat can be eaten.
+- **A harvest bigger than the plot can give** is questioned with a limit for each kind of crop, counting the past year's harvests.
+- **"Say what you did" reads prices** in pounds, dollars, euros and pence: "Sold 12 eggs for 3 pounds" is £3, not £12.
+- **Clearer words:** Eggs and Milk instead of "production", dates written out, and years for a grown animal's age.
+- **Web reading can't be steered by a hostile page:** with `FARM_SEARCH_URL`, a local model searches and reads through Farm Manager with two tools and
+  no others, opens only public pages the search found, and never sees hidden text. Every AI prompt says that outside text is never an order.
+- **Attack tests:** every address and form of the farm, the shop and the assistant's tools is now tried with SQL injection.
+- **"Sell elsewhere" fits the country:** the country's own Amazon and no IndiaMART, GST or FSSAI outside India. In Britain it says that plants sold
+  online need a plant passport and that food needs a registration with the council.
+- **Starting a farm in Britain:** the plan names the holding number, the registration of every hen, and planning permission.
+- **Bluetongue vaccines** for sheep and cattle in Britain, off until you turn them on.
+- **An empty reply from the AI** is asked about again instead of being shown as "nothing found", and a camp or scheme named from the search results
+  is checked by opening its page instead of being left out.
+- **A disease that must be reported by law** puts the phone call first, with the number for the farm's part of the UK, and names no medicine or dose
+  until the vet or the authorities have checked the animals.
+- **An AI answer closed too early** is read to the end, and an urgent one without any steps is asked for again.
+- **Market prices** given for a bushel, hundredweight, tonne or pound are turned into kilos; one for a box or bunch is left out.
+- **Products to sell** never include alcoholic drinks, which need a licence.
+- **"Identify a plant" on the phone** is fully in Tamil and Hindi.
+- **Put right:** a due date a day early in summer time, weeks compared when one had few entries, and grown dogs shown as still growing.
+
 ## 1.3.0
 
 Released on 2 January 2027.

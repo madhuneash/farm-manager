@@ -73,20 +73,24 @@ func (b *Bare) Talk(ctx context.Context, system string, turns []Turn, tools []To
 		msgs = append(msgs, map[string]any{"role": t.Role, "content": t.Text})
 	}
 	for round := 0; round <= rounds; round++ {
-		text, calls, said, err := b.send(ctx, system, msgs, tools, round == rounds) // at the last round: enough looked up, answer now
+		turn, err := b.send(ctx, system, msgs, tools, round == rounds) // at the last round: enough looked up, answer now
 		if err != nil {
 			return "", err
 		}
-		if len(calls) == 0 {
-			if text = answerOf(text); text == "" {
+		if len(turn.calls) == 0 {
+			text := answerOf(turn.text)
+			if turn.short {
+				text = lastWhole(text)
+			}
+			if text == "" {
 				return "", errors.New("the model sent an empty answer")
 			}
 			return text, nil
 		}
 		// What the model said goes back unchanged: it can hold marks of its own thinking that the service checks.
-		msgs = append(msgs, said)
+		msgs = append(msgs, turn.back)
 		var results []any
-		for i, c := range calls {
+		for i, c := range turn.calls {
 			out := `{"error":"too many look-ups at once"}`
 			if i < 6 {
 				out = run(c.Function.Name, json.RawMessage(c.Function.Arguments))
@@ -104,6 +108,26 @@ func (b *Bare) Talk(ctx context.Context, system string, turns []Turn, tools []To
 	return "", errors.New("the model kept looking things up")
 }
 
+// lastWhole ends an answer that ran out of room at its last whole sentence, and says so: half a sentence about a dose or a
+// poison is worse than none.
+func lastWhole(text string) string {
+	end := 0
+	for i, r := range text {
+		next := i + len(string(r))
+		if r == '\n' || strings.ContainsRune(".!?।", r) && (next == len(text) || text[next] == ' ' || text[next] == '\n') {
+			end = next
+		}
+	}
+	whole := strings.TrimSpace(text[:end])
+	if j := strings.LastIndexByte(whole, '\n'); j >= 0 && strings.HasSuffix(whole, ":") {
+		whole = strings.TrimSpace(whole[:j]) // a heading with nothing under it
+	}
+	if whole == "" {
+		return ""
+	}
+	return whole + "\n\n(The answer was too long to finish. Ask about one part to hear the rest.)"
+}
+
 // native: Anthropic's own message format rather than OpenAI's.
 func (b *Bare) native() bool { return b.c.cloud != nil && b.c.cloud.talk == "" }
 
@@ -113,14 +137,14 @@ func (b *Bare) Choose(ctx context.Context, question string, lines []string) (int
 	for i, l := range lines {
 		fmt.Fprintf(&s, "%d. %s\n", i+1, l)
 	}
-	text, _, _, err := b.send(ctx, question+` Answer with ONLY {"line": number}, or {"line": 0} when none fits.`, []any{map[string]any{"role": "user", "content": s.String()}}, nil, false)
+	turn, err := b.send(ctx, question+` Answer with ONLY {"line": number}, or {"line": 0} when none fits.`, []any{map[string]any{"role": "user", "content": s.String()}}, nil, false)
 	if err != nil {
 		return 0, err
 	}
 	var out struct {
 		Line int `json:"line"`
 	}
-	if err := jsonObject(text, &out); err != nil {
+	if err := jsonObject(turn.text, &out); err != nil {
 		return 0, err
 	}
 	if out.Line < 0 || out.Line > len(lines) {
@@ -129,8 +153,19 @@ func (b *Bare) Choose(ctx context.Context, question string, lines []string) (int
 	return out.Line, nil
 }
 
-// send asks for the next turn: its words, the look-ups it wants, and the message to send back.
-func (b *Bare) send(ctx context.Context, system string, msgs []any, tools []Tool, stop bool) (string, []toolCall, any, error) {
+// said is one turn of the model: its words, the look-ups it wants, the message to send back, and whether it ran out of room.
+type said struct {
+	text  string
+	calls []toolCall
+	back  any
+	short bool
+}
+
+// answerTokens is the room a model of the farmer's own gets for one answer. Asked to be brief, it seldom needs it all.
+const answerTokens = 1600
+
+// send asks for the next turn.
+func (b *Bare) send(ctx context.Context, system string, msgs []any, tools []Tool, stop bool) (said, error) {
 	if b.native() {
 		return b.sendClaude(ctx, system, msgs, tools, stop)
 	}
@@ -149,7 +184,7 @@ func (b *Bare) send(ctx context.Context, system string, msgs []any, tools []Tool
 	var raw []byte
 	if b.c.cloud != nil {
 		if err := b.c.usage.take(time.Now()); err != nil {
-			return "", nil, nil, err
+			return said{}, err
 		}
 		ask["model"] = b.c.model
 		ask["reasoning_effort"] = "low" // looking up a figure needs little thought
@@ -166,26 +201,27 @@ func (b *Bare) send(ctx context.Context, system string, msgs []any, tools []Tool
 			raw, err = b.c.call(ctx, http.MethodPost, b.c.cloud.talk, ask)
 		}
 		if err != nil {
-			return "", nil, nil, err
+			return said{}, err
 		}
 	} else {
 		model, err := b.c.modelName(ctx)
 		if err != nil {
-			return "", nil, nil, err
+			return said{}, err
 		}
-		ask["model"], ask["stream"], ask["max_tokens"], ask["temperature"] = model, false, 600, 0.2
+		ask["model"], ask["stream"], ask["max_tokens"], ask["temperature"] = model, false, answerTokens, 0.2
 		ask["chat_template_kwargs"] = map[string]any{"enable_thinking": false}
 		if stop {
 			delete(ask, "tools")
 			delete(ask, "tool_choice")
 		}
 		if raw, err = b.post(ctx, ask); err != nil {
-			return "", nil, nil, err
+			return said{}, err
 		}
 	}
 	var out struct {
 		Choices []struct {
 			Message json.RawMessage `json:"message"`
+			Finish  string          `json:"finish_reason"`
 		} `json:"choices"`
 	}
 	var msg struct {
@@ -194,17 +230,17 @@ func (b *Bare) send(ctx context.Context, system string, msgs []any, tools []Tool
 		Calls   []toolCall `json:"tool_calls"`
 	}
 	if json.Unmarshal(raw, &out) != nil || len(out.Choices) == 0 || json.Unmarshal(out.Choices[0].Message, &msg) != nil {
-		return "", nil, nil, errors.New("the model sent an answer in the wrong format")
+		return said{}, errors.New("the model sent an answer in the wrong format")
 	}
 	if msg.Refusal != "" {
-		return "", nil, nil, errors.New("the model declined to answer")
+		return said{}, errors.New("the model declined to answer")
 	}
-	return msg.Content, msg.Calls, out.Choices[0].Message, nil
+	return said{msg.Content, msg.Calls, out.Choices[0].Message, out.Choices[0].Finish == "length"}, nil
 }
 
-func (b *Bare) sendClaude(ctx context.Context, system string, msgs []any, tools []Tool, stop bool) (string, []toolCall, any, error) {
+func (b *Bare) sendClaude(ctx context.Context, system string, msgs []any, tools []Tool, stop bool) (said, error) {
 	if err := b.c.usage.take(time.Now()); err != nil {
-		return "", nil, nil, err
+		return said{}, err
 	}
 	ask := map[string]any{"model": b.c.model, "system": system, "messages": msgs, "max_tokens": 6000, "output_config": map[string]any{"effort": "low"}}
 	var list []map[string]any
@@ -224,7 +260,7 @@ func (b *Bare) sendClaude(ctx context.Context, system string, msgs []any, tools 
 		raw, err = b.c.call(ctx, http.MethodPost, "/messages", ask)
 	}
 	if err != nil {
-		return "", nil, nil, err
+		return said{}, err
 	}
 	var out struct {
 		Stop    string          `json:"stop_reason"`
@@ -235,10 +271,10 @@ func (b *Bare) sendClaude(ctx context.Context, system string, msgs []any, tools 
 		Input                json.RawMessage
 	}
 	if json.Unmarshal(raw, &out) != nil || json.Unmarshal(out.Content, &blocks) != nil {
-		return "", nil, nil, errors.New("Claude sent an answer in the wrong format")
+		return said{}, errors.New("Claude sent an answer in the wrong format")
 	}
 	if out.Stop == "refusal" {
-		return "", nil, nil, errors.New("Claude declined to answer")
+		return said{}, errors.New("Claude declined to answer")
 	}
 	text, calls := "", []toolCall{}
 	for _, x := range blocks {
@@ -251,7 +287,7 @@ func (b *Bare) sendClaude(ctx context.Context, system string, msgs []any, tools 
 			calls = append(calls, c)
 		}
 	}
-	return text, calls, map[string]any{"role": "assistant", "content": out.Content}, nil
+	return said{text, calls, map[string]any{"role": "assistant", "content": out.Content}, out.Stop == "max_tokens"}, nil
 }
 
 // post sends one request to a model of the farmer's own.

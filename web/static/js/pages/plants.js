@@ -121,6 +121,9 @@ export function plantModal(existing, book, preset = {}) {
       field("light", "Light where it stands", { options: [["", "Not sure"], ...LIGHTS], value: p.light || "" }),
       field("pot_cm", "Pot width (cm)", { picks: "pot_cm", type: "number", min: 0, max: 300, step: "1", value: p.pot_cm || "", hint: "Small pots dry out faster" })),
     h("div", { class: "two" },
+      field("soil", "Potting mix (optional)", { value: p.soil || "", placeholder: "e.g. Peat-free compost with perlite" }),
+      field("draughty", "Cold draughts", { options: [["", "No"], ["yes", "Yes, it stands in a draught"]], value: p.draughty ? "yes" : "" })),
+    h("div", { class: "two" },
       field("purpose", "What is it for?", { options: PURPOSES, value: p.purpose || "home" }),
       field("feed", "Fertilizer you prefer", { options: [["inorganic", "🧪 Shop-bought (inorganic)"], ["organic", "🍃 Organic"]], value: p.feed || (enabledSpecies().length ? "organic" : "inorganic") })),
     h("div", { class: "two" },
@@ -137,7 +140,7 @@ export function plantModal(existing, book, preset = {}) {
     e.preventDefault();
     const { plant, ...d } = formData(form), known = book.plants.find((g) => g.name.toLowerCase() === plant.trim().toLowerCase());
     Object.assign(d, { plant_id: known?.id || "", custom_name: known ? "" : plant.trim() });
-    const body = { ...d, pot_cm: Number(d.pot_cm) || 0, acquired_on: d.acquired_on || null, planted_on: d.planted_on || null, care: d.plant_id ? null : care };
+    const body = { ...d, pot_cm: Number(d.pot_cm) || 0, draughty: d.draughty === "yes", acquired_on: d.acquired_on || null, planted_on: d.planted_on || null, care: d.plant_id ? null : care };
     if (!existing) delete body.status;
     try {
       const saved = await busy(form.querySelector("button[type=submit]"), () =>
@@ -185,6 +188,8 @@ export async function houseplantProfile(el, id) {
       h("h3", null, "💧 Watering"), h("p", { class: "small" }, s.water_note),
       h("h3", null, "🧪 Feeding"), h("p", { class: "small" }, s.feed_note),
       h("h3", null, "🌤️ Light"), h("p", { class: "small" }, s.light_note),
+      p.soil ? [h("h3", null, "🪴 Potting mix"), h("p", { class: "small" }, p.soil)] : null,
+      p.draughty ? h("p", { class: "small warn-text" }, "❄️ It stands in a cold draught: move it, or keep it away from the door or window in winter.") : null,
       s.tips?.length ? [h("h3", null, "💡 Tips"), h("ul", { class: "small tips" }, s.tips.map((t) => h("li", null, t)))] : null) : null,
       alive ? helpCard("houseplant", p.id, subject.label) : null, alive && isManager() ? sellCard("houseplant", p.id) : null],
     ["work", "Work log", plantWork(data.logs, data.paid_labour || [], alive ? (k) => logModal(p, k) : null)],
@@ -481,7 +486,7 @@ function identifyTab(el, book, enabled) {
   };
 
   el.append(h("div", { class: "card" }, h("h2", null, "📷 Identify a plant from a photo"),
-    h("p", { class: "muted small" }, "Take a clear photo of the whole plant in good light, or a close-up of a leaf. The photo is shrunk and its location data removed on this device, sent to the agent your server runs, and not stored."),
+    h("p", { class: "muted small" }, "Take a clear photo of the whole plant in good light, or a close-up of a leaf. It is made smaller and loses its location, then goes to Pl@ntNet or the AI you set up. It isn't stored here."),
     h("div", { class: "id-drop", onclick: () => fileIn.click() }, preview, h("div", { class: "id-hint" }, "📸 Tap to take or choose a photo"), fileIn),
     h("div", { class: "form", style: { marginTop: "10px" } }, note, h("div", { class: "row" }, goBtn)),
     h("hr"),

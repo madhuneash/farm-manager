@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/madhuneash/farm-manager/internal/markets"
@@ -37,7 +38,7 @@ type MarketCheck struct {
 // MarketCheckPrompt asks where a product may be sold. The reference agent uses it too.
 const MarketCheckPrompt = `You help a small farmer find out which online markets let them sell one product.
 
-You get the product's name (it may be a local name, for example Tamil or Hindi in English letters), the kind of goods the farmer filed it under, and the country. First work out what the product really is. Then look up, on each market's own rules and help pages where you can, whether an ordinary small seller in that country may list it on: amazon, indiamart, facebook (Facebook Marketplace) and instagram (an ordinary post by a business).
+You get the product's name (it may be a local name, for example Tamil or Hindi in English letters), the kind of goods the farmer filed it under, and the country. First work out what the product really is. Then look up, on each market's own rules and help pages where you can, whether an ordinary small seller in that country may list it on the markets named with the product: amazon is that country's own Amazon, facebook is Facebook Marketplace, and instagram is an ordinary post by a business.
 
 Answer with ONLY one JSON object, no other text:
 {"found": true, "kind": "packed_food", "what": "dried coconut kernel, pressed for oil",
@@ -57,7 +58,7 @@ func (c *Client) MarketCheck(ctx context.Context, req MarketCheckRequest) (Marke
 		}
 		return cleanMarketCheck(out), nil
 	}
-	text, model, err := c.chat.complete(ctx, localTools+"\n\n"+MarketCheckPrompt, fmt.Sprintf("The product: %s. Filed under: %s. Country: %s. Today: %s.", strings.TrimSpace(req.Name), req.Category, req.Country, req.Today), "")
+	text, model, err := c.chat.complete(ctx, localTools+"\n\n"+MarketCheckPrompt, fmt.Sprintf("The product: %s. Filed under: %s. Country: %s. Today: %s. Markets: %s.", strings.TrimSpace(req.Name), req.Category, req.Country, req.Today, strings.Join(marketsIn(req.Country), ", ")), "")
 	if err != nil {
 		return out, err
 	}
@@ -71,9 +72,19 @@ func (c *Client) MarketCheck(ctx context.Context, req MarketCheckRequest) (Marke
 		}
 	}
 	out = cleanMarketCheck(out)
+	here := marketsIn(req.Country)
+	out.Markets = slices.DeleteFunc(out.Markets, func(v markets.Verdict) bool { return !slices.Contains(here, v.Market) })
 	out.Sources = c.chat.verify(ctx, out.Sources, append(keyWords(req.Name), "amazon", "indiamart", "facebook", "instagram"))
 	out.Model = clip(c.chat.label()+model, 60)
 	return out, nil
+}
+
+func marketsIn(country string) []string {
+	var out []string
+	for _, m := range markets.For(country) {
+		out = append(out, m.ID)
+	}
+	return out
 }
 
 func cleanMarketCheck(out MarketCheck) MarketCheck {

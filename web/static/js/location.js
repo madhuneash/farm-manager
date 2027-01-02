@@ -115,7 +115,7 @@ export function locationFields(country, v = {}) {
       const found = await api.get(`/api/geocode/suggest?q=${encodeURIComponent(q)}&country=${encodeURIComponent(country() || "")}&session=${encodeURIComponent(session)}${near}`);
       if (n !== asked) return; // a newer search is on its way
       render(found.map((sg) => ({ icon: sg.kind === "pin" ? "📮" : "📍", main: sg.main, sub: sg.secondary, km: sg.km || 0, go: () => pick(sg) })),
-        found.length && found[0].kind === "pin" ? "Villages under this PIN code" : "", "");
+        found.length && found[0].kind === "pin" ? "Villages under this PIN code" : "", "No place found yet. Press Enter to search more widely, or try a nearby town.");
     } catch (ex) { if (n === asked) render([], "", ex.message); } finally { if (n === asked) busy(false); }
   };
 

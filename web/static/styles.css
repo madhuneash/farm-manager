@@ -362,6 +362,7 @@ select:not([multiple]) { appearance: none; padding-right: 34px; background: url(
 .form .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .hint { font-size: .8rem; color: var(--text-faint); font-weight: 400; margin-top: 3px; }
 .error-text { color: var(--alert); font-weight: 600; font-size: .9rem; }
+.error-text::first-letter { text-transform: uppercase; } /* the engine's messages start small */
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 16px; border-radius: 12px;
@@ -1008,5 +1009,5 @@ html.swiping .main * { backdrop-filter: none !important; -webkit-backdrop-filter
 @media (max-width: 600px) { .form .tabs:not(.slide, .list-tabs) { flex-wrap: nowrap; } .form .tabs:not(.slide, .list-tabs) button { flex: 1 1 auto; padding: 9px 4px; font-size: .8rem; gap: 4px; } }
 
 /* The language choice, in the top bar and on the sign-in page */
-select.language { width: auto; min-width: 0; padding: 6px 10px; margin: 6px 0; }
+select.language { width: auto; min-width: 0; padding: 6px 30px 6px 10px; background-position: right 10px center; margin: 6px 0; }
 .auth-card > select.language { display: block; margin: 12px auto 0; }

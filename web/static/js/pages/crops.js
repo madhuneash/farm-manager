@@ -209,7 +209,7 @@ export function plotModal(plot, land, opts = {}) {
   const status = field("status", "Status", { options: [["planned", "📝 Planned"], ["growing", "🌱 Growing"], ["harvested", "🧺 Harvested"], ["fallow", "🟫 Resting / fallow"]], value: opts.newSeason ? "growing" : p.status });
   const form = h("form", { class: "form" },
     h("div", { class: "two" }, field("name", "Plot name", { picks: "plot_name", value: p.name && p.name !== p.code ? p.name : "", placeholder: editing ? p.code : "e.g. North field, Kitchen garden" }),
-      field("variety", "Variety (optional)", { picks: "variety", value: opts.newSeason ? "" : p.variety, placeholder: "e.g. PKM-1, Arka Rakshak" })),
+      field("variety", "Variety (optional)", { picks: "variety", value: opts.newSeason ? "" : p.variety, placeholder: state.farm.country === "IN" ? "e.g. PKM-1, Arka Rakshak" : "" })),
     h("div", { class: "two" },
       field("area", `Area (${UNIT_LABEL[unit]})`, { picks: "area", type: "number", step: "any", min: 0, required: true, value: editing ? +(p.area_m2 / unitM2(unit)).toFixed(4) : "",
         hint: land.total_area_m2 ? (editing ? `This plot can be up to ${fmtArea(Math.max(0, freeM2), unit)}` : `${fmtArea(Math.max(0, freeM2), unit)} of your land is free`) : "Set your total land in Land settings to keep plots within it" }),

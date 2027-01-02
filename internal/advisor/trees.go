@@ -141,3 +141,11 @@ func coconutDoses(in Input, f Fertilizer) Fertilizer {
 }
 
 func atoi(v string) (n int) { fmt.Sscan(v, &n); return n }
+
+// grassStage is for pasture and hay meadows: they stay for years and are never "ready to harvest".
+func grassStage(in Input) Stage {
+	if in.Grass == "hay" {
+		return Stage{Index: 2, Name: "Hay meadow", Kc: 0.9, Tip: "Keep animals off while it grows up for hay. Cut in a dry spell as the grass comes into flower, and log each cut as a harvest."}
+	}
+	return Stage{Index: 2, Name: "Grazed pasture", Kc: 0.85, Tip: "Move the animals on before the grass is eaten short, and let it grow back before they return. Look for poisonous weeds such as ragwort."}
+}

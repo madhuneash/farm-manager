@@ -1124,7 +1124,7 @@ func (s *Server) housePlants(ctx context.Context, f account.Farm, out map[string
 	}
 	rows := []any{}
 	for _, h := range plants {
-		row := map[string]any{"code": h.Code, "name": h.Name, "nickname": h.Nickname, "room": h.Room, "light": h.Light, "pot_cm": h.PotCm,
+		row := map[string]any{"code": h.Code, "name": h.Name, "nickname": h.Nickname, "room": h.Room, "light": h.Light, "pot_cm": h.PotCm, "potting_mix": h.Soil, "cold_draught": h.Draughty,
 			"purpose": h.Purpose, "status": h.Status}
 		if sc := h.Schedule; sc != nil {
 			row["season"], row["water_every_days"], row["next_water"], row["water_status"] = sc.Season, sc.WaterEvery, sc.NextWater, sc.WaterStatus

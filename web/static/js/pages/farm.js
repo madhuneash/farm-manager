@@ -246,7 +246,7 @@ async function pairModal(info) {
   const addrs = code.addresses.length ? code.addresses : ["(no network address found: connect to Wi-Fi)"];
   const ts = code.addresses.filter(isTailscale);
   modal({ title: "Pair a phone", icon: "📱", body: h("div", null,
-    h("p", null, "In the Farm Manager phone app, choose ", h("b", null, "Pair with my laptop"), " (or tap 💻) and type one of these addresses:"),
+    h("p", null, "In the Farm Manager phone app, choose ", h("b", null, "My farm is on a computer"), " (or later: Settings, then Sync) and type one of these addresses:"),
     h("div", { class: "chips" }, addrs.map((a) => h("span", { class: "chip on" }, a + ":" + code.port, isTailscale(a) ? " · Tailscale" : " · this Wi-Fi"))),
     ts.length ? h("p", { class: "muted small" }, "Use the Tailscale address (" + ts[0] + "): with Tailscale on in the phone, it syncs at home and away. The Wi-Fi address only works on this Wi-Fi.")
       : h("p", { class: "muted small" }, "Tailscale isn’t running on this computer, so the phone can sync only on this Wi-Fi. With Tailscale on both, it syncs anywhere."),

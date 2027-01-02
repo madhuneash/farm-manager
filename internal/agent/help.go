@@ -133,7 +133,7 @@ Remedies: give both "organic" (home, herbal, biological, cultural and mechanical
 - Never recommend anything banned or not approved for this use in the farm's country, or human medicines for food animals. Never suggest a medicine known to be dangerous for this species; put it in "avoid".
 - "safety" covers gloves, mask, bees, fish ponds, children, pregnant animals and mixing.
 
-"urgency": "now" when an animal could die or a disease could spread within a day, or when the law requires reporting (for example foot-and-mouth disease, anthrax, bird flu, African swine fever, rabies): then "do_now" starts with calling a vet or the authorities and keeping the animal apart, and no home remedy may delay that. "soon" within two or three days, "watch" when it can be watched, "none" when nothing is wrong. If people can catch it, say so in "do_now".
+"urgency": "now" when an animal could die or a disease could spread within a day, or when the law requires reporting (for example foot-and-mouth disease, anthrax, bird flu, African swine fever, rabies): then "do_now" starts with calling a vet or the authorities and keeping the animal apart, and no home remedy may delay that. When a likely cause must be reported, leave "organic" and "inorganic" empty and name no medicine or dose anywhere, not even for another cause: the vet or the authorities check first. Give only the phone number under "Report to", or one from an official page for the farm's own nation or state. "soon" within two or three days, "watch" when it can be watched, "none" when nothing is wrong. If people can catch it, say so in "do_now".
 
 Write everything in the language asked for, in short plain sentences a farmer understands, except "english", which is the cause's usual English name. Do not use arrows or symbols in sentences.
 
@@ -152,7 +152,9 @@ func (c *Client) Help(ctx context.Context, req HelpRequest) (HelpResult, error) 
 		if err := c.post(ctx, "/v1/help", req, &out); err != nil {
 			return out, err
 		}
-		return cleanHelp(out), nil
+		out = cleanHelp(out)
+		reportFirst(&out, req)
+		return out, nil
 	}
 	var images []string
 	for _, i := range req.Images {
@@ -167,7 +169,11 @@ func (c *Client) Help(ctx context.Context, req HelpRequest) (HelpResult, error) 
 		return out, err
 	}
 	look := c.chat.look(ctx, req, images).weigh(req)
-	text, model, err := c.chat.complete(ctx, localHelpPrompt, "Answer in "+req.Language+". The question and the farm's records:\n"+string(body)+look.prompt(), images...)
+	report := reportTo(req.Country, req.Region)
+	if report != "" {
+		report = "\nReport to: " + report
+	}
+	text, model, err := c.chat.complete(ctx, localHelpPrompt, "Answer in "+req.Language+". The question and the farm's records:\n"+string(body)+look.prompt()+report, images...)
 	if err != nil {
 		if len(images) > 0 && c.chat.cloud == nil {
 			return out, fmt.Errorf("%w (the local model may not read pictures: describe what you see instead)", err)
@@ -181,6 +187,12 @@ func (c *Client) Help(ctx context.Context, req HelpRequest) (HelpResult, error) 
 			return out, err
 		}
 	}
+	if strings.EqualFold(out.Urgency, "now") && len(out.Causes)+len(out.DoNow) == 0 { // urgent, and no word on what to do: ask once more
+		var again HelpResult
+		if more, _, err := c.chat.complete(ctx, localHelpPrompt, "Answer in "+req.Language+". The question and the farm's records:\n"+string(body)+look.prompt()+report, images...); err == nil && jsonObject(more, &again) == nil && len(again.Causes)+len(again.DoNow) > 0 {
+			out = again
+		}
+	}
 	var words []string
 	for _, x := range out.Causes {
 		words = append(words, keyWords(x.English)...)
@@ -188,6 +200,7 @@ func (c *Client) Help(ctx context.Context, req HelpRequest) (HelpResult, error) 
 	out.Sources = c.chat.verify(ctx, out.Sources, words)
 	out = cleanHelp(out)
 	look.addTo(&out, req.Language)
+	reportFirst(&out, req)
 	// Many local models can't read pictures. One that doesn't say it saw them is taken not to have.
 	out.PhotoUnread = len(images) > 0 && (look == nil || look.Seen == "") && (out.PhotoSeen != nil && !*out.PhotoSeen || out.PhotoSeen == nil && c.chat.cloud == nil)
 	out.PhotoSeen = nil

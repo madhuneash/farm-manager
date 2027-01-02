@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/madhuneash/farm-manager/internal/catalog"
@@ -45,6 +46,7 @@ Answer with ONLY one JSON object, no other text:
 "main" is true only for what the farmer harvests and weighs, straight from the plant. "made" is true when it is dried, pressed, ground or otherwise worked on after the harvest. "needs" names the machine that takes, e.g. "a coir fibre machine", or is "".
 "units": the 1 to 4 units shoppers usually buy it in, the most usual first: "each", "bunch", "dozen", "stem", "bundle", "1 litre", or a weight such as "250 g" or "1 kg". "grams" is about what one such unit weighs, or 0 when you don't know.
 '"harvest" is how farmers in that country count this plant's harvest in the field, 1 to 5 units, the most usual first, each a plural word: coconuts are counted in "nuts", bananas in "bunches", timber trees in "tonnes" and "cubic feet", bamboo in "poles", cut flowers in "stems", grain in "quintals" and "bags", most vegetables in "kg". "grams" is about what one weighs as harvested, or 0 when it varies too much or you found no figure. Never guess.
+Leave out what needs a special licence to make or sell, such as toddy and any other alcohol, or is banned there.
 If it isn't a plant that people grow, return {"found": false}.`
 
 // Produce asks what can be sold from a plant.
@@ -73,8 +75,19 @@ func (c *Client) Produce(ctx context.Context, req ProduceRequest) (ProduceResult
 	return out, nil
 }
 
+var drinks = []string{"toddy", "arrack", "cider", "perry", "wine", "mead", "beer", "ale", "gin", "rum", "brandy", "vodka", "whisky", "whiskey", "liqueur", "feni", "spirit", "spirits"}
+
+// alcohol says whether a product is an alcoholic drink, which needs a licence nearly everywhere. Cider vinegar, apples
+// for cider and wine grapes are not.
+func alcohol(name string) bool {
+	name, _, _ = strings.Cut(strings.ToLower(name), "(")
+	name, _, _ = strings.Cut(name, ",")
+	words := strings.Fields(name)
+	return len(words) > 0 && !slices.Contains(words, "for") && slices.Contains(drinks, words[len(words)-1])
+}
+
 func cleanProduce(out ProduceResult) ProduceResult {
-	out.Items = catalog.CleanProduce(out.Items)
+	out.Items = slices.DeleteFunc(catalog.CleanProduce(out.Items), func(p catalog.Produce) bool { return alcohol(p.Name) })
 	out.Harvest = catalog.CleanHarvest(out.Harvest)
 	out.Sources = Clean(Result{Sources: out.Sources}).Sources
 	out.Model = clip(out.Model, 60)

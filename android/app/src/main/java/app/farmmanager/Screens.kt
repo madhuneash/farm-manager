@@ -449,7 +449,7 @@ fun money(minor: Long, code: String): String {
         maximumFractionDigits = digits
         minimumFractionDigits = if (minor % Math.pow(10.0, digits.toDouble()).toLong() == 0L) 0 else digits
     }
-    return f.format(minor / Math.pow(10.0, digits.toDouble()))
+    return f.format(minor / Math.pow(10.0, digits.toDouble())).replace('-', '−') // one minus sign everywhere
 }
 
 fun <T> JSONArray?.list(pick: JSONArray.(Int) -> T): List<T> = if (this == null) emptyList() else (0 until length()).map { pick(it) }

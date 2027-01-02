@@ -28,14 +28,14 @@ const spans = (path, on) => h("nav", { class: "tabs list-tabs", "aria-label": "H
   return h("a", { class: n === on ? "on" : "", "aria-current": n === on ? "true" : null, href: `#/${path}?${q}` }, name);
 }));
 
-const SIGNAL = { eggs: "🥚 Eggs", milk: "🥛 Milk", feed: "🌾 Feed" };
+const SIGNAL = { eggs: "🥚 Eggs", milk: "🥛 Milk", feed: "🌾 Feed", weight: "⚖️ Weight" };
 
 export async function warningsPage(el) {
   const d = await api.get(farmPath("/warnings"));
   const list = only(d.warnings || []), learning = (d.watched || []).filter((w) => w.days_needed > 0);
-  el.append(head("🚨 Early warnings" + forKind(), "Eggs, milk or feed below the usual, often before an animal looks sick"));
+  el.append(head("🚨 Early warnings" + forKind(), "Eggs, milk, feed or weight below the usual, often before an animal looks sick"));
   el.append(list.length ? h("div", { class: "grid cols-2 loose" }, list.map((w) => h("div", { class: "card" }, cardHead(w),
-    w.signals.map((g) => h("div", null, line(SIGNAL[g.what], `−${g.pct}%`, w.level === "alert" ? "bad-text" : "warn-text"), h("div", { class: "faint small" }, `Now ${fmt(g.recent)} a day, usually ${fmt(g.usual)}`))),
+    w.signals.map((g) => h("div", null, line(SIGNAL[g.what], `−${g.pct}%`, w.level === "alert" ? "bad-text" : "warn-text"), h("div", { class: "faint small" }, g.what === "weight" ? `Now ${fmt(g.recent)} kg, was ${fmt(g.usual)} kg` : `Now ${fmt(g.recent)} a day, usually ${fmt(g.usual)}`))),
     h("h4", null, "Check now"), steps(w.checks))))
     : h("div", { class: "card" }, empty(d.watched?.length ? "✅" : "🚨", d.watched?.length ? "Nothing has dropped. Everything is close to its usual amount." : "Log eggs, milk or feed each day. After about two weeks the app knows what is normal and warns you when something drops.")));
   if (learning.length) el.append(h("div", { class: "card", style: { marginTop: "16px" } }, h("h2", null, "Still learning what is normal"), learning.map((w) => line(`${w.label} · ${(SIGNAL[w.what] || "").slice(3)}`, `${w.days_needed} more days`))));

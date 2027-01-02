@@ -38,6 +38,7 @@ class Shop(val o: JSONObject) {
     val name = o.str("name")
     val currency = o.str("currency")
     val inIndia = o.str("country") == "IN"
+    val inBritain = o.str("country") in setOf("GB", "IE")
     val holdMinutes = o.optInt("hold_minutes", 20)
     val categories = o.objects("categories")
     fun category(id: String) = categories.firstOrNull { it.str("id") == id }?.str("name").orEmpty()

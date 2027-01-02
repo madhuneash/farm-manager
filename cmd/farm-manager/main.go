@@ -152,6 +152,9 @@ func main() {
 			os.Exit(1)
 		}
 		advisorAgent, err = agent.NewChat(*modelURL, readSecret("FARM_LOCAL_MODEL_KEY"), os.Getenv("FARM_LOCAL_MODEL"), envDuration("FARM_LOCAL_MODEL_TIMEOUT", 45*time.Minute))
+		if err == nil {
+			err = advisorAgent.Search(os.Getenv("FARM_SEARCH_URL"))
+		}
 	} else {
 		advisorAgent, err = agent.New(*agentURL, os.Getenv("FARM_AGENT_TOKEN"))
 	}

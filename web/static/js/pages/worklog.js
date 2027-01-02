@@ -9,7 +9,7 @@ import { feedUsedModal, qtyText } from "./stock.js";
 
 const ANIMAL = [["feed", "Feed"], ["vaccination", "Vaccination"], ["illness", "Disease"], ["labour", "Labour"], ["milk", "Milk"], ["eggs", "Eggs"], ["medicine", "Medicine"], ["weight", "Weight"],
   ["vet_visit", "Vet visits"], ["cleaning", "Cleaning"], ["breeding", "Breeding"], ["changes", "Changes"], ["note", "Notes"]];
-const PLANT = [["water", "Watering"], ["feed", "Fertilizer"], ["labour", "Labour"], ["harvest", "Harvest"], ["repot", "Repotting"], ["prune", "Pruning"], ["pest", "Pest spraying"], ["note", "Notes"]];
+const PLANT = [["water", "Watering"], ["feed", "Fertilizer"], ["labour", "Labour"], ["harvest", "Harvest"], ["mist", "Misting"], ["repot", "Repotting"], ["prune", "Pruning"], ["pest", "Pest spraying"], ["note", "Notes"]];
 const BREEDING = ["heat", "service", "preg_check", "birth", "abortion", "dry_off", "candling", "hatch", "promote"];
 const PLAIN = ["all", "note", "changes", "breeding", "weight"]; // nothing to add up
 
@@ -48,7 +48,7 @@ export function animalWork(type, r, d, here, done) {
     if (!here) return null;
     const of = kind === "weight" ? (fish ? "sample" : "weigh") : ADD[kind];
     if (kind === "feed") return h("button", { class: "btn", onclick: () => feedUsedModal(type, r) }, "＋ Feed used");
-    return of ? h("button", { class: "btn", onclick: () => eventModal(type, r, of, done) }, `＋ ${eventName(of)}`) : null;
+    return of ? h("button", { class: "btn", onclick: () => eventModal(type, r, of, done) }, `＋ ${eventName(of, type)}`) : null;
   };
   const fed = (e) => {
     const said = e.data.kg ? `${qtyText(e.data.kg)} kg` : `${qtyText(e.data.qty)} ${e.data.unit}`, whose = e.shared ? `For all: ${sp.name}` : "";
@@ -56,7 +56,7 @@ export function animalWork(type, r, d, here, done) {
       () => entryView({ title: "Feed used", notes: e.notes, by: e.created_by_name, lines: [["Day", fmtDate(e.date)], ["Feed", e.data.product], ["How much", said], ["For", whose]] }));
   };
   const entry = (e) => e.amount_minor ? paidRow(e) : e.type === "feed" ? fed(e)
-    : correctable(row(eventIcon(e.type), eventName(e.type), e.date, eventSummary(e), e.created_by_name, e.voided_at), "event", e, `${eventName(e.type)} · ${fmtDate(e.date)}`);
+    : correctable(row(eventIcon(e.type, e.data?.product), eventName(e.type, e.data?.product), e.date, eventSummary(e), e.created_by_name, e.voided_at), "event", e, `${eventName(e.type, e.data?.product)} · ${fmtDate(e.date)}`);
   return h("div", { class: "card" }, h("h2", null, "📝 Work log"),
     listTabs("animal work", animalParts(d.events, d.feed_given || [], d.paid_labour || [], fish), (rows, kind) => [
       h("div", { class: "row", style: { margin: "10px 0" } }, add(kind)),
@@ -65,8 +65,8 @@ export function animalWork(type, r, d, here, done) {
       list(rows, entry, kind !== "feed")]));
 }
 
-export const PLANT_ICON = { water: "💧", feed: "🧪", labour: "👷", harvest: "🧺", repot: "🪴", prune: "✂️", pest: "🐛", note: "📝" };
-export const PLANT_NAME = { water: "Watering", feed: "Fertilizer", labour: "Labour", harvest: "Harvest", repot: "Repotting", prune: "Pruning", pest: "Pest spraying", note: "Note" };
+export const PLANT_ICON = { water: "💧", mist: "💦", feed: "🧪", labour: "👷", harvest: "🧺", repot: "🪴", prune: "✂️", pest: "🐛", note: "📝" };
+export const PLANT_NAME = { water: "Watering", mist: "Misting", feed: "Fertilizer", labour: "Labour", harvest: "Harvest", repot: "Repotting", prune: "Pruning", pest: "Pest spraying", note: "Note" };
 
 // plantWork is the Work log of a house plant; log opens its form.
 export function plantWork(logs, paid, log) {

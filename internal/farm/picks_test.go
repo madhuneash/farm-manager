@@ -32,7 +32,7 @@ func TestPicksOfferEarlierAnswersFirst(t *testing.T) {
 	if other, _ := s.Picks(ctx, "another-farm", true); sl.Contains(other["breed:cow"], "Hill cross") {
 		t.Error("another farm sees this farm's answers")
 	}
-	if sl.Contains(catalog.Picks()["breed:cow"], "Hill cross") {
+	if sl.Contains(catalog.Picks("")["breed:cow"], "Hill cross") {
 		t.Error("the shared list was changed")
 	}
 }
@@ -52,7 +52,7 @@ func TestPicksHideBuyersFromWorkers(t *testing.T) {
 }
 
 func TestUsualAnswersAreTidy(t *testing.T) {
-	for k, list := range catalog.Picks() {
+	for k, list := range catalog.Picks("") {
 		seen := map[string]bool{}
 		for _, v := range list {
 			if v == "" || v != strings.TrimSpace(v) || seen[strings.ToLower(v)] {

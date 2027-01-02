@@ -1,10 +1,14 @@
 package markets
 
-import "testing"
+import (
+	"fmt"
+	"strings"
+	"testing"
+)
 
 func answers(p Product) map[string]string {
 	out := map[string]string{}
-	for _, v := range Judge(KindOf(p), p.Days) {
+	for _, v := range Judge(KindOf(p), p.Days, "IN") {
 		out[v.Market] = v.Answer
 	}
 	return out
@@ -40,7 +44,7 @@ func TestBansHold(t *testing.T) {
 }
 
 func TestTheAgentCanOnlyAddCaution(t *testing.T) {
-	fixed := Judge("farm_animal", 0)
+	fixed := Judge("farm_animal", 0, "IN")
 	agent := []Verdict{{Market: "amazon", Answer: Yes}, {Market: "facebook", Answer: Yes}, {Market: "indiamart", Answer: No, Why: "banned"}, {Market: "instagram", Answer: Yes}}
 	got := Stricter(fixed, agent)
 	if got[0].Answer != No || got[2].Answer != No || got[1].Answer != No || !got[1].Agent || got[1].Why != "banned" || got[3].Answer != Check {
@@ -68,5 +72,34 @@ func TestHonestKeepsOnlyWhatTheFarmerSaid(t *testing.T) {
 	}
 	if title, _ := Honest("Organic coconut oil", "", "organic coconut oil"); title == "" {
 		t.Error("the farmer said organic")
+	}
+}
+
+// Outside India nothing sends the farmer to an Indian site or asks for an Indian number.
+func TestOtherCountriesGetTheirOwnMarkets(t *testing.T) {
+	for country, want := range map[string]int{"IN": 4, "": 4, "GB": 3, "US": 3, "KE": 2} {
+		if n := len(For(country)); n != want {
+			t.Errorf("%q has %d markets, want %d", country, n, want)
+		}
+	}
+	for _, country := range []string{"GB", "US", "AU", "KE"} {
+		said := fmt.Sprint(For(country))
+		for _, kind := range Kinds {
+			said += fmt.Sprint(Judge(kind, 30, country))
+		}
+		for _, bad := range []string{"amazon.in", "IndiaMART", "indiamart", "GST", "FSSAI", "PAN", "India"} {
+			if strings.Contains(said, bad) {
+				t.Errorf("%s: a farm there is told about %q", country, bad)
+			}
+		}
+	}
+	if m := For("GB")[0]; !strings.Contains(m.Open, "sellercentral.amazon.co.uk") || m.Link != nil {
+		t.Errorf("the UK's Amazon is %+v", m)
+	}
+	if len(All[0].Link) == 0 || len(All[2].Steps) != 3 {
+		t.Error("India's own steps were changed")
+	}
+	if v := Judge("plant", 0, "GB")[0]; v.Answer != Check || !strings.Contains(v.Why, "plant passport") {
+		t.Errorf("UK plants: %+v", v)
 	}
 }

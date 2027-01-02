@@ -169,7 +169,7 @@ fun StoreDetail(m: AppModel) {
             }
         }
     }
-    log?.let { type -> StoreLogDialog(m, x, type) { log = null } }
+    log?.let { type -> StoreLogDialog(m, x, type, close = closing(m) { log = null }) }
 }
 
 /** Log watering, turning, adding, harvesting, using, selling or losing material. */

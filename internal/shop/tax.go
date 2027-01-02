@@ -109,7 +109,7 @@ func (t *taxes) sums(goods int64, money func(int64) string) [][2]string {
 
 // creditPaper turns an order's invoice into one of its credit notes.
 func (s *Service) creditPaper(v invoice, sh Shop, o *Order, number string, t *taxes) (invoice, error) {
-	money := func(n int64) string { return farm.FormatMoney(n, o.Currency) }
+	money := func(n int64) string { return paperMoney(n, o.Currency) }
 	for _, c := range o.Credits {
 		if c.Number != number {
 			continue
@@ -119,7 +119,7 @@ func (s *Service) creditPaper(v invoice, sh Shop, o *Order, number string, t *ta
 			x := invoiceLine{Title: l.Title, Qty: l.Qty, Total: money(l.Amount)}
 			for _, i := range o.Items {
 				if i.ID == l.ItemID {
-					x.Unit, x.HSN, x.Tax = i.sizedWeight(" · "), i.HSN, t.add(l.Amount, i.TaxBP, money)
+					x.Unit, x.HSN, x.Tax = i.sizedWeight(" · "), codeFor(sh, i.HSN), t.add(l.Amount, i.TaxBP, money)
 					if x.Price = money(i.Price); i.Rate > 0 {
 						x.Price = money(i.Rate) + "/kg"
 					}

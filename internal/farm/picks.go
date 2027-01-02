@@ -95,7 +95,8 @@ func (s *Store) Picks(ctx context.Context, farmID string, manager bool) (map[str
 			return nil, err
 		}
 	}
-	out := catalog.Picks()
+	country, _, _, _ := s.FarmPlace(ctx, farmID) // not known: the plain lists
+	out := catalog.Picks(country)
 	for key, list := range own {
 		sl.SortStableFunc(list, func(a, b *used) int {
 			if a.n != b.n {

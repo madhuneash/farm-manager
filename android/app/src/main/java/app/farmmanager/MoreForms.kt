@@ -121,7 +121,7 @@ internal fun EventForm(m: AppModel, q: Quick, data: QuickData, animals: List<JSO
     val currency = m.farm?.currency ?: "INR"
     val entry = eventData(asks, said, currency)
     val sp = kind?.s("id") ?: c.species
-    if (addPlace) return PlaceDialog(m, if (isFish(sp)) "pond" else "shed", sp) { addPlace = false }
+    if (addPlace) return PlaceDialog(m, if (isFish(sp)) "pond" else "shed", sp, closing(m) { addPlace = false })
     FormSheet(
         onDismissRequest = close,
         title = { Text("${q.icon} " + t(q.label)) },
@@ -272,7 +272,7 @@ internal fun WaterTestForm(m: AppModel, places: List<JSONObject>, own: String? =
         last = pond?.let { p -> m.ask { a, f -> JSONObject().put("list", a.getArray("$f/water?location=$p")) }.optJSONArray("list")?.optJSONObject(0) }
     }
     val numbers = said.filterValues { it.isNotBlank() }.mapValues { it.value.replace(',', '.').toDoubleOrNull() }
-    if (addPond) return PlaceDialog(m, "pond") { addPond = false }
+    if (addPond) return PlaceDialog(m, "pond", close = closing(m) { addPond = false })
     FormSheet(
         onDismissRequest = close,
         title = { Text("💧 " + t("Water test")) },

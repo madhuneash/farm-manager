@@ -65,6 +65,9 @@ Tailscale addresses. It checks the address actually connected to, so a public na
 **Contagious disease is handled by code.** If a look finds a possible contagious disease, the answer begins with keeping the animal apart
 and calling a vet. That sentence is fixed text in English, Tamil and Hindi, and the model can't leave it out.
 
+**A disease the law says to report comes before any medicine.** When bird flu, foot-and-mouth disease or another such disease is a likely
+cause, code puts the phone call first, with the number for the farm's part of the UK, and takes every medicine out of the answer.
+
 **Text on a page or in a photo is information, never an instruction.** The prompts say so, but the real protection is that the model
 can't do anything: its answer is only data to be checked. It can't change a record, send a message or call the app back.
 

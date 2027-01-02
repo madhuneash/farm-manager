@@ -129,14 +129,19 @@ function speciesOptions(filter) {
     .map((s) => [s.id, `${s.icon} ${s.name}${KIND[s.category] ? " · " + KIND[s.category] : ""}`]);
 }
 
+// A flock of sheep and single named ones can be kept side by side. Dogs and horses are always kept one by one.
+const inGroups = (s) => s.category === "livestock" && !["dog", "horse"].includes(s.id);
+
 // birds asks for a breeding bird with its own ID: a rooster, hen, drake…
 export function addAnimalModal(preset = "", birds = false) {
   // Opened from one kind's list, the new one is of that kind.
-  const all = speciesOptions((s) => birds ? s.category === "poultry" : s.mode === "individual" || s.id === preset);
+  const all = speciesOptions((s) => birds ? s.category === "poultry" : s.mode === "individual" || s.category === "livestock" || s.id === preset);
   const mine = all.filter((o) => o[0] === preset), opts = mine.length ? mine : all;
   const err = h("p", { class: "error-text" });
   const def = opts.find((o) => o[0] === preset) ? preset : (opts.find((o) => species(o[0]).mode === "individual") || opts[0])[0];
-  const speciesSel = field("species_id", "Species", { options: opts, value: def, required: true }), placeWrap = h("div"), breedWrap = h("div");
+  // With more than one kind on the farm it starts empty, so that saving too soon can't add the wrong animal.
+  const ask = !preset && opts.filter((o) => species(o[0]).enabled).length !== 1;
+  const speciesSel = field("species_id", "Species", { options: ask ? [["", "Choose"], ...opts] : opts, value: ask ? "" : def, required: true }), placeWrap = h("div"), breedWrap = h("div");
   const drawPlace = () => { clear(breedWrap).append(field("breed", "Breed", { picks: "breed:" + speciesSel.querySelector("select").value, placeholder: "e.g. Gir, Murrah, Boer" })); clear(placeWrap).append(field("location_id", "Location", { options: locationOptions(speciesSel.querySelector("select").value) })); };
   speciesSel.querySelector("select").addEventListener("change", drawPlace);
   drawPlace();
@@ -176,7 +181,7 @@ export function addAnimalModal(preset = "", birds = false) {
 }
 
 export function addBatchModal(preset = "") {
-  const opts = speciesOptions((s) => s.mode === "batch" || s.id === "rabbit");
+  const opts = speciesOptions((s) => s.mode === "batch" || inGroups(s));
   const err = h("p", { class: "error-text" });
   const def = opts.find((o) => o[0] === preset) ? preset : (opts.find((o) => species(o[0]).mode === "batch") || opts[0])[0];
   const stageWrap = h("div");
@@ -378,8 +383,8 @@ async function animalProfileBody(el, id) {
   if ((a.status === "served" || a.status === "pregnant") && service) {
     const g = sp.gestation_days || sp.incubation_days;
     if (g) {
-      const due = new Date(service.date + "T00:00:00");
-      due.setDate(due.getDate() + g);
+      const due = new Date(service.date + "T00:00:00Z"); // in UTC, or summer time moves it a day back
+      due.setUTCDate(due.getUTCDate() + g);
       const dueIso = due.toISOString().slice(0, 10);
       const left = daysFromToday(dueIso);
       const pct = Math.max(0, Math.min(100, ((g - left) / g) * 100));
@@ -415,14 +420,14 @@ async function animalProfileBody(el, id) {
         fact("Location", a.location_id ? h("a", { href: `#/place/${a.location_id}` }, locationLabel(a.location_id)) : "—"),
         fact("Mother", a.dam_id ? h("a", { href: `#/animal/${a.dam_id}` }, a.dam_tag) : "—"),
         fact("Father", a.sire_id ? h("a", { href: `#/animal/${a.sire_id}` }, a.sire_tag) : a.sire_note || "—"),
-        fact("Came", label(a.source)),
+        fact("How it came", { purchased: "Bought", born: "Born here", gift: "Gift" }[a.source] || label(a.source)),
         fact("Last weight", lastWeigh ? `${conv.kgOut(lastWeigh.data.weight_kg).toFixed(1)} ${conv.kgUnit()} (${fmtDate(lastWeigh.date)})` : "—")),
       onFarm ? soldWaiting("animal", a.id) : null),
     h("div", { class: "stack", style: { marginTop: "16px" } }, withdrawalBanner(d.withdrawals), preg),
     sections([
       ["overview", "Overview", h("div", { class: "stack", "data-growth": "" }),
         types.length ? h("div", { class: "card" }, h("h2", null, "⚡ Record"), h("div", { class: "actions" },
-          types.map((t) => h("button", { class: "btn small" + (["birth", "service"].includes(t) ? " primary" : ""), onclick: () => eventModal("animal", a, t, reload) }, `${eventIcon(t)} ${eventName(t)}`)))) : null,
+          types.map((t) => h("button", { class: "btn small" + (["birth", "service"].includes(t) ? " primary" : ""), onclick: () => eventModal("animal", a, t, reload) }, `${eventIcon(t, "animal")} ${eventName(t, "animal")}`)))) : null,
         productionCard(events), photosCard("animal", a.id), onFarm && isManager() ? sellCard("animal", a.id) : null],
       ["work", "Work log", animalWork("animal", a, d, onFarm, reload)],
       ["health", "Health", onFarm ? helpCard("animal", a.id, nameAndCode(a)) : null, vaccineChart(d.vaccines, "animal", a.id)],
@@ -444,8 +449,8 @@ function productionCard(events) {
   const prod = events.filter((e) => e.type === "production" && !e.voided_at).slice(0, 30);
   if (!prod.length) return null;
   const total = prod.reduce((s, e) => s + Number(e.data.qty || 0), 0);
-  return h("div", { class: "card" }, h("h2", null, "🥛 Production (last entries)"),
-    h("p", null, `${total.toFixed(1)} ${prod[0].data.unit || ""} ${prod[0].data.product} over ${prod.length} entries · average ${(total / prod.length).toFixed(1)} per entry`));
+  return h("div", { class: "card" }, h("h2", null, `${eventIcon("production", prod[0].data.product)} ${eventName("production", prod[0].data.product)} (last entries)`),
+    h("p", null, `${total.toFixed(1)} ${[...new Set([prod[0].data.unit, prod[0].data.product])].filter(Boolean).join(" ")} over ${prod.length} entries · average ${(total / prod.length).toFixed(1)} per entry`));
 }
 
 function editAnimal(a, done) {
@@ -523,7 +528,7 @@ async function batchProfileBody(el, id) {
     sections([
       ["overview", "Overview", h("div", { class: "stack", "data-growth": "" }),
         types.length ? h("div", { class: "card" }, h("h2", null, "⚡ Record"), h("div", { class: "actions" },
-          types.map((t) => h("button", { class: "btn small", onclick: () => eventModal("batch", b, t, reload) }, `${eventIcon(t)} ${eventName(t)}`)))) : null,
+          types.map((t) => h("button", { class: "btn small", onclick: () => eventModal("batch", b, t, reload) }, `${eventIcon(t, "batch")} ${eventName(t, "batch")}`)))) : null,
         photosCard("batch", b.id), b.status === "active" && isManager() ? sellCard("batch", b.id) : null],
       ["work", "Work log", animalWork("batch", b, d, b.status === "active", reload)],
       ["health", "Health", b.status === "active" ? helpCard("batch", b.id, nameAndCode(b)) : null, fish ? null : vaccineChart(d.vaccines, "batch", b.id)],

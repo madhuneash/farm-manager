@@ -114,7 +114,7 @@ fun CheckoutScreen(m: ShopModel, shop: Shop) = Fetched("delivery", { m.api!!.get
         }
         Card {
             Heading(if (mode == "pickup") "Your address, for the invoice" else if (other == "ship") "Billing address" else if (other == "bill") "Delivery address" else "Address")
-            AddressBoxes(first, shop.inIndia, !away) { wrong = "" }
+            AddressBoxes(first, shop.inIndia, shop.inBritain, !away) { wrong = "" }
             if (mode == "delivery") {
                 Tick(other != "ship", { other = if (it) "" else "ship" }) { Text("Deliver to this address") }
                 Tick(other != "bill", { other = if (it) "" else "bill" }) { Text("My billing address is the same") }
@@ -124,7 +124,7 @@ fun CheckoutScreen(m: ShopModel, shop: Shop) = Fetched("delivery", { m.api!!.get
             Heading(if (other == "ship") "Deliver to" else "Billing address")
             Field("Full name", second["name"].orEmpty(), { second["name"] = it; wrong = "" })
             if (other == "ship") Field("Their mobile number (optional)", second["phone"].orEmpty(), { second["phone"] = it }, type = KeyboardType.Phone)
-            AddressBoxes(second, shop.inIndia, true) { wrong = "" }
+            AddressBoxes(second, shop.inIndia, shop.inBritain, true) { wrong = "" }
         }
         if (mode == "delivery" && delivers != null) { if (cannot.isEmpty()) Text("✓ We deliver there.", color = Good) else Text("We can't deliver ${cannot.joinToString()} there. Choose pickup, or take ${if (cannot.size > 1) "them" else "it"} out of the cart.", color = Bad) }
         Field("Note for the farm (optional)", note, { note = it.take(300) }, last = true, lines = 3)
@@ -144,14 +144,14 @@ fun DetailsForm(m: ShopModel, shop: Shop, me: JSONObject, done: () -> Unit) {
     Field("Full name", name, { name = it; wrong = "" }, fill = ContentType.PersonFullName)
     Field("Mobile number", phone, { phone = it; wrong = "" }, type = KeyboardType.Phone, fill = ContentType.PhoneNumber)
     Heading("Delivery address")
-    AddressBoxes(to, shop.inIndia, false) { wrong = "" }
+    AddressBoxes(to, shop.inIndia, shop.inBritain, false) { wrong = "" }
     Field("Who receives it, if not you", to["name"].orEmpty(), { to["name"] = it; wrong = "" })
     Field("Their mobile number (optional)", to["phone"].orEmpty(), { to["phone"] = it; wrong = "" }, type = KeyboardType.Phone, last = same)
     Tick(same, { same = it; wrong = "" }) { Text("My billing address is the same") }
     if (!same) {
         Heading("Billing address")
         Field("Name on the bill", bill["name"].orEmpty(), { bill["name"] = it; wrong = "" })
-        AddressBoxes(bill, shop.inIndia, true) { wrong = "" }
+        AddressBoxes(bill, shop.inIndia, shop.inBritain, true) { wrong = "" }
     }
     if (wrong.isNotEmpty()) Text(wrong, color = Bad, style = MaterialTheme.typography.titleSmall)
     PopButton("Save", Modifier.fillMaxWidth(), !m.busy) {
@@ -169,12 +169,12 @@ fun DetailsForm(m: ShopModel, shop: Shop, me: JSONObject, done: () -> Unit) {
 }
 
 @Composable
-private fun AddressBoxes(a: MutableMap<String, String>, inIndia: Boolean, last: Boolean, changed: () -> Unit) {
+private fun AddressBoxes(a: MutableMap<String, String>, inIndia: Boolean, inBritain: Boolean, last: Boolean, changed: () -> Unit) {
     @Composable fun box(key: String, label: String, type: KeyboardType = KeyboardType.Text, fill: ContentType? = null, end: Boolean = false) = Field(label, a[key].orEmpty(), { a[key] = it; changed() }, type = type, fill = fill, last = end)
     box("line1", "House number and street", fill = ContentType.AddressStreet)
     box("line2", "Area or landmark (optional)")
     box("city", "Town or city", fill = ContentType.AddressLocality)
-    box("region", "State", fill = ContentType.AddressRegion)
+    box("region", if (inBritain) "County" else "State", fill = ContentType.AddressRegion)
     box("postcode", if (inIndia) "PIN code" else "Postcode", if (inIndia) KeyboardType.Number else KeyboardType.Text, ContentType.PostalCode, last)
 }
 

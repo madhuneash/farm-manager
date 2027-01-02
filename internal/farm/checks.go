@@ -8,6 +8,8 @@ import (
 	"hash/fnv"
 	"strings"
 	"time"
+
+	"github.com/madhuneash/farm-manager/internal/catalog"
 )
 
 // Entries that can't be true are refused with Invalid. Entries that are only unlikely (5,000 eggs from
@@ -318,12 +320,22 @@ func dayOf(d string) string {
 	return t.Format("2 Jan 2006")
 }
 
+// mostKgM2 is more than a very good year gives from a square metre of a crop: past it, a figure is likely a slip.
+func mostKgM2(crop string) float64 {
+	if c, ok := catalog.GetCrop(crop); ok && crop != "napier" {
+		if n := map[string]float64{"cereal": 2, "oilseed": 1, "vegetable": 15, "fruit": 15, "spice": 8, "fodder": 15, "cash": 20}[c.Category]; n > 0 {
+			return n
+		}
+	}
+	return 60
+}
+
 // harvestSanity asks about a harvest that doesn't fit the field it came from.
 func (s *Store) harvestSanity(ctx context.Context, farmID string, p Plot, extra string, l PlotLog) error {
-	planted, crop := p.PlantedOn, p.CropName
+	planted, crop, status, kind := p.PlantedOn, p.CropName, p.Status, p.CropID
 	for _, c := range p.Crops {
 		if c.ID == extra && extra != "" {
-			planted, crop = c.PlantedOn, c.CropName
+			planted, crop, status, kind = c.PlantedOn, c.CropName, c.Status, c.CropID
 		}
 	}
 	kg := num(l.Data, "qty_kg")
@@ -333,8 +345,18 @@ func (s *Store) harvestSanity(ctx context.Context, farmID string, p Plot, extra 
 	if planted != nil && *planted != "" && l.Date < *planted {
 		return ask(ctx, "%s is saved as planted on %s, after this harvest. Is the date right?", crop, dayOf(*planted))
 	}
-	if p.AreaM2 > 0 && kg > p.AreaM2*60 {
-		return ask(ctx, "%s kg is more than this plot can usually give in a year. Is that right?", amountText(kg))
+	if status == "planned" && (planted == nil || *planted == "") {
+		return ask(ctx, "%s is only planned here, with no sowing date. Was it really harvested from this plot?", crop)
+	}
+	if p.AreaM2 > 0 && kg > 0 {
+		var before float64
+		if err := s.DB.QueryRowContext(ctx, `SELECT COALESCE(SUM(json_extract(data,'$.qty_kg')),0) FROM plot_logs WHERE farm_id=? AND plot_id=? AND type='harvest' AND voided_at IS NULL AND date>? AND date<=?`,
+			farmID, p.ID, addDays(l.Date, -365), l.Date).Scan(&before); err != nil {
+			return err
+		}
+		if kg+before > p.AreaM2*mostKgM2(kind) {
+			return ask(ctx, "%s kg is more than this plot can usually give in a year. Is that right?", amountText(kg+before))
+		}
 	}
 	return nil
 }

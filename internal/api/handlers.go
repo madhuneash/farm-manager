@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/csv"
 	"fmt"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -110,6 +111,7 @@ func (s *Server) meta(w http.ResponseWriter, r *http.Request) {
 		"active_statuses":      farm.ActiveStatuses,
 		"exit_statuses":        farm.ExitStatuses,
 		"crops":                catalog.Crops(),
+		"cool":                 catalog.Cool(),
 		"crop_stages":          catalog.StageNames,
 		"manure":               catalog.Manure(),
 		"area_units":           farm.AreaUnits,
@@ -808,6 +810,15 @@ func (s *Server) home(ctx context.Context, f account.Farm) (any, error) {
 }
 
 // qr returns a QR code PNG that opens the record in the app when scanned with a phone camera.
+// onlyHere says that an address opens only on this computer, so it is no use in a printed code.
+func onlyHere(host string) bool {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	return strings.EqualFold(host, "localhost") || ip != nil && ip.IsLoopback()
+}
+
 func (s *Server) qr(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
 	tag := r.URL.Query().Get("tag")
 	if tag == "" || len(tag) > 40 {
@@ -819,7 +830,7 @@ func (s *Server) qr(w http.ResponseWriter, r *http.Request, u account.User, f ac
 		scheme = "http"
 	}
 	link := fmt.Sprintf("%s://%s/#/find/%s", scheme, r.Host, tag)
-	if r.URL.Query().Get("content") == "tag" {
+	if r.URL.Query().Get("content") == "tag" || onlyHere(r.Host) {
 		// For labels made on a phone: its engine's address means nothing to anyone else, so the code holds
 		// just the tag. The phone app's scanner reads both kinds.
 		link = "farm-manager:" + tag

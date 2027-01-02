@@ -22,9 +22,12 @@ const (
 // dropLimits is how far each may fall, in %, before it is worth a warning. Milk varies less from day to day than eggs.
 var dropLimits = map[string]int{"eggs": 20, "milk": 15, "feed": 20}
 
+// weightLimit is the loss between two weighings, in %, that is more than a full or empty stomach explains.
+const weightLimit = 6
+
 // DropSignal is one thing that fell.
 type DropSignal struct {
-	What   string  `json:"what"` // eggs | milk | feed
+	What   string  `json:"what"` // eggs | milk | feed | weight
 	Pct    int     `json:"pct"`
 	Recent float64 `json:"recent"` // a day, over the last days
 	Usual  float64 `json:"usual"`
@@ -43,6 +46,7 @@ type Drop struct {
 	Detail      string       `json:"detail"`
 	Checks      []string     `json:"checks"`
 	Signals     []DropSignal `json:"signals"`
+	inYoung     bool
 }
 
 // Watched is one flock, animal or feed the early warning follows, and how many more days of entries it needs.
@@ -195,6 +199,38 @@ func (s *Store) dropSeries(ctx context.Context, farmID, from string) (map[dropSu
 	return out, items, moves.Err()
 }
 
+// weightLoss compares each animal's last two weighings, when the newer is from the last 60 days. A birth in between explains a loss.
+func (s *Store) weightLoss(ctx context.Context, farmID, today string) (map[string]DropSignal, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT subject_id, type, date, COALESCE(json_extract(data,'$.weight_kg'),0) FROM events
+		WHERE farm_id=? AND subject_type='animal' AND type IN ('weigh','birth','abortion') AND voided_at IS NULL AND date>=? ORDER BY subject_id, date DESC, created_at DESC`, farmID, addDays(today, -180))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out, now, settled := map[string]DropSignal{}, map[string]float64{}, map[string]bool{}
+	for rows.Next() {
+		var id, typ, day string
+		var kg float64
+		if err := rows.Scan(&id, &typ, &day, &kg); err != nil {
+			return nil, err
+		}
+		switch {
+		case settled[id]:
+		case typ != "weigh" || now[id] == 0 && day < addDays(today, -60):
+			settled[id] = true
+		case kg <= 0:
+		case now[id] == 0:
+			now[id] = kg
+		default:
+			settled[id] = true
+			if pct := int(math.Round((1 - now[id]/kg) * 100)); pct >= weightLimit {
+				out[id] = DropSignal{"weight", pct, round1(now[id]), round1(kg), "kg"}
+			}
+		}
+	}
+	return out, rows.Err()
+}
+
 // EarlyWarnings lists what fell below its usual amount, the worst first, and what is being followed.
 func (s *Store) EarlyWarnings(ctx context.Context, farmID string) ([]Drop, []Watched, error) {
 	today := s.today(farmID)
@@ -204,6 +240,10 @@ func (s *Store) EarlyWarnings(ctx context.Context, farmID string) ([]Drop, []Wat
 		return nil, nil, err
 	}
 	out, watched := []Drop{}, []Watched{}
+	thin, err := s.weightLoss(ctx, farmID, today)
+	if err != nil {
+		return nil, nil, err
+	}
 	judge := func(d Drop, per func(day string) int, headsNow int) {
 		for _, what := range []string{"eggs", "milk", "feed"} {
 			days := series[dropSubject{d.SubjectType, d.SubjectID}][what]
@@ -239,6 +279,9 @@ func (s *Store) EarlyWarnings(ctx context.Context, farmID string) ([]Drop, []Wat
 			}
 			d.Signals = append(d.Signals, DropSignal{what, pct, round1(recent), round1(usual), unit})
 		}
+		if w, ok := thin[d.SubjectID]; ok && d.SubjectType == "animal" {
+			d.Signals = append(d.Signals, w)
+		}
 		if len(d.Signals) == 0 {
 			return
 		}
@@ -253,7 +296,7 @@ func (s *Store) EarlyWarnings(ctx context.Context, farmID string) ([]Drop, []Wat
 		if a.Status == "dry" || !isActiveStatus(a.Status) {
 			continue // drying off on purpose
 		}
-		judge(Drop{SubjectType: "animal", SubjectID: a.ID, Tag: a.Tag, Label: called(a.Nickname, a.Tag), SpeciesID: a.SpeciesID}, nil, 1)
+		judge(Drop{SubjectType: "animal", SubjectID: a.ID, Tag: a.Tag, Label: called(a.Nickname, a.Tag), SpeciesID: a.SpeciesID, inYoung: a.Status == "pregnant" || a.Status == "served"}, nil, 1)
 	}
 	batches, err := s.ListBatches(ctx, farmID, "", "active", "")
 	if err != nil {
@@ -291,14 +334,18 @@ func tellDrop(d *Drop) {
 	d.Level = "warn"
 	parts, detail := []string{}, []string{}
 	for _, g := range d.Signals {
-		if g.Pct >= 30 {
+		if g.Pct >= 30 || g.What == "weight" && (d.inYoung || g.Pct >= 15) {
 			d.Level = "alert"
 		}
-		verb := map[string]string{"eggs": "laid %d%% fewer eggs", "milk": "gave %d%% less milk", "feed": "ate %d%% less feed"}[g.What]
+		verb := map[string]string{"eggs": "laid %d%% fewer eggs", "milk": "gave %d%% less milk", "feed": "ate %d%% less feed", "weight": "lost %d%% of the weight"}[g.What]
 		if d.SubjectType == "stock" {
 			verb = "%d%% less is being used"
 		}
 		parts = append(parts, fmt.Sprintf(verb, g.Pct))
+		if g.What == "weight" {
+			detail = append(detail, fmt.Sprintf("weighed %s kg, was %s kg at the weighing before", strconvFloat(g.Recent), strconvFloat(g.Usual)))
+			continue
+		}
 		detail = append(detail, fmt.Sprintf("about %s %s a day in the last days, usually %s", strconvFloat(g.Recent), g.Unit, strconvFloat(g.Usual)))
 	}
 	if len(d.Signals) > 1 {
@@ -307,7 +354,10 @@ func tellDrop(d *Drop) {
 	if d.SubjectType == "stock" {
 		d.Title = d.Label + ": " + parts[0] + " than usual"
 	} else {
-		d.Title = d.Label + " " + strings.Join(parts, " and ") + " than usual"
+		d.Title = d.Label + " " + strings.Join(parts, " and ")
+		if d.Signals[len(d.Signals)-1].What != "weight" {
+			d.Title += " than usual"
+		}
 	}
 	text := strings.Join(detail, "; ")
 	d.Detail = strings.ToUpper(text[:1]) + text[1:] + "."
@@ -318,6 +368,12 @@ func tellDrop(d *Drop) {
 	case "milk":
 		d.Checks = []string{"Feel the udder for heat, swelling or pain, and look for clots in the first milk: signs of mastitis", "See if she is eating and chewing cud, and take her temperature",
 			"Check water, feed and heat, and whether she may be on heat", "Call the vet the same day if the udder is hard or she has a fever"}
+	case "weight":
+		d.Checks = []string{"Weigh again to be sure, then feel the back and ribs for how thin the animal is", "Look at the teeth and feet, and ask the vet for a dung test for worms",
+			"See if it gets its share at the trough", "Call the vet if it is dull or off its feed"}
+		if d.inYoung {
+			d.Checks = append([]string{"Call the vet: losing weight while carrying young can turn into twin lamb disease or ketosis within days"}, d.Checks...)
+		}
 	default:
 		d.Checks = []string{"Look for animals that stand apart, are dull or have loose droppings", "Smell and look at the feed: damp, mouldy or changed feed is left uneaten",
 			"Check the drinkers: animals that can't drink stop eating", "Hot days cut appetite: feed in the cool hours"}

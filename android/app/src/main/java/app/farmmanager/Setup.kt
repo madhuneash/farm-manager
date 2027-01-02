@@ -124,7 +124,7 @@ fun LandCard(m: AppModel) {
             GhostButton({ form = "land" }) { ButtonText("🗺️ " + t(if (left == null) "Set your land" else "Change your land")) }
         }
     }
-    if (form == "land") LandDialog(m) { form = "" }
+    if (form == "land") LandDialog(m, closing(m) { form = "" })
 }
 
 /** In place of the new-plot form once plots cover all the land. */
@@ -144,7 +144,7 @@ private fun LandFullSheet(m: AppModel, close: () -> Unit) {
         confirmButton = { PopButton({ landForm = true }) { ButtonText(t("Change your land")) } },
         dismissButton = { TextButton(close) { ButtonText(t("Close")) } },
     )
-    if (landForm) LandDialog(m) { landForm = false }
+    if (landForm) LandDialog(m, closing(m) { landForm = false })
 }
 
 /** Only owners and managers may add land, plots, stock and places; workers are told whom to ask. */
@@ -358,7 +358,7 @@ fun PlotDialog(m: AppModel, close: () -> Unit) {
         },
         dismissButton = { TextButton(close) { ButtonText(t("Close")) } },
     )
-    if (landForm) LandDialog(m) { landForm = false }
+    if (landForm) LandDialog(m, closing(m) { landForm = false })
 }
 
 /** A new stock item, such as a feed, with how much there is now; or changes to [item]. */
@@ -469,7 +469,7 @@ fun PlaceSearchBox(
         val pin = p.optString("source") == "pin"
         val detail = if (pin) t("Tap to use this exact point") else p.optString("address").ifEmpty { listOf(p.optString("district"), p.optString("state")).filter { s -> s.isNotEmpty() }.joinToString(", ") }
         rows += Triple(if (pin) "📌" else "📍", highlight(p.optString("name"), text), detail); kms += 0.0; picks += { onHit(p) } } }
-    val open = rows.isNotEmpty() || (hits != null && hits.length() == 0) || error != null
+    val open = rows.isNotEmpty() || (hits != null && hits.length() == 0) || (suggestions != null && suggestions.length() == 0 && text.trim().length >= 3 && !searching) || error != null
     val corner = 16.dp
     val reveal = remember { BringIntoViewRequester() }
     LaunchedEffect(rows.size, open) { if (open) { delay(150); reveal.bringIntoView() } } // keep the list above the keyboard

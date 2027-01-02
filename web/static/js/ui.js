@@ -279,7 +279,12 @@ function pickOrType(input, list) {
   input.addEventListener("input", () => { if (!quiet) open(false); });
   input.addEventListener("blur", () => setTimeout(() => { if (!box.contains(document.activeElement)) shut(); }, 0));
   input.addEventListener("keydown", (e) => {
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (ul.hidden) open(true); const n = rows().length; if (n) mark((at + (e.key === "ArrowDown" ? 1 : at < 0 ? 0 : -1) + n) % n); }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      // Opened from a name that is in the list: start there, not at the top, so Enter can't swap it for the first one.
+      const here = ul.hidden ? (open(true), rows().findIndex((li) => li.classList.contains("on"))) : -1;
+      if (here >= 0) return mark(here);
+      const n = rows().length; if (n) mark((at + (e.key === "ArrowDown" ? 1 : at < 0 ? 0 : -1) + n) % n); }
     else if (e.key === "Enter" && !ul.hidden && at >= 0) { e.preventDefault(); choose(rows()[at].textContent); }
     else if (e.key === "Escape" && !ul.hidden) { e.preventDefault(); e.stopPropagation(); shut(); }
   });

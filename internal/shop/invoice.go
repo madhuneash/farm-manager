@@ -6,12 +6,14 @@ import (
 	_ "embed"
 	"encoding/base64"
 	"html/template"
+	"math"
 	"strings"
 
 	"github.com/go-pdf/fpdf"
 	qrcode "github.com/skip2/go-qrcode"
 
 	"github.com/madhuneash/farm-manager/internal/farm"
+	"github.com/madhuneash/farm-manager/internal/geo"
 )
 
 //go:embed font/DejaVuSansCondensed.ttf
@@ -61,7 +63,7 @@ func (s *Service) invoice(ctx context.Context, sh Shop, o *Order, credit string)
 	if err := s.DB.QueryRowContext(ctx, `SELECT issued_on FROM shop_invoices WHERE order_id=?`, o.ID).Scan(&issued); err != nil {
 		return v, err
 	}
-	money := func(n int64) string { return farm.FormatMoney(n, o.Currency) }
+	money := func(n int64) string { return paperMoney(n, o.Currency) }
 	v = invoice{Title: "Invoice", Number: o.Invoice, Date: niceDate(issued), Order: o.Number, Status: o.StatusLabel, Shop: sh, O: o, Trace: s.BaseURL + "/trace/" + o.TraceCode}
 	if o.SlotOn != "" {
 		v.When = niceDate(o.SlotOn) + ", " + o.Slot
@@ -93,7 +95,7 @@ func (s *Service) invoice(ctx context.Context, sh Shop, o *Order, credit string)
 		return s.creditPaper(v, sh, o, credit, tx)
 	}
 	for _, i := range o.Items {
-		l := invoiceLine{Title: i.Title, Unit: i.UnitLabel, HSN: i.HSN, Qty: i.Qty, Price: money(i.Price), Total: money(i.line())}
+		l := invoiceLine{Title: i.Title, Unit: i.UnitLabel, HSN: codeFor(sh, i.HSN), Qty: i.Qty, Price: money(i.Price), Total: money(i.line())}
 		if i.Rate > 0 {
 			l.Unit, l.Price = i.sizedWeight(" · "), money(i.Rate)+"/kg"
 		}
@@ -115,6 +117,41 @@ func (s *Service) invoice(ctx context.Context, sh Shop, o *Order, credit string)
 	}
 	v.Paid = strings.TrimSpace(o.PaymentMethod + " " + o.PaymentRef)
 	return v.withCode()
+}
+
+// TaxName and FoodName are what the two numbers on an invoice are called where the farm is.
+func (v invoice) TaxName() string {
+	switch v.Shop.Country {
+	case "IN":
+		return "Tax number (GSTIN)"
+	case "GB", "IE":
+		return "VAT number"
+	}
+	return "Tax number"
+}
+
+func (v invoice) FoodName() string {
+	if v.Shop.Country == "IN" {
+		return "FSSAI"
+	}
+	return "Food business number"
+}
+
+// codeFor leaves India's tax codes off papers from anywhere else.
+func codeFor(sh Shop, hsn string) string {
+	if sh.Country != "IN" {
+		return ""
+	}
+	return hsn
+}
+
+// paperMoney writes every amount with its pence, so a column of them lines up.
+func paperMoney(n int64, currency string) string {
+	s := farm.FormatMoney(n, currency)
+	if d := geo.MinorDigits(currency); d > 0 && n%int64(math.Pow10(d)) == 0 {
+		s += "." + strings.Repeat("0", d)
+	}
+	return s
 }
 
 func (v invoice) withCode() (invoice, error) {
@@ -139,7 +176,7 @@ th.n,td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 {{if .O.Test}}<p class="test"><b>Test order.</b> No money was taken.</p>{{end}}
 <div class="top"><div><h1>{{.Shop.Name}}</h1>{{with .Shop.Settings.Address}}<div style="white-space:pre-line">{{.}}</div>{{end}}
 {{with .Shop.Settings.Phone}}<div>Phone {{.}}</div>{{end}}{{with .Shop.Settings.Email}}<div>{{.}}</div>{{end}}
-{{with .Shop.Settings.TaxNumber}}<div>Tax number (GSTIN) {{.}}</div>{{end}}{{with .Shop.Settings.FoodLicence}}<div>FSSAI {{.}}</div>{{end}}</div>
+{{with .Shop.Settings.TaxNumber}}<div>{{$.TaxName}} {{.}}</div>{{end}}{{with .Shop.Settings.FoodLicence}}<div>{{$.FoodName}} {{.}}</div>{{end}}</div>
 <div><h1>{{.Title}}</h1><div><b>{{.Number}}</b></div><div>{{.Date}}</div>{{with .Against}}<div>For invoice {{.}}</div>{{end}}<div>Order {{.Order}}</div><div>{{.Status}}</div></div></div>
 <div class="two"><div><h2>Billed to</h2>{{range .To}}<div>{{.}}</div>{{end}}</div>
 <div><h2>{{if eq .O.Mode "pickup"}}Pickup{{else}}Delivery{{end}}</h2><div>{{if .O.SlotOn}}{{.When}}{{else}}To be arranged{{end}}</div>{{range .Ship}}<div>{{.}}</div>{{end}}{{with .Paid}}<h2 style="margin-top:12px">Payment</h2><div>{{.}}</div>{{end}}{{with .Supply}}<div>Place of supply: {{.}}</div>{{end}}</div></div>
@@ -199,7 +236,7 @@ func (s *Service) InvoicePDF(ctx context.Context, sh Shop, o *Order, credit stri
 	p.MultiCell(100, 8, printable(sh.Name), "", "L", false)
 	font("", 9)
 	st := sh.Settings
-	for _, l := range [][2]string{{"", st.Address}, {"Phone ", st.Phone}, {"", st.Email}, {"Tax number (GSTIN) ", st.TaxNumber}, {"FSSAI ", st.FoodLicence}} {
+	for _, l := range [][2]string{{"", st.Address}, {"Phone ", st.Phone}, {"", st.Email}, {v.TaxName() + " ", st.TaxNumber}, {v.FoodName() + " ", st.FoodLicence}} {
 		if l[1] != "" {
 			text(100, l[0]+l[1])
 		}

@@ -50,7 +50,7 @@ fun ShopApp(m: ShopModel) {
     // The tabs' names stay one size together, and with very large text they stop growing where the longest still fits.
     val small = MaterialTheme.typography.labelMedium.let { it.copy(fontSize = it.fontSize * minOf(1f, 1.3f / LocalDensity.current.fontScale)) }
     @Composable fun icon(t: Tab) = BadgedBox({ if (t.page == Page.Cart && m.count > 0) Badge { Text("${m.count}", style = small) } }) { Icon(t.icon, null) }
-    val say = { t: Tab -> Modifier.semantics { contentDescription = if (t.page == Page.Cart) "Cart, ${m.count} items" else t.name } }
+    val say = { t: Tab -> Modifier.semantics { contentDescription = if (t.page == Page.Cart) (if (m.count == 1) "Cart, 1 item" else "Cart, ${m.count} items") else t.name } }
     val side = isShort()
     Scaffold(
         topBar = { if (!side) TopAppBar({ MaterialTheme.typography.titleLarge.let { Text(title(m, shop), maxLines = 1, overflow = TextOverflow.Ellipsis, style = it, autoSize = TextAutoSize.StepBased(it.fontSize * 0.6f, it.fontSize, 0.5.sp)) } },

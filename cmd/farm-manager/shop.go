@@ -60,7 +60,7 @@ func startShop(ctx context.Context, srv *api.Server, dbPath, addr string, log *s
 			log.Warn("shop: FARM_SHOP_CHAT_CLOUD needs FARM_AI_KEY; the assistant answers by fixed rules")
 		}
 	}
-	if own := strings.TrimRight(os.Getenv("FARM_LOCAL_MODEL_URL"), "/"); s.Chat != nil && own != "" && own == strings.TrimRight(os.Getenv("FARM_SHOP_CHAT_URL"), "/") {
+	if own := strings.TrimRight(os.Getenv("FARM_LOCAL_MODEL_URL"), "/"); s.Chat != nil && own != "" && os.Getenv("FARM_SEARCH_URL") == "" && own == strings.TrimRight(os.Getenv("FARM_SHOP_CHAT_URL"), "/") {
 		log.Warn("shop: customers chat with the same address as your own assistant. If that is an agent with tools or memories, give the shop a bare model instead")
 	}
 	dir := filepath.Dir(dbPath)

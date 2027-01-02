@@ -84,7 +84,7 @@ fun FeedTabScreen(m: AppModel) {
         }
         item { Spacer(Modifier.height(90.dp)) }
     }
-    move?.let { (f, dir) -> FeedMoveDialog(m, f, dir) { move = null } }
+    move?.let { (f, dir) -> FeedMoveDialog(m, f, dir, close = closing(m) { move = null }) }
 }
 
 @Composable
@@ -314,8 +314,8 @@ fun FeedItemDetail(m: AppModel, id: String) {
         }
         item { Spacer(Modifier.height(90.dp)) }
     }
-    if (f != null) move?.let { FeedMoveDialog(m, f, it) { move = null } }
-    if (f != null && edit) StockDialog(m, item = f) { edit = false }
+    if (f != null) move?.let { FeedMoveDialog(m, f, it, close = closing(m) { move = null }) }
+    if (f != null && edit) StockDialog(m, item = f, close = closing(m) { edit = false })
 }
 
 /** Bought in bags, used in kg: "1 bag (50 kg)", "5 kg". */

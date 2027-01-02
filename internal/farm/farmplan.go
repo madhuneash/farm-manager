@@ -408,7 +408,15 @@ func (p *FarmPlan) advise(country string, lat *float64) {
 		line(&p.Keep, "🐔", "Birds away from other animals", "Leave 10 m or more between them, with separate boots and tools. Never keep ducks and chickens in one shed.")
 	}
 
-	line(&p.Steps, "📜", "Ask for permission", "Ask your village or town office and the animal husbandry office what your farm needs, and which subsidies are open, before you spend.")
+	if country == "GB" {
+		line(&p.Steps, "📜", "Ask about planning permission", "Ask your council before you build. Farm buildings on small holdings often need planning permission. Look for open grants before you spend.")
+		if len(p.Animals) > 0 {
+			line(&p.Steps, "🔖", "Get your holding number first", "You need a county parish holding (CPH) number before cattle, sheep, goats or pigs arrive, then a herd or flock mark from APHA. Hens, ducks and other poultry must be registered too, even one hen.")
+			p.Sources = append(p.Sources, "https://www.gov.uk/guidance/apply-for-a-county-parish-holding-cph-number")
+		}
+	} else {
+		line(&p.Steps, "📜", "Ask for permission", "Ask your village or town office and the animal husbandry office what your farm needs, and which subsidies are open, before you spend.")
+	}
 	line(&p.Steps, "🚰", "Prove the water", "Have the well or borewell tested, and check that it gives enough in summer.")
 	line(&p.Steps, "📐", "Mark the ground", "Peg out the blueprint with string. Check where rain water runs and where a feed lorry can turn.")
 	if ponds {

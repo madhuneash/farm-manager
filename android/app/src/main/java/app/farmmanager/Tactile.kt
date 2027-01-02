@@ -119,7 +119,7 @@ fun SectionHead(text: String, color: Color = Palette.Muted) =
 /** A figure with its name: the name on the left, the amount at the right edge, so amounts line up down a list. */
 @Composable
 fun LedgerLine(label: String, amount: String, color: Color = Palette.Text, strong: Boolean = true) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (strong) MicroHeader(label, Modifier.weight(1f))
         else Text(label, Modifier.weight(1f), color = Palette.Muted, style = MaterialTheme.typography.bodySmall)
         Text(amount, color = color, maxLines = 1, style = if (strong) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelMedium)

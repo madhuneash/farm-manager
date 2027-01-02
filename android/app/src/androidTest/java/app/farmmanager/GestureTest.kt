@@ -229,10 +229,21 @@ class GestureTest {
         choose("10"); assertEquals("10", eggs)
         val box = rule.onNode(androidx.compose.ui.test.hasSetTextAction())
         box.performTextReplacement("5"); rule.waitForIdle()
-        rule.onNodeWithText("50").assertIsDisplayed(); rule.onNodeWithText("10").assertDoesNotExist() // the list narrows to what was typed
+        rule.onNodeWithText("50").assertDoesNotExist() // no list while a number is typed: it would take the tap meant for Save
         box.performTextReplacement("57"); rule.waitForIdle(); assertEquals("57", eggs)
         choose("50"); assertEquals("50", eggs)
         choose("Leave empty"); assertEquals("", eggs)
+    }
+
+    @Test
+    fun aListOfWordsNarrowsToWhatIsTyped() {
+        Picks.load(org.json.JSONObject("""{"test_words":["Barn","Byre","Yard"]}"""))
+        var place by mutableStateOf("")
+        rule.setContent { FarmTheme { InputField(place, { place = it }, label = { Text("Place") }, singleLine = true, picks = "test_words") } }
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("By"); rule.waitForIdle()
+        rule.onNodeWithText("Byre").assertIsDisplayed(); rule.onNodeWithText("Yard").assertDoesNotExist()
+        rule.onNodeWithText("Byre").performClick(); rule.waitForIdle()
+        assertEquals("Byre", place)
     }
 
     @Test

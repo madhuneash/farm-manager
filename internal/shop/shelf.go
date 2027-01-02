@@ -114,6 +114,29 @@ func UsualShelf(kind, crop, title, category string) Shelf {
 	return Shelf{}
 }
 
+// UsualShelfIn is UsualShelf for one country. British and European rules give eggs 28 days from the day they are laid.
+func UsualShelfIn(country, kind, crop, title, category string) Shelf {
+	s := UsualShelf(kind, crop, title, category)
+	if kind == "eggs" && eggs28[strings.ToUpper(country)] {
+		return Shelf{28, cool, ""}
+	}
+	return s
+}
+
+var eggs28 = map[string]bool{}
+
+func init() {
+	for _, c := range strings.Fields("GB IE FR DE ES IT PT NL BE LU DK SE FI AT PL CZ SK HU SI HR RO BG GR CY MT EE LV LT") {
+		eggs28[c] = true
+	}
+}
+
+// countryOf is where the farm is.
+func (s *Service) countryOf(ctx context.Context, q queryer, farmID string) (code string) {
+	_ = q.QueryRowContext(ctx, `SELECT country FROM farms WHERE id=?`, farmID).Scan(&code)
+	return code
+}
+
 // goesOff says that a pool holds something that must have a keeping time.
 func goesOff(kind string) bool {
 	return kind == "eggs" || kind == "milk" || kind == "crop" || kind == "honey"

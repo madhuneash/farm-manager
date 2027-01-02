@@ -66,9 +66,11 @@ internal fun ComboBox(
     var narrow by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val fits = if (narrow && text.isNotBlank()) rows.filter { it.words.contains(text.trim(), ignoreCase = true) } else rows
-    val show = open && enabled && fits.isNotEmpty() && !(narrow && fits.size == 1 && fits[0].words.equals(text.trim(), ignoreCase = true))
+    val show = open && enabled && fits.isNotEmpty() && !(narrow && fits.any { it.words.equals(text.trim(), ignoreCase = true) })
+    // An open list takes the next tap, so Save would need pressing twice: a number being typed needs no list.
+    val number = keyboardOptions.keyboardType == KeyboardType.Number || keyboardOptions.keyboardType == KeyboardType.Decimal
     ExposedDropdownMenuBox(show, { narrow = false; open = it }, modifier) {
-        InputField(text, { narrow = true; open = true; type(it) }, Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled), enabled = enabled, label = label, singleLine = true,
+        InputField(text, { narrow = true; open = !number; type(it) }, Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled), enabled = enabled, label = label, singleLine = true,
             supportingText = supportingText, isError = isError, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(show, Modifier.menuAnchor(ExposedDropdownMenuAnchorType.SecondaryEditable, enabled)) })
         ExposedDropdownMenu(show, { open = false }, shape = MaterialTheme.shapes.medium) {

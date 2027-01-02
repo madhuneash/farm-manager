@@ -58,7 +58,7 @@ import java.time.YearMonth
 /** Each page, the engine's path for it, and whether only owners and managers see it. */
 enum class Improve(val path: String, val icon: String, val label: String, val sub: String, val manager: Boolean = false) {
     Weekly("weekly", "📊", "Weekly report", "What went well, what didn't, and what to do next."),
-    Warnings("warnings", "🚨", "Early warnings", "Eggs, milk or feed below the usual."),
+    Warnings("warnings", "🚨", "Early warnings", "Eggs, milk, feed or weight below the usual."),
     Weather("animal-weather", "🌦️", "Weather for animals", "Heat, rain and cold in the days ahead."),
     Deaths("deaths", "🕊️", "Deaths", "What they have in common, and what to do."),
     Earners("earners", "🏆", "What earns most", "Which to keep, breed from or sell.", true),
@@ -121,7 +121,7 @@ private fun List<JSONObject>.of(species: String) = filter { species.isEmpty() ||
 
 // ---------------------------------------------------------------- early warnings
 
-private val signalNames = mapOf("eggs" to ("🥚" to "Eggs"), "milk" to ("🥛" to "Milk"), "feed" to ("🌾" to "Feed"))
+private val signalNames = mapOf("eggs" to ("🥚" to "Eggs"), "milk" to ("🥛" to "Milk"), "feed" to ("🌾" to "Feed"), "weight" to ("⚖️" to "Weight"))
 
 private fun LazyListScope.warnings(m: AppModel, d: JSONObject, species: String) {
     val list = d.rows("warnings").of(species)
@@ -141,7 +141,7 @@ private fun LazyListScope.warnings(m: AppModel, d: JSONObject, species: String) 
             w.rows("signals").forEach { g ->
                 val (icon, name) = signalNames[g.s("what")] ?: ("📉" to "Feed")
                 LedgerLine("$icon " + t(name), "−${g.optInt("pct")}%", tone(w.s("level")))
-                Text(t("Now %s a day, usually %s").format(fmtQty(g.optDouble("recent")), fmtQty(g.optDouble("usual"))), fontSize = 13.sp, color = Muted)
+                Text(t(if (g.s("what") == "weight") "Now %s kg, was %s kg" else "Now %s a day, usually %s").format(fmtQty(g.optDouble("recent")), fmtQty(g.optDouble("usual"))), fontSize = 13.sp, color = Muted)
             }
             Spacer(Modifier.height(8.dp))
             MicroHeader(t("Check now"))

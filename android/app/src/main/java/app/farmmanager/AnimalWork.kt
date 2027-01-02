@@ -29,7 +29,7 @@ import org.json.JSONObject
 /** The animal log's tabs: the first four always show, so it is clear they can be logged. */
 private val animalKinds = listOf("feed" to "Feed", "vaccination" to "Vaccination", "illness" to "Disease", "labour" to "Labour", "milk" to "Milk", "eggs" to "Eggs", "medicine" to "Medicine",
     "weight" to "Weight", "vet_visit" to "Vet visits", "cleaning" to "Cleaning", "breeding" to "Breeding", "changes" to "Changes", "note" to "Notes")
-private val plantKinds = listOf("water" to "Watering", "feed" to "Fertilizer", "labour" to "Labour", "harvest" to "Harvest", "repot" to "Repotting", "prune" to "Pruning", "pest" to "Pest spraying", "note" to "Notes")
+private val plantKinds = listOf("water" to "Watering", "feed" to "Fertilizer", "labour" to "Labour", "harvest" to "Harvest", "mist" to "Misting", "repot" to "Repotting", "prune" to "Pruning", "pest" to "Pest spraying", "note" to "Notes")
 private val breedingTypes = setOf("heat", "service", "preg_check", "birth", "abortion", "dry_off", "candling", "hatch", "promote")
 private val plainParts = setOf("all", "note", "changes", "breeding", "weight") // nothing to add up
 
@@ -148,7 +148,7 @@ private fun WorkSheet(m: AppModel, type: String, r: JSONObject, q: Quick?, close
 
 // ---------------------------------------------------------------- house plants
 
-private val plantWorkNames = mapOf("water" to "💧 Watered", "feed" to "🧪 Fertilizer", "repot" to "🪴 Repotting", "prune" to "✂️ Pruning", "pest" to "🐛 Pest spraying", "labour" to "👷 Labour", "harvest" to "🧺 Harvest", "note" to "📝 Note")
+private val plantWorkNames = mapOf("water" to "💧 Watered", "mist" to "💦 Misting", "feed" to "🧪 Fertilizer", "repot" to "🪴 Repotting", "prune" to "✂️ Pruning", "pest" to "🐛 Pest spraying", "labour" to "👷 Labour", "harvest" to "🧺 Harvest", "note" to "📝 Note")
 private val plantJobs = listOf("Watering", "Pruning", "Repotting", "Weeding", "Spraying", "Harvesting", "Carrying")
 private val plantUnits = listOf("flowers", "leaves", "cuttings", "bunches", "fruits", "g", "kg")
 

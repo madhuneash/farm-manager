@@ -204,11 +204,11 @@ fun AnimalDetail(m: AppModel) {
                 if (milkDays.any { it.second != null }) ProductionChart("🥛 " + t("Milk, last 30 days"), "L", milkDays)
                 Panel(t("Details")) {
                     Field(t("Breed"), a.s("breed"))
-                    Field(t("Sex"), sexWord(a.s("species_id"), a.s("sex")))
-                    Field(t("Born"), a.s("dob") + if (a.optBoolean("dob_estimated")) " (estimated)" else "")
+                    Field(t("Sex"), sexWord(a.s("species_id"), a.s("sex")).replaceFirstChar { it.uppercase() })
+                    Field(t("Born"), shownDay(a.s("dob")) + if (a.optBoolean("dob_estimated")) " (" + t("estimated") + ")" else "")
                     PlaceRow(m, "Shed", a)
-                    Field(t("Came from"), a.s("source").replace('_', ' '))
-                    Field(t("Own ear tag"), a.s("own_tag"))
+                    Field(t("How it came"), t(mapOf("purchased" to "Bought", "born" to "Born here", "gift" to "Gift")[a.s("source")] ?: a.s("source").replace('_', ' ')))
+                    Field(t(tagWord(a.s("species_id"))), a.s("own_tag"))
                     if (a.s("dam_id").isNotEmpty()) LinkRow(t("Mother"), a.s("dam_tag")) { m.open(Page.Animal(a.s("dam_id"))) } else Field(t("Mother"), a.s("dam_tag"))
                     if (a.s("sire_id").isNotEmpty()) LinkRow(t("Father"), a.s("sire_tag")) { m.open(Page.Animal(a.s("sire_id"))) } else Field(t("Father"), a.s("sire_note"))
                     if (a.s("sex") == "female" && a.s("species_id") in setOf("cow", "buffalo", "goat", "sheep") && a.s("status") !in gone) {
@@ -222,15 +222,15 @@ fun AnimalDetail(m: AppModel) {
             }
         }
     }
-    if (milk) QtyDialog(t("Milk today"), t("Litres"), "litres", { milk = false }) { qty -> m.logProduction("animal", a.getString("id"), "milk", qty, callName(a)) }
+    if (milk) QtyDialog(t("Milk today"), t("Litres"), "litres", closing(m) { milk = false }) { qty -> m.logProduction("animal", a.getString("id"), "milk", qty, callName(a)) }
     if (edit) EditDialog(t("Edit") + " · " + callName(a), listOf(
         EditField("nickname", "Your own name for it", a.s("nickname")),
-        EditField("own_tag", "Own ear tag", a.s("own_tag")),
+        EditField("own_tag", tagWord(a.s("species_id")), a.s("own_tag")),
         EditField("breed", "Breed", a.s("breed"), picks = "breed:" + a.s("species_id")),
         EditField("sex", "Sex", a.s("sex"), choices = listOf("female", "male", "unknown")),
         EditField("dob", "Born", a.s("dob"), date = true),
         EditField("notes", "Notes", a.s("notes"), lines = 3),
-    ), { edit = false }) { changed -> m.saveAnimal(a.getString("id"), changed) }
+    ), closing(m) { edit = false }) { changed -> m.saveAnimal(a.getString("id"), changed) }
 }
 
 // ---------------------------------------------------------------- one flock or batch
@@ -265,11 +265,11 @@ fun BatchDetail(m: AppModel) {
                 val eggDays = dailyTotals(events, "eggs", farmToday())
                 if (poultry && eggDays.any { it.second != null }) ProductionChart("🥚 " + t("Eggs, last 30 days"), t("eggs"), eggDays)
                 Panel(t("Details")) {
-                    Field(t("Purpose"), b.s("purpose"))
+                    Field(t("Purpose"), shownWord(b.s("purpose")))
                     Field(t("Stage"), t(b.s("stage").replace('_', ' ')))
                     PlaceRow(m, "Shed or pond", b)
-                    Field(t("Started"), b.s("start_date"))
-                    Field(t("Hatched or born"), b.s("born_on"))
+                    Field(t("Started"), shownDay(b.s("start_date")))
+                    Field(t("Hatched or born"), shownDay(b.s("born_on")))
                     d.optJSONObject("stats")?.let { st ->
                         Field(t("Added"), st.optInt("added").toString())
                         Field(t("Lost"), st.optInt("lost").toString())
@@ -283,13 +283,13 @@ fun BatchDetail(m: AppModel) {
             }
         }
     }
-    if (eggs) QtyDialog(t("Eggs collected today"), t("Number of eggs"), "eggs", { eggs = false }) { qty -> m.logProduction("batch", b.getString("id"), "eggs", qty, callName(b)) }
+    if (eggs) QtyDialog(t("Eggs collected today"), t("Number of eggs"), "eggs", closing(m) { eggs = false }) { qty -> m.logProduction("batch", b.getString("id"), "eggs", qty, callName(b)) }
     if (edit) EditDialog(t("Edit") + " · " + callName(b), listOf(
         EditField("name", "Your own name for it", b.s("name")),
         EditField("purpose", "Purpose", b.s("purpose"), picks = "purpose"),
         EditField("born_on", "Hatched or born", b.s("born_on"), date = true),
         EditField("notes", "Notes", b.s("notes"), lines = 3),
-    ), { edit = false }) { changed -> m.saveBatch(b.getString("id"), changed) }
+    ), closing(m) { edit = false }) { changed -> m.saveBatch(b.getString("id"), changed) }
 }
 
 // ---------------------------------------------------------------- one house plant
@@ -333,12 +333,14 @@ fun PlantDetail(m: AppModel) {
                     Field(t("Room"), p.s("room"))
                     Field(t("Light where it is"), p.s("light").replace('_', ' '))
                     Field(t("Pot"), if (p.optDouble("pot_cm") > 0) "${fmtQty(p.optDouble("pot_cm"))} cm" else "")
+                    Field(t("Potting mix"), p.s("soil"))
+                    Field(t("Cold draughts"), if (p.optBoolean("draughty")) t("Yes, it stands in a draught") else "")
                     Field(t("Kept for"), when (p.s("purpose")) { "mother" -> "Mother plant (cuttings)"; "sale" -> "Selling"; else -> "Home" })
                     Field(t("Feeding"), p.s("feed"))
                     Field(t("Stage"), stageWord(p.s("age_stage"), plant = true))
                     Field(t("Age"), if (p.isNull("age_days")) "" else treeAgeText(p.optInt("age_days")))
                     Field(t("Planted on"), dayText(p.s("planted_on")))
-                    Field(t("Got it on"), p.s("acquired_on"))
+                    Field(t("Got it on"), shownDay(p.s("acquired_on")))
                 }
                 PhotosPanel(m, "houseplant", p.getString("id"))
             }
@@ -390,14 +392,16 @@ fun PlantDetail(m: AppModel) {
         EditField("room", "Room", p.s("room"), picks = "room"),
         EditField("light", "Light where it is", p.s("light"), choices = lights),
         EditField("pot_cm", "Pot size (cm)", if (p.optDouble("pot_cm") > 0) fmtQty(p.optDouble("pot_cm")) else "", number = true, picks = "pot_cm"),
+        EditField("soil", "Potting mix (optional)", p.s("soil")),
+        EditField("draughty", "Cold draughts", if (p.optBoolean("draughty")) "yes" else "no", choices = listOf("no", "yes"), word = { t(if (it == "yes") "Yes, it stands in a draught" else "No") }),
         EditField("purpose", "Kept for", p.s("purpose"), choices = listOf("home", "mother", "sale")),
         EditField("planted_on", "Planted or rooted on (optional)", p.s("planted_on"), date = true),
         EditField("growth", "Stage", p.s("growth"), choices = listOf("") + treeStages, word = { if (it.isEmpty()) "📅 " + t("Go by the age") else stageWord(it, plant = true) }),
         EditField("notes", "Notes", p.s("notes"), lines = 3),
-    ), { edit = false }) { changed ->
+    ), closing(m) { edit = false }) { changed ->
         val whole = JSONObject(p.toString())
         listOf("schedule", "name", "scientific", "icon", "age_stage", "age_stage_auto", "age_days").forEach { whole.remove(it) }
-        changed.keys().forEach { k -> whole.put(k, if (k == "pot_cm") changed.optString(k).toDoubleOrNull() ?: 0.0 else changed.get(k)) }
+        changed.keys().forEach { k -> whole.put(k, if (k == "pot_cm") changed.optString(k).toDoubleOrNull() ?: 0.0 else if (k == "draughty") changed.optString(k) == "yes" else changed.get(k)) }
         m.savePlant(p.getString("id"), whole)
     }
 }
@@ -457,7 +461,7 @@ fun PlotDetail(m: AppModel) {
                         days.forEach { day ->
                             Text("${shortDay(day.s("date"))} · ${day.s("window")}${if (day.optBoolean("hot")) " · 🔥 hot day" else ""}", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
                             Text(day.s("how"), fontSize = 13.sp)
-                            if (day.s("alt_window").isNotEmpty()) Text("Or in the evening: ${day.s("alt_window")}", fontSize = 12.sp, color = Muted)
+                            if (day.s("alt_window").isNotEmpty()) Text(t("Or in the evening: %s").format(day.s("alt_window")), fontSize = 12.sp, color = Muted)
                         }
                     }
                 }
@@ -465,7 +469,7 @@ fun PlotDetail(m: AppModel) {
                 if (skipped.isNotEmpty()) item { Panel(t("🌧️ Put off for rain")) { skipped.forEach { Text("${shortDay(it.s("date"))}: ${it.s("reason")}", fontSize = 13.sp) } } }
                 val f = plan?.optJSONObject("fertilizer")
                 val doses = f?.optJSONArray("doses").list { getJSONObject(it) }
-                item { Panel("Fertilizer (${f?.s("method").orEmpty()})") { if (doses.isEmpty()) Text(t("No fertilizer plan."), color = Muted) } }
+                item { Panel(t("Fertilizer") + " (${f?.s("method").orEmpty()})") { if (doses.isEmpty()) Text(t("No fertilizer plan."), color = Muted) } }
                 items(doses) { ds ->
                     Panel {
                         val mark = when (ds.s("status")) { "done" -> "✅"; "missed" -> "⚠️"; "due" -> "🧪"; else -> "🗓️" }
@@ -532,12 +536,12 @@ fun PlotDetail(m: AppModel) {
                     plan?.optJSONObject("harvest")?.let { hv -> harvestLine(hv)?.let { Text("🧺 $it", modifier = Modifier.padding(top = 6.dp)) } }
                 }
                 Panel(t("Details")) {
-                    Field(t("Planted"), p.s("planted_on"))
+                    Field(t("Planted"), shownDay(p.s("planted_on")))
                     treesIn(p)?.let { Field(t("Trees"), it.toString()) }
                     Field(t("Growing"), if (p.s("method") == "organic") "Organic" else p.s("method"))
-                    Field(t("Watering by"), p.s("irrigation"))
+                    Field(t("Watering by"), shownWord(p.s("irrigation")))
                     if (p.optInt("emitters") > 0) Field(t("Drippers"), "${p.optInt("emitters")} × ${fmtQty(p.optDouble("emitter_lph"))} L/h")
-                    Field(t("Soil"), p.s("soil"))
+                    Field(t("Soil"), shownWord(p.s("soil")))
                 }
             }
         }
@@ -551,7 +555,7 @@ fun PlotDetail(m: AppModel) {
         EditField("variety", "Variety", p.s("variety"), picks = "variety"),
         EditField("emitters", "Number of drippers", if (p.optInt("emitters") > 0) p.optInt("emitters").toString() else "", number = true, picks = "drippers"),
         EditField("notes", "Notes", p.s("notes"), lines = 3),
-    ), { edit = false }, problem = { k, v ->
+    ), closing(m) { edit = false }, problem = { k, v ->
         val m2 = if (k == "area_m2") m2Of(v) else null
         when {
             k != "area_m2" -> null
@@ -565,7 +569,7 @@ fun PlotDetail(m: AppModel) {
         changed.keys().forEach { k -> whole.put(k, when (k) { "emitters" -> changed.optString(k).toIntOrNull() ?: 0; "area_m2" -> m2Of(changed.optString(k)); else -> changed.get(k) }) }
         m.savePlot(p.getString("id"), whole)
     }
-    if (work.isNotEmpty()) PlotWorkForm(m, work) { work = "" }
+    if (work.isNotEmpty()) PlotWorkForm(m, work, closing(m) { work = "" })
 }
 
 private fun plotLogLine(l: JSONObject, currency: String): String {
@@ -600,6 +604,10 @@ internal fun LogRow(m: AppModel, kind: String, l: JSONObject, title: String, cos
 
 /** One field of the edit dialog; choices show as buttons instead of a text box. */
 data class EditField(val key: String, val label: String, val value: String, val choices: List<String> = emptyList(), val lines: Int = 1, val number: Boolean = false, val date: Boolean = false, val picks: String = "", val word: ((String) -> String)? = null)
+
+/** A date and a stored word as they read on a page; empty stays empty, so its line is left out. */
+private fun shownDay(iso: String) = if (iso.isEmpty()) "" else dayText(iso)
+private fun shownWord(s: String) = if (s.isEmpty()) "" else t(s.replace('_', ' ')).replaceFirstChar { it.uppercase() }
 
 /** Edits some fields and saves only the ones that changed. */
 @Composable

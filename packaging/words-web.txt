@@ -1,6 +1,7 @@
 # Words only the web pages use, in Tamil and Hindi: English | Tamil | Hindi. {} is something filled in; {1} {2} puts them in another order.
 # The phone app's words (Words*.kt) are used first. Run packaging/words.py after a change.
 ## The shop
+County|மாவட்டம்|काउंटी
 What has a lot of protein?|எதில் புரதம் அதிகம்?|किसमें प्रोटीन ज़्यादा है?
 Which food has iron?|எந்த உணவில் இரும்புச்சத்து உள்ளது?|किस खाने में आयरन है?
 Where is my order?|என் ஆர்டர் எங்கே?|मेरा ऑर्डर कहाँ है?
@@ -274,7 +275,8 @@ None yet.|இன்னும் இல்லை.|अभी कुछ नही�
 Nothing found.|எதுவும் கிடைக்கவில்லை.|कुछ नहीं मिला।
 Record birth|பிறப்பைப் பதிவு செய்|जन्म लिखें
 Name or edit|பெயர் / திருத்து|नाम या बदलें
-Production (last entries)|உற்பத்தி (கடைசிப் பதிவுகள்)|उत्पादन (पिछली एंट्री)
+Milk (last entries)|பால் (கடைசிப் பதிவுகள்)|दूध (पिछली एंट्री)
+Eggs (last entries)|முட்டை (கடைசிப் பதிவுகள்)|अंडे (पिछली एंट्री)
 Hatched / born|பொரித்தது / பிறந்தது|निकले / जन्मे
 Est. total weight|தோராய மொத்த எடை|अनुमानित कुल वज़न
 Beehives, queens, inspections and honey|தேன்பெட்டிகள், ராணி, பார்வை, தேன்|मधुमक्खी बॉक्स, रानी, जाँच और शहद
@@ -675,3 +677,4 @@ Tap to print label|சீட்டு அச்சிடத் தொடவு�
 Came|வந்தது|आया
 Last weight|கடைசி எடை|पिछला वज़न
 Unknown|தெரியவில்லை|पता नहीं
+Take a clear photo of the whole plant in good light, or a close-up of a leaf. It is made smaller and loses its location, then goes to Pl@ntNet or the AI you set up. It isn't stored here.|நல்ல வெளிச்சத்தில் முழுச் செடியையும் தெளிவாக, அல்லது ஒரு இலையை நெருக்கமாகப் படம் எடுங்கள். படம் சிறிதாக்கப்பட்டு, இட விவரம் நீக்கப்பட்டு, Pl@ntNet அல்லது நீங்கள் அமைத்த AI-க்குச் செல்லும். இங்கே சேமிக்கப்படாது.|अच्छी रोशनी में पूरे पौधे की साफ़ फ़ोटो लें, या किसी पत्ते की पास से। फ़ोटो छोटी की जाती है, उसकी जगह की जानकारी हटाई जाती है, फिर वह Pl@ntNet या आपके चुने AI को जाती है। यहाँ नहीं रखी जाती।

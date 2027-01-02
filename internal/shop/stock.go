@@ -27,6 +27,7 @@ type Pool struct {
 	OnFarm    int64  `json:"on_farm"` // what the farm's records say, before the limit
 	Why       string `json:"why,omitempty"`
 	UseBy     string `json:"use_by,omitempty"`  // the oldest stock's last good day
+	Late      int64  `json:"late,omitempty"`    // good today, but not by the next delivery or pickup day
 	Soon      int64  `json:"soon,omitempty"`    // how much of it is near its end
 	Expired   bool   `json:"expired,omitempty"` // the newest stock went past its time, and nothing fresh is left
 	gone      []lot  // what expired unsold
@@ -253,6 +254,7 @@ func (s *Service) countLots(ctx context.Context, q queryer, farmID string, p *Po
 				late += l.qty
 			}
 		}
+		p.Late = late
 		if p.OnHand -= late; late > 0 && p.OnHand == 0 {
 			p.Why = "What is left is best before the next delivery or pickup day"
 		}

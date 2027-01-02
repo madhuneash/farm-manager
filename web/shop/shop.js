@@ -63,7 +63,7 @@ function footer() {
   const s = S.shop;
   document.getElementById("foot").replaceChildren(h("div", null,
     h("div", null, h("strong", null, s.name), s.address ? h("p", { class: "pre" }, s.address) : null),
-    h("div", null, s.phone ? h("p", null, "Phone ", h("a", { href: "tel:" + s.phone }, s.phone)) : null, s.email ? h("p", null, h("a", { href: "mailto:" + s.email }, s.email)) : null, s.food_licence ? h("p", null, "FSSAI " + s.food_licence) : null, s.dog_breeder_reg ? h("p", null, "Dog breeder registration " + s.dog_breeder_reg) : null),
+    h("div", null, s.phone ? h("p", null, "Phone ", h("a", { href: "tel:" + s.phone }, s.phone)) : null, s.email ? h("p", null, h("a", { href: "mailto:" + s.email }, s.email)) : null, s.food_licence ? h("p", null, `${s.country === "IN" ? "FSSAI" : "Food business"} ${s.food_licence}`) : null, s.dog_breeder_reg ? h("p", null, "Dog breeder registration " + s.dog_breeder_reg) : null),
     h("div", null, h("a", { href: "/about" }, "Delivery, refunds and animal care"), picker(h, "language"))));
 }
 
@@ -254,7 +254,7 @@ async function order(id) {
       o.mode === "pickup" ? null : h("div", null, h("h3", null, "Billing address"), h("p", { class: "small" }, o.billing ? [o.billing.name || o.name, h("br"), placed(o.billing)] : "Same as delivery")),
       h("div", { class: "sum" }, [["Items", o.goods_minor], o.fee_minor && ["Delivery", o.fee_minor]].filter(Boolean).map(([a, b]) => h("div", null, h("span", null, a), h("span", { class: "num" }, money(b)))), h("div", { class: "total" }, h("span", null, "Total"), h("span", { class: "num" }, money(o.total_minor))),
         [["Paid", o.paid_minor], o.owed_minor && ["Still to pay", o.owed_minor], o.over_minor && ["To be refunded", o.over_minor], o.credit_minor && ["Taken off this order", -o.credit_minor], o.refunded_minor && ["Refunded", o.refunded_minor]].filter(Boolean).map(([a, b]) => h("div", null, h("span", null, a), h("span", { class: "num" }, money(b))))),
-      o.credits?.length ? h("div", null, h("h3", null, "Credit notes"), o.credits.map((c) => h("p", { class: "small" }, h("a", { href: `/api/orders/${o.id}/invoice?credit=${c.number}`, target: "_blank" }, c.number), ` · ${money(c.amount_minor)} · ${day(c.on)}`))) : null,
+      o.credits?.length ? h("div", null, h("h3", null, "Credit notes"), o.credits.map((c) => h("p", { class: "small" }, h("a", { href: `/api/orders/${o.id}/invoice?credit=${c.number}`, target: "_blank" }, c.number), ` · ${money(c.amount_minor)} · ${day(c.issued_on)}`))) : null,
       o.can_cancel ? cancelling(o) : null))];
 }
 

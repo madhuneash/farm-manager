@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -25,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
 private val ideas = listOf("What needs doing today?", "How much feed is left?", "Which animals need a vaccine soon?", "Remind me to clean the shed tomorrow", "We used 5 kg of feed today")
 
@@ -58,7 +60,9 @@ fun AskScreen(m: AppModel) {
         Panel {
             if (m.farmTalkBusy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
-                Text(t("Looking through your records…"), modifier = Modifier.weight(1f))
+                var slow by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) { delay(30_000); slow = true }
+                Text(t(if (slow) "Still waiting. The AI does one job at a time, so it may be finishing another one first. You can leave this open for up to 4 minutes." else "Looking through your records…"), modifier = Modifier.weight(1f))
             } else {
                 InputField(q, { q = it.take(1500) }, label = { Text(t("Your question")) }, minLines = 2, modifier = Modifier.fillMaxWidth())
                 m.farmTalkError?.let { Text(it, color = Bad, modifier = Modifier.padding(top = 6.dp)) }

@@ -72,7 +72,7 @@ fun LazyListScope.vaccineSection(m: AppModel, type: String, r: JSONObject) {
                 plan == null -> Text(t("Loading…"), color = Muted)
                 r.s("status") in gone || r.s("status") == "closed" -> Text(t("No longer on the farm. Its vaccinations are in its work log."), color = Muted)
                 doses.isNotEmpty() -> {
-                    Text(t("Age %s").format(ageWords(chart!!.optInt("age_days"))), fontWeight = FontWeight.Bold)
+                    Text(t("Age %s").format(chart!!.optInt("age_days").let { if (it < 730) ageWords(it) else ageSince(farmToday().minusDays(it.toLong()).toString()) }), fontWeight = FontWeight.Bold)
                     if (chart.optBoolean("born_assumed")) Text(t("Counted from the day it started: add the hatch date with Edit if you know it."), fontSize = 13.sp, color = Muted)
                 }
                 type == "animal" && r.s("dob").isEmpty() -> Text(t("Add its date of birth with Edit, even a rough one, and its chart appears here."), color = Muted)
@@ -196,7 +196,7 @@ fun VaccinesScreen(m: AppModel, page: Page.Vaccines) {
         item { Spacer(Modifier.height(90.dp)) }
     }
     // From one kind's page, a new vaccine is for that kind.
-    edit?.let { v -> VaccineForm(m, v, page.species?.let { listOf(it) } ?: m.quick?.species.orEmpty().filter { it.optBoolean("enabled") && !it.s("category").startsWith("fish") }.map { it.s("id") }.ifEmpty { kinds }, kind, own) { edit = null } }
+    edit?.let { v -> VaccineForm(m, v, page.species?.let { listOf(it) } ?: m.quick?.species.orEmpty().filter { it.optBoolean("enabled") && !it.s("category").startsWith("fish") }.map { it.s("id") }.ifEmpty { kinds }, kind, own, closing(m) { edit = null }) }
 }
 
 /** "First at 42 days (6 weeks) · booster after 28 days · then every 180 days (6 months)" */

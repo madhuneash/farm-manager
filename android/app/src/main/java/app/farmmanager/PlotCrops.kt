@@ -132,7 +132,7 @@ fun CropPicker(m: AppModel, chosen: CropPick?, change: (CropPick?) -> Unit) {
                 keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { keyboard?.hide() }), modifier = Modifier.fillMaxWidth())
             if (q.isBlank()) ChipRow {
-                guide.take(18).forEach { c -> PickChip(false, { change(CropPick(c.s("id"), c.s("name"), c.s("icon"), null)) }, label = { ChipText("${c.s("icon")} ${t(c.s("name"))}") }) }
+                m.usualCrops(guide).take(18).forEach { c -> PickChip(false, { change(CropPick(c.s("id"), c.s("name"), c.s("icon"), null)) }, label = { ChipText("${c.s("icon")} ${t(c.s("name"))}") }) }
             }
             hits.forEach { h -> CropHit(h) { pick(h) } }
             if (q.trim().length >= 2 && busy.isEmpty()) {

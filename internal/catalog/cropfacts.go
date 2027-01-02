@@ -95,6 +95,9 @@ func pairKey(a, b string) string {
 
 // IsTree says whether a crop is counted plant by plant: timber, and fruit and other lasting plants of a tree's or vine's size.
 func IsTree(i CropInfo) bool {
+	if GrassUse(i.Name) != "" {
+		return false
+	}
 	switch i.Kind {
 	case "timber", "": // of a name the farmer typed nothing more is known, so it may be a tree
 		return true

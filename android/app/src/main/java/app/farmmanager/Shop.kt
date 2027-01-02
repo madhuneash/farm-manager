@@ -339,6 +339,7 @@ private fun ProductCard(m: AppModel, d: JSONObject, l: JSONObject, manager: Bool
         if (l.s("preorder_on").isNotEmpty()) LedgerLine(t("Pre-order, ready around"), dayText(l.s("preorder_on")), strong = false)
         else if (l.s("use_by").isNotEmpty()) LedgerLine(t("Best before"), dayText(l.s("use_by")), if (l.optLong("soon") > 0) Warn else Palette.Text, strong = false)
         if (l.optLong("soon") > 0) Text("⏳ " + t("%d expire soon").format(l.optLong("soon")), color = Warn, fontSize = 13.sp)
+        if (l.optLong("late") > 0) Text(t("%d more are left out: they would pass their best-before date by your next delivery or pickup day.").format(l.optLong("late")), color = Muted, fontSize = 13.sp)
         if (l.s("why").isNotEmpty()) Text(said(l.s("why")), color = Warn, fontSize = 13.sp)
         if (l.optLong("price") == 0L) Text(t("Customers can't see it until it has a price."), color = Warn, fontSize = 13.sp)
         if (l.s("reserved_note").isNotEmpty()) Text("🔖 " + l.s("reserved_note"), fontSize = 13.sp)
@@ -383,7 +384,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.shopOrders(m: AppMode
 private val stepNames = mapOf("awaiting_payment" to "Waiting for payment", "paid" to "Payment confirmed", "preparing" to "Preparing", "packed" to "Packed", "out_for_delivery" to "Out for delivery",
     "delivered" to "Delivered", "cancelled" to "Cancelled", "refunded" to "Refunded")
 
-private val steps = mapOf("preparing" to ("🧑‍🌾" to "Start preparing"), "packed" to ("📦" to "Packed"), "out_for_delivery" to ("🚚" to "Out for delivery"), "delivered" to ("✅" to "Mark as delivered"), "cancelled" to ("✖️" to "Cancel the order"))
+private val steps = mapOf("preparing" to ("🧺" to "Start preparing"), "packed" to ("📦" to "Packed"), "out_for_delivery" to ("🚚" to "Out for delivery"), "delivered" to ("✅" to "Mark as delivered"), "cancelled" to ("✖️" to "Cancel the order"))
 
 /** One website order: move it on, call the customer, take the balance, refund, and what happened so far. */
 @Composable

@@ -115,7 +115,7 @@ fun TasksPanel(m: AppModel) {
             GhostButton({ m.open(Page.Reminders()) }) { ButtonText(t("All reminders") + if (m.openNotes > 0) " (${m.openNotes})" else "") }
         }
     }
-    if (adding) NoteForm(m, NoteSubject("farm", "", t("The farm")), null) { adding = false }
+    if (adding) NoteForm(m, NoteSubject("farm", "", t("The farm")), null, closing(m) { adding = false })
 }
 
 @Composable

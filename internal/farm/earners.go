@@ -65,7 +65,7 @@ func (s *Store) Earners(ctx context.Context, farmID, currency string, days int) 
 	}
 	growing := map[string]bool{}
 	for _, g := range growth {
-		if g.Next != nil {
+		if g.Next != nil && g.Stage.ID != "adult" { // a grown dog only has old age before it
 			growing[g.SubjectType+"|"+g.SubjectID] = true
 		}
 	}

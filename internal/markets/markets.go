@@ -228,15 +228,12 @@ var rules = map[string]map[string]rule{
 		"remedy": {Check, "Don't promise that it cures anything.", srcMeta}},
 }
 
-// Judge gives the fixed answer of every market for a kind of product.
-func Judge(kind string, days int) []Verdict {
+// Judge gives the fixed answer of every market in a country for a kind of product.
+func Judge(kind string, days int, country string) []Verdict {
 	out := []Verdict{}
-	for _, m := range All {
-		r, ok := rules[m.ID][kind]
-		if !ok {
-			r = rule{Check, unclear, ""}
-		}
-		if m.ID == "amazon" && (kind == "packed_food" || kind == "animal_packed") && days > 0 && days < 90 {
+	for _, m := range For(country) {
+		r := ruleFor(m.ID, kind, country)
+		if india(country) && m.ID == "amazon" && (kind == "packed_food" || kind == "animal_packed") && days > 0 && days < 90 {
 			r = rule{No, "It keeps for less than 3 months, and Amazon takes only food that keeps longer.", srcAmazonFood}
 		}
 		out = append(out, Verdict{Market: m.ID, Answer: r.answer, Why: r.why, Source: r.source})

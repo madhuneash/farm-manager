@@ -61,7 +61,7 @@ private fun ShopForm(m: AppModel, title: String, close: () -> Unit, save: String
                     saving = false
                     if (r.has("most") && over != null) over(r.optLong("most"))
                     else if (r.has("error")) problem = r.s("error").ifEmpty { null }
-                    else { close(); m.message = done; m.shopChanged() }
+                    else { close(); m.message = if (r.s("meat_wait").isNotEmpty() && r.s("status") == "live") said(r.s("why")) else done; m.shopChanged() }
                 }
             }, enabled = ready && !saving, danger = danger) { ButtonText(if (saving) t("Saving…") else save) }
         },
@@ -485,8 +485,8 @@ internal fun ProductForm(m: AppModel, l: JSONObject?, c: JSONObject?, close: () 
             NumberField(deposit, { deposit = it }, t("Deposit to reserve") + " ($cur)", t("The rest is paid on collection"), decimal = true, picks = "money")
             DateField(t("Pre-order: ready around"), ahead, { ahead = it }, optional = true, future = true)
             NumberField(tax, { tax = it.take(5) }, t("Tax included in the price, %"), decimal = true, picks = "tax")
-            WordsField(hsn, { hsn = it }, t("HSN code"), t("The usual code is filled in. Ask your accountant if unsure."), max = 12)
-            if (m.shop.data?.optJSONObject("settings")?.s("tax_number").isNullOrEmpty()) Text(t("GST is shown on invoices only after you add your GSTIN in Setup."), color = Muted, fontSize = 13.sp)
+            if (m.inIndia) WordsField(hsn, { hsn = it }, t("HSN code"), t("The usual code is filled in. Ask your accountant if unsure."), max = 12)
+            if (m.inIndia && m.shop.data?.optJSONObject("settings")?.s("tax_number").isNullOrEmpty()) Text(t("GST is shown on invoices only after you add your GSTIN in Setup."), color = Muted, fontSize = 13.sp)
         }
         if (l != null && c != null && c.optJSONArray("ways").list { getJSONObject(it) }.any { it.s("stage").isNotEmpty() }) GhostButton(another) { ButtonText("＋ " + t("Sell these another way too"), "＋ " + t("Another way")) }
         if (l != null) GhostButton({ removing = true }) { ButtonText("🗑️ " + t("Remove from the shop"), color = Bad) }
@@ -804,9 +804,9 @@ internal fun ShopSettingsForm(m: AppModel, d: JSONObject, close: () -> Unit) {
         words("phone", t("Phone customers can call"), type = KeyboardType.Phone)
         words("email", t("Email"), type = KeyboardType.Email)
         words("address", t("Address on invoices"), t("Everyone who opens the shop can see this"), lines = 2)
-        words("tax_number", t("GSTIN"))
-        words("food_licence", t("FSSAI number"))
-        words("dog_breeder_reg", t("Dog breeder registration"), t("From the State Animal Welfare Board. Needed before puppies can be sold."))
+        words("tax_number", t(if (m.inIndia) "GSTIN" else "VAT or tax number (optional)"))
+        words("food_licence", t(if (m.inIndia) "FSSAI number" else "Food business number (optional)"))
+        words("dog_breeder_reg", t(if (m.inIndia) "Dog breeder registration" else "Dog breeding licence"), t(if (m.inIndia) "From the State Animal Welfare Board. Needed before puppies can be sold." else "From your local council. Needed before puppies can be sold."))
         words("refund_policy", t("If something is wrong"), lines = 2)
         words("live_fish_policy", t("Live fish terms"), lines = 2)
         words("live_animal_policy", t("Animals and birds terms"), lines = 2)
@@ -828,7 +828,7 @@ internal fun ZoneForm(m: AppModel, d: JSONObject, z: JSONObject?, save: (JSONObj
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PickField(t("What"), what, listOf(Choice("", t("Everything except live animals"))) + d.optJSONArray("categories").list { getJSONObject(it) }.map { Choice(it.s("id"), t(it.s("name"))) }) { what = it }
-                WordsField(pins, { pins = it }, t("PIN codes, or how they begin"), "600, 601204")
+                WordsField(pins, { pins = it }, t(if (m.inIndia) "PIN codes, or how they begin" else "Postcodes, or how they begin"), if (m.inIndia) "600, 601204" else "BN, TN22")
                 NumberField(fee, { fee = it }, t("Delivery fee") + " ($cur)", decimal = true, picks = "fee")
                 NumberField(free, { free = it }, t("Free above") + " ($cur)", decimal = true, picks = "free_above")
             }

@@ -199,7 +199,7 @@ func (s *Service) findFood(ctx context.Context, l *Listing) (*catalog.Food, erro
 		for _, f := range found {
 			lines = append(lines, f.Name)
 		}
-		n, err := s.Chat.Choose(ctx, fmt.Sprintf("A farm shop in %s sells %q (kind: %s). The name may be Tamil or Hindi in English letters. Which line of this food table is that same food in the state it is sold, fresh and raw unless the name says otherwise? A related food, a dish made with it or another part of the plant does not fit.", s.country(ctx, l), l.Title, l.Category), lines)
+		n, err := s.Chat.Choose(ctx, fmt.Sprintf("A farm shop in %s sells %q (kind: %s). The name may be Tamil or Hindi in English letters. Which line of this food table is that same food in the state it is sold, fresh and raw unless the name says otherwise? A related food, a dish made with it or another part of the plant does not fit. Breed, variety, farming method, brand and pack size don't make it another food: country, organic or A2 cow's milk is plain whole milk.", s.country(ctx, l), l.Title, l.Category), lines)
 		if err != nil {
 			return nil, err
 		}

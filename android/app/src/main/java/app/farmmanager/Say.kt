@@ -75,7 +75,7 @@ internal fun sayKey(x: JSONObject) = listOf(x.s("type"), x.s("id"), x.s("crop_id
 private fun examples() = when (L.lang) {
     "ta" -> listOf("கோழி இன்று 5 கிலோ தீவனம் சாப்பிட்டது", "நேற்று 12 முட்டை", "மருந்து வாங்கினேன் 350 ரூபாய்")
     "hi" -> listOf("मुर्गियों ने आज 5 किलो दाना खाया", "कल 12 अंडे", "दवा खरीदी 350 रुपये")
-    else -> listOf("The chickens ate 5 kg today", "12 eggs yesterday", "Bought medicine for 350 rupees")
+    else -> listOf("The chickens ate 5 kg today", "12 eggs yesterday", "Bought medicine for 350")
 }
 
 /** The card on Today. */
@@ -144,7 +144,7 @@ fun SayForm(m: AppModel, listen: Boolean, close: () -> Unit, words: String = "")
     if (d != null) {
         val all = listOf(d) + d.optJSONArray("more").list { getJSONObject(it) }
         key(place) {
-            DraftForm(m, all[place], if (all.size > 1) "${place + 1}/${all.size}" else "", if (place == 0) d.s("left") else "", { draft = null }, close) { if (place + 1 < all.size) place++ else close() }
+            DraftForm(m, all[place], if (all.size > 1) "${place + 1}/${all.size}" else "", if (place == 0) d.s("left") else "", { draft = null }, close, closing(m) { if (place + 1 < all.size) place++ else close() })
         }
         return
     }

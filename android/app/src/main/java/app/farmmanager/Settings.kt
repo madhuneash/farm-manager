@@ -87,7 +87,7 @@ private fun FarmSection(m: AppModel) {
         Text(t("Used for the weather, the watering plan, and disease alerts and government schemes near you."), fontSize = 13.sp, color = Muted)
         Spacer(Modifier.height(6.dp))
         var landForm by remember { mutableStateOf(false) }
-        if (landForm) LandDialog(m) { landForm = false }
+        if (landForm) LandDialog(m, closing(m) { landForm = false })
         if (!canSetUp(m)) AskManager("land, places and stock")
         else GhostButton({ landForm = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText(if (placed) t("Change location") else t("Set the farm's location")) }
     }
@@ -102,7 +102,7 @@ private fun FarmSection(m: AppModel) {
         Spacer(Modifier.height(6.dp))
         GhostButton({ form = "land" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { ButtonText("🗺️ " + if (total > 0) t("Change your land") else t("Set your land")) }
         when (form) {
-            "land" -> LandDialog(m) { form = "" }
+            "land" -> LandDialog(m, closing(m) { form = "" })
         }
     }
     Panel(t("🧰 All features")) {

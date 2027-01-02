@@ -205,7 +205,8 @@ func (o *Order) expect() {
 		if hasLive(i.Category, i.Purpose) {
 			o.Live = true
 		}
-		if seen[i.Category] {
+		// Once it has arrived, or won't come, there is nothing left to expect.
+		if seen[i.Category] || o.Status == "delivered" || o.Status == "cancelled" || o.Status == "refunded" {
 			continue
 		}
 		seen[i.Category] = true

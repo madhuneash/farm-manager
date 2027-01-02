@@ -224,7 +224,7 @@ than about 9 minutes finishes on a later turn.
 
 ## First start
 
-- **Pair with my laptop:** brings your farms from the laptop. On the laptop open **Farm setup → 📱 Phones →
+- **My farm is on a computer:** brings your farms from the laptop. On the laptop open **Farm setup → 📱 Phones →
   Pair a phone**. Type one of the addresses it shows into the phone, check the long fingerprint on the
   phone matches the laptop's screen, then type the 8-digit code. The phone signs in as your laptop account.
 - **Start on this phone only:** make your account and farm on the phone. Pair later if you like; the

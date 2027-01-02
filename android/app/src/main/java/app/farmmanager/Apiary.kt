@@ -181,7 +181,7 @@ fun HiveDetail(m: AppModel) {
             }
         }
     }
-    log?.let { type -> HiveLogDialog(m, h, type) { log = null } }
+    log?.let { type -> HiveLogDialog(m, h, type, closing(m) { log = null }) }
 }
 
 @Composable

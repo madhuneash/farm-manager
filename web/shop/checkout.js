@@ -68,9 +68,11 @@ async function details() {
       : h("label", null, mode === "pickup" ? "Pickup or farm visit" : "Delivery time", h("select", { name: "slot", required: true, "data-say": "Choose a day and time" }, h("option", { value: "" }, "Choose a day and time"), opts.map(([d, s]) => h("option", { value: s.id + "|" + d }, `${day(d)}, ${s.from}–${s.to}`)))));
   };
   const check = async (pin) => {
-    if (inIndia && !/^\s*[1-9]\d{2}\s?\d{3}\s*$/.test(pin)) { where.textContent = ""; return; }
+    if (!pin.trim() || inIndia && !/^\s*[1-9]\d{2}\s?\d{3}\s*$/.test(pin)) { // not filled in yet: nothing to check
+      delivers = null; where.textContent = ""; return; }
     delivers = null;
-    try { delivers = (await api("GET", "/delivery?postcode=" + encodeURIComponent(pin))).delivers; } catch { where.textContent = ""; return; }
+    try { delivers = (await api("GET", "/delivery?postcode=" + encodeURIComponent(pin))).delivers; } catch { /* asked again on the next change */ }
+    if (!delivers) { where.textContent = ""; return; }
     const no = items.filter((i) => !delivers[i.product.category]).map((i) => i.product.title);
     where.textContent = no.length ? `We can't deliver ${no.join(", ")} there. Choose pickup, or take ${no.length > 1 ? "them" : "it"} out of the cart.` : "✓ We deliver there.";
     where.className = no.length ? "err" : "small stock-ok";
@@ -81,7 +83,7 @@ async function details() {
   const first = (other === "ship" ? me.billing : me.address) || {}, second = (other === "ship" ? me.address : me.billing) || {};
   const pinBox = (name, v, group) => input(name, inIndia ? "PIN code" : "Postcode", { required: true, inputmode: inIndia ? "numeric" : null, pattern: inIndia ? "\\s*[1-9][0-9]{2}\\s?[0-9]{3}\\s*" : null, maxlength: 10, autocomplete: group + "postal-code", value: v || "", "data-say": inIndia ? "Enter a 6-digit PIN code" : "Enter your postcode", onchange: () => recheck() });
   const boxes = (x, v, group) => [input(x + "line1", "House number and street", { required: true, maxlength: 120, autocomplete: group + "address-line1", value: v.line1 || "", "data-say": "Enter the house number and street" }), input(x + "line2", "Area or landmark (optional)", { maxlength: 120, autocomplete: group + "address-line2", value: v.line2 || "" }),
-    h("div", { class: "two" }, input(x + "city", "Town or city", { required: true, maxlength: 60, autocomplete: group + "address-level2", value: v.city || "", "data-say": "Enter the town or city" }), input(x + "region", "State", { maxlength: 60, autocomplete: group + "address-level1", value: v.region || "" }), pinBox(x + "postcode", v.postcode, group))];
+    h("div", { class: "two" }, input(x + "city", "Town or city", { required: true, maxlength: 60, autocomplete: group + "address-level2", value: v.city || "", "data-say": "Enter the town or city" }), input(x + "region", ["GB", "IE"].includes(S.shop.country) ? "County" : "State", { maxlength: 60, autocomplete: group + "address-level1", value: v.region || "" }), pinBox(x + "postcode", v.postcode, group))];
   const tick = (what, text) => h("label", { class: "tick" }, h("input", { type: "checkbox", checked: other !== what, onchange: (e) => { other = e.target.checked ? "" : what; layout(); if (other) extra.querySelector("input").focus(); } }), text);
   const shipTick = tick("ship", "Deliver to this address"), billTick = tick("bill", "My billing address is the same");
   const head = h("h3"), xHead = h("h3"), xName = input("x_name", "Full name", { required: true, maxlength: 80, "data-say": "Enter the name for this address" }), xPhone = input("x_phone", "Their mobile number (optional)", { type: "tel", maxlength: 20, value: second.phone || "" });

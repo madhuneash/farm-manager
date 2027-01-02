@@ -69,7 +69,7 @@ class WordsTest {
     /** The online markets' rules, needs and steps come from the engine too. */
     @Test fun marketRulesAreTranslated() {
         val src = File("../../internal/markets/markets.go").readText()
-        val said = Regex(""""([A-Z][^"]*(?: [^"]+)+)"""").findAll(src.substringAfter("var All = ").substringBefore("// Get finds") + src.substringAfter("const unclear = ").substringBefore("func rank")).map { it.groupValues[1] }
+        val said = Regex(""""([A-Z][^"]*(?: [^"]+)+)"""").findAll(src.substringAfter("var All = ").substringBefore("// Get finds") + src.substringAfter("const unclear = ").substringBefore("func rank") + File("../../internal/markets/countries.go").readText().substringAfter("func For(")).map { it.groupValues[1] }
             .filter { it != "Facebook Marketplace" }.toList() + marketDetails.values.flatten().map { it.second }
         assertTrue("found the rules", said.size > 80)
         for (lang in listOf("ta", "hi")) {
@@ -97,7 +97,7 @@ class WordsTest {
             Regex("""\bt\((?:if|when)\b""").findAll(text).flatMap { m ->
                 var depth = 0; var end = m.range.first + 1
                 do { if (text[end] == '(') depth++ else if (text[end] == ')') depth--; end++ } while (depth > 0)
-                literal.findAll(text.substring(m.range.first, end)).map { it.groupValues[1] }
+                literal.findAll(text.substring(m.range.first, end)).map { it.groupValues[1].replace("\\$", "$") } // as the app reads it
             }.toList() + (if (f.name in setOf("MoreForms.kt", "Apiary.kt", "Stores.kt")) Regex(""" to "((?:[^"\\$]|\\.)*)"""").findAll(text).map { it.groupValues[1] }.toList() else emptyList())
         }.filter { Regex("[A-Z][a-z]").containsMatchIn(it) }.distinct()
         assertTrue("found the phrases", said.size > 40)
@@ -151,7 +151,7 @@ class WordsTest {
     @Test fun usualAnswersAreTranslated() {
         val all = org.json.JSONObject(File("../../internal/catalog/picks.json").readText())
         val names = setOf("variety", "medicine", "vaccine", "vaccine_disease", "bee_treatment", "bee_disease", "fertilizer", "spray", "fodder_crop", "feed_name", "medicine_name", "clock")
-        val said = all.keys().asSequence().filter { it !in names && !it.startsWith("breed:") }.flatMap { k -> (0 until all.getJSONArray(k).length()).map { all.getJSONArray(k).getString(it) } }
+        val said = all.keys().asSequence().filter { it !in names && !it.startsWith("breed:") && '@' !in it }.flatMap { k -> (0 until all.getJSONArray(k).length()).map { all.getJSONArray(k).getString(it) } }
             .filter { v -> !Regex("[\\d.]+( ?(ml|g|kg|litre))?").matches(v) && v.any(Char::isLetter) }.distinct().toList()
         assertTrue("found the words", said.size > 150)
         for (lang in listOf("ta", "hi")) { L.lang = lang; assertEquals("still in English in $lang", emptyList<String>(), said.filter { t(it) == it }.sorted()) }

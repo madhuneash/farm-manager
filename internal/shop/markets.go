@@ -117,7 +117,7 @@ func (s *Service) marketChecks(ctx context.Context, farmID string) (map[string]m
 }
 
 // judge joins the fixed rules with what the agent found. The agent can only add caution; it may say what an unknown product is.
-func (s *Service) judge(p *MarketProduct, days int, c marketCheck) {
+func (s *Service) judge(p *MarketProduct, days int, c marketCheck, country string) {
 	p.Kind = markets.KindOf(markets.Product{Name: p.Name, Category: p.Category, Made: p.Made, Days: days})
 	p.Papers, p.Tips, p.Sources = []string{}, []string{}, []agent.Source{}
 	p.Status, p.Error = c.status, c.problem
@@ -126,15 +126,15 @@ func (s *Service) judge(p *MarketProduct, days int, c marketCheck) {
 	}
 	var found agent.MarketCheck
 	if c.raw == "" || json.Unmarshal([]byte(c.raw), &found) != nil {
-		p.Verdicts = markets.Judge(p.Kind, days)
+		p.Verdicts = markets.Judge(p.Kind, days, country)
 		return
 	}
 	if p.Kind == "unknown" {
 		p.Kind = found.Kind
 	}
-	p.Verdicts = markets.Judge(p.Kind, days)
+	p.Verdicts = markets.Judge(p.Kind, days, country)
 	if found.Kind != "unknown" && found.Kind != p.Kind {
-		p.Verdicts = markets.Stricter(p.Verdicts, markets.Judge(found.Kind, days))
+		p.Verdicts = markets.Stricter(p.Verdicts, markets.Judge(found.Kind, days, country))
 	}
 	p.Verdicts = markets.Stricter(p.Verdicts, found.Markets)
 	p.What = found.What
@@ -234,7 +234,7 @@ func (s *Service) MarketProducts(ctx context.Context, sh Shop) ([]MarketProduct,
 		if p.Posts == nil {
 			p.Posts = []MarketPost{}
 		}
-		s.judge(&p, keeps(l), checks[marketKey(l.Title, l.Category)])
+		s.judge(&p, keeps(l), checks[marketKey(l.Title, l.Category)], sh.Country)
 		if slices.ContainsFunc(p.Posts, func(x MarketPost) bool { return x.Status == "posted" }) {
 			switch {
 			case l.Expired:
@@ -254,7 +254,7 @@ func (s *Service) MarketProducts(ctx context.Context, sh Shop) ([]MarketProduct,
 
 // Markets is everything the Sell elsewhere page shows.
 func (s *Service) Markets(ctx context.Context, sh Shop) (MarketsView, error) {
-	out := MarketsView{Markets: markets.All, Done: map[string][]string{}, Ideas: []MarketIdeas{}}
+	out := MarketsView{Markets: markets.For(sh.Country), Done: map[string][]string{}, Ideas: []MarketIdeas{}}
 	var err error
 	if out.Products, err = s.MarketProducts(ctx, sh); err != nil {
 		return out, err
@@ -322,7 +322,7 @@ func (s *Service) marketIdeas(ctx context.Context, sh Shop, have []MarketProduct
 			if c.Usual != nil {
 				days = c.Usual.Days
 			}
-			s.judge(&i, days, checks[marketKey(c.Title, c.Category)])
+			s.judge(&i, days, checks[marketKey(c.Title, c.Category)], sh.Country)
 			g.Items = append(g.Items, i)
 		}
 		if len(g.Items) > 0 {
@@ -385,7 +385,7 @@ func (s *Service) otherIdeas(ctx context.Context, sh Shop, listed map[string]boo
 			if i.Offer != nil && i.Offer.Usual != nil {
 				days = i.Offer.Usual.Days
 			}
-			s.judge(&i, days, checks[marketKey(x.Name, x.Category)])
+			s.judge(&i, days, checks[marketKey(x.Name, x.Category)], sh.Country)
 			g.Items = append(g.Items, i)
 		}
 		if len(g.Items) > 0 {

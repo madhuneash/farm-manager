@@ -218,7 +218,10 @@ func (a *applier) withdrawal() error {
 	if pid == "" {
 		name := strings.TrimSpace(a.str("product_name"))
 		if name == "" {
-			return nil
+			if a.str("vaccine") != "" || a.str("vaccine_id") != "" {
+				return nil
+			}
+			return ask(a.ctx, "You haven't said which medicine was given, so the app can't hold back milk, eggs or meat. Save it without a name?")
 		}
 		milk, meat, eggs, usual, err := a.typedWait(name)
 		if err != nil {
@@ -394,11 +397,17 @@ func (a *applier) animal() error {
 	case "death":
 		return a.setStatus("animals", an.ID, an.Status, "died")
 	case "sale":
+		if err := a.notForMeatYet("animal", an.ID, called(an.Nickname, an.Tag), sp); err != nil {
+			return err
+		}
 		if err := a.income("animal_sale", "animal", an.ID, "Sale of "+an.Tag); err != nil {
 			return err
 		}
 		return a.setStatus("animals", an.ID, an.Status, "sold")
 	case "slaughter":
+		if err := a.notForMeatYet("animal", an.ID, called(an.Nickname, an.Tag), sp); err != nil {
+			return err
+		}
 		if err := a.income("meat_sale", "animal", an.ID, "Meat from "+an.Tag); err != nil {
 			return err
 		}
@@ -567,6 +576,9 @@ func (a *applier) batch() error {
 	case "sale", "harvest":
 		n, err := a.count("count")
 		if err != nil {
+			return err
+		}
+		if err := a.notForMeatYet("batch", b.ID, called(b.Name, b.Tag), sp); err != nil {
 			return err
 		}
 		cat := "animal_sale"

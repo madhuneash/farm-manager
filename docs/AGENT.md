@@ -38,11 +38,24 @@ FARM_LOCAL_MODEL_KEY_FILE=data/model-key.txt \
 | `FARM_LOCAL_MODEL_URL` (or `-local-model`) | The API's base, ending in `/v1` |
 | `FARM_LOCAL_MODEL_KEY` or `FARM_LOCAL_MODEL_KEY_FILE` | Its key, if it needs one (a file keeps the key out of the environment) |
 | `FARM_LOCAL_MODEL` | Model name; empty uses the first one the server lists |
+| `FARM_SEARCH_URL` | A private SearXNG with JSON answers turned on, e.g. `http://127.0.0.1:8888`. Farm Manager then does the searching and reading itself (recommended) |
 | `FARM_LOCAL_MODEL_TIMEOUT` | How long one request may take (default `45m`) |
 
-**Web search.** The outbreak watch and crop advice need fresh facts, so the model must be able to search the web. An *agent* that serves the chat API with its own search and page-reading tools works best (for example a Hermes agent using a private SearXNG). A plain model server without tools still answers, but only from what it already knows, and its sources will mostly fail the check below.
+**Web search.** The outbreak watch and crop advice need fresh facts, so the model must be able to search the web. The safest way is a **plain model and `FARM_SEARCH_URL`**: see [Hostile web pages](#hostile-web-pages). An *agent* that serves the chat API with its own search and page-reading tools also works (for example a Hermes agent using a private SearXNG), but give it no other tools. A plain model server without tools still answers, but only from what it already knows, and its sources will mostly fail the check below.
 
 **Sources are checked.** A local model can't be trusted to quote its sources faithfully, so Farm Manager opens every link it gives. A page that doesn't load, or doesn't mention the disease or crop, is dropped; an outbreak alert left with no working source is dropped too. PDF circulars only need to open. Links to private or home-network addresses are never opened.
+
+### Hostile web pages
+
+Anyone can write a web page, and a page can hold text meant to steer the AI that reads it ("prompt injection"). With `FARM_SEARCH_URL`:
+
+- the model gets two tools, a search and a page reader, and nothing else: no records beyond the question, no money, no memory;
+- only pages the search found can be opened, and only public ones, so a page can't make it send anything anywhere;
+- hidden text, scripts and lines that give an AI orders are taken out before it reads the page;
+- a source counts only if it was really opened, so nothing is opened on the model's word.
+
+An agent with tools of its own (mail, money, memory) has none of these limits. A model can still be misled by a page that is simply wrong,
+so check a dose with a vet and the label.
 
 **Photos.** Plant identification sends the photo as an image; the model must be able to read pictures. If it can't, the app says so and you can type the plant's name instead.
 

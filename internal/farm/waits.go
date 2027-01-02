@@ -101,3 +101,15 @@ func WaitUntil(ctx context.Context, q queryer, farmID, subjectType, subjectID, p
 	}
 	return until, nil
 }
+
+// notForMeatYet asks before an animal or flock leaves for someone's table while medicine is still in its meat.
+func (a *applier) notForMeatYet(subjectType, id, name string, sp SpeciesConfig) error {
+	if !strings.Contains(strings.Join(sp.Products, " "), "meat") {
+		return nil
+	}
+	until, err := WaitUntil(a.ctx, a.tx, a.farmID, subjectType, id, "meat", a.e.Date)
+	if err != nil || until == "" {
+		return err
+	}
+	return ask(a.ctx, "%s had medicine, so its meat can't be eaten until after %s. Tell the buyer. Save it anyway?", name, dayOf(until))
+}

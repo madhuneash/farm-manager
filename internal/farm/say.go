@@ -164,7 +164,8 @@ var saidUnits = []struct {
 	{"g", []string{"g", "gram", "கிராம்", "ग्राम"}},
 	{"litre", []string{"lit", "ltr", "லிட்ட", "लीटर", "लिटर"}},
 	{"bag", []string{"bag", "sack", "மூட்டை", "மூட்ட", "பேக்", "बोरी", "बोरा", "बैग"}},
-	{"money", []string{"rs", "rupee", "₹", "ரூபாய்", "ரூபா", "ரூ", "रुपए", "रुपये", "रुपय", "रुपया", "रू"}},
+	{"pence", []string{"p", "pence", "penny", "cents", "paise", "paisa", "பைசா", "पैसे"}}, // a hundredth of the money
+	{"money", []string{"rs", "rupee", "₹", "£", "$", "€", "pound", "quid", "dollar", "euro", "ரூபாய்", "ரூபா", "ரூ", "रुपए", "रुपये", "रुपय", "रुपया", "रू"}},
 }
 
 // saidTokens splits a sentence into words and numbers, with the digits of every script as 0 to 9.
@@ -189,7 +190,7 @@ func saidTokens(text string) []string {
 		if digit != wasDigit && prev != 0 && prev != '.' { // "5kg", "₹200"
 			b.WriteByte(' ')
 		}
-		if unicode.IsLetter(r) || unicode.IsMark(r) || digit || r == '₹' {
+		if unicode.IsLetter(r) || unicode.IsMark(r) || digit || unicode.Is(unicode.Sc, r) {
 			b.WriteRune(r)
 		} else {
 			b.WriteByte(' ')
@@ -256,7 +257,17 @@ func saidNumbers(toks []string) []saidNumber {
 		if j < len(toks) {
 			n.unit = unitOf(toks[j])
 		}
-		if n.unit == "" && i > 0 && unitOf(toks[i-1]) == "money" { // "₹ 200", "ரூ 200"
+		after := len(out) > 0 && out[len(out)-1].unit == "money" && out[len(out)-1].to+1 == i // right behind "3 pounds"
+		if n.unit == "" && !after && i > 0 && unitOf(toks[i-1]) == "money" {                  // "₹ 200", "ரூ 200"
+			n.unit = "money"
+		}
+		if n.unit == "pence" || n.unit == "" && after && j == len(toks) && n.v < 100 {
+			n.v /= 100
+			if k := len(out) - 1; after { // "3 pounds 50", "3 rupees 50 paise"
+				out[k].v, out[k].to = out[k].v+n.v, j
+				i = j
+				continue
+			}
 			n.unit = "money"
 		}
 		out = append(out, n)
@@ -478,6 +489,9 @@ func (s *Store) understandOne(ctx context.Context, farmID, text string) (Said, e
 		if n.unit == "money" {
 			money = i
 		}
+	}
+	if k := len(nums) - 1; money < 0 && k > 0 && nums[k].unit == "" && toks[nums[k].from-1] == "for" && (nums[k].to == len(toks) || toks[nums[k].to] == "today" || toks[nums[k].to] == "yesterday") && (has("sold") || has("bought")) {
+		money = k // "sold 12 eggs for 3"
 	}
 	// Everything it could be about, by name, by its crop, or by the kind of animal.
 	all, err := s.SaidSubjects(ctx, farmID)

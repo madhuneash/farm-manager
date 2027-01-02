@@ -67,6 +67,9 @@ func infoFor(cropID, name string, own *catalog.CropInfo) catalog.CropInfo {
 			i.Name = name
 			return i
 		}
+		if catalog.GrassUse(name) != "" {
+			return catalog.CropInfo{Name: name, Icon: "🌿", Category: "fodder", Kind: "perennial", Family: "Poaceae"}
+		}
 		return catalog.CropInfo{Name: name}
 	}
 	i, _ := catalog.GetCropInfo(cropID)

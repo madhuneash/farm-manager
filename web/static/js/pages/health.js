@@ -121,7 +121,7 @@ function subjectCard(s) {
       h("span", { class: "faint small" }, ` · ${ageText(s.age_days)}${s.born_assumed ? " (counted from the start date)" : ""}`),
       h("span", { class: "vax-pills" }, next.filter((d) => ["overdue", "due", "soon"].includes(d.status)).slice(0, 3).map((d) =>
         h("span", { class: "pill plain " + STATUS[d.status][1] }, d.name.replace(/ vaccine.*$/i, ""))))),
-    doseTable(s));
+    s.doses.length ? doseTable(s) : h("p", { class: "muted" }, "No vaccines are set for this kind of animal. Ask your vet which ones it needs, and add them to the farm's list."));
 }
 
 // vaccineChart is the chart on one animal's or flock's own page.
@@ -129,7 +129,7 @@ export function vaccineChart(plan, type, id) {
   const s = plan?.subjects.find((x) => x.subject_type === type && x.subject_id === id);
   if (!s) return null;
   return h("div", { class: "card" }, h("h2", null, "💉 Vaccine chart", h("span", { class: "spacer" }), h("a", { class: "small", href: `#/health?tab=vaccination&species=${s.species_id}&of=${type}|${id}` }, `This ${type}'s schedule →`)),
-    s.doses.length ? doseTable(s) : h("p", { class: "muted" }, "No vaccines in your list for this kind of animal."),
+    s.doses.length ? doseTable(s) : h("p", { class: "muted" }, "No vaccines are set for this kind of animal. Ask your vet which ones it needs, and add them to the farm's list."),
     h("p", { class: "hint" }, "Dates are a guide: your vet and the label decide."));
 }
 
@@ -385,8 +385,8 @@ async function medsTab(el) {
       h("p", { class: "hint" }, "Withdrawal = days after a dose when milk, meat or eggs must not be sold. Check the product label or your vet.")),
     h("div", { class: "card" }, h("h2", null, "🩺 Recent treatments"),
       events.length ? h("div", { class: "timeline" }, events.map((e) =>
-        h("div", { class: "tl" + (e.voided_at ? " voided" : ""), "data-ico": eventIcon(e.type) },
-          h("div", { class: "what" }, h("a", { href: `#/${e.subject_type}/${e.subject_id}` }, e.subject_tag), " · ", eventName(e.type)),
+        h("div", { class: "tl" + (e.voided_at ? " voided" : ""), "data-ico": eventIcon(e.type, e.data?.product) },
+          h("div", { class: "what" }, h("a", { href: `#/${e.subject_type}/${e.subject_id}` }, e.subject_tag), " · ", eventName(e.type, e.data?.product)),
           h("div", { class: "detail" }, eventSummary(e)), h("div", { class: "by" }, `${fmtDate(e.date)} · ${e.created_by_name}`)))) :
         empty("🩺", "No treatments recorded yet."))));
 }

@@ -2,7 +2,7 @@
 
 import { api } from "../api.js";
 import { h, clear, modal, field, formData, busy, toast, empty, money, listTabs } from "../ui.js";
-import { farmPath, cur } from "../state.js";
+import { farmPath, cur, state } from "../state.js";
 
 const at = (p = "") => farmPath("/shop" + p);
 const SAYS = { yes: ["✅", "Can sell"], check: ["⚠️", "Check first"], no: ["⛔", "Not allowed"] };
@@ -14,6 +14,8 @@ const DETAILS = {
   amazon: [["brand", "Brand", "Write Generic if it has none"], ["mrp", "Maximum retail price printed on the pack", ""], ["net_weight", "Net weight or volume", "For example 1 litre"], ["barcode", "Barcode number, if it has one", ""]],
   indiamart: [["min_order", "Smallest order", "For example 50 kg"]], facebook: [], instagram: [],
 };
+
+const detailsOf = (id) => DETAILS[id].filter(([k]) => k !== "mrp" || state.farm.country === "IN"); // only India prints one on every pack
 
 let view = null, redraw = null;
 
@@ -205,10 +207,10 @@ function prepare(id, m, { load, shrink }) {
       m.id === "amazon" ? h("button", { class: "btn" + (far.state === "checked" ? "" : " primary"), type: "button", disabled: going, onclick: checkAmazon() }, "🔎 Check with Amazon") : null,
       m.id !== "amazon" || far.state === "checked" ? h("button", { class: "btn primary", type: "button", disabled: going || (m.id === "instagram" && !view.photo_door), onclick: press(() => api.post(at("/markets/publish"), filled("ready"))) }, `🚀 Post to ${m.name}`) : null) : null;
     if (m.id === "amazon" && far.state === "checked") toast("Amazon finds nothing wrong. You can post it now.");
-    const all = () => { const f = formData(form), credits = now().photos.map((x) => x.credit).filter(Boolean); return [f.title, "", f.body, ...DETAILS[m.id].filter(([k]) => f["d_" + k]).map(([k, n]) => `${n.split(",")[0]}: ${f["d_" + k]}`), ...new Set(credits)].join("\n"); };
+    const all = () => { const f = formData(form), credits = now().photos.map((x) => x.credit).filter(Boolean); return [f.title, "", f.body, ...detailsOf(m.id).filter(([k]) => f["d_" + k]).map(([k, n]) => `${n.split(",")[0]}: ${f["d_" + k]}`), ...new Set(credits)].join("\n"); };
     put(clear(form), h("h3", null, "2. Words"), d.writing ? h("p", { class: "small", role: "status" }, "✍️ The agent is writing. You can wait, or change the words yourself.") : d.error ? h("p", { class: "small warn-text" }, d.error) : null,
       field("title", `Title (at most ${m.title_max} letters)`, { value: d.title }), field("body", "Description", { type: "textarea", value: d.body }),
-      DETAILS[m.id].map(([k, n, hint]) => field("d_" + k, n, { value: d.details[k] || "", hint })),
+      detailsOf(m.id).map(([k, n, hint]) => field("d_" + k, n, { value: d.details[k] || "", hint })),
       view.can_ask && !d.writing && d.status === "draft" ? h("button", { class: "btn small", type: "button", onclick: write(true) }, "✍️ Let the agent write it") : null,
       h("h3", null, "3. Post it"), h("p", { class: "small muted" }, m.how), v.answer === "check" ? h("p", { class: "small warn-text" }, "⚠️ " + v.why, v.source ? [" ", link(v.source, "See the rule")] : null) : null,
       h("label", null, sure, h("span", null, "I looked at the photo and the market's rules myself")),

@@ -72,9 +72,10 @@ func (s *Store) WeeklyReport(ctx context.Context, farmID, currency, day string, 
 			nums[key].Before += v
 		}
 	}
+	logged := [2]map[string]int{{}, {}} // on how many days each product was written down
 	for i, sp := range spans {
 		rows, err := s.DB.QueryContext(ctx, `SELECT type, COALESCE(json_extract(data,'$.product'),''), SUM(COALESCE(json_extract(data,'$.qty'),0)),
-				SUM(CASE WHEN subject_type='batch' THEN COALESCE(json_extract(data,'$.count'),0) ELSE 1 END), SUM(COALESCE(json_extract(data,'$.alive'),0))
+				SUM(CASE WHEN subject_type='batch' THEN COALESCE(json_extract(data,'$.count'),0) ELSE 1 END), SUM(COALESCE(json_extract(data,'$.alive'),0)), COUNT(DISTINCT date)
 			FROM events WHERE farm_id=? AND voided_at IS NULL AND date>=? AND date<=? AND type IN ('production','death','cull','sale','harvest','birth','hatch') GROUP BY 1,2`, farmID, sp[0], sp[1])
 		if err != nil {
 			return r, err
@@ -82,12 +83,14 @@ func (s *Store) WeeklyReport(ctx context.Context, farmID, currency, day string, 
 		for rows.Next() {
 			var typ, product string
 			var qty, count, alive float64
-			if err := rows.Scan(&typ, &product, &qty, &count, &alive); err != nil {
+			var days int
+			if err := rows.Scan(&typ, &product, &qty, &count, &alive, &days); err != nil {
 				rows.Close()
 				return r, err
 			}
 			switch typ {
 			case "production":
+				logged[i][product] = days
 				if product == "eggs" {
 					put("eggs", "🥚", "eggs", "up", false, i, qty)
 				} else if product == "milk" {
@@ -135,6 +138,9 @@ func (s *Store) WeeklyReport(ctx context.Context, farmID, currency, day string, 
 	for _, k := range order {
 		x := nums[k]
 		x.Value, x.Before = round1(x.Value), round1(x.Before)
+		if a, b := logged[0][k], logged[1][k]; a != b && a+b > 0 && min(a, b)*5 < max(a, b)*4 {
+			x.Before = 0 // a week with fewer days of entries says nothing about more or less
+		}
 		r.Numbers = append(r.Numbers, *x)
 		s.weigh(&r, *x, currency)
 	}

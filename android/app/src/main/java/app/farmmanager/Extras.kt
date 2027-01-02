@@ -226,7 +226,7 @@ fun QuickAdd(m: AppModel, c: QuickContext, start: Quick? = null, close: () -> Un
         )
         return
     }
-    if (addFeed) return StockDialog(m, "feed", forSpecies = c.species ?: "") { addFeed = false }
+    if (addFeed) return StockDialog(m, "feed", forSpecies = c.species ?: "", close = closing(m) { addFeed = false })
     if (k == Quick.Identify) { LaunchedEffect(Unit) { close(); m.open(Page.Identify) }; return }
     if (k == Quick.Help) { LaunchedEffect(Unit) { close(); m.open(c.helpPage()) }; return }
     if (k == Quick.Vaccines) { LaunchedEffect(Unit) { close(); m.open(Page.Vaccines(c.species, c.subjectId?.let { "${c.subjectType}|$it" }, c.label)) }; return }
@@ -340,11 +340,19 @@ internal fun batchLabel(b: JSONObject) = listOf(b.s("name"), b.s("tag")).filter 
 @Composable
 internal fun Picker(items: List<Pair<String, String>>, selected: String?, pick: (String) -> Unit) {
     var needle by remember { mutableStateOf("") }
-    if (items.size > 8) InputField(needle, { needle = it }, label = { Text(t("Search")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-    val shown = items.filter { needle.isBlank() || it.second.contains(needle.trim(), ignoreCase = true) }.take(40)
-    ChipRow {
-        shown.forEach { (id, label) -> PickChip(selected = id == selected, onClick = { pick(id) }, label = { ChipText(label) }) }
+    // Once one of many is chosen, the rest fold away, so the form below is in sight.
+    var all by remember { mutableStateOf(false) }
+    val one = items.firstOrNull { it.first == selected }
+    if (items.size > 8 && one != null && !all) return ChipRow {
+        PickChip(selected = true, onClick = { all = true }, label = { ChipText(one.second) })
+        PickChip(selected = false, onClick = { all = true }, label = { ChipText(t("Change")) })
     }
+    if (items.size > 8) InputField(needle, { needle = it }, label = { Text(t("Search")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    val found = items.filter { needle.isBlank() || it.second.contains(needle.trim(), ignoreCase = true) }
+    ChipRow {
+        found.take(40).forEach { (id, label) -> PickChip(selected = id == selected, onClick = { all = false; pick(id) }, label = { ChipText(label) }) }
+    }
+    if (found.size > 40) Text(said("${found.size - 40} more: search for them."), fontSize = 13.sp, color = Muted)
 }
 
 @Composable
@@ -563,13 +571,19 @@ private fun MatingForm(m: AppModel, animals: List<JSONObject>, pre: String?, clo
     )
 }
 
+/** Birds wear a ring on the leg, the rest a tag in the ear. */
+internal fun tagWord(species: String) = if (species in poultry) "Own leg ring" else "Own ear tag"
+
 @Composable
 private fun NewAnimalForm(m: AppModel, q: QuickData, preset: String?, birds: Boolean = false, close: () -> Unit) {
     // Animals and breeding birds with an ID of their own: the farm's own kinds first, then the rest of the catalog.
-    val kinds = q.species.filter { it.s("category") == "poultry" || (!birds && it.s("mode") == "individual" && it.s("category") == "livestock") }
+    val kinds = q.species.filter { it.s("category") == "poultry" || (!birds && it.s("category") == "livestock") }
         .sortedBy { if (it.optBoolean("enabled")) 0 else 1 }.map { it.s("id") }.ifEmpty { mammals.toList() }.let { all -> if (preset in all) listOf(preset!!) else all }
-    var sp by remember { mutableStateOf(preset?.takeIf { it in kinds } ?: kinds.firstOrNull()) }
+    // With more than one kind on the farm none is chosen yet, so that adding too soon can't add the wrong animal.
+    val own = q.species.filter { it.optBoolean("enabled") && it.s("id") in kinds }.map { it.s("id") }
+    var sp by remember { mutableStateOf(preset?.takeIf { it in kinds } ?: own.singleOrNull() ?: kinds.singleOrNull()) }
     var sex by remember { mutableStateOf("female") }
+    var ownTag by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var breed by remember { mutableStateOf("") }
     var dob by remember { mutableStateOf("") }
@@ -597,6 +611,7 @@ private fun NewAnimalForm(m: AppModel, q: QuickData, preset: String?, birds: Boo
                 }
                 if (bird) Text(t("For breeders you follow one by one. Keep the rest as a flock."), fontSize = 12.sp, color = Muted)
                 InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                InputField(ownTag, { ownTag = it.take(40) }, label = { Text(t(tagWord(sp.orEmpty()))) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 // Type-ahead from the breeds already on the farm for this kind of animal.
                 val breeds = remember(sp, m.animals) { m.animals.list { getJSONObject(it) }.filter { it.s("species_id") == sp }.map { it.s("breed") } }
                 AutoField(breed, { breed = it.take(60) }, breeds, Modifier.fillMaxWidth(), label = { Text(t("Breed (optional)")) }, picks = "breed:$sp")
@@ -623,7 +638,7 @@ private fun NewAnimalForm(m: AppModel, q: QuickData, preset: String?, birds: Boo
         },
         confirmButton = {
             PopButton({
-                val b = JSONObject().put("species_id", sp).put("sex", sex).put("nickname", name.trim()).put("breed", breed.trim()).put("source", source)
+                val b = JSONObject().put("species_id", sp).put("sex", sex).put("nickname", name.trim()).put("own_tag", ownTag.trim()).put("breed", breed.trim()).put("source", source)
                 if (dob.isNotBlank()) b.put("dob", dob.trim())
                 if (source == "born") { mother?.let { b.put("dam_id", it) }; father?.let { b.put("sire_id", it) } } else b.put("date", date)
                 if (source == "purchased" && minor != null && minor > 0) b.put("purchase_price_minor", minor).put("purchase_kind", "setup")
@@ -638,7 +653,7 @@ private fun NewAnimalForm(m: AppModel, q: QuickData, preset: String?, birds: Boo
 @Composable
 private fun NewBatchForm(m: AppModel, q: QuickData, preset: String?, close: () -> Unit) {
     // Kept in groups: poultry and rabbit litters. Fish have their own form.
-    val kinds = q.species.filter { (it.s("mode") == "batch" || it.s("id") in litters) && !it.s("category").startsWith("fish") }
+    val kinds = q.species.filter { (it.s("mode") == "batch" || it.s("category") == "livestock" && it.s("id") !in setOf("dog", "horse")) && !it.s("category").startsWith("fish") }
         .sortedBy { if (it.optBoolean("enabled")) 0 else 1 }.let { all -> all.filter { it.s("id") == preset }.ifEmpty { all } } // from one kind's page, only that kind
     var sp by remember { mutableStateOf(preset?.takeIf { p -> kinds.any { it.s("id") == p } } ?: kinds.firstOrNull { it.optBoolean("enabled") }?.s("id")) }
     val cfg = kinds.firstOrNull { it.s("id") == sp }
@@ -1036,7 +1051,7 @@ private fun NewFishForm(m: AppModel, q: QuickData, preset: String?, close: () ->
                         label = { ChipText(placeLabel(p), p.s("code")) }) }
                     if (canSetUp(m)) PickChip(false, { addPond = true }, label = { ChipText("＋ " + t("Pond or tank")) })
                 }
-                if (addPond) PlaceDialog(m, "pond", sp) { addPond = false }
+                if (addPond) PlaceDialog(m, "pond", sp, closing(m) { addPond = false })
                 InputField(name, { name = it.take(60) }, label = { Text(t("Name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "batch_name")
                 if (m.farm?.role != "worker") InputField(cost, { cost = it.take(12) }, label = { Text(t("Price paid (optional)") + " ($currency)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "money")

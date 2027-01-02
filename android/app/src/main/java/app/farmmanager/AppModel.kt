@@ -91,6 +91,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var startError by mutableStateOf<String?>(null)
     var farms by mutableStateOf<List<Farm>>(emptyList())
     var farm by mutableStateOf<Farm?>(null)
+    val inIndia get() = farm?.country == "IN"
     var tab by mutableStateOf(Tab.Today)
     var busy by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
@@ -348,6 +349,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var saving: kotlinx.coroutines.CompletableDeferred<Boolean>? = null
         private set
     fun saved() { saving = null }
+
+    /** [work] that saves what a form asks for: the form waits, and closes as soon as [saved] says so. */
+    private fun keep(block: suspend (Api) -> Unit) {
+        if (Closing.waiting) return // the form's button was pressed twice
+        val end = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        saving = end
+        work({ end.complete(false); if (!Closing.waiting && saving === end) saving = null }) { a -> block(a); end.complete(true) }
+    }
 
     // ---------------------------------------------------------------- pairing and sync
 
@@ -761,7 +770,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Saves a new reminder ([id] null) or changes one. */
-    fun saveNote(id: String?, body: JSONObject) = work { a ->
+    fun saveNote(id: String?, body: JSONObject) = keep { a ->
         val f = farm!!.id
         if (id == null) a.post("/api/farms/$f/notes", body) else a.put("/api/farms/$f/notes/$id", body)
         message = saved("🔔 " + if (id == null) t("Reminder saved") else t("Reminder changed"))
@@ -769,7 +778,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Saves a new note on [s] ([id] null) or changes one. */
-    fun saveWritten(id: String?, s: NoteSubject, text: String) = work { a ->
+    fun saveWritten(id: String?, s: NoteSubject, text: String) = keep { a ->
         val at = "/api/farms/${farm!!.id}/written-notes"
         if (id != null) a.put("$at/$id", JSONObject().put("text", text))
         else a.post(at, JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("subject_type", s.type).put("subject_id", s.id).put("text", text))
@@ -791,7 +800,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         afterNoteChange(a)
     }
 
-    fun snoozeNote(n: JSONObject, day: String, time: String) = work { a ->
+    fun snoozeNote(n: JSONObject, day: String, time: String) = keep { a ->
         a.post("/api/farms/${farm!!.id}/notes/${n.s("id")}/snooze", JSONObject().put("due_on", day).put("due_time", time))
         message = saved("⏰ " + t("Moved to %s").format(shortDay(day)))
         afterNoteChange(a)
@@ -878,15 +887,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (page is Page.Plot) loadDetail(a)
     }
 
-    fun logProduction(subjectType: String, subjectId: String, product: String, qty: Double, label: String, date: String = today()) = work { a ->
+    fun logProduction(subjectType: String, subjectId: String, product: String, qty: Double, label: String, date: String = today()) = keep { a ->
         a.production(farm!!.id, subjectType, subjectId, product, qty, date)
         message = saved(if (product == "milk") "🥛 " + t("%s L recorded for %s").format(fmtQty(qty), label) else "🥚 " + t("%s eggs recorded for %s").format(fmtQty(qty), label))
         if (page != null) loadDetail(a)
     }
 
     /** A message for something just saved: while the laptop can't be reached, say it waits on the phone. */
-    private fun saved(text: String): String =
-        if (link?.lastError?.isNotEmpty() == true) "$text · " + t("saved on this phone; it goes to the laptop at the next sync") else text
+    private fun saved(text: String): String {
+        saving?.complete(true)
+        return if (link?.lastError?.isNotEmpty() == true) "$text · " + t("saved on this phone; it goes to the laptop at the next sync") else text
+    }
 
     // ---------------------------------------------------------------- quick add
 
@@ -903,7 +914,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    fun recordDeath(type: String, id: String, count: Int?, cause: String, label: String, date: String = today()) = work { a ->
+    fun recordDeath(type: String, id: String, count: Int?, cause: String, label: String, date: String = today()) = keep { a ->
         val data = JSONObject()
         if (count != null) data.put("count", count)
         if (cause.isNotBlank()) data.put("cause", cause.trim())
@@ -928,7 +939,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Any entry on an animal or batch: a birth, mating, sale, removal… */
-    fun recordEvent(type: String, subjectType: String, id: String, data: JSONObject, done: String, date: String = today()) = work { a ->
+    fun recordEvent(type: String, subjectType: String, id: String, data: JSONObject, done: String, date: String = today()) = keep { a ->
         val r = a.post("/api/farms/${farm!!.id}/events", JSONObject().put("subject_type", subjectType).put("subject_id", id).put("type", type).put("date", date).put("data", data))
         val made = r.optJSONArray("created").list { getString(it) }
         val warn = r.optJSONArray("warnings").list { getString(it) }
@@ -937,35 +948,35 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Medicine given. A new one with waiting days joins the farm's medicine list first, so its milk, meat and eggs are held back. */
-    fun recordTreatment(type: String, subjectType: String, id: String, data: JSONObject, newProduct: JSONObject?, tag: String, date: String) = work { a ->
+    fun recordTreatment(type: String, subjectType: String, id: String, data: JSONObject, newProduct: JSONObject?, tag: String, date: String) = keep { a ->
         if (newProduct != null) data.put("product_id", a.post("/api/farms/${farm!!.id}/health-products", newProduct).getString("id"))
         a.post("/api/farms/${farm!!.id}/events", JSONObject().put("subject_type", subjectType).put("subject_id", id).put("type", type).put("date", date).put("data", data))
         message = saved("💊 " + t("Saved for %s").format(tag))
         refreshNow(a)
     }
 
-    fun addPlant(body: JSONObject) = work { a ->
+    fun addPlant(body: JSONObject) = keep { a ->
         val p = a.post("/api/farms/${farm!!.id}/houseplants", body)
         message = saved("🪴 " + t("Added %s").format(p.s("code")))
         plants = a.housePlants(farm!!.id)
         open(Page.Plant(p.getString("id")))
     }
 
-    fun saveHive(id: String, body: JSONObject) = work { a ->
+    fun saveHive(id: String, body: JSONObject) = keep { a ->
         a.put("/api/farms/${farm!!.id}/hives/$id", body)
         message = saved("✅ " + t("Saved"))
         apiary = runCatching { a.getObject("/api/farms/${farm!!.id}/apiary") }.getOrDefault(apiary)
         loadDetail(a)
     }
 
-    fun splitHive(id: String, body: JSONObject) = work { a ->
+    fun splitHive(id: String, body: JSONObject) = keep { a ->
         val n = a.post("/api/farms/${farm!!.id}/hives/$id/split", body)
         message = saved("✅ " + t("Added %s").format(n.s("code")))
         apiary = runCatching { a.getObject("/api/farms/${farm!!.id}/apiary") }.getOrDefault(apiary)
         open(Page.Hive(n.getString("id")))
     }
 
-    fun saveStore(id: String, body: JSONObject) = work { a ->
+    fun saveStore(id: String, body: JSONObject) = keep { a ->
         a.put("/api/farms/${farm!!.id}/stores/$id", body)
         message = saved("✅ " + t("Saved"))
         stores = runCatching { a.getObject("/api/farms/${farm!!.id}/stores") }.getOrDefault(stores)
@@ -973,42 +984,42 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A new animal or flock; its page opens so a photo or more details can be added. */
-    fun addAnimal(body: JSONObject) = work { a ->
+    fun addAnimal(body: JSONObject) = keep { a ->
         val n = a.post("/api/farms/${farm!!.id}/animals", body)
         message = saved("✅ " + t("Added %s").format(n.s("tag")))
         refreshNow(a)
         open(Page.Animal(n.getString("id")))
     }
 
-    fun addHive(body: JSONObject) = work { a ->
+    fun addHive(body: JSONObject) = keep { a ->
         val n = a.post("/api/farms/${farm!!.id}/hives", body)
         message = saved("✅ " + t("Added %s").format(n.s("code")))
         refreshNow(a)
         open(Page.Hive(n.getString("id")))
     }
 
-    fun logHive(hiveId: String, type: String, data: JSONObject, notes: String, date: String = today()) = work { a ->
+    fun logHive(hiveId: String, type: String, data: JSONObject, notes: String, date: String = today()) = keep { a ->
         a.post("/api/farms/${farm!!.id}/hives/$hiveId/logs", JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("type", type).put("date", date).put("data", data).put("notes", notes))
         message = saved("✅ " + t("Saved"))
         apiary = runCatching { a.getObject("/api/farms/${farm!!.id}/apiary") }.getOrDefault(apiary)
         if (page is Page.Hive) loadDetail(a)
     }
 
-    fun addStore(body: JSONObject) = work { a ->
+    fun addStore(body: JSONObject) = keep { a ->
         val n = a.post("/api/farms/${farm!!.id}/stores", body)
         message = saved("✅ " + t("Added %s").format(n.s("code")))
         stores = runCatching { a.getObject("/api/farms/${farm!!.id}/stores") }.getOrDefault(stores)
         open(Page.Store(n.getString("id")))
     }
 
-    fun logStore(storeId: String, type: String, qty: Double, data: JSONObject, notes: String, date: String = today()) = work { a ->
+    fun logStore(storeId: String, type: String, qty: Double, data: JSONObject, notes: String, date: String = today()) = keep { a ->
         a.post("/api/farms/${farm!!.id}/stores/$storeId/logs", JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("type", type).put("date", date).put("qty_kg", qty).put("data", data).put("notes", notes))
         message = saved("✅ " + t("Saved"))
         stores = runCatching { a.getObject("/api/farms/${farm!!.id}/stores") }.getOrDefault(stores)
         if (page is Page.Store) loadDetail(a)
     }
 
-    fun addBatch(body: JSONObject) = work { a ->
+    fun addBatch(body: JSONObject) = keep { a ->
         val n = a.post("/api/farms/${farm!!.id}/batches", body)
         message = saved("✅ " + t("Added %s").format(n.s("tag")))
         refreshNow(a)
@@ -1016,7 +1027,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Takes an animal or batch off the farm's lists; it moves to Past animals with all its history. */
-    fun remove(subjectType: String, id: String, reason: String, label: String) = work { a ->
+    fun remove(subjectType: String, id: String, reason: String, label: String) = keep { a ->
         a.post("/api/farms/${farm!!.id}/events", JSONObject().put("subject_type", subjectType).put("subject_id", id).put("type", "removed").put("date", today())
             .put("data", JSONObject().put("reason", reason.trim())))
         message = saved("🗂️ " + t("%s moved to Past animals").format(label))
@@ -1032,19 +1043,33 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------------------------------------------------------- farm setup on the phone
 
+    private var coolMeta: JSONObject? = null // the countries too cool for tropical crops, and what grows there
+
+    /** The guide's crops for the quick buttons, without those that won't grow outdoors where the farm is. */
+    fun usualCrops(all: List<JSONObject>): List<JSONObject> {
+        val cool = coolMeta ?: return all
+        if (farm?.country !in cool.optJSONArray("countries").list { getString(it) }) return all
+        val here = cool.optJSONArray("crops").list { getString(it) }.toSet()
+        return all.filter { it.optString("id") in here }
+    }
+
     var cropCatalog by mutableStateOf<List<JSONObject>?>(null) // the crops a plot can grow, from /api/meta
 
     fun loadCrops() = work { a ->
-        if (cropCatalog == null) cropCatalog = a.getJson("/api/meta").optJSONArray("crops").list { getJSONObject(it) }.sortedBy { it.optString("name") }
+        if (cropCatalog == null) {
+            val meta = a.getJson("/api/meta")
+            coolMeta = meta.optJSONObject("cool")
+            cropCatalog = meta.optJSONArray("crops").list { getJSONObject(it) }.sortedBy { it.optString("name") }
+        }
     }
 
-    fun saveLand(body: JSONObject) = work { a ->
+    fun saveLand(body: JSONObject) = keep { a ->
         landInfo = a.put("/api/farms/${farm!!.id}/land", body)
         message = saved("🗺️ " + t("Land saved"))
         refreshNow(a)
     }
 
-    fun addPlot(body: JSONObject) = work { a ->
+    fun addPlot(body: JSONObject) = keep { a ->
         val p = a.post("/api/farms/${farm!!.id}/plots", body)
         landInfo = runCatching { a.getObject("/api/farms/${farm!!.id}/land") }.getOrDefault(landInfo)
         message = saved("🌱 " + t("%s added").format(p.optString("code")) + if (landFull(landInfo)) " · " + t("Your land is now fully used") else "")
@@ -1053,7 +1078,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A new stock item, and what is in hand now as its first delivery. */
-    fun addStock(item: JSONObject, onHand: Double) = work { a ->
+    fun addStock(item: JSONObject, onHand: Double) = keep { a ->
         val it = a.post("/api/farms/${farm!!.id}/stock", item)
         if (onHand > 0) a.post("/api/farms/${farm!!.id}/stock/${it.getString("id")}/moves", JSONObject().put("direction", "in").put("qty", onHand).put("date", today()))
         message = saved("🌾 " + t("%s added").format(it.optString("name")))
@@ -1061,7 +1086,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         refreshNow(a)
     }
 
-    fun addPlace(body: JSONObject) = work { a ->
+    fun addPlace(body: JSONObject) = keep { a ->
         val l = a.post("/api/farms/${farm!!.id}/locations", body)
         message = saved("📍 " + t("%s added").format(l.optString("code")))
         loadQuickNow(a)
@@ -1081,7 +1106,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private suspend fun landUnit(a: Api) { if (landInfo == null) landInfo = runCatching { a.getObject("/api/farms/${farm!!.id}/land") }.getOrNull() }
 
     /** Changes a place. [gone]: it is no longer used, so its page closes. */
-    fun savePlace(id: String, body: JSONObject, gone: Boolean = false) = work { a ->
+    fun savePlace(id: String, body: JSONObject, gone: Boolean = false) = keep { a ->
         a.put("/api/farms/${farm!!.id}/locations/$id", body)
         message = saved("🏠 " + if (gone) t("No longer in use") else t("Changes saved"))
         loadQuickNow(a)
@@ -1186,7 +1211,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Feed used or bought: [move] is what the engine saves (kg or qty, the day or days, who ate it, what was paid). */
-    fun feedMove(itemId: String, move: JSONObject, label: String) = work { a ->
+    fun feedMove(itemId: String, move: JSONObject, label: String) = keep { a ->
         a.post("/api/farms/${farm!!.id}/stock/$itemId/moves", move)
         message = saved("🌾 " + (if (move.s("direction") == "in") t("Bought: %s") else t("Used: %s")).format(label))
         loadQuickNow(a)
@@ -1195,7 +1220,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A cost ("running" or "setup") or income, for the whole farm or one animal, flock, plot, hive or plant. */
-    fun addMoney(kind: String, category: String, amountMinor: Long, note: String, date: String, linkType: String?, linkId: String?, stockKey: String = "", stockQty: Double = 0.0) = work { a ->
+    fun addMoney(kind: String, category: String, amountMinor: Long, note: String, date: String, linkType: String?, linkId: String?, stockKey: String = "", stockQty: Double = 0.0) = keep { a ->
         a.post("/api/farms/${farm!!.id}/money", JSONObject().put("stock_key", stockKey).put("stock_qty", stockQty).put("kind", kind).put("category", category).put("amount_minor", amountMinor)
             .put("date", date).put("description", note.trim()).put("link_type", linkType ?: "farm").put("link_id", linkId.takeIf { linkType != null } ?: ""))
         message = saved((if (kind == "income") "💵 " + t("Income saved: %s") else "💸 " + t("Expense saved: %s")).format(money(amountMinor, farm!!.currency)))
@@ -1205,13 +1230,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- corrections
 
     /** Changes a saved entry: [kind] is event, plot, hive, store or houseplant. */
-    fun editEntry(kind: String, id: String, body: JSONObject) = work { a ->
+    fun editEntry(kind: String, id: String, body: JSONObject) = keep { a ->
         a.put("/api/farms/${farm!!.id}/${entryPath(kind)}/$id", body)
         message = saved("✅ " + t("Entry changed"))
         refreshNow(a)
     }
 
-    fun deleteEntry(kind: String, id: String) = work { a ->
+    fun deleteEntry(kind: String, id: String) = keep { a ->
         a.post("/api/farms/${farm!!.id}/${entryPath(kind)}/$id/void", JSONObject().put("reason", "deleted on the phone"))
         message = saved("🗑️ " + t("Entry deleted"))
         refreshNow(a)
@@ -1220,14 +1245,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private fun entryPath(kind: String) = if (kind == "event") "events" else "$kind-logs"
 
     /** A feed's or other stock item's name, animals, bag weight and warning. */
-    fun editStock(id: String, item: JSONObject) = work { a ->
+    fun editStock(id: String, item: JSONObject) = keep { a ->
         a.put("/api/farms/${farm!!.id}/stock/$id", item)
         message = saved("✅ " + t("Saved"))
         loadQuickNow(a); loadFeedTracks(a)
     }
 
     /** One delivery or use of stock, changed; or taken out when [body] is null. */
-    fun editMove(id: String, body: JSONObject?) = work { a ->
+    fun editMove(id: String, body: JSONObject?) = keep { a ->
         if (body == null) a.delete("/api/farms/${farm!!.id}/stock-moves/$id") else a.put("/api/farms/${farm!!.id}/stock-moves/$id", body)
         message = saved(if (body == null) "🗑️ " + t("Entry deleted") else "✅ " + t("Entry changed"))
         loadQuickNow(a); loadFeedTracks(a)
@@ -1239,7 +1264,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun loadVaccines(a: Api) { vaccines = runCatching { a.healthPlan(farm!!.id).getJSONObject("plan") }.getOrDefault(vaccines) }
 
-    fun giveVaccine(vaccineId: String, date: String, notes: String, subjects: List<String>) = work { a ->
+    fun giveVaccine(vaccineId: String, date: String, notes: String, subjects: List<String>) = keep { a ->
         val r = a.post("/api/farms/${farm!!.id}/health/vaccinate", JSONObject().put("vaccine_id", vaccineId).put("date", date).put("notes", notes.trim()).put("subjects", JSONArray(subjects)))
         message = saved("💉 " + t("Vaccination recorded for %d").format(r.optInt("recorded", subjects.size)))
         refreshNow(a)
@@ -1254,7 +1279,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Adds a vaccine, or changes the one with [id]; for one animal or batch ([own]) only, or in the farm's list. */
-    fun saveVaccine(id: String?, body: JSONObject, own: String? = null) = work { a ->
+    fun saveVaccine(id: String?, body: JSONObject, own: String? = null) = keep { a ->
         if (id == null) a.post(vaccinesAt(own), body) else a.put("${vaccinesAt(own)}/$id/details", body)
         message = saved("✅ " + t("Saved"))
         loadVaccines(a)
@@ -1287,12 +1312,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Adds another crop to a plot, or changes the one with [id]. */
-    fun savePlotCrop(plotId: String, id: String?, body: JSONObject) = work { a ->
+    fun savePlotCrop(plotId: String, id: String?, body: JSONObject) = keep { a ->
         if (id == null) a.post("/api/farms/${farm!!.id}/plots/$plotId/crops", body) else a.put("/api/farms/${farm!!.id}/plot-crops/$id", body)
         plotsChanged(a, if (id == null) "🌱 " + t("%s added").format(t(body.optString("crop_name"))) else "✅ " + t("Saved"))
     }
 
-    fun setTreeAge(plotId: String, crop: String, planted: String, stage: String) = work { a ->
+    fun setTreeAge(plotId: String, crop: String, planted: String, stage: String) = keep { a ->
         a.put("/api/farms/${farm!!.id}/plots/$plotId/tree-age", JSONObject().put("plot_crop_id", crop).put("planted_on", planted).put("tree_stage", stage))
         plotsChanged(a, "✅ " + t("Saved"))
     }
@@ -1302,7 +1327,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         plotsChanged(a, "🗑️ " + t("Crop removed"))
     }
 
-    fun logPlot(plotId: String, type: String, data: JSONObject, notes: String, date: String) = work { a ->
+    fun logPlot(plotId: String, type: String, data: JSONObject, notes: String, date: String) = keep { a ->
         a.post("/api/farms/${farm!!.id}/plots/$plotId/logs", JSONObject().put("type", type).put("date", date).put("data", data).put("notes", notes.trim()))
         plotsChanged(a, "✅ " + t("Saved"))
     }
@@ -1496,31 +1521,31 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------------------------------------------------------- edits
 
-    fun saveAnimal(id: String, patch: JSONObject) = work { a ->
+    fun saveAnimal(id: String, patch: JSONObject) = keep { a ->
         a.patch("/api/farms/${farm!!.id}/animals/$id", patch)
-        message = "✅ Saved"
+        message = saved("✅ " + t("Saved"))
         loadDetail(a)
         animals = a.animals(farm!!.id, query.trim())
     }
 
-    fun saveBatch(id: String, patch: JSONObject) = work { a ->
+    fun saveBatch(id: String, patch: JSONObject) = keep { a ->
         a.patch("/api/farms/${farm!!.id}/batches/$id", patch)
-        message = "✅ Saved"
+        message = saved("✅ " + t("Saved"))
         loadDetail(a)
         batches = a.batches(farm!!.id)
     }
 
     /** House plants and plots are saved whole: the record as loaded, with the edited fields changed. */
-    fun savePlant(id: String, plant: JSONObject) = work { a ->
+    fun savePlant(id: String, plant: JSONObject) = keep { a ->
         a.put("/api/farms/${farm!!.id}/houseplants/$id", plant)
-        message = "✅ Saved"
+        message = saved("✅ " + t("Saved"))
         loadDetail(a)
         plants = a.housePlants(farm!!.id)
     }
 
-    fun savePlot(id: String, plot: JSONObject) = work { a ->
+    fun savePlot(id: String, plot: JSONObject) = keep { a ->
         a.put("/api/farms/${farm!!.id}/plots/$id", plot)
-        message = "✅ Saved"
+        message = saved("✅ " + t("Saved"))
         loadDetail(a)
         plots = a.plots(farm!!.id)
     }
@@ -1533,7 +1558,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Work on a house plant on any past day, with what it cost or earned. */
-    fun plantWork(id: String, type: String, data: JSONObject, notes: String, date: String) = work { a ->
+    fun plantWork(id: String, type: String, data: JSONObject, notes: String, date: String) = keep { a ->
         a.post("/api/farms/${farm!!.id}/houseplants/$id/logs", JSONObject().put("type", type).put("date", date).put("notes", notes).put("data", data))
         message = saved(t("Saved"))
         loadDetail(a)

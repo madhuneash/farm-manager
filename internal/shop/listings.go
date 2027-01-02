@@ -91,6 +91,7 @@ type Listing struct {
 	Icon        string   `json:"icon"`              // the sticker shown when there is no photo
 	OnFarm      int64    `json:"on_farm"`           // the most the farm's records allow, in this listing's units
 	UseBy       string   `json:"use_by,omitempty"`
+	Late        int64    `json:"late,omitempty"` // left out: past its best before the next delivery or pickup day
 	Soon        int64    `json:"soon,omitempty"`
 	Expired     bool     `json:"expired,omitempty"`
 	Usual       *Shelf   `json:"usual,omitempty"`        // how long this kind of food usually keeps
@@ -191,7 +192,7 @@ func (s *Service) listings(ctx context.Context, q queryer, farmID, where string,
 			l.Sold = x.OnFarm > 0 && x.OnHand == 0 && (x.Limit == nil || *x.Limit > 0)
 		}
 		query := map[string]string{"animal": `SELECT species_id FROM animals WHERE id=?`, "batch": `SELECT species_id FROM batches WHERE id=?`, "crop": `SELECT crop_id FROM plots WHERE id=?`}[p.Kind]
-		usual := UsualShelf(p.Kind, s.cropID(ctx, q, &Pool{SourceID: p.Source, Product: ps[p.PoolID].Product}), l.Title, l.Category)
+		usual := UsualShelfIn(s.countryOf(ctx, q, farmID), p.Kind, s.cropID(ctx, q, &Pool{SourceID: p.Source, Product: ps[p.PoolID].Product}), l.Title, l.Category)
 		if usual.Days > 0 {
 			l.Usual = &usual
 		}
@@ -261,7 +262,7 @@ func (s *Service) listings(ctx context.Context, q queryer, farmID, where string,
 
 // stock works out how many of a listing its pools make: a box runs out with the first thing in it.
 func (l *Listing) stock(ps map[string]*Pool) {
-	l.Stock, l.Available, l.OnFarm, l.Expired, l.UseBy, l.Soon = 0, 0, 0, false, "", 0
+	l.Stock, l.Available, l.OnFarm, l.Expired, l.UseBy, l.Soon, l.Late = 0, 0, 0, false, "", 0, 0
 	for i, part := range l.Parts {
 		p := ps[part.PoolID]
 		if p == nil {
@@ -286,6 +287,7 @@ func (l *Listing) stock(ps map[string]*Pool) {
 		}
 		l.Expired = l.Expired || p.Expired
 		l.Soon += p.Soon / part.Qty
+		l.Late += p.Late / part.Qty
 	}
 	if l.ReservedNote != "" {
 		l.Available, l.Why = 0, "Reserved: "+l.ReservedNote
@@ -473,6 +475,9 @@ func (l *Listing) check(sh Shop) error {
 		}
 	}
 	if l.Category == "puppies" && l.Status == "live" && strings.TrimSpace(sh.Settings.DogBreederReg) == "" {
+		if sh.Country != "IN" {
+			return farm.Invalid("to sell puppies, first enter your dog breeding licence number in the shop's settings")
+		}
 		return farm.Invalid("to sell puppies, first enter your State Animal Welfare Board registration number in the shop's settings")
 	}
 	return nil
@@ -613,7 +618,7 @@ func (s *Service) pool(ctx context.Context, tx *sql.Tx, farmID string, f Source,
 	default:
 		return "", farm.Invalid("unknown stock %q", f.Kind)
 	}
-	shelf := UsualShelf(f.Kind, s.cropID(ctx, tx, &Pool{SourceID: f.ID, Product: f.Product}), l.Title, l.Category).Days
+	shelf := UsualShelfIn(s.countryOf(ctx, tx, farmID), f.Kind, s.cropID(ctx, tx, &Pool{SourceID: f.ID, Product: f.Product}), l.Title, l.Category).Days
 	if f.ShelfDays != nil && !(*f.ShelfDays == 0 && goesOff(f.Kind) && shelf > 0) {
 		shelf = *f.ShelfDays
 	}

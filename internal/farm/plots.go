@@ -685,6 +685,9 @@ func (s *Store) planFor(ctx context.Context, farmID string, p Plot, land Land, m
 	default:
 		in.Crop, _ = catalog.GetCrop(p.CropID)
 	}
+	if in.Custom {
+		in.Grass = catalog.GrassUse(p.CropName)
+	}
 	if p.PlantedOn != nil && (p.Status == "growing" || p.Status == "planned") {
 		in.PlantedOn = *p.PlantedOn
 	}

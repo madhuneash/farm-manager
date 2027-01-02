@@ -177,7 +177,7 @@ fun AccountScreen(m: ShopModel, shop: Shop) {
             Heading(shop.name)
             if (s.str("about").isNotEmpty()) Text(s.str("about"))
             if (s.str("address").isNotEmpty()) Text(s.str("address"), color = Muted)
-            if (s.str("food_licence").isNotEmpty()) Small("FSSAI ${s.str("food_licence")}")
+            if (s.str("food_licence").isNotEmpty()) Small("${if (shop.inIndia) "FSSAI" else "Food business"} ${s.str("food_licence")}")
             if (s.str("dog_breeder_reg").isNotEmpty()) Small("Dog breeder registration ${s.str("dog_breeder_reg")}")
             Buttons {
                 if (s.str("phone").isNotEmpty()) QuietButton("Call the farm") { context.show("tel:" + s.str("phone")) }

@@ -21,6 +21,12 @@ var couriers = map[string]string{
 	"ekart":                     "https://ekartlogistics.com/shipmenttrack/{n}",
 	"xpressbees":                "https://www.xpressbees.com/shipment/tracking",
 	"trackon":                   "https://trackon.in/courier-tracking",
+	"royal mail":                "https://www.royalmail.com/track-your-item",
+	"parcelforce":               "https://www.parcelforce.com/track-trace",
+	"evri":                      "https://www.evri.com/track-a-parcel",
+	"dpd":                       "https://track.dpd.co.uk/",
+	"inpost":                    "https://inpost.co.uk/tracking",
+	"ups":                       "https://www.ups.com/track",
 }
 
 func trackURL(courier, number string) string {

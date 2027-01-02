@@ -107,7 +107,7 @@ fun IdentifyScreen(m: AppModel) {
                 preview = bmp
                 m.identify(b64, note); Drafts["identify note"] = ""
             } catch (e: Exception) {
-                problem = e.message ?: "That photo couldn't be read."
+                problem = e.message ?: t("That photo couldn't be read.")
             } finally {
                 if (uri == shotUri) shot.delete()
             }
@@ -123,24 +123,24 @@ fun IdentifyScreen(m: AppModel) {
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         (preview ?: kept)?.let {
-            Image(it.asImageBitmap(), "The plant photo", contentScale = ContentScale.Crop,
+            Image(it.asImageBitmap(), t("The plant photo"), contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).padding(horizontal = 16.dp))
         }
         when {
-            run == null -> Panel("📷 What plant is this?") {
+            run == null -> Panel("📷 " + t("What plant is this?")) {
                 Text(t("Take a photo of the plant, or choose one. Your laptop identifies it, through Pl@ntNet or its AI agent, and sends the answer straight back with how to care for it. Only the photo is sent: no location."), fontSize = 14.sp, color = Muted)
                 Spacer(Modifier.height(8.dp))
-                InputField(note, { Drafts["identify note"] = it.take(300) }, label = { Text("Anything to add? (optional)") }, modifier = Modifier.fillMaxWidth())
+                InputField(note, { Drafts["identify note"] = it.take(300) }, label = { Text(t("Anything to add? (optional)")) }, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
-                PopButton({ camera.launch(shotUri) }, modifier = Modifier.fillMaxWidth(), enabled = !m.busy) { ButtonText("📷 Take a photo") }
-                GhostButton({ gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !m.busy) { ButtonText("🖼️ Choose from the gallery") }
+                PopButton({ camera.launch(shotUri) }, modifier = Modifier.fillMaxWidth(), enabled = !m.busy) { ButtonText("📷 " + t("Take a photo")) }
+                GhostButton({ gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !m.busy) { ButtonText("🖼️ " + t("Choose from the gallery")) }
                 if (m.busy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 3.dp)
                     Text(t("Your laptop is identifying it. The answer appears here, usually within seconds."), fontSize = 14.sp)
                 }
                 problem?.let { Text(it, color = Bad) }
                 if (!m.busy) m.error?.let { Text(it, color = Bad) }
-                if (m.link == null) Text("This needs the laptop: pair it in Settings, under Laptop sync.", fontSize = 13.sp, color = Warn)
+                if (m.link == null) Text(t("This needs the laptop: pair it in Settings, under Laptop sync."), fontSize = 13.sp, color = Warn)
             }
         }
         if (run == null) {
@@ -158,13 +158,13 @@ fun IdentifyScreen(m: AppModel) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.padding(end = 12.dp), color = Leaf)
                     Column {
-                        Text("Identifying…", fontWeight = FontWeight.Bold)
+                        Text(t("Identifying…"), fontWeight = FontWeight.Bold)
                         Text(t("Your laptop's local agent is working on it. This can take a few minutes. You can leave this page: it stays under Recent identifications here and under House plants on the Crops tab."), fontSize = 13.sp, color = Muted)
                     }
                 }
             }
-            run.optString("status") == "failed" -> Panel("It couldn't be identified") {
-                Text(run.optString("error").ifEmpty { "Something went wrong." })
+            run.optString("status") == "failed" -> Panel(t("It couldn't be identified")) {
+                Text(run.optString("error").ifEmpty { t("Something went wrong.") })
                 Spacer(Modifier.height(8.dp))
                 val id = run.optString("id")
                 if (m.idPhoto(id) != null) PopButton({ preview = null; m.retryIdentify(id) }, enabled = !m.busy) { ButtonText("🔁 " + t("Try this photo again")) }
@@ -179,48 +179,48 @@ fun IdentifyScreen(m: AppModel) {
 @Composable
 private fun IdentifyResult(m: AppModel, res: org.json.JSONObject?, again: () -> Unit) {
     if (res == null || !res.optBoolean("is_plant", true)) {
-        Panel("No plant found") {
-            Text(res?.optString("note").orEmpty().ifEmpty { "The photo doesn't seem to show a plant. Try a clearer photo of its leaves." })
+        Panel(t("No plant found")) {
+            Text(res?.optString("note").orEmpty().ifEmpty { t("The photo doesn't seem to show a plant. Try a clearer photo of its leaves.") })
             Spacer(Modifier.height(8.dp))
-            PopButton(again) { ButtonText("Try another photo") }
+            PopButton(again) { ButtonText(t("Try another photo")) }
         }
         return
     }
     val matches = res.optJSONArray("matches").list { getJSONObject(it) }
     val care = res.optJSONObject("care")
-    Panel("🌿 ${matches.firstOrNull()?.s("common_name") ?: care?.s("name") ?: "Plant"}") {
+    Panel("🌿 ${matches.firstOrNull()?.s("common_name") ?: care?.s("name") ?: t("Plant")}") {
         matches.forEachIndexed { i, mt ->
-            Text("${if (i == 0) "Most likely" else "Or"}: ${mt.s("common_name")} (${mt.s("scientific_name")}), ${(mt.optDouble("confidence") * 100).toInt()} % sure",
+            Text(t(if (i == 0) "Most likely: %1\$s (%2\$s), %3\$d%% sure" else "Or: %1\$s (%2\$s), %3\$d%% sure").format(mt.s("common_name"), mt.s("scientific_name"), (mt.optDouble("confidence") * 100).toInt()),
                 fontSize = 14.sp, fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Normal)
         }
         if (res.optString("note").isNotEmpty()) Text(res.optString("note"), fontSize = 13.sp, color = Muted)
     }
     care?.let { g ->
-        Panel("How to care for it") {
-            Field("Light", g.s("light").replace('_', ' '))
-            g.optJSONArray("water_days")?.let { w -> Field("Water", "every ${w.optInt(0)}–${w.optInt(1)} days") }
+        Panel(t("How to care for it")) {
+            Field(t("Light"), said(g.s("light").replace('_', ' ')))
+            g.optJSONArray("water_days")?.let { w -> Field(t("Water"), t("every %1\$d to %2\$d days").format(w.optInt(0), w.optInt(1))) }
             if (g.s("water_how").isNotEmpty()) Text(g.s("water_how"), fontSize = 13.sp, color = Muted)
-            Field("Humidity", g.s("humidity"))
-            g.optJSONArray("temp_c")?.let { t -> Field("Temperature", "${t.optInt(0)}–${t.optInt(1)} °C") }
-            g.optJSONObject("fertilizer")?.let { f -> Field("Feed", "${f.s("kind")}, every ${f.optInt("every_days")} days") }
-            Field("Soil", g.s("soil"))
-            Field("Pets", if (g.has("pet_safe")) (if (g.optBoolean("pet_safe")) "Safe for pets" else g.s("toxicity").ifEmpty { "Not safe for pets" }) else "")
+            Field(t("Humidity"), g.s("humidity"))
+            g.optJSONArray("temp_c")?.let { t -> Field(t("Temperature"), "${t.optInt(0)}–${t.optInt(1)} °C") }
+            g.optJSONObject("fertilizer")?.let { f -> Field(t("Fertilizer"), said(f.s("kind")) + ", " + t("every %d days").format(f.optInt("every_days"))) }
+            Field(t("Soil"), g.s("soil"))
+            Field(t("Pets"), if (g.has("pet_safe")) (if (g.optBoolean("pet_safe")) t("Safe for pets") else g.s("toxicity").ifEmpty { t("Not safe for pets") }) else "")
         }
     }
     var nickname by rememberSaveable { mutableStateOf("") }
     var room by rememberSaveable { mutableStateOf("") }
-    Panel("Add it to your plants?") {
-        if (m.farm?.role == "worker") Text("A manager or the owner can add plants.", color = Muted)
+    Panel(t("Add it to your plants?")) {
+        if (m.farm?.role == "worker") Text(t("A manager or the owner can add plants."), color = Muted)
         else {
-            InputField(nickname, { nickname = it.take(60) }, label = { Text("Its name (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            InputField(nickname, { nickname = it.take(60) }, label = { Text(t("Its name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             // Type-ahead from the rooms the other plants are in.
             val rooms = remember(m.plants) { m.plants?.optJSONArray("plants").list { getJSONObject(it).s("room") } }
             AutoField(room, { room = it.take(60) }, rooms, Modifier.fillMaxWidth(), label = { Text(t("Room or spot (optional)")) }, picks = "room")
             Spacer(Modifier.height(8.dp))
-            PopButton({ m.addIdentified(nickname, room) }, modifier = Modifier.fillMaxWidth(), enabled = care != null || res.optString("catalog_id").isNotEmpty()) { ButtonText("🪴 Add to my plants") }
+            PopButton({ m.addIdentified(nickname, room) }, modifier = Modifier.fillMaxWidth(), enabled = care != null || res.optString("catalog_id").isNotEmpty()) { ButtonText("🪴 " + t("Add to my plants")) }
         }
         Spacer(Modifier.height(4.dp))
-        ButtonRow { TextButton(again) { ButtonText("Identify another") } }
+        ButtonRow { TextButton(again) { ButtonText(t("Identify another")) } }
     }
 }
 

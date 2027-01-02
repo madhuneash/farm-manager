@@ -181,6 +181,9 @@ func (s *Store) createAnimalTx(ctx context.Context, tx *sql.Tx, farmID, userID s
 	}
 	a.DamID, a.SireID = nilIfEmpty(a.DamID), nilIfEmpty(a.SireID)
 	a.LocationID = nilIfEmpty(a.LocationID)
+	if err := tagIsFree(ctx, tx, farmID, "", a.OwnTag); err != nil {
+		return a, err
+	}
 
 	year := yearOf(in.Date)
 	_, tag, err := freeNumber(ctx, tx, farmID, sp.Code, year, "animals", "tag", func(n int) string { return AnimalTag(sp.Code, year, n) })
@@ -203,6 +206,28 @@ func (s *Store) createAnimalTx(ctx context.Context, tx *sql.Tx, farmID, userID s
 		return a, err
 	}
 	return a, nil
+}
+
+// tagIsFree asks when another animal on the farm has the same ear tag: an official number belongs to one animal only.
+func tagIsFree(ctx context.Context, q queryer, farmID, id, own string) error {
+	if own = strings.TrimSpace(own); own == "" {
+		return nil
+	}
+	rows, err := q.QueryContext(ctx, `SELECT tag, nickname, status FROM animals WHERE farm_id=? AND id<>? AND LOWER(TRIM(own_tag))=LOWER(?)`, farmID, id, own)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var tag, nick, status string
+		if err := rows.Scan(&tag, &nick, &status); err != nil {
+			return err
+		}
+		if isActiveStatus(status) {
+			return ask(ctx, "%s already has the ear tag %s. Save it for this animal too?", called(nick, tag), own)
+		}
+	}
+	return rows.Err()
 }
 
 func nilIfEmpty(p *string) *string {
@@ -316,6 +341,11 @@ func (s *Store) UpdateAnimal(ctx context.Context, farmID, userID, id string, p A
 		add("nickname", strings.TrimSpace(*p.Nickname))
 	}
 	if p.OwnTag != nil {
+		if !strings.EqualFold(strings.TrimSpace(*p.OwnTag), a.OwnTag) {
+			if err := tagIsFree(ctx, s.DB, farmID, id, *p.OwnTag); err != nil {
+				return a, err
+			}
+		}
 		add("own_tag", strings.TrimSpace(*p.OwnTag))
 	}
 	if p.Breed != nil {

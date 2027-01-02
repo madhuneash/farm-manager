@@ -31,6 +31,7 @@ type Input struct {
 	LastWatered string            // used when Waterings is empty
 	Waterings   []Watering        // logged waterings of the last weeks
 	Kit         Kit               // the plot's drip or sprinkler equipment
+	Grass       string            // "grazed" or "hay": lasting grass, see catalog.GrassUse
 	Tree        bool              // a tree, counted one by one
 	Trees       int               // how many; 0 when the farmer hasn't said
 	Timber      bool              // grown for its wood
@@ -256,6 +257,9 @@ func Build(in Input) Plan {
 	if in.Tree && p.Planted {
 		p.Stage, p.Stages, p.Age = treeStage(in, day, p.Stage), []StageBar{}, ageText(day)
 	}
+	if in.Grass != "" && p.Planted {
+		p.Stage, p.Stages, p.Age, p.Cycle = grassStage(in), []StageBar{}, ageText(day), 0
+	}
 	p.Harvest = harvestWindow(c, in, p, dayInCycle)
 	p.Water = water(c, in, p)
 	p.Fertilizer = fertilizer(c, in, p, dayInCycle)
@@ -317,7 +321,7 @@ func regrowth(c catalog.Crop, cycle int) string {
 }
 
 func harvestWindow(c catalog.Crop, in Input, p Plan, dayInCycle int) *Harvest {
-	if !p.Planted {
+	if !p.Planted || in.Grass != "" {
 		return nil
 	}
 	if c.CycleDays > 0 && in.LastHarvest >= in.PlantedOn && in.LastHarvest != "" {
@@ -387,6 +391,10 @@ func fertilizer(c catalog.Crop, in Input, p Plan, dayInCycle int) Fertilizer {
 	f := Fertilizer{Method: in.Method, AreaHa: round(areaHa, 4)}
 	if in.coconut() && p.Planted {
 		return coconutDoses(in, f)
+	}
+	if in.Grass != "" {
+		f.Notes = append(f.Notes, "Grass has no planting dose. Test the soil every 3 to 5 years and feed by the result. Hay takes much potash away, so put manure back after cutting.")
+		return f
 	}
 	if in.Custom {
 		f.Notes = append(f.Notes, "This crop isn't in the built-in guide, so there is no nutrient schedule. Ask the local agent, or your agriculture office, for local fertilizer advice.")

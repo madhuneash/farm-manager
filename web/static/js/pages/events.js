@@ -11,7 +11,9 @@ const ICONS = {
   given_away: "🎁", note: "📝", stock: "➕", hatch: "🐣", candling: "🔦", cull: "✂️", harvest: "🎣", stage: "📈",
   sample: "🧪", split: "➗", promote: "⭐", close: "📦", removed: "🗂️", labour: "👷", illness: "🤒", vet_visit: "🩺", cleaning: "🧹", repair: "🔧",
 };
-export const eventIcon = (t) => ICONS[t] || "•";
+// What an animal or a flock gives is named by what it is: milk from an animal, eggs from a flock.
+const gives = (t, of) => t === "production" && ({ animal: "milk", batch: "eggs" }[of] || of);
+export const eventIcon = (t, of) => gives(t, of) === "eggs" ? "🥚" : ICONS[t] || "•";
 
 const NAMES = {
   heat: "Heat seen", service: "Mating / AI", preg_check: "Pregnancy check", birth: "Birth", abortion: "Lost pregnancy",
@@ -21,7 +23,7 @@ const NAMES = {
   harvest: "Harvest", stage: "Change stage", sample: "Weight sample", split: "Split batch", promote: "Keep one as breeder",
   close: "Close batch", removed: "Remove from list", labour: "Labour", illness: "Disease seen", vet_visit: "Vet visit", cleaning: "Cleaning",
 };
-export const eventName = (t) => NAMES[t] || label(t);
+export const eventName = (t, of) => ({ milk: "Milk", eggs: "Eggs" })[gives(t, of)] || NAMES[t] || label(t);
 
 // Which events to offer for an animal, given its sex, status and species.
 export function animalEvents(a, sp) {
@@ -256,7 +258,7 @@ export async function eventModal(subjectType, subject, type, onSaved) {
     ...fields, err,
     h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"),
       h("button", { class: "btn primary", type: "submit" }, "Save")));
-  const m = modal({ title: `${eventName(type)} · ${callName(subject)}`, icon: eventIcon(type), body: form });
+  const m = modal({ title: `${eventName(type, subjectType)} · ${callName(subject)}`, icon: eventIcon(type, subjectType), body: form });
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
@@ -265,7 +267,7 @@ export async function eventModal(subjectType, subject, type, onSaved) {
       const res = await busy(form.querySelector("button[type=submit]"), () => postQueued(farmPath("/events"), body));
       m.close();
       if (res.queued) { toast("📴 Saved on this device. It will be sent when you're online."); return; }
-      toast(`${eventIcon(type)} ${eventName(type)} saved`);
+      toast(`${eventIcon(type, subjectType)} ${eventName(type, subjectType)} saved`);
       for (const w of res.warnings || []) toast("⚠️ " + w, "warn");
       if (res.created?.length) toast(`🎉 New: ${res.created.join(", ")}`);
       onSaved && onSaved(res);
@@ -294,7 +296,7 @@ export function quickEventModal() {
           const types = r.type === "animal" ? animalEvents(subject, data.species) : batchEvents(subject, data.species);
           clear(m.box.querySelector(".pick"));
           m.box.querySelector(".pick").append(h("h3", null, `What happened to ${callName(subject)}?`), h("div", { class: "actions" },
-            types.map((t) => h("button", { type: "button", class: "btn small", onclick: () => { m.close(); eventModal(r.type, subject, t, () => rerender()); } }, `${eventIcon(t)} ${eventName(t)}`))));
+            types.map((t) => h("button", { type: "button", class: "btn small", onclick: () => { m.close(); eventModal(r.type, subject, t, () => rerender()); } }, `${eventIcon(t, r.type)} ${eventName(t, r.type)}`))));
         } }, h("span", { class: "ico" }, r.type === "animal" ? "🐾" : "👥"), h("div", { class: "main-text" }, h("div", { class: "title" }, [r.label.replace(/^ · /, ""), r.tag].filter(Boolean).join(" · ")))));
       }
     }, 200);

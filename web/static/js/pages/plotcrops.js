@@ -8,6 +8,8 @@ import { holdable } from "./correct.js";
 import { treesField, isTree, stageName, stageOptions, ageText } from "./trees.js";
 
 const guide = () => state.meta.crops || [];
+// usual leaves out of the quick buttons what won't grow outdoors in a cool country. Typing still finds every crop.
+const usual = () => { const c = state.meta.cool; return c?.countries.includes(state.farm.country) ? guide().filter((g) => c.crops.includes(g.id)) : guide(); };
 const inUse = (c) => c.status === "growing" || c.status === "planned";
 export const extraCrops = (p) => (p.crops || []).filter(inUse);
 export const cropNames = (p) => [...new Set([p.crop_name, ...extraCrops(p).map((c) => c.crop_name)])].filter(Boolean).join(" + ");
@@ -64,7 +66,7 @@ export function cropPicker(chosen, change) {
       if (r.can_ask) more.append(h("button", { type: "button", class: "btn small", onclick: () => details(q, "", say) }, "✨ Ask the AI helper"));
       more.append(h("button", { type: "button", class: "btn small", onclick: () => set({ crop_id: "custom", crop_name: q, icon: "🌱", crop_info: { name: q, origin: "farmer" } }) }, "✍️ Use this name"));
     };
-    const common = () => { say(""); clear(list).append(h("div", { class: "chips" }, guide().slice(0, 18).map((g) => h("button", { type: "button", class: "chip", onclick: () => pick(g) }, `${g.icon} ${g.name}`)))); };
+    const common = () => { say(""); clear(list).append(h("div", { class: "chips" }, usual().slice(0, 18).map((g) => h("button", { type: "button", class: "chip", onclick: () => pick(g) }, `${g.icon} ${g.name}`)))); };
     input.addEventListener("input", () => { clearTimeout(timer); say(""); timer = setTimeout(search, 300); });
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); clearTimeout(timer); search(); } });
     common();

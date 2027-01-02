@@ -92,8 +92,8 @@ fun NotesPanel(m: AppModel, s: NoteSubject, ifAny: Boolean = false) {
         if (open.isEmpty()) Text(t("No reminders. Add one, like \"Replace the queen tomorrow\"."), fontSize = 13.sp, color = Muted)
         open.forEach { n -> NoteRow(m, n, showSubject = false) { form = n } }
     }
-    if (adding) NoteForm(m, s, null) { adding = false }
-    form?.let { n -> NoteForm(m, s, n) { form = null } }
+    if (adding) NoteForm(m, s, null, closing(m) { adding = false })
+    form?.let { n -> NoteForm(m, s, n, closing(m) { form = null }) }
 }
 
 /** One reminder: what, when, and buttons for done and snooze. Without [edit], taps and long-presses go to the card around it. */
@@ -117,7 +117,7 @@ fun NoteRow(m: AppModel, n: JSONObject, showSubject: Boolean, edit: (() -> Unit)
             TextButton({ snooze = true }) { ButtonText("⏰ " + t("Later")) }
         }
     }
-    if (snooze) SnoozeDialog(n, { snooze = false }) { day, time -> m.snoozeNote(n, day, time) }
+    if (snooze) SnoozeDialog(n, closing(m) { snooze = false }) { day, time -> m.snoozeNote(n, day, time) }
 }
 
 @Composable
@@ -243,5 +243,5 @@ fun RemindersScreen(m: AppModel, tapped: String = "") {
             }
         }
     }
-    form?.let { n -> NoteForm(m, NoteSubject(n.s("subject_type"), n.s("subject_id"), n.s("subject_label")), n) { form = null } }
+    form?.let { n -> NoteForm(m, NoteSubject(n.s("subject_type"), n.s("subject_id"), n.s("subject_label")), n, closing(m) { form = null }) }
 }

@@ -21,7 +21,7 @@ type farmAsk struct {
 	Turns  []agent.Turn `json:"turns"`
 }
 
-const askWait = 3 * time.Minute
+const askWait = 4 * time.Minute // a model of the farmer's own may have to finish another job first
 
 // asking keeps one person's questions one at a time: each can cost money or hold the only model.
 var asking sync.Map
@@ -56,7 +56,7 @@ func (s *Server) answerFarm(ctx context.Context, u account.User, f account.Farm,
 		s.Log.Warn("ask your farm", "err", err)
 		msg := err.Error()
 		if errors.Is(err, context.DeadlineExceeded) {
-			msg = "the AI is busy or slow just now; try again in a few minutes"
+			msg = "no answer came in 4 minutes. The AI does one job at a time, so it may be busy with another one: try again in a few minutes"
 		}
 		return http.StatusBadGateway, map[string]string{"error": msg}
 	}

@@ -40,6 +40,7 @@ type Rotation struct {
 	Code    string     `json:"code"`
 	Name    string     `json:"name"`
 	Trees   bool       `json:"trees"` // a lasting crop: nothing follows it, but something can grow between
+	Grass   bool       `json:"grass"` // pasture or hay: it stays for as long as it feeds the animals
 	Growing string     `json:"growing"`
 	FreeOn  string     `json:"free_on"` // when the ground is expected to be free; "" = now
 	Past    []PastCrop `json:"past"`
@@ -170,6 +171,10 @@ func (s *Store) Rotations(ctx context.Context, farmID, plotID string) ([]Rotatio
 		}
 	}
 	today := s.today(farmID)
+	country, _, _, err := s.FarmPlace(ctx, farmID)
+	if err != nil {
+		return nil, err
+	}
 	out := []Rotation{}
 	for _, p := range plots {
 		if plotID != "" && p.ID != plotID {
@@ -188,7 +193,9 @@ func (s *Store) Rotations(ctx context.Context, farmID, plotID string) ([]Rotatio
 				if !strings.Contains(", "+strings.Join(names, ", ")+",", ", "+x.Name+",") {
 					names = append(names, x.Name)
 				}
-				if info.Kind == "perennial" || info.Kind == "timber" {
+				if catalog.GrassUse(x.Name) != "" {
+					r.Grass = true // it stays until the farmer ploughs it
+				} else if info.Kind == "perennial" || info.Kind == "timber" {
 					r.Trees = true
 				} else if info.FirstHarvest > 0 {
 					r.FreeOn = max(r.FreeOn, addDays(*c.PlantedOn, info.FirstHarvest))
@@ -203,7 +210,7 @@ func (s *Store) Rotations(ctx context.Context, farmID, plotID string) ([]Rotatio
 			r.FreeOn = "" // the harvest is due
 		}
 		r.Past = append(r.Past, past[p.ID]...)
-		s.rank(&r, p, land, warm, today)
+		s.rank(&r, p, land, warm, today, country)
 		out = append(out, r)
 	}
 	if plotID != "" && len(out) == 0 {
@@ -212,7 +219,7 @@ func (s *Store) Rotations(ctx context.Context, farmID, plotID string) ([]Rotatio
 	return out, nil
 }
 
-func (s *Store) rank(r *Rotation, p Plot, land Land, warm float64, today string) {
+func (s *Store) rank(r *Rotation, p Plot, land Land, warm float64, today, country string) {
 	var last PastCrop
 	if len(r.Past) > 0 {
 		last = r.Past[0]
@@ -220,7 +227,7 @@ func (s *Store) rank(r *Rotation, p Plot, land Land, warm float64, today string)
 	dry := p.Irrigation == "rainfed"
 	start := max(today, r.FreeOn)
 	for _, c := range catalog.CropInfos() {
-		if c.Kind != "annual" || c.Tree || c.ID == "sugarcane" {
+		if c.Kind != "annual" || c.Tree || c.ID == "sugarcane" || !catalog.GrowsIn(c, country) {
 			continue
 		}
 		n := NextCrop{CropID: c.ID, Name: c.Name, Icon: c.Icon, Family: c.Family, Days: c.FirstHarvest, Score: 50, Reasons: []string{}}
@@ -245,7 +252,7 @@ func (s *Store) rank(r *Rotation, p Plot, land Land, warm float64, today string)
 			}
 		} else {
 			for _, x := range r.Past {
-				if x.Family == "" || x.Family != c.Family {
+				if x.Family == "" || x.Family != c.Family || catalog.GrassUse(x.Name) != "" { // cereals do well after grass
 					continue
 				}
 				end := x.EndedOn
@@ -262,6 +269,14 @@ func (s *Store) rank(r *Rotation, p Plot, land Land, warm float64, today string)
 			}
 			switch {
 			case last.CropID == "" || bad != "":
+			case catalog.GrassUse(last.Name) != "":
+				if heavyFeeders[c.Family] {
+					n.Score += 25
+					n.Reasons = append(n.Reasons, fmt.Sprintf("Uses the fertility that %s built up", last.Name))
+				} else {
+					n.Score += 10
+					n.Reasons = append(n.Reasons, "A break crop after grass, which carries pests such as leatherjackets")
+				}
 			case c.Legume && heavyFeeders[last.Family]:
 				n.Score += 30
 				n.Reasons = append(n.Reasons, fmt.Sprintf("Puts back the nitrogen that %s took out", last.Name))
@@ -311,6 +326,8 @@ func (s *Store) rank(r *Rotation, p Plot, land Land, warm float64, today string)
 		r.Avoid = r.Avoid[:6]
 	}
 	switch {
+	case r.Grass:
+		r.Tip = "Grass stays for as long as it feeds your animals, so nothing needs to follow it. These are for if you plough it up. Old grassland may be protected: ask before you plough."
 	case r.Trees:
 		r.Tip = "Lasting crops stay, so these are crops to grow between the rows. Keep them a metre away from the trunks."
 	case last.CropID == "":

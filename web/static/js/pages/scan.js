@@ -49,7 +49,7 @@ export async function scanPage(el) {
           const m = text.match(/#\/find\/([^/?#]+)/);
           stop();
           toast("✅ Tag found");
-          go("find/" + (m ? m[1] : encodeURIComponent(text)));
+          go("find/" + (m ? m[1] : encodeURIComponent(text.replace(/^farm-manager:/, ""))));
           return;
         }
       } catch { /* keep trying */ }

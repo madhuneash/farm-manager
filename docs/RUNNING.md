@@ -24,6 +24,7 @@ and fill in what you use. It is in `.gitignore`, so keys are never committed. Wi
 | `-local-model` | `FARM_LOCAL_MODEL_URL` | | Your own model's OpenAI-compatible API instead of an agent, e.g. `http://127.0.0.1:8642/v1` |
 | | `FARM_LOCAL_MODEL_KEY` / `_FILE` | | Its key, or a file holding it |
 | | `FARM_LOCAL_MODEL` | first listed | Model name |
+| | `FARM_SEARCH_URL` | | A private SearXNG: a plain local model then searches and reads the web through Farm Manager, with no other tools |
 | `-no-weather` | `FARM_WEATHER=off` | on | Turn off weather lookups ([Open-Meteo](https://open-meteo.com), no key needed) |
 
 Back up the farm by copying the `.db` file.
