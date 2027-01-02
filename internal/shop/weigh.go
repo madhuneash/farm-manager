@@ -54,13 +54,23 @@ func (s *Service) Weigh(ctx context.Context, sh Shop, userID, userName, id strin
 			if w.Grams < 1 || w.Grams > 5e7 {
 				return farm.Invalid("enter the weight of %s", i.Title)
 			}
+			if about := i.UnitG * i.Qty; about > 0 {
+				if w.Grams > about*5 || w.Grams*5 < about {
+					return farm.Invalid("%s was expected to weigh about %s, and %s is far from that: check the scale and the unit", i.Title, kgText(about), kgText(w.Grams))
+				}
+				if w.Grams > about*3/2 || w.Grams*3 < about*2 {
+					if err := farm.Ask(ctx, "%s was expected to weigh about %s, not %s. Is that right?", i.Title, kgText(about), kgText(w.Grams)); err != nil {
+						return err
+					}
+				}
+			}
 			was := i.line()
 			i.Weighed = w.Grams
 			goods += i.line() - was
 			if _, err := tx.ExecContext(ctx, `UPDATE shop_order_items SET weighed_g=? WHERE id=?`, w.Grams, i.ID); err != nil {
 				return err
 			}
-			if err := s.Farms.SetShopLineAmount(ctx, tx, sh.FarmID, i.FarmOrderID, i.line(), "Website order "+o.Number+", "+kgText(w.Grams)+" weighed"); err != nil {
+			if err := s.Farms.SetShopLineAmount(ctx, tx, sh.FarmID, i.FarmOrderID, max(0, i.line()-i.Credit), "Website order "+o.Number+", "+kgText(w.Grams)+" weighed"); err != nil {
 				return err
 			}
 			if err := s.event(ctx, tx, id, userName, "weigh", "", i.Title+": "+kgText(w.Grams)+" weighed, "+farm.FormatMoney(i.line(), o.Currency)); err != nil {
@@ -127,7 +137,7 @@ func (s *Service) evenOut(ctx context.Context, tx *sql.Tx, sh Shop, o *Order) er
 			if err != nil {
 				return err
 			}
-			if err := s.Farms.PayShopLine(ctx, tx, sh.FarmID, sh.OwnerID, sh.Currency, i.FarmOrderID, link, linkID, n); err != nil {
+			if err := s.Farms.PayShopLine(ctx, tx, sh.FarmID, sh.OwnerID, sh.Currency, i.FarmOrderID, link, linkID, n, o.Test); err != nil {
 				return err
 			}
 			spare -= n

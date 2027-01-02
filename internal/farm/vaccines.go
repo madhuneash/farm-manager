@@ -468,7 +468,11 @@ func nextDose(v catalog.Vaccine, born, today string, given []string) VaccineDose
 			return d
 		}
 		d.Due = first
-		if v.Repeat == 0 && daysBetween(first, today) > recentGiven {
+		late := recentGiven
+		if v.FirstAge <= 3 { // given at the hatchery, and of no use to older birds
+			late = 14
+		}
+		if v.Repeat == 0 && daysBetween(first, today) > late {
 			// A one-off dose long past: probably given before the animal came, or never recorded.
 			d.Status = "not_recorded"
 			return d

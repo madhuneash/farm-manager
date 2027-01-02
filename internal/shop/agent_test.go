@@ -108,20 +108,21 @@ func TestStockThatDoesNotAddUp(t *testing.T) {
 
 func TestInvoice(t *testing.T) {
 	r := newRig(t)
+	r.sh.Settings.TaxNumber = "33ABCDE1234F1Z5"
 	price := int64(11800)
 	l, err := r.s.Create(r.ctx, r.sh, "u1", Listing{Title: "Tomatoes 🍅", Category: "produce", PriceMinor: &price, TaxBP: 1800, HSN: "0702"}, []Source{{Kind: "manual", Unit: "piece", Qty: 1}}, 5)
 	r.must(err)
 	cart := r.cart()
 	r.must(r.s.Add(r.ctx, r.sh, cart, l.ID, 1))
 	o := r.pay(r.buy(r.shopper(), cart))
-	html, err := r.s.InvoiceHTML(r.ctx, r.sh, o)
+	html, err := r.s.InvoiceHTML(r.ctx, r.sh, o, "")
 	r.must(err)
-	for _, want := range []string{"INV-2026-0001", "Meena Test", "600001", "GST included", farm.FormatMoney(1800, "INR"), "Test order", "/trace/" + o.TraceCode, "HSN 0702"} {
+	for _, want := range []string{"INV-2026-0001", "Meena Test", "600001", "CGST 9%", "SGST 9%", farm.FormatMoney(900, "INR"), "/trace/" + o.TraceCode, "HSN 0702"} {
 		if !strings.Contains(string(html), want) {
 			t.Error("missing", want)
 		}
 	}
-	pdf, err := r.s.InvoicePDF(r.ctx, r.sh, o)
+	pdf, err := r.s.InvoicePDF(r.ctx, r.sh, o, "")
 	r.must(err)
 	if !bytes.HasPrefix(pdf, []byte("%PDF")) {
 		t.Fatal("not a PDF")

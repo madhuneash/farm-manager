@@ -111,7 +111,7 @@ func (s *Store) ComingUp(ctx context.Context, farmID string, days int) ([]Remind
 			}
 			if h := care.Harvest; h != nil {
 				name := care.CropName
-				if p.Name != "" && p.Name != p.Code {
+				if p.Name != "" && p.Name != p.Code && !strings.EqualFold(p.Name, name) {
 					name = p.Name + ", " + name
 				}
 				add(Reminder{Kind: "harvest_due", Date: h.From, Title: h.Label + ": " + name, SubjectType: "plot", SubjectID: p.ID, SubjectTag: p.Code, Detail: p.Code})

@@ -548,8 +548,11 @@ func (s *Store) UpdateStockItem(ctx context.Context, farmID, userID, id string, 
 			return err
 		}
 	}
-	res, err := s.DB.ExecContext(ctx, `UPDATE stock_items SET name=?, unit=?, species_id=?, kg_per_unit=?, low_days_threshold=? WHERE id=? AND farm_id=?`,
-		it.Name, it.Unit, it.SpeciesID, it.KgPerUnit, it.LowDaysThreshold, id, farmID)
+	if err := s.checkAlsoFor(ctx, farmID, &it); err != nil {
+		return err
+	}
+	res, err := s.DB.ExecContext(ctx, `UPDATE stock_items SET name=?, unit=?, species_id=?, kg_per_unit=?, low_days_threshold=?, also_for=? WHERE id=? AND farm_id=?`,
+		it.Name, it.Unit, it.SpeciesID, it.KgPerUnit, it.LowDaysThreshold, it.AlsoFor, id, farmID)
 	if err != nil {
 		return err
 	}

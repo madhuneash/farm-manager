@@ -83,7 +83,7 @@ export async function moneyPage(el) {
             h("td", { class: "num pos" }, fmt(s.income)), h("td", { class: "num neg" }, fmt(s.running)), h("td", { class: "num" }, fmt(s.depreciation)),
             h("td", { class: "num " + (s.profit >= 0 ? "pos" : "neg") }, fmt(s.profit)), h("td", { class: "num faint" }, cpu || "—"));
         })))) : empty("🐾", "No money recorded in this period."),
-      h("p", { class: "hint" }, "Costs for the whole farm or a shed are split between species by head count. Profit = income − running costs − depreciation."));
+      h("p", { class: "hint" }, "Costs for the whole farm or a shed are split between the animals by how much they eat, and the crops by their land. Profit = income − running costs − depreciation."));
 
     const cats = h("div", { class: "card" }, h("h2", null, "🗂️ By category"),
       ["income", "running", "setup"].some((k) => Object.keys(rep.by_category[k] || {}).length) ? null : h("p", { class: "muted" }, "Nothing recorded in this period."),
@@ -148,6 +148,12 @@ async function voidEntry(m) {
 }
 
 // addMoneyModal adds a setup cost, running cost or income, linked to the farm, a species, a place, an animal or a batch.
+const STOCKED = { milk: "milk", eggs: "eggs", crop_sale: "crop", honey: "honey" };
+export const stockWord = (key) => ({ eggs: "eggs", milk: "litres" })[key.split(":")[0]] || "kg";
+// stockOptions is what a sale can be taken from, so the website stops offering what is sold.
+export const stockOptions = (list, category) => [["", "Work it out from the words"], ...list.filter((x) => x.key.split(":")[0] === STOCKED[category]).map((x) => [x.key, `${x.label} · ${x.left} ${stockWord(x.key)} left`]), ["none", "Not from stock"]];
+export const fromStock = (category) => category in STOCKED;
+
 export async function addMoneyModal(preset = {}) {
   const c = cur();
   const kinds = isManager() ? [["running", "🔁 Running cost"], ["setup", "🏗️ Setup cost"], ["income", "💵 Income"]] : [["running", "🔁 Running cost"]];
@@ -157,11 +163,12 @@ export async function addMoneyModal(preset = {}) {
   const catWrap = h("div");
   const lifeWrap = h("div");
   const linkTarget = h("div");
-  const [animals, batches, plots, apiary] = await Promise.all([api.get(farmPath("/animals")), api.get(farmPath("/batches")), api.get(farmPath("/plots")), api.get(farmPath("/apiary")).catch(() => null)]);
+  const stockWrap = h("div");
+  const [stock, animals, batches, plots, apiary] = await Promise.all([api.get(farmPath("/stock-left")).catch(() => []), api.get(farmPath("/animals")), api.get(farmPath("/batches")), api.get(farmPath("/plots")), api.get(farmPath("/apiary")).catch(() => null)]);
   const hives = apiary?.apiary?.hives || [];
 
   const linkSel = h("select", { name: "link_type" },
-    [["farm", "Whole farm (split by head count)"], ["species", "A species"], ["location", "A shed / pond / tank"], ["animal", "One animal"], ["batch", "One batch / flock / lot"], ["plot", "A crop plot"], ["hive", "One beehive"], ["apiary", "The apiary (all hives)"]].map(([v, l]) => h("option", { value: v }, l)));
+    [["farm", "Whole farm (shared out)"], ["species", "A species"], ["location", "A shed / pond / tank"], ["animal", "One animal"], ["batch", "One batch / flock / lot"], ["plot", "A crop plot"], ["hive", "One beehive"], ["apiary", "The apiary (all hives)"]].map(([v, l]) => h("option", { value: v }, l)));
   const drawTarget = () => {
     clear(linkTarget);
     const t = linkSel.value;
@@ -180,6 +187,16 @@ export async function addMoneyModal(preset = {}) {
   const draw = () => {
     clear(tabs).append(...kinds.map(([v, l]) => h("button", { type: "button", class: kind === v ? "on" : "", onclick: () => { kind = v; draw(); } }, l)));
     clear(catWrap).append(field("category", "Category", { options: moneyFor(kind, preset.species, preset.sex).map((x) => [x, label(x)]) }));
+    const cat = catWrap.querySelector("[name=category]");
+    const drawStock = () => {
+      clear(stockWrap);
+      if (kind !== "income" || !fromStock(cat.value)) return;
+      const from = field("stock_key", "Taken from", { options: stockOptions(stock, cat.value), value: "" });
+      stockWrap.append(h("div", { class: "two" }, from, field("stock_qty", `How much was sold (${cat.value === "eggs" ? "eggs" : cat.value === "milk" ? "litres" : "kg"})`, { picks: cat.value === "eggs" ? "eggs" : "litres", inputmode: "decimal" })),
+        h("p", { class: "hint" }, "It comes out of your stock, so the website can't sell it again."));
+    };
+    cat.addEventListener("change", drawStock);
+    drawStock();
     clear(lifeWrap).append(kind === "setup" ? field("useful_life_years", "How many years will it last? (optional)", { picks: "years", type: "number", min: 1, max: 50,
       hint: "Used to spread the cost over its life (depreciation), so yearly profit is fair. Leave empty to skip." }) : h("span"));
   };
@@ -189,7 +206,7 @@ export async function addMoneyModal(preset = {}) {
   const form = h("form", { class: "form" }, tabs,
     h("div", { class: "two" }, catWrap, field("amount", `Amount (${c})`, { picks: "money", required: true, inputmode: "decimal", placeholder: "0" })),
     h("div", { class: "two" }, field("date", "Date", { type: "date", value: today(), max: today(), required: true }), preset.link_id ? h("label", null, "For", h("b", { style: { display: "block", padding: "9px 0" } }, preset.name), h("span", { hidden: true }, linkSel, linkTarget)) : h("label", null, "For", linkSel)),
-    preset.link_id ? null : linkTarget,
+    preset.link_id ? null : linkTarget, stockWrap,
     field("description", "Description", { picks: "money_for", placeholder: "e.g. 10 bags cattle feed, cow shed roof, milk to dairy" }),
     lifeWrap, err,
     h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"), h("button", { class: "btn primary" }, "Save")));
@@ -203,6 +220,11 @@ export async function addMoneyModal(preset = {}) {
       if (d.link_type !== "farm" && !d.link_id) throw new Error("Choose which one this is for");
       const body = { kind, category: d.category, amount_minor: amount, date: d.date, description: d.description, link_type: d.link_type, link_id: d.link_type === "farm" ? "" : d.link_id };
       if (kind === "setup" && d.useful_life_years) body.useful_life_years = Number(d.useful_life_years);
+      if (kind === "income" && fromStock(d.category)) {
+        body.stock_key = d.stock_key || "";
+        body.stock_qty = Number(String(d.stock_qty || "0").replace(",", "."));
+        if (Number.isNaN(body.stock_qty)) throw new Error("How much was sold must be a number");
+      }
       const res = await busy(form.querySelector("button.primary"), () => postQueued(farmPath("/money"), body));
       m.close();
       toast(res.queued ? "📴 Saved on this device; will send when online" : `${KIND_ICON[kind]} Saved ${money(amount, c)}`);

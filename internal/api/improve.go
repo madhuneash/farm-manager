@@ -146,6 +146,12 @@ func (s *Server) orders(w http.ResponseWriter, r *http.Request, u account.User, 
 	s.reply(w, r, map[string]any{"orders": book.Orders, "dues": book.Dues, "total_owed": book.TotalOwed, "currency": f.Currency}, err)
 }
 
+// stockLeft is what a sale can be taken from.
+func (s *Server) stockLeft(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
+	list, err := s.Farms.StockLeft(r.Context(), s.Farms.DB, f.ID, r.URL.Query().Get("except"))
+	s.reply(w, r, list, err)
+}
+
 func (s *Server) saveOrder(w http.ResponseWriter, r *http.Request, u account.User, f account.Farm) {
 	var in farm.Order
 	if !decode(w, r, &in) {
@@ -207,7 +213,8 @@ func (s *Server) saveSaid(w http.ResponseWriter, r *http.Request, u account.User
 		return
 	}
 	if f.Role == "worker" { // the same limits as the other forms: running costs only, and no selling prices
-		if in.Kind == "income" {
+		in.Title = strings.Replace(in.Title, "Wages: ", "Paid to ", 1) // the wage book is the manager's
+		if in.Kind == "income" || in.Kind == "credit" {
 			writeErr(w, http.StatusForbidden, "workers can record running expenses only")
 			return
 		}

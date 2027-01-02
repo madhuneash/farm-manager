@@ -31,6 +31,11 @@ type Input struct {
 	LastWatered string            // used when Waterings is empty
 	Waterings   []Watering        // logged waterings of the last weeks
 	Kit         Kit               // the plot's drip or sprinkler equipment
+	Tree        bool              // a tree, counted one by one
+	Trees       int               // how many; 0 when the farmer hasn't said
+	Timber      bool              // grown for its wood
+	FirstYield  int               // days until a tree first bears or can be cut; 0 when not known
+	LastHarvest string            // the last day some of it was harvested
 }
 
 // Plan is the advice for one plot.
@@ -41,7 +46,8 @@ type Plan struct {
 	Custom     bool             `json:"custom"`
 	Planted    bool             `json:"planted"`
 	DayOfCrop  int              `json:"day_of_crop"`
-	Cycle      int              `json:"cycle"` // 0 = first crop; n = n-th regrowth / ratoon year
+	Age        string           `json:"age,omitempty"` // for trees: "24 years", in place of the day of the crop
+	Cycle      int              `json:"cycle"`         // 0 = first crop; n = n-th regrowth / ratoon year
 	Stage      Stage            `json:"stage"`
 	Stages     []StageBar       `json:"stages"`
 	Harvest    *Harvest         `json:"harvest,omitempty"`
@@ -247,6 +253,9 @@ func Build(in Input) Plan {
 	}
 
 	p.Stage = stageAt(c, p.Planted, dayInCycle, p.Cycle)
+	if in.Tree && p.Planted {
+		p.Stage, p.Stages, p.Age = treeStage(in, day, p.Stage), []StageBar{}, ageText(day)
+	}
 	p.Harvest = harvestWindow(c, in, p, dayInCycle)
 	p.Water = water(c, in, p)
 	p.Fertilizer = fertilizer(c, in, p, dayInCycle)
@@ -311,6 +320,14 @@ func harvestWindow(c catalog.Crop, in Input, p Plan, dayInCycle int) *Harvest {
 	if !p.Planted {
 		return nil
 	}
+	if c.CycleDays > 0 && in.LastHarvest >= in.PlantedOn && in.LastHarvest != "" {
+		d := addDays(in.LastHarvest, c.CycleDays) // from when it was really picked
+		label := "Next harvest"
+		if c.Category == "fodder" {
+			label = "Next cut"
+		}
+		return &Harvest{From: d, To: addDays(d, 7), DaysLeft: daysBetween(in.Today, d), Label: label}
+	}
 	if c.CycleDays > 0 {
 		next := c.Duration()
 		label := "First harvest"
@@ -368,6 +385,9 @@ func hasAny(in Input, ids ...string) bool {
 func fertilizer(c catalog.Crop, in Input, p Plan, dayInCycle int) Fertilizer {
 	areaHa := in.AreaM2 / 10000
 	f := Fertilizer{Method: in.Method, AreaHa: round(areaHa, 4)}
+	if in.coconut() && p.Planted {
+		return coconutDoses(in, f)
+	}
 	if in.Custom {
 		f.Notes = append(f.Notes, "This crop isn't in the built-in guide, so there is no nutrient schedule. Ask the local agent, or your agriculture office, for local fertilizer advice.")
 		return f
@@ -604,7 +624,7 @@ func care(c catalog.Crop, in Input, p Plan) []Tip {
 			tips = append(tips, Tip{Level: "warn", Text: fmt.Sprintf("Heavy rain expected (about %.0f mm in 3 days): hold back fertilizer and sprays until after it, and open drainage channels.", rain)})
 		}
 		dry := w.RainPast(7) < 1 && rain < 1
-		if dry && p.Planted && in.Irrigation == "rainfed" {
+		if dry && p.Planted && in.Irrigation == "rainfed" && !(in.Timber && in.years() >= grownTimber) {
 			tips = append(tips, Tip{Level: "warn", Text: "No rain for a week and none forecast: a rain-fed crop may need a life-saving watering."})
 		}
 	} else {

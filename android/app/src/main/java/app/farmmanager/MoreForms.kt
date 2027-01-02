@@ -219,6 +219,7 @@ internal fun TreatmentForm(m: AppModel, animals: List<JSONObject>, batches: List
                             InputField(wait[k] ?: "", { wait[k] = it.filter(Char::isDigit).take(3) }, label = { Text(t(l)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), picks = "days0")
                         }
                         Text(t("With days filled in, it joins your medicine list and the app warns you until they are over."), fontSize = 12.sp, color = Muted)
+                        Text(t("Left empty, the legal minimum is used: 7 days for milk and eggs, 28 for meat."), fontSize = 12.sp, color = Muted)
                     }
                 }
                 InputField(dose, { dose = it.take(60) }, label = { Text(t("Dose (optional)")) }, placeholder = { Text(t("e.g. 10 ml")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "dose")
@@ -330,6 +331,12 @@ internal fun MoneyForm(m: AppModel, c: QuickContext, income: Boolean, close: () 
     val currency = m.farm?.currency ?: "INR"
     val minor = toMinor(amount, currency)
     val link = c.subjectType?.takeIf { it in setOf("animal", "batch", "plot", "hive", "houseplant", "location") && c.subjectId != null }
+    var stock by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var from by remember(kind, cat) { mutableStateOf("") }
+    var sold by remember(kind, cat) { mutableStateOf("") }
+    LaunchedEffect(Unit) { stock = stockLeft(m) }
+    val stocked = kind == "income" && cat in stockedSales
+    val soldNo = if (sold.isBlank()) 0.0 else sold.replace(',', '.').toDoubleOrNull()
     FormSheet(
         onDismissRequest = close,
         title = { Text(if (kind == "income") "💵 " + t("Money received") else "💸 " + t("An expense")) },
@@ -344,13 +351,31 @@ internal fun MoneyForm(m: AppModel, c: QuickContext, income: Boolean, close: () 
                 }
                 InputField(amount, { amount = it.take(12) }, label = { Text(t("Amount") + " ($currency)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "money")
+                if (stocked) {
+                    FromStock(stock, cat, from) { from = it }
+                    if (from != "none") InputField(sold, { sold = it.take(10) }, label = { Text(t("How much was sold") + " (" + t(stockWord(stockedSales.getValue(cat))) + ")") }, singleLine = true, isError = soldNo == null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = if (cat == "eggs") "eggs" else "litres")
+                }
                 DateField(t("Day"), date, { date = it })
                 InputField(note, { note = it.take(200) }, label = { Text(t("What for (optional)")) }, modifier = Modifier.fillMaxWidth(), picks = "money_for")
             }
         },
-        confirmButton = { PopButton({ m.addMoney(kind, cat, minor!!, note, date, link, c.subjectId); close() }, enabled = minor != null && minor > 0) { ButtonText(t("Save")) } },
+        confirmButton = { PopButton({ m.addMoney(kind, cat, minor!!, note, date, link, c.subjectId, if (stocked) from else "", if (stocked) soldNo ?: 0.0 else 0.0); close() }, enabled = minor != null && minor > 0 && soldNo != null) { ButtonText(t("Save")) } },
         dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } },
     )
+}
+
+/** Sales that come out of what the farm has logged, and the kind of stock they come from. */
+internal val stockedSales = mapOf("milk" to "milk", "eggs" to "eggs", "crop_sale" to "crop", "honey" to "honey")
+internal fun stockWord(kind: String) = when (kind) { "eggs" -> "eggs"; "milk" -> "litres"; else -> "kg" }
+internal suspend fun stockLeft(m: AppModel, except: String = ""): List<JSONObject> =
+    m.ask { a, f -> JSONObject().put("list", a.getArray("$f/stock-left" + if (except.isEmpty()) "" else "?except=$except")) }.optJSONArray("list").list { getJSONObject(it) }
+
+/** What a sale is taken from, so the website can't sell it again. */
+@Composable
+internal fun FromStock(stock: List<JSONObject>, category: String, value: String, pick: (String) -> Unit) {
+    val kind = stockedSales[category] ?: return
+    PickField(t("Taken from your stock"), value, listOf(Choice("", t("Work it out from the words"))) + stock.filter { it.s("key").substringBefore(':') == kind }.map { Choice(it.s("key"), "${said(it.s("label"))} · ${plainNumber(it.optDouble("left"))} ${t(stockWord(kind))}") } + Choice("none", t("Not from stock")), onPick = pick)
 }
 
 /** What was most likely sold, from where the + was pressed. */

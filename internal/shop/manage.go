@@ -152,6 +152,8 @@ type Candidate struct {
 	Stage      string  `json:"stage,omitempty"`        // which it is now, by its age
 	WeanedOn   string  `json:"weaned_on,omitempty"`    // still with its mother until about then, which is when most are first sold
 	WeighedOn  string  `json:"weighed_on,omitempty"`
+	HSN        string  `json:"hsn,omitempty"`  // the usual code for tax papers
+	Most       int64   `json:"most,omitempty"` // a sensible limit for one customer
 }
 
 func deref(p *string) string {
@@ -173,6 +175,23 @@ func liveCategory(sp catalog.Species) string {
 		return "poultry"
 	}
 	return "livestock"
+}
+
+// bulk is the sizes a field crop is sold in, in grams, the usual one first; nil for what is sold by the kilo.
+func bulk(id string, timber bool) []int64 {
+	const kg, tonne = 1000, 1000000
+	if timber {
+		return []int64{tonne, 100 * kg, 5 * tonne}
+	}
+	c, ok := catalog.GetCrop(id)
+	switch {
+	case !ok:
+	case id == "sugarcane", c.Category == "fodder":
+		return []int64{tonne, 100 * kg, 5 * tonne, 10 * tonne}
+	case c.Category == "cereal", c.Category == "oilseed", id == "cotton":
+		return []int64{100 * kg, 50 * kg, 25 * kg, 5 * kg, kg, tonne}
+	}
+	return nil
 }
 
 // Candidates lists what the farm's records have to sell.
@@ -332,14 +351,31 @@ func (s *Service) Candidates(ctx context.Context, sh Shop) ([]Candidate, error) 
 		if name == "" {
 			name = p.Code
 		}
-		crop := func(id, crop, product, icon string) {
+		crop := func(id, crop, product, icon string, timber bool) {
 			if crop != "" {
-				add(Candidate{Group: "Crops", Icon: icon, Label: crop + " · " + name, Title: crop, Category: "produce", UnitLabel: "1 kg", Source: Source{Kind: "crop", ID: p.ID, Product: product, Qty: 1000}, Price: price(farm.CropKey(id, crop))})
+				c := Candidate{Group: "Crops", Icon: icon, Label: crop + " · " + name, Title: crop, Category: "produce", UnitLabel: "1 kg", Source: Source{Kind: "crop", ID: p.ID, Product: product, Qty: 1000}, Price: price(farm.CropKey(id, crop))}
+				if strings.EqualFold(crop, name) {
+					c.Label = crop
+				}
+				if sizes := bulk(id, timber); sizes != nil { // sold by the quintal or tonne, not in kitchen packs
+					c.Category, c.Ways = "field", packs(1000, "g", "kg", sizes...)
+					for i := range c.Ways {
+						if t := c.Ways[i].Qty / 1000000; t > 0 {
+							c.Ways[i].Name = itoa(t) + " tonne"
+							if t > 1 {
+								c.Ways[i].Name += "s"
+							}
+							c.Ways[i].UnitLabel = c.Ways[i].Name
+						}
+					}
+					c.UnitLabel, c.Source.Qty = c.Ways[0].UnitLabel, c.Ways[0].Qty
+				}
+				add(c)
 			}
 		}
-		crop(p.CropID, p.CropName, "", p.Icon)
+		crop(p.CropID, p.CropName, "", p.Icon, farm.IsTimber(p.CropInfo))
 		for _, c := range p.Crops {
-			crop(c.CropID, c.CropName, c.ID, c.Icon)
+			crop(c.CropID, c.CropName, c.ID, c.Icon, farm.IsTimber(c.CropInfo))
 		}
 	}
 	if err := each(ctx, s.DB, func(scan func(...any) error) error {
@@ -422,6 +458,7 @@ func (s *Service) Candidates(ctx context.Context, sh Shop) ([]Candidate, error) 
 	}
 	for i := range out {
 		c := &out[i]
+		c.HSN = usualHSN(c.Category, c.Title, c.SpeciesID)
 		if c.Ways == nil {
 			c.Ways = ways(c.Source.Kind, catalog.Species{}, 0)
 		}
@@ -445,6 +482,9 @@ func (s *Service) Candidates(ctx context.Context, sh Shop) ([]Candidate, error) 
 			return nil, err
 		}
 		c.OnFarm, c.Why = p.OnFarm, p.Why
+		if c.Most = 1; c.Source.Kind != "animal" && c.Source.Kind != "houseplant" { // half of it, so that one basket can't hold everything
+			c.Most = max(10, min(200, p.OnFarm/max(1, c.Source.Qty)/2))
+		}
 		if p.counted() {
 			c.OnFarm = p.OnHand // less what the website sold and hasn't handed over
 		}

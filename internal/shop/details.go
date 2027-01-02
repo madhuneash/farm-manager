@@ -167,6 +167,24 @@ func (s *Service) vaccines(ctx context.Context, farmID, typ, id string) (string,
 	return strings.Join(out, "; "), nil
 }
 
+// waits tells a buyer that an animal had medicine lately, and until when its food shouldn't be eaten.
+func (s *Service) waits(ctx context.Context, sh Shop, typ, id string, add func(string, string)) error {
+	var out []string
+	for _, p := range []string{"milk", "eggs", "meat"} {
+		until, err := farm.WaitUntil(ctx, s.DB, sh.FarmID, typ, id, p, s.Farms.Today(sh.FarmID))
+		if err != nil {
+			return err
+		}
+		if until != "" {
+			out = append(out, map[string]string{"milk": "milk", "eggs": "eggs", "meat": "meat"}[p]+" until after "+niceDate(until))
+		}
+	}
+	if len(out) > 0 {
+		add("Had medicine lately", "Don't use its "+strings.Join(out, ", or its "))
+	}
+	return nil
+}
+
 func (s *Service) animalFacts(ctx context.Context, sh Shop, id string, add func(string, string)) error {
 	a, err := s.Farms.GetAnimal(ctx, sh.FarmID, id)
 	if err != nil {
@@ -214,6 +232,18 @@ func (s *Service) animalFacts(ctx context.Context, sh Shop, id string, add func(
 			break
 		}
 	}
+	due, err := s.Farms.Pregnancies(ctx, sh.FarmID)
+	if err != nil {
+		return err
+	}
+	for _, p := range due {
+		if p.AnimalID == id && p.ExpectedDue != "" {
+			add(map[bool]string{true: "Pregnant", false: "Mated"}[p.Status == "pregnant"], "Due around "+niceDate(p.ExpectedDue))
+		}
+	}
+	if err := s.waits(ctx, sh, "animal", id, add); err != nil {
+		return err
+	}
 	v, err := s.vaccines(ctx, sh.FarmID, "animal", id)
 	add("Vaccinations", v)
 	add("Tag", a.Tag)
@@ -238,6 +268,9 @@ func (s *Service) batchFacts(ctx context.Context, sh Shop, id string, add func(s
 			parents = "Breeding flock " + b.ParentBatchTag
 		}
 		add("Parents", parents)
+		if err := s.waits(ctx, sh, "batch", id, add); err != nil {
+			return err
+		}
 		v, err := s.vaccines(ctx, sh.FarmID, "batch", id)
 		add("Vaccinations", v)
 		return err

@@ -75,4 +75,9 @@ class MainActivity : ComponentActivity() {
         if (started) model.onForeground()
         started = true
     }
+
+    override fun onStop() {
+        super.onStop()
+        if (model.link != null) SyncWorker.soon(this)
+    }
 }

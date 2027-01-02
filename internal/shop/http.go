@@ -1,6 +1,7 @@
 package shop
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -26,6 +27,7 @@ type Web struct {
 	Pages      fs.FS
 	Shared     fs.FS  // the farm app's stickers and icons, which the website uses too
 	TrustProxy bool   // take the visitor's address from X-Forwarded-For
+	ProxyHops  int    // how many trusted proxies sit in front (1 if unset): the real visitor is that many from the end
 	Prefix     string // "/shop" when the website shares its address with something else; "" at its own
 	Notice     string // HTML shown above every page
 	limits     limits
@@ -67,8 +69,14 @@ func (l *limits) ok(key string, n int, per time.Duration) bool {
 func (h *Web) ip(r *http.Request) string {
 	if h.TrustProxy {
 		all := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
-		if v := strings.TrimSpace(all[len(all)-1]); v != "" { // the proxy adds the last one; earlier ones can be made up
-			return v
+		hops := h.ProxyHops // each trusted proxy appends one address; the real visitor sits that many from the end
+		if hops < 1 {
+			hops = 1
+		}
+		if i := len(all) - hops; i >= 0 {
+			if v := strings.TrimSpace(all[i]); v != "" { // entries nearer the start than the real visitor can be made up
+				return v
+			}
 		}
 	}
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)
@@ -498,6 +506,13 @@ func (h *Web) Handler() http.Handler {
 		}
 		return h.S.MyOrder(c.r.Context(), me, o.ID)
 	}))
+	on("POST /api/orders/{id}/cancel", mine(func(c call, o *Order) (any, error) {
+		me, err := h.me(c)
+		if err != nil {
+			return nil, err
+		}
+		return h.S.Cancel(c.r.Context(), c.sh, me, o.ID)
+	}))
 	on("GET /api/orders/{id}/invoice", mine(func(c call, o *Order) (any, error) { return nil, h.S.WriteInvoice(c.w, c.r, c.sh, o) }))
 	on("GET /api/trace/{code}", func(c call) (any, error) { return h.S.Trace(c.r.Context(), c.sh, c.r.PathValue("code")) })
 
@@ -719,6 +734,7 @@ type Product struct {
 	PreorderOn  string     `json:"preorder_on"`
 	Available   int64      `json:"available"`
 	Reserved    bool       `json:"reserved"`
+	Sold        bool       `json:"sold,omitempty"`   // the one animal there was
 	Awaiting    int64      `json:"awaiting_payment"` // only when none is left
 	Photos      []string   `json:"photos"`
 	Credits     []string   `json:"credits,omitempty"`
@@ -730,7 +746,7 @@ type Product struct {
 
 func asProduct(l *Listing) Product {
 	p := Product{ID: l.ID, Slug: l.Slug, Title: l.Title, Description: l.Description, Care: l.Care, Category: l.Category, UnitLabel: l.UnitLabel, Price: l.Price, Rate: l.Rate, UnitG: l.UnitG, Purpose: l.Purpose, Stage: l.StageName, GrowOut: l.Purpose == "" && (l.Stage == "baby" || l.Stage == "young"), Deposit: l.DepositMinor,
-		MaxPerCart: l.MaxPerCart, PreorderOn: l.PreorderOn, Available: l.Available, Reserved: l.ReservedNote != "", Photos: l.Photos, Credits: l.Credits, Icon: l.Icon, UseBy: l.UseBy}
+		MaxPerCart: l.MaxPerCart, PreorderOn: l.PreorderOn, Available: l.Available, Reserved: l.ReservedNote != "", Sold: l.Sold, Photos: l.Photos, Credits: l.Credits, Icon: l.Icon, UseBy: l.UseBy}
 	return p
 }
 
@@ -775,20 +791,20 @@ func (s *Service) view(ctx context.Context, sh Shop, cartID string) (cartView, e
 	return v, nil
 }
 
-// WriteInvoice sends an invoice as a page, or as a PDF with ?pdf=1.
+// WriteInvoice sends an invoice as a page, or as a PDF with ?pdf=1; with ?credit=, that credit note.
 func (s *Service) WriteInvoice(w http.ResponseWriter, r *http.Request, sh Shop, o *Order) error {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.Query().Get("pdf") != "" {
-		raw, err := s.InvoicePDF(r.Context(), sh, o)
+		raw, err := s.InvoicePDF(r.Context(), sh, o, r.URL.Query().Get("credit"))
 		if err != nil {
 			return err
 		}
 		w.Header().Set("Content-Type", "application/pdf")
-		w.Header().Set("Content-Disposition", `attachment; filename="`+o.Invoice+`.pdf"`)
+		w.Header().Set("Content-Disposition", `attachment; filename="`+cmp.Or(r.URL.Query().Get("credit"), o.Invoice)+`.pdf"`)
 		_, _ = w.Write(raw)
 		return nil
 	}
-	raw, err := s.InvoiceHTML(r.Context(), sh, o)
+	raw, err := s.InvoiceHTML(r.Context(), sh, o, r.URL.Query().Get("credit"))
 	if err != nil {
 		return err
 	}

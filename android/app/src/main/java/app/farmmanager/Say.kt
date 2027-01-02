@@ -52,18 +52,18 @@ import org.json.JSONObject
 
 private val sayGroups = listOf(
     "Animals" to listOf("feed" to "🌾 Feed used", "eggs" to "🥚 Eggs", "milk" to "🥛 Milk", "weight" to "⚖️ Weight", "treatment" to "💊 Medicine given", "vaccination" to "💉 Vaccine given",
-        "deworming" to "🪱 Deworming", "sick" to "🤒 Fell sick", "heat" to "🌡️ In heat", "mating" to "💞 Mating", "birth" to "🍼 A birth", "hatch" to "🐣 Chicks hatched", "death" to "🕊️ A death", "sale" to "🤝 Animals sold"),
+        "deworming" to "🪱 Deworming", "sick" to "🤒 Fell sick", "heat" to "🌡️ In heat", "mating" to "💞 Mating", "birth" to "🍼 A birth", "hatch" to "🐣 Chicks hatched", "death" to "🕊️ A death", "sale" to "🤝 Animals or young plants sold"),
     "Crops and plants" to listOf("harvest" to "🧺 Harvest", "watering" to "💧 Watering", "fertilizer" to "🌱 Fertilizer", "spray" to "🧴 Spraying", "weeding" to "🌿 Weeding", "pruning" to "✂️ Pruning", "ploughing" to "🚜 Ploughing", "sowing" to "🌰 Sowing or planting",
         "compost" to "🟤 Compost taken out", "turning" to "🔄 Compost turned"),
     "Bees" to listOf("honey" to "🍯 Honey", "inspection" to "🔍 Hive checked"),
-    "Money and the rest" to listOf("feed_bought" to "🛍️ Feed bought", "expense" to "💸 An expense", "income" to "💵 Money received", "note" to "📝 A note", "reminder" to "🔔 A reminder"),
+    "Money and the rest" to listOf("feed_bought" to "🛍️ Feed bought", "expense" to "💸 An expense", "income" to "💵 Money received", "credit" to "🧾 Sold, to be paid later", "note" to "📝 A note", "reminder" to "🔔 A reminder"),
 )
 
 /** The kinds of entry this farm can have now: a farm without hives isn't offered honey. */
 internal fun sayChoices(options: JSONObject, worker: Boolean, keep: String = ""): List<Pair<String, List<Pair<String, String>>>> {
     val fits = options.optJSONArray("subjects").list { getJSONObject(it) }.flatMap { it.optJSONArray("kinds").list { i -> getString(i) } }.toSet()
     val who = options.optJSONArray("kinds").list { getJSONObject(it) }.filter { it.optBoolean("who") }.map { it.s("kind") }.toSet()
-    return sayGroups.map { (g, l) -> g to l.filter { (k, _) -> k == keep || (k !in who || k in fits) && !(worker && k == "income") } }.filter { it.second.isNotEmpty() }
+    return sayGroups.map { (g, l) -> g to l.filter { (k, _) -> k == keep || (k !in who || k in fits) && !(worker && k in setOf("income", "credit")) } }.filter { it.second.isNotEmpty() }
 }
 
 /** The things an entry can be about, as type|id|crop. */
@@ -218,7 +218,7 @@ private fun DraftFields(m: AppModel, d: JSONObject, o: JSONObject, place: String
     val inUnit = units.firstOrNull { it.s("label") == unit } ?: units.firstOrNull().takeIf { unit != OTHER_UNIT }
     var weight by rememberSaveable(inUnit?.s("label"), chosen) { mutableStateOf(inUnit?.optDouble("grams", 0.0)?.takeIf { it > 0 }?.let { plainNumber(it / 1000) }.orEmpty()) }
     val guessed = d.optJSONArray("subjects").list { sayKey(getJSONObject(it)) }.toSet()
-    val groups = mapOf("batch" to t("Flocks and batches"), "animal" to t("Animals"), "plot" to t("Crops"), "hive" to t("Beehives"), "houseplant" to t("House plants"), "store" to t("Compost and fodder"))
+    val groups = mapOf("batch" to t("Flocks and batches"), "animal" to t("Animals"), "plot" to t("Crops"), "hive" to t("Beehives"), "houseplant" to t("House plants"), "propagation" to t("Young plants"), "store" to t("Compost and fodder"))
     val order = groups.keys.toList()
     val subjects = fits.map { Choice(sayKey(it), (if (it.s("species").isNotEmpty()) speciesIcon(it.s("species")) + " " else "") + it.s("name"), groups[it.s("type")].orEmpty()) }
         .sortedBy { if (it.id in guessed) 0 else 1 }.sortedBy { order.indexOf(it.id.substringBefore('|')) }
@@ -226,7 +226,7 @@ private fun DraftFields(m: AppModel, d: JSONObject, o: JSONObject, place: String
     val n = qty.replace(',', '.').toDoubleOrNull()
     val minor = toMinor(amount, cur)
     val ready = kind.isNotEmpty() && (rule.s("qty") != "need" || !counted || (n ?: 0.0) > 0) && (qty.isEmpty() || !counted || n != null) && (rule.s("money") != "need" || (minor ?: 0) > 0) && (amount.isEmpty() || !money || minor != null) &&
-        (!rule.optBoolean("who") || subject != null) && (!rule.optBoolean("item") || item.isNotEmpty()) && (!rule.optBoolean("title") || title.isNotBlank() || kind != "reminder" && kind != "note") &&
+        (!rule.optBoolean("who") || subject != null) && (!rule.optBoolean("item") || item.isNotEmpty()) && (!rule.optBoolean("title") || title.isNotBlank() || kind !in setOf("reminder", "note", "credit")) &&
         (rule.s("product") != "need" || product.isNotBlank()) && (kind != "harvest" || unit != OTHER_UNIT || ownUnit.isNotBlank())
     FormSheet(close, title = { Text(t("Is this right?") + if (place.isEmpty()) "" else "  $place") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -239,8 +239,8 @@ private fun DraftFields(m: AppModel, d: JSONObject, o: JSONObject, place: String
                 PickField(t("Feed"), item, feeds) { item = it }
                 Segments(listOf(false, true), bag, listOf { t(if (it) "bag" else "kg") }, { bag = it })
             }
-            if (rule.s("product").isNotEmpty()) InputField(product, { product = it.take(120) }, label = { Text(t(when (kind) { "vaccination" -> "Vaccine"; "treatment", "deworming" -> "Medicine"; else -> "What was used (optional)" })) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            if (counted) InputField(qty, { qty = it.take(9) }, label = { Text(t(when (kind) { "milk" -> "Litres"; "eggs" -> "Number of eggs"; "death", "sale", "harvest", "birth", "hatch" -> "How many"; "watering" -> "Litres (optional)"
+            if (rule.s("product").isNotEmpty()) InputField(product, { product = it.take(120) }, label = { Text(t(when (kind) { "vaccination" -> "Vaccine"; "treatment", "deworming" -> "Medicine"; "credit" -> "What they took"; else -> "What was used (optional)" })) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            if (counted) InputField(qty, { qty = it.take(9) }, label = { Text(t(when (kind) { "milk" -> "Litres"; "eggs" -> "Number of eggs"; "death", "sale", "harvest", "birth", "hatch" -> "How many"; "watering" -> "Litres (optional)"; "sowing" -> "How many (optional)"; "credit" -> "How much (litres, eggs or kg)"
                 "fertilizer", "spray" -> "Kg used (optional)"; "weight" -> if (subject?.s("type") == "batch") "Weight of one in kg" else "Weight in kg"; "honey", "compost" -> "How many kg"; else -> "How much" })) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = sayKeys[kind] ?: "kg_day")
             if (kind == "harvest" && units.isNotEmpty()) {
@@ -249,11 +249,12 @@ private fun DraftFields(m: AppModel, d: JSONObject, o: JSONObject, place: String
             }
             if (money) InputField(amount, { amount = it.take(12) }, label = { Text(t(if (rule.s("money") == "need") "Amount" else if (kind == "feed_bought") "Price paid (optional)" else "Sold for (optional)") + " ($cur)") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "price")
-            if (rule.s("money") == "need") {
+            if (rule.s("money") == "need" && kind != "credit") {
                 val kinds = moneyCategories(kind, QuickContext())
                 PickField(t("What for"), if (category in kinds) category else "other", kinds.map { Choice(it, t(it.replace('_', ' ').replaceFirstChar { c -> c.uppercase() })) }) { category = it }
             }
             if (kind == "reminder") InputField(title, { title = it.take(120) }, label = { Text(t("What to do")) }, modifier = Modifier.fillMaxWidth(), picks = "title")
+            if (kind == "credit") InputField(title, { title = it.take(80) }, label = { Text(t("Who took it")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "customer")
             if (kind == "note") InputField(title, { title = it.take(500) }, label = { Text(t("Note")) }, modifier = Modifier.fillMaxWidth())
             if (kind != "note") DateField(t("Day"), date, { date = it }, future = kind == "reminder")
         }

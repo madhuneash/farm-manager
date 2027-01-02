@@ -215,8 +215,15 @@ func (s *Store) validatePlot(ctx context.Context, farmID, selfID string, p *Plot
 	if p.Irrigation == "" {
 		p.Irrigation = "manual"
 	}
-	if !plotStatuses[p.Status] || !plotMethods[p.Method] || !irrigations[p.Irrigation] || !soils[p.Soil] {
-		return Invalid("status, method, irrigation or soil is not valid")
+	switch {
+	case !plotStatuses[p.Status]:
+		return Invalid("choose whether the field is planned, growing, harvested or empty")
+	case !plotMethods[p.Method]:
+		return Invalid("choose organic, inorganic or mixed farming")
+	case !irrigations[p.Irrigation]:
+		return Invalid("choose how the field is watered from the list")
+	case !soils[p.Soil]:
+		return Invalid("choose the soil from the list")
 	}
 	if p.EmitterLPH < 0 || p.EmitterLPH > 100 || p.Emitters < 0 || p.Emitters > 1000000 || p.Sprinkler < 0 || p.Sprinkler > 100 {
 		return Invalid("dripper flow (0–100 L/h), dripper count or sprinkler rate (0–100 mm/h) is out of range")
@@ -547,6 +554,10 @@ func (s *Store) AddPlotLog(ctx context.Context, farmID, userID, currency string,
 			if err := addMoney("running", "labour", int64(num(l.Data, "cost_minor")), strings.TrimSuffix(fmt.Sprintf("Labour for %s: %s", plot.Code, dataStr(l.Data, "work")), ": ")); err != nil {
 				return err
 			}
+		case "weeding", "pruning":
+			if err := addMoney("running", "labour", int64(num(l.Data, "cost_minor")), strings.ToUpper(l.Type[:1])+l.Type[1:]+" for "+plot.Code); err != nil {
+				return err
+			}
 		case "ploughing":
 			if err := addMoney("running", "labour", int64(num(l.Data, "cost_minor")), "Ploughing for "+plot.Code); err != nil {
 				return err
@@ -677,6 +688,20 @@ func (s *Store) planFor(ctx context.Context, farmID string, p Plot, land Land, m
 	if p.PlantedOn != nil && (p.Status == "growing" || p.Status == "planned") {
 		in.PlantedOn = *p.PlantedOn
 	}
+	if in.Custom && p.CropID != "" && p.CropInfo != nil && p.TreeCrop {
+		info := factsOf(*p.CropInfo)
+		in.Tree, in.Timber, in.FirstYield = true, info.Kind == "timber", info.FirstHarvest
+		if len(info.RotationYears) == 2 {
+			in.FirstYield = info.RotationYears[0] * 365
+		}
+		if c, ok := info.Crop(); ok {
+			in.Crop = c
+			in.Crop.Name = p.CropName
+		}
+		if p.Trees != nil {
+			in.Trees = *p.Trees
+		}
+	}
 	counts, err := s.HeadCounts(ctx, farmID)
 	if err != nil {
 		return advisor.Plan{}, err
@@ -699,6 +724,9 @@ func (s *Store) planFor(ctx context.Context, farmID string, p Plot, land Land, m
 			if k := dataStr(l.Data, "dose"); k != "" {
 				in.DoneDoses[k] = true
 			}
+		}
+		if l.Type == "harvest" && dataStr(l.Data, "plot_crop_id") == p.extra && l.Date > in.LastHarvest {
+			in.LastHarvest = l.Date
 		}
 		if l.Type == "watering" {
 			if in.LastWatered == "" {

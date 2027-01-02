@@ -1,5 +1,25 @@
 # Changes
 
+## 1.3.0
+
+Released on 2 January 2027.
+
+- **Tamil and Hindi on the laptop and the shop's website,** not only on the phone. Long reference guides are still in English.
+- **Sales take from your stock:** choose what was sold, and the count, the money and the customer's dues follow. Animals, young plants and sales to
+  be paid later can be said in a sentence too.
+- **Waiting times after medicine** are kept for milk, eggs and meat, and nothing from a waiting animal can be sold or packed. Without a known
+  time, the legal minimum is used.
+- **Refund some items or an amount,** put them back in stock, and give a credit note. Customers can cancel before you start to prepare.
+- **Invoices** show HSN codes and GST, when you have added your GSTIN.
+- **Costs are shared fairly:** by what each animal eats and by each crop's land.
+- **Palms and trees** are fed and watered by their age, and a field gets one watering reminder whatever grows in it.
+- **Sheds** count young ones as needing less room, and cages can stand one above another.
+- **The customers' phone app** is a download: it asks for the shop's address.
+- **The phone sends new entries** even when you close the app right away, and shows the weather the laptop fetched.
+- **Safety touch-ups after a security review:** every column of the money export is protected from spreadsheet formulas, names and
+  notes have sensible length limits, impossible dates (like the year 0) are refused, and a shop behind more than one proxy can be told
+  how many to see the real visitor's address.
+
 ## 1.2.0
 
 Released on 1 January 2027.

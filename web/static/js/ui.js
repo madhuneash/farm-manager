@@ -1,6 +1,9 @@
 // Small UI toolkit: safe element builder, modals, toasts, formatting.
 // All user data goes in through textContent, never innerHTML, so names can't inject markup.
 
+import { said, locale } from "./words.js";
+
+const SPOKEN = new Set(["placeholder", "title", "aria-label", "alt"]);
 export function h(tag, attrs, ...children) {
   const el = document.createElement(tag);
   if (attrs) {
@@ -13,19 +16,19 @@ export function h(tag, attrs, ...children) {
       else if (k === "value") el.value = v;
       else if (k === "checked") el.checked = !!v;
       else if (v === true) el.setAttribute(k, "");
-      else el.setAttribute(k, v);
+      else el.setAttribute(k, SPOKEN.has(k) ? said(v) : v);
     }
   }
-  append(el, children);
+  append(el, children, tag === "option" && attrs?.value === undefined || attrs?.dataset?.own !== undefined); // such an option's words are its value
   return el;
 }
 
-function append(el, children) {
+function append(el, children, asIs) {
   for (const c of children) {
     if (c === null || c === undefined || c === false) continue;
-    if (Array.isArray(c)) append(el, c);
+    if (Array.isArray(c)) append(el, c, asIs);
     else if (c instanceof Node) el.appendChild(c);
-    else el.appendChild(document.createTextNode(String(c)));
+    else el.appendChild(document.createTextNode(asIs ? String(c) : said(String(c))));
   }
 }
 
@@ -124,7 +127,7 @@ export function money(minor, cur) {
   try {
     // Whole amounts show no decimals; others show all of them (₹35,767.60, not ₹35,767.6).
     const whole = Math.abs(v - Math.round(v)) < 1e-9;
-    return new Intl.NumberFormat(undefined, { style: "currency", currency: cur, minimumFractionDigits: whole ? 0 : d, maximumFractionDigits: whole ? 0 : d }).format(v);
+    return new Intl.NumberFormat(locale(), { style: "currency", currency: cur, minimumFractionDigits: whole ? 0 : d, maximumFractionDigits: whole ? 0 : d }).format(v);
   } catch {
     return `${cur} ${v.toFixed(d)}`;
   }
@@ -152,12 +155,12 @@ export function today() {
 }
 // The hour on the farm's clock, and a day worded in this browser's language.
 export const farmHour = () => Number(new Intl.DateTimeFormat("en", { timeZone: zone, hour: "numeric", hourCycle: "h23" }).format(new Date()));
-export const dayWords = (opts) => new Date().toLocaleDateString(undefined, { ...opts, timeZone: zone });
+export const dayWords = (opts) => new Date().toLocaleDateString(locale(), { ...opts, timeZone: zone });
 
 export function fmtDate(iso) {
   if (!iso) return "—";
   const d = new Date(iso.length === 10 ? iso + "T00:00:00" : iso);
-  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  return d.toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" });
 }
 
 export function daysFromToday(iso) {
@@ -170,6 +173,7 @@ export function relDays(iso) {
   if (d === 0) return "today";
   if (d === 1) return "tomorrow";
   if (d === -1) return "yesterday";
+  if (d > 730) return `in about ${Math.round(d / 365)} years`;
   return d > 0 ? `in ${d} days` : `${-d} days ago`;
 }
 

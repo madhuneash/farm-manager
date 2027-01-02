@@ -53,7 +53,7 @@ class SayTest {
         assertEquals("Out of stock", stock(two, brief = true)); assertEquals("2 awaiting payment", extra(shop, two)); assertEquals("", extra(shop, o("""{"available":3,"awaiting_payment":2}""")))
         assertTrue(extra(shop, o("""{"available":3,"rate":36000,"unit_g":2500,"price":90000}""")).startsWith("About 2.5 kg, "))
         assertEquals("Out of stock", stock(o("""{"available":0}"""))); assertEquals("Reserved", stock(o("""{"available":0,"reserved":true}""")))
-        assertEquals("Pre-order: 4 places", stock(o("""{"available":4,"preorder_on":"2027-02-01"}""")))
+        assertEquals("4 left to pre-order", stock(o("""{"available":4,"preorder_on":"2027-02-01"}""")))
     }
 
     @Test fun countdown() { assertEquals("20:00", clock(1_200_000)); assertEquals("19:59", clock(1_198_400)); assertEquals("00:01", clock(1)); assertEquals("00:00", clock(-5)) }

@@ -21,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -276,7 +277,9 @@ func (h *Host) build(file string) (*room, error) {
 	var work sync.WaitGroup
 	work.Go(func() { s.Run(ctx) })
 	work.Go(func() { srv.KeepGrowth(ctx) })
+	hops, _ := strconv.Atoi(os.Getenv("FARM_SHOP_PROXY_HOPS"))
 	web := &shop.Web{S: s, Pages: h.ShopPages, Shared: h.Pages, Prefix: "/shop",
+		TrustProxy: os.Getenv("FARM_SHOP_TRUST_PROXY") == "1", ProxyHops: hops,
 		Notice: bar("Demo shop", "/", "🚜 See the farm side")}
 	return &room{farm: srv.Handler(), shop: http.StripPrefix("/shop", web.Handler()), accounts: acc, used: h.Now(),
 		stop: func() {

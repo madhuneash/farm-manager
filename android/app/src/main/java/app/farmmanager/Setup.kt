@@ -370,6 +370,7 @@ fun StockDialog(m: AppModel, kind: String = "feed", item: JSONObject? = null, fo
     var unit by rememberSaveable { mutableStateOf(item?.s("unit") ?: "kg") }
     var each by rememberSaveable { mutableStateOf(item?.optDouble("kg_per_unit", 0.0)?.takeIf { it > 0 }?.let { plainNumber(it) } ?: "") }
     var species by rememberSaveable { mutableStateOf(item?.s("species_id") ?: forSpecies) }
+    var also by rememberSaveable { mutableStateOf(item?.s("also_for") ?: "") }
     var qty by rememberSaveable { mutableStateOf("") }
     var warn by rememberSaveable { mutableStateOf((item?.optInt("low_days_threshold") ?: 7).toString()) }
     val amount = qty.replace(',', '.').toDoubleOrNull()
@@ -390,6 +391,16 @@ fun StockDialog(m: AppModel, kind: String = "feed", item: JSONObject? = null, fo
                         PickChip(species.isEmpty(), { species = "" }, label = { ChipText(t("all animals")) })
                         kinds.forEach { k -> PickChip(species == k.s("id"), { species = k.s("id") }, label = { ChipText("${speciesIcon(k.s("id"))} ${t(speciesName(k.s("id")))}") }) }
                     }
+                    if (species.isNotEmpty() && kinds.size > 1) {
+                        val more = also.split(",").filter { it.isNotEmpty() && it != species }
+                        Text(t("Also eaten by"), fontWeight = FontWeight.Bold)
+                        ChipRow {
+                            kinds.filter { it.s("id") != species }.forEach { k ->
+                                val id = k.s("id")
+                                PickChip(id in more, { also = (if (id in more) more - id else more + id).joinToString(",") }, label = { ChipText("${speciesIcon(id)} ${t(speciesName(id))}") })
+                            }
+                        }
+                    }
                     Text(t("The app counts these animals and takes their usual daily amount off the stock, even on days you log nothing."), fontSize = 12.sp, color = Muted)
                 }
                 Text(t("Unit"), fontWeight = FontWeight.Bold)
@@ -407,6 +418,7 @@ fun StockDialog(m: AppModel, kind: String = "feed", item: JSONObject? = null, fo
         confirmButton = {
             PopButton({
                 val b = JSONObject().put("name", name.trim()).put("kind", type).put("unit", unit).put("species_id", if (type == "feed") species else item?.s("species_id") ?: "")
+                    .put("also_for", if (type == "feed" && species.isNotEmpty()) also.split(",").filter { it.isNotEmpty() && it != species }.joinToString(",") else "")
                     .put("kg_per_unit", if (unit == "kg") 0.0 else weight ?: 0.0)
                     .put("low_days_threshold", warn.toIntOrNull()?.coerceAtLeast(1) ?: 7).put("expiry_date", item?.s("expiry_date")?.ifEmpty { null } ?: JSONObject.NULL)
                 if (item == null) m.addStock(b, amount ?: 0.0) else m.editStock(item.getString("id"), b)

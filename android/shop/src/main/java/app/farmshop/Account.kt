@@ -73,7 +73,8 @@ fun OrdersScreen(m: ShopModel, shop: Shop) {
 fun OrderScreen(m: ShopModel, shop: Shop, id: String) {
     if (m.me == null) return NeedSignIn(m, "Sign in to see this order")
     val context = LocalContext.current
-    Fetched("order/$id", { m.api!!.get("/orders/" + enc(id)) }, again = true) { o ->
+    var turn by rememberSaveable(id) { mutableIntStateOf(0) }
+    Fetched("order/$id/$turn", { m.api!!.get("/orders/" + enc(id)) }, again = true) { o ->
         val pickup = o.str("mode") == "pickup"
         Scroll {
             if (o.optBoolean("test")) Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer) { Text("Test order. No money was taken.", Modifier.fillMaxWidth().padding(12.dp)) }
@@ -99,21 +100,35 @@ fun OrderScreen(m: ShopModel, shop: Shop, id: String) {
             o.strings("notes").takeIf { it.isNotEmpty() }?.let { Card { Heading("What to expect"); it.forEach { n -> Text(n) } } }
             Card {
                 Heading("Items")
-                o.objects("items").forEach { i -> Column { Line("${i.optInt("qty")} × ${i.str("title")}", shop.money(i.optLong("line_minor"))); Small(sized(shop, i)) } }
+                o.objects("items").forEach { i -> Column { Line("${i.optInt("qty")} × ${i.str("title")}", shop.money(i.optLong("line_minor"))); Small(sized(shop, i)); i.optInt("returned_qty").let { if (it > 0) Small(if (it < i.optInt("qty")) "$it taken back" else "Taken back") } } }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 if (o.optLong("fee_minor") > 0) Line("Delivery", shop.money(o.optLong("fee_minor")))
                 Line("Total", shop.money(o.optLong("total_minor")), strong = true)
                 Line("Paid", shop.money(o.optLong("paid_minor")))
-                for ((k, words) in listOf("owed_minor" to "Still to pay", "over_minor" to "To be refunded", "refunded_minor" to "Refunded")) if (o.optLong(k) > 0) Line(words, shop.money(o.optLong(k)))
+                for ((k, words) in listOf("owed_minor" to "Still to pay", "over_minor" to "To be refunded", "credit_minor" to "Taken off this order", "refunded_minor" to "Refunded")) if (o.optLong(k) > 0) Line(words, shop.money(o.optLong(k)))
                 QuietButton("See where these came from", Modifier.fillMaxWidth()) { m.go(Page.Trace(o.str("trace_code"))) }
             }
-            if (o.str("invoice").isNotEmpty()) PopButton("Open the invoice", Modifier.fillMaxWidth(), !m.busy) {
+            val open = { number: String, credit: Boolean ->
                 m.act {
-                    val raw = m.api!!.bytes("/orders/" + enc(id) + "/invoice?pdf=1", timeout = 60_000)
-                    val f = withContext(Dispatchers.IO) { File(context.cacheDir, "invoices").apply { mkdirs() }.let { d -> File(d, o.str("invoice").replace(Regex("[^A-Za-z0-9-]"), "_") + ".pdf").apply { writeBytes(raw) } } }
+                    val raw = m.api!!.bytes("/orders/" + enc(id) + "/invoice?pdf=1" + if (credit) "&credit=" + enc(number) else "", timeout = 60_000)
+                    val f = withContext(Dispatchers.IO) { File(context.cacheDir, "invoices").apply { mkdirs() }.let { d -> File(d, number.replace(Regex("[^A-Za-z0-9-]"), "_") + ".pdf").apply { writeBytes(raw) } } }
                     val uri = FileProvider.getUriForFile(context, context.packageName + ".files", f)
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }.onFailure {
                         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Save the invoice"))
+                    }
+                }
+            }
+            if (o.str("invoice").isNotEmpty()) PopButton("Open the invoice", Modifier.fillMaxWidth(), !m.busy) { open(o.str("invoice"), false) }
+            o.objects("credits").forEach { c -> QuietButton("Credit note ${c.str("number")}, ${shop.money(c.optLong("amount_minor"))}", Modifier.fillMaxWidth()) { open(c.str("number"), true) } }
+            if (o.optBoolean("can_cancel")) {
+                var asking by rememberSaveable { mutableStateOf(false) }
+                if (!asking) { QuietButton("Cancel this order", Modifier.fillMaxWidth()) { asking = true }; Small("You can cancel until the farm starts to prepare it.") }
+                else Card {
+                    Heading("Cancel this order?")
+                    if (o.optLong("paid_minor") > 0) Text("What you paid goes back the way you paid it.")
+                    Buttons {
+                        PopButton("Keep it") { asking = false }
+                        QuietButton("Cancel the order") { m.act { m.api!!.send("POST", "/orders/" + enc(id) + "/cancel"); m.say("Your order is cancelled"); asking = false; turn++; m.refresh() } }
                     }
                 }
             }

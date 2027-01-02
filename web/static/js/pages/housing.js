@@ -114,13 +114,13 @@ export async function placeModal(place = null, sp = "") {
   const shown = (v, by) => v ? String(round(v / by)) : "";
   const was = { length: shown(place?.length_m, unit), width: shown(place?.width_m, unit), yard: shown(place?.open_m2, unit * unit) };
   const kinds = [...new Set(guide.ways.map((w) => w.species))];
-  const err = h("p", { class: "error-text" }), says = h("div", { class: "fact", hidden: true }), wayBox = h("div"), kindBox = h("div");
+  const err = h("p", { class: "error-text" }), says = h("div", { class: "fact", hidden: true }), wayBox = h("div"), tierBox = h("div"), kindBox = h("div");
   const save = h("button", { class: "btn primary" }, place ? "Save" : "Add");
   const form = h("form", { class: "form" },
     h("div", { class: "two" }, place ? h("label", null, "Type", h("b", { style: { display: "block", padding: "9px 0" } }, label(place.kind)))
       : field("kind", "Type", { value: isFish(sp) ? "pond" : "shed", options: Object.keys(state.meta.location_kinds).map((k) => [k, `${KIND_ICON[k] || ""} ${label(k)}`]) }),
       field("name", "Name (optional)", { picks: "place_name", value: place && place.name !== place.code ? place.name : "", placeholder: "e.g. Cow shed, Nursery pond" })),
-    h("div", { class: "two" }, kindBox, wayBox),
+    h("div", { class: "two" }, kindBox, wayBox), tierBox,
     h("div", { class: "two" }, field("length", `Length (${u})`, { picks: "length", value: was.length, inputmode: "decimal" }), field("width", `Width (${u})`, { picks: "length", value: was.width, inputmode: "decimal" })),
     h("div", { class: "two" }, field("yard", `Open yard beside it (${su})`, { picks: "area", value: was.yard, inputmode: "decimal" }), field("capacity", "Your own limit (optional)", { picks: "count", type: "number", min: 1, value: place?.capacity ?? "", hint: "Leave empty to use what fits its size." })),
     says,
@@ -131,6 +131,12 @@ export async function placeModal(place = null, sp = "") {
     const ways = waysFor(guide, form.elements.species_id.value);
     clear(wayBox).append(ways.length > 1 ? field("system", "How are they kept?", { value: place?.system, options: ways.map((w) => [w.id, w.name]) }) : h("span"));
   };
+  const drawTiers = () => { // only for animals kept in cages
+    const x = read(), w = x.way?.cage_m2 ? x.way : null, key = w ? w.species + w.id : "";
+    if (tierBox.dataset.way === key) return;
+    tierBox.dataset.way = key;
+    clear(tierBox).append(w ? field("tiers", "Cages one above another", { value: String(place?.tiers || w.tiers), options: Array.from({ length: Math.max(w.max_tiers, place?.tiers || 0) }, (_, i) => [String(i + 1), i ? `${i + 1} tiers` : "1 tier"]) }) : h("span"));
+  };
   const read = () => {
     const d = formData(form), kind = place?.kind || d.kind, holds = !NO_ANIMALS.includes(kind);
     const metres = (k, key, by) => place && d[k] === was[k] ? place[key] : num(d[k]) * by; // an untouched size goes back as it came
@@ -138,10 +144,11 @@ export async function placeModal(place = null, sp = "") {
     return { d, kind, holds, way, length_m: metres("length", "length_m", unit), width_m: metres("width", "width_m", unit), open_m2: holds ? metres("yard", "open_m2", unit * unit) : 0 };
   };
   const tell = () => {
-    const x = read(), area = x.length_m * x.width_m;
+    drawTiers();
+    const x = read(), area = x.length_m * x.width_m, tiers = Number(x.d.tiers) || 0;
     says.hidden = !x.way;
     if (!x.way) return;
-    const fits = Math.floor(area / x.way.covered_m2 + 1e-6), yard = x.way.open_m2 && x.open_m2 ? Math.floor(x.open_m2 / x.way.open_m2 + 1e-6) : 0;
+    const fits = Math.floor(area / (x.way.covered_m2 * (tiers && x.way.tiers ? x.way.tiers / tiers : 1)) + 1e-6), yard = x.way.open_m2 && x.open_m2 ? Math.floor(x.open_m2 / x.way.open_m2 + 1e-6) : 0;
     clear(says).append(area ? h("b", null, `✅ Room for about ${fits.toLocaleString()} ${species(x.way.species).name}`) : h("span", { class: "muted" }, "Enter the length and width to see how many fit."),
       area && x.way.open_m2 ? h("div", { class: "small" }, !yard ? `They also need an open yard of about ${surface(fits * x.way.open_m2, feet)}.` : yard < fits ? `⚠️ The yard has room for only ${yard}.` : "The yard is big enough.") : h("span"), wayGuide(x.way, feet));
   };
@@ -155,7 +162,7 @@ export async function placeModal(place = null, sp = "") {
     if (!!x.length_m !== !!x.width_m) { err.textContent = "Give both the length and the width."; return; }
     if (cost === null || Number.isNaN(cost)) { err.textContent = "The cost must be a number."; return; }
     const body = { ...(place || { notes: "" }), kind: x.kind, name: x.d.name.trim(), capacity: x.d.capacity ? Number(x.d.capacity) : null, species_id: x.holds ? x.d.species_id : "", system: x.way?.id || "",
-      length_m: x.length_m, width_m: x.width_m, open_m2: x.open_m2, built_on: x.d.built_on };
+      length_m: x.length_m, width_m: x.width_m, open_m2: x.open_m2, tiers: x.way?.cage_m2 ? Number(x.d.tiers) || 0 : 0, built_on: x.d.built_on };
     try {
       const l = await busy(save, () => place ? api.put(farmPath("/locations/" + place.id), body) : api.post(farmPath("/locations"), { ...body, cost_minor: cost }));
       await refreshFarmData();

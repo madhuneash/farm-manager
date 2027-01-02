@@ -4,6 +4,7 @@ import { api, ApiError, flushOutbox, outboxCount, onQuestion } from "./api.js";
 import { h, clear, toast, modal, confirmBox, tools, strip, formTouched, confirmLeave, closeModals, fold } from "./ui.js";
 import { initScene, cycleTheme, getThemeChoice, getLook, applyLook } from "./scene.js";
 import { initSwipe } from "./swipe.js";
+import { loadWords, picker } from "./words.js";
 import { state, loadMeta, loadMe, openFarm, savedFarmId, farmPath, isManager, isOwner, enabledSpecies, species } from "./state.js";
 
 onQuestion((text) => confirmBox("Please check", text, "Yes, save it", "No, change it"));
@@ -125,6 +126,7 @@ export function query() { return new URLSearchParams(location.hash.split("?")[1]
 export function rerender() { render(); }
 
 async function boot() {
+  await loadWords("js");
   initScene();
   initSwipe();
   registerServiceWorker();
@@ -258,7 +260,7 @@ function shell(route, args = []) {
     const all = list.length ? list.map(([p, name, ico]) => [ico, name, "#/" + p]) : [[n.ico, n.label, "#/" + n.path], ...(n.sub || []).map(([p, name, ico]) => [ico, name, "#/" + p])];
     return h("div", null, all.length > 1 ? h("h3", null, n.label) : null, tools(all));
   }));
-  const openAll = () => { const m = modal({ title: "All pages", icon: "🧭", body: allPages(() => m.close()) }); };
+  const openAll = () => { const m = modal({ title: "All pages", icon: "🧭", body: h("div", null, allPages(() => m.close()), h("label", { class: "field" }, h("span", null, "Language"), picker(h, "language"))) }); };
 
   const farmSelect = h("select", { class: "farm-select", "aria-label": "Farm", onchange: async (e) => {
     if (e.target.value === "__new") {
@@ -293,6 +295,7 @@ function shell(route, args = []) {
       h("div", { class: "side-foot" },
         h("div", null, `👤 ${state.user.name}`),
         h("div", null, `Role: ${state.farm.role}`),
+        picker(h, "language"),
         h("a", { href: "#", onclick: async (e) => { e.preventDefault(); await api.post("/api/auth/logout"); if (window.caches) for (const k of await caches.keys()) if (k.endsWith("-data")) await caches.delete(k); state.user = null; state.farm = null; location.hash = ""; render(); } }, "Sign out"),
         h("div", { style: { marginTop: "8px" } }, h("a", { href: "https://github.com/madhuneash/farm-manager", target: "_blank", rel: "noopener" }, "Open source on GitHub")))),
     h("main", { class: "main" }, topbar, h("div", { id: "strip" }, sectionTabs(route, args, sp)), view));

@@ -52,7 +52,7 @@ export async function shopPage(el) {
     h("div", { class: "row" }, d.open && d.running ? h("a", { class: "btn", href: d.url, target: "_blank", rel: "noopener" }, "↗ See the shop") : null, isManager() ? h("button", { class: "btn primary", onclick: () => publish(d) }, "＋ Sell something") : null)));
   el.before(strip(TABS.filter((t) => !t[2] || isManager()).map(([k, name]) => [name.slice(0, name.indexOf(" ")), name.slice(name.indexOf(" ") + 1), "#/shop" + (k ? "?tab=" + k : ""), k === tab, k === "orders" ? d.open_orders : 0])));
   if (!d.running) el.append(note(d.url.startsWith("http://127.") ? "The website isn't running. Its address may be in use by another program." : "The website is off until a payment service is set up, because test payments would give everything away."));
-  if (d.payments === "sandbox") el.append(note("Test payments are on, so no money is taken. A test order still changes your stock, orders and money: refund it with “put back in stock” to undo it."));
+  if (d.payments === "sandbox") el.append(note("Test payments are on, so no money is taken. A test order still takes from your stock: cancel it or refund it with “put back in stock” to undo that. It never counts as income."));
   if (!d.key_saved && d.open && isOwner() && tab !== "setup") el.append(h("div", { class: "card row between", style: { marginBottom: "14px" } }, h("p", null, "🔑 Write down the recovery key. Without it, a lost or broken computer means customers' details can't be read again."), h("a", { class: "btn small", href: "#/shop?tab=setup" }, "See the key")));
   if (d.alerts.length && tab !== "log") el.append(alerts(d.alerts, d));
   if (tab === "orders") await orders(el, d, q.get("order"));
@@ -69,7 +69,7 @@ const alerts = (list, d) => h("div", { class: "card", style: { marginBottom: "14
 // ---------- Products and stock ----------
 
 const thumb = (l, icon) => l.photos.length ? h("img", { class: "list-pic", src: at("/photos/" + l.photos[0]), alt: "" }) : h("span", { style: { fontSize: "2rem" } }, l.icon || icon);
-const ICONS = { produce: "🥕", dairy: "🥛", eggs: "🥚", poultry: "🐔", meat: "🍗", ornamental: "🐠", fish: "🐟", puppies: "🐕", livestock: "🐐", honey: "🍯", plants: "🪴", compost: "🪱", bundle: "🧺", other: "🌾" };
+const ICONS = { produce: "🥕", field: "🌾", dairy: "🥛", eggs: "🥚", poultry: "🐔", meat: "🍗", ornamental: "🐠", fish: "🐟", puppies: "🐕", livestock: "🐐", honey: "🍯", plants: "🪴", compost: "🪱", bundle: "🧺", other: "🛍️" };
 const PURPOSE = { meat: "For meat", breeding: "For breeding" };
 const forWhat = (l) => l.purpose ? (l.category === "eggs" ? "For hatching" : PURPOSE[l.purpose]) : ["baby", "young"].includes(l.stage) ? "To grow out" : "";
 const kg = (g) => g < 1000 ? g + " g" : +(g / 1000).toFixed(2) + " kg";
@@ -218,7 +218,7 @@ function produceModal(d, c) {
 const BASE = { batch: ["How many animals in one unit", 1], eggs: ["Eggs in one pack", 1], milk: ["Litres in one unit", 1000], crop: ["Kg in one unit", 1000], honey: ["Kg in one unit", 1000], store: ["Kg in one unit", 1000] };
 
 function editModal(d, l, c = null, also = null) {
-  const v = l || { ...c, description: "", care: "", price_minor: null, deposit_minor: 0, tax_bp: 0, hsn: "", max_per_cart: c.source.kind === "animal" ? 1 : 10, status: "live", preorder_on: c.preorder_on || "", subject_type: c.subject_type || "", subject_id: c.subject_id || "", reserved_note: "", photos: [], purpose: ((c.stage || "adult") === "adult" && c.purpose) || c.ways?.find((w) => !w.stage || w.stage === (c.stage || "adult"))?.purpose || "", stage: c.stage || "", per_kg: false, unit_g: 0 };
+  const v = l || { ...c, description: "", care: "", price_minor: null, deposit_minor: 0, tax_bp: 0, hsn: c.hsn || "", max_per_cart: c.most || (c.source.kind === "animal" ? 1 : 10), status: "live", preorder_on: c.preorder_on || "", subject_type: c.subject_type || "", subject_id: c.subject_id || "", reserved_note: "", photos: [], purpose: ((c.stage || "adult") === "adult" && c.purpose) || c.ways?.find((w) => !w.stage || w.stage === (c.stage || "adult"))?.purpose || "", stage: c.stage || "", per_kg: false, unit_g: 0 };
   const src = l ? null : c.source, base = src && BASE[src.kind], byHand = src?.kind === "manual";
   const photos = h("div", { class: "row", style: { flexWrap: "wrap" } });
   const drawPhotos = (ids) => clear(photos).append(...ids.map((id) => h("div", null, h("img", { src: at("/photos/" + id), alt: "", style: { width: "92px", height: "92px", objectFit: "cover", borderRadius: "10px", display: "block" } }), h("button", { class: "btn ghost small", type: "button", onclick: async () => { if (await confirmBox("Remove this photo from the website?", "", "Remove")) try { await api.del(at("/photos/" + id)); drawPhotos(ids = ids.filter((x) => x !== id)); } catch (ex) { toast(ex.message, "bad"); } } }, "Remove"))));
@@ -276,7 +276,7 @@ function editModal(d, l, c = null, also = null) {
     field("description", "About it", { type: "textarea", value: v.description }), field("care", "Care or storage", { picks: "care:" + v.category, value: v.care, maxlength: 2000 }),
     h("div", null, h("b", null, "Photos"), photos, file, c?.farm_photo ? tick("farm_photo", "Use the farm's own photo", true) : null),
     h("details", null, h("summary", null, "Deposit, pre-order and tax"), h("div", { class: "form", style: { marginTop: "10px" } }, h("div", { class: "two" }, field("deposit", `Deposit to reserve (${cur()})`, { picks: "money", inputmode: "decimal", value: plain(v.deposit_minor), hint: "The rest is paid on collection" }), field("preorder_on", "Pre-order: ready around", { type: "date", value: v.preorder_on })),
-      h("div", { class: "two" }, field("tax", "Tax included in the price, %", { picks: "tax", type: "number", min: 0, max: 50, step: "0.01", value: String(v.tax_bp / 100) }), field("hsn", "HSN code", { value: v.hsn })))),
+      h("div", { class: "two" }, field("tax", "Tax included in the price, %", { picks: "tax", type: "number", min: 0, max: 50, step: "0.01", value: String(v.tax_bp / 100) }), field("hsn", "HSN code", { value: v.hsn, hint: "The usual code is filled in. Ask your accountant if unsure." })), d.settings?.tax_number ? null : h("p", { class: "small muted" }, "GST is shown on invoices only after you add your GSTIN in Setup."))),
     l && c?.ways?.some((w) => w.stage) ? h("button", { class: "btn", type: "button", onclick: () => { document.querySelector(".modal .x")?.click(); editModal(d, null, c, l); } }, "＋ Sell these another way too") : null,
     l ? h("button", { class: "btn ghost", type: "button", onclick: async (e) => { if (await confirmBox(`Remove ${l.title} from the shop?`, "Past orders keep it. Your farm record isn't touched.", "Remove")) { try { await api.del(at("/listings/" + l.id)); document.querySelector(".modal .x")?.click(); toast("Removed from the shop"); rerender(); } catch (ex) { toast(ex.message, "bad"); } } } }, "🗑 Remove from the shop") : null,
   ], "Save", async (f) => {
@@ -377,7 +377,7 @@ export async function orderModal(id, deliver = false) {
   const body = (s, f = {}) => ({ status: s, ...shipment(f), note: f.note || "", healthy: !!f.healthy });
   const step = (s) => {
     const check = o.live && !o.checked_by && s !== "preparing" && s !== "cancelled";
-    const b = h("button", { class: "btn" + (s === "delivered" ? " primary" : ""), type: "button" }, s === "delivered" && o.mode === "pickup" ? "✅ Handed over" : NEXT[s] || s);
+    const b = h("button", { class: "btn" + (s === o.next?.[0] && s !== "cancelled" ? " primary" : ""), type: "button" }, s === "delivered" && o.mode === "pickup" ? "✅ Handed over" : NEXT[s] || s);
     b.onclick = () => s === "delivered" ? deliverModal(o, m)
       : s === "out_for_delivery" || check ? formModal(NEXT[s], "", [s === "out_for_delivery" ? shipFields(o) : null, check ? tick("healthy", "I checked the animals today: healthy and fit to travel", false) : null, field("note", "Note for the customer (optional)", { picks: "customer_note" })], "Save", async (f) => { await api.post(at(`/orders/${id}/step`), body(s, f)); m.close(); }, "The customer is told")
       : run(b, () => api.post(at(`/orders/${id}/step`), body(s)), "The customer is told");
@@ -391,8 +391,8 @@ export async function orderModal(id, deliver = false) {
     o.to_weigh ? h("p", { class: "small warn-text" }, "⚖️ Weigh it before it leaves. The total is only about right until then.") : null,
     o.over_minor ? h("p", { class: "small warn-text" }, `It weighed less than was paid for. Refund ${money(o.over_minor, c)}.`) : null,
     h("div", { class: "row", style: { flexWrap: "wrap" } }, o.items.some((i) => i.rate_minor) && ["paid", "preparing", "packed"].includes(o.status) ? h("button", { class: "btn" + (o.to_weigh ? " primary" : ""), type: "button", onclick: () => weighModal(o, m) }, o.to_weigh ? "⚖️ Weigh" : "⚖️ Weigh again") : null, o.next.map(step), isManager() && o.owed_minor > 0 && left > 0 ? h("button", { class: "btn", type: "button", onclick: () => formModal("Take the balance", "💵", [h("p", null, `${o.name} still pays ${money(o.owed_minor, c)}.`), field("method", "Paid by", { options: [["cash", "Cash"], ["upi", "UPI"], ["bank", "Bank transfer"]] })], "Paid in full", async (f) => { await api.post(at(`/orders/${id}/balance`), { method: f.method }); m.close(); }, "Saved as income") }, `💵 Take ${money(o.owed_minor, c)}`) : null,
-      isManager() && left > 0 ? h("button", { class: "btn", type: "button", onclick: () => formModal("Refund order " + o.number, "↩️", [h("p", null, o.test ? "This was a test payment, so no real money moves." : "The money goes back the way it was paid."), field("amount", `Amount (${c})`, { picks: "money", required: true, inputmode: "decimal", value: plain(o.over_minor || left) }), field("reason", "Why", { picks: "refund_reason", required: true, value: o.over_minor ? "It weighed less than expected" : "" }), tick("restock", "Put everything back in stock (full refund only)", o.status !== "delivered" && !o.over_minor)], "Refund", async (f) => { await api.post(at(`/orders/${id}/refund`), { amount_minor: amount(f.amount), restock: !!f.restock && amount(f.amount) === left, reason: f.reason }); m.close(); }, "Refund started") }, "↩️ Refund") : null,
-      o.invoice ? h("a", { class: "btn", href: at(`/orders/${id}/invoice`), target: "_blank" }, "🧾 Invoice") : null),
+      isManager() && left > 0 ? h("button", { class: "btn", type: "button", onclick: () => refundModal(o, c, left, m) }, "↩️ Refund") : null,
+      o.invoice ? h("a", { class: "btn", href: at(`/orders/${id}/invoice`), target: "_blank" }, "🧾 Invoice") : null, (o.credits || []).map((x) => h("a", { class: "btn", href: at(`/orders/${id}/invoice?credit=${x.number}`), target: "_blank" }, `🧾 ${x.number}`))),
     h("div", { class: "two", style: { overflowWrap: "anywhere" } },
       h("div", { style: { minWidth: 0 } }, h("h4", null, o.mode === "pickup" ? "🏠 Collects from the farm" : "📍 Deliver to"),
         o.mode === "pickup" ? null : [h("b", null, a.name || o.name), place(a).map((x) => h("div", null, x)), h("div", null, h("a", { href: "tel:" + (a.phone || o.phone) }, a.phone || o.phone)),
@@ -402,9 +402,33 @@ export async function orderModal(id, deliver = false) {
         h("h4", { style: { marginTop: "10px" } }, "Billing address"), o.mode === "delivery" && !o.billing ? h("div", { class: "small" }, "Same as delivery") : h("div", { class: "small" }, [(o.billing || a).name || o.name, ...place(o.billing || a)].join(", ")))),
     sending ? h("div", null, h("h4", null, "🚚 Shipping"), o.courier ? line("Sent with", o.courier) : null, o.tracking ? line("Tracking number", o.tracking) : null, o.bill_no ? line("Bill number", o.bill_no) : null,
       h("div", { class: "row", style: { flexWrap: "wrap", marginTop: "6px" } }, h("button", { class: "btn small", type: "button", onclick: () => formModal("Shipping details", "🚚", [...shipFields(o)], "Save", async (f) => { await api.put(at(`/orders/${id}/shipping`), shipment(f)); m.close(); }, "Saved. The customer can see it") }, known ? "✏️ Change shipping details" : "＋ Add shipping details"), o.track_url ? h("a", { class: "btn small", href: o.track_url, target: "_blank", rel: "noopener noreferrer" }, "Track it") : null)) : null,
-    h("div", null, h("h4", null, "Items"), o.items.map((i) => line(itemText(i, c), money(i.line_minor, c))), o.fee_minor ? line("Delivery", money(o.fee_minor, c)) : null, line("Total", money(o.total_minor, c)), line("Paid", money(o.paid_minor, c), "ok-text"), o.owed_minor ? line("Still to pay", money(o.owed_minor, c), "warn-text") : null, o.refunded_minor ? line("Refunded", money(o.refunded_minor, c)) : null),
+    h("div", null, h("h4", null, "Items"), o.items.map((i) => line(itemText(i, c) + (i.returned_qty ? ` · ${i.returned_qty} taken back` : ""), money(i.line_minor, c))), o.fee_minor ? line("Delivery", money(o.fee_minor, c)) : null, line("Total", money(o.total_minor, c)), o.credit_minor ? line("Taken off", money(-o.credit_minor, c)) : null, line("Paid", money(o.paid_minor, c), "ok-text"), o.owed_minor ? line("Still to pay", money(o.owed_minor, c), "warn-text") : null, o.refunded_minor ? line("Refunded", money(o.refunded_minor, c)) : null),
     h("div", null, h("h4", null, "What happened"), events(o.events))) });
 }
+// refundModal takes items off an order one by one, or gives back an amount.
+function refundModal(o, c, left, over) {
+  const open = o.items.filter((i) => i.qty > (i.returned_qty || 0)), whole = !o.over_minor && open.length > 0;
+  const reason = field("reason", "Why", { picks: "refund_reason", required: true, value: o.over_minor ? "It weighed less than expected" : "" });
+  const back = o.status !== "delivered", rows = open.map((i) => {
+    const max = i.qty - (i.returned_qty || 0);
+    return h("div", { class: "fact" }, h("b", null, itemText(i, c)), h("div", { class: "two" }, field("n_" + i.id, `How many to refund (up to ${max})`, { type: "number", min: 0, max, step: 1, value: "0" }), h("div", { style: { alignSelf: "center" } }, tick("s_" + i.id, "Put back in stock", back))));
+  });
+  const items = h("div", { class: "form" }, rows, o.fee_minor ? tick("fee", `Refund the delivery charge too (${money(o.fee_minor, c)})`, false) : null);
+  const sum = h("div", { class: "form" }, field("amount", `Amount (${c})`, { picks: "money", inputmode: "decimal", value: plain(o.over_minor || left) }));
+  const how = field("how", "What to refund", { value: whole ? "items" : "amount", options: [...(whole ? [["items", "Some or all items"]] : []), ["amount", "An amount of money"]] });
+  const draw = () => { const v = how.querySelector("select,input").value; items.hidden = v !== "items"; sum.hidden = v === "items"; };
+  how.addEventListener("change", draw); draw();
+  formModal("Refund order " + o.number, "↩️", [h("p", null, o.test ? "This was a test payment, so no real money moves." : "The money goes back the way it was paid."), how, items, sum, reason], "Refund", async (f) => {
+    const body = { reason: f.reason };
+    if (f.how === "items") {
+      body.lines = open.map((i) => ({ id: i.id, qty: Number(f["n_" + i.id]) || 0, restock: !!f["s_" + i.id] })).filter((x) => x.qty > 0);
+      body.fee = !!f.fee;
+      if (!body.lines.length && !body.fee) throw new Error("Say how many of an item to refund.");
+    } else body.amount_minor = amount(f.amount);
+    await api.post(at(`/orders/${o.id}/refund`), body); over.close();
+  }, "Refund started");
+}
+
 const DONE = { awaiting_payment: "Waiting for payment", paid: "Payment confirmed", preparing: "Preparing", packed: "Packed", out_for_delivery: "Out for delivery", delivered: "Delivered", cancelled: "Cancelled", refunded: "Refunded" };
 const events = (list, withOrder) => h("div", { class: "list" }, list.map((e) => h("div", { class: "item" }, h("div", { class: "main-text" }, h("div", { class: "title" }, withOrder && e.number ? h("a", { href: "#/shop?tab=orders&order=" + e.order_id }, e.number) : null, withOrder && e.number ? " · " : "", e.note || DONE[e.status] || e.status), h("div", { class: "meta" }, `${when(e.at_ms)} · ${e.actor}`)))));
 

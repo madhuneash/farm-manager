@@ -693,6 +693,9 @@ private fun OrderForm(m: AppModel, o: JSONObject?, close: () -> Unit) {
     var amount by rememberSaveable { mutableStateOf(o?.optLong("amount_minor")?.takeIf { it > 0 }?.let { digits(it, cur) }.orEmpty()) }
     var due by rememberSaveable { mutableStateOf(was("due_on").ifEmpty { farmToday().toString() }) }
     var notes by rememberSaveable { mutableStateOf(was("notes")) }
+    var from by rememberSaveable { mutableStateOf(was("stock_key")) }
+    var stock by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    LaunchedEffect(Unit) { stock = stockLeft(m, was("id")) }
     val known = m.detail?.optJSONArray("orders").list { getJSONObject(it) }
     val minor = if (amount.isBlank()) 0L else toMinor(amount, cur)
     val n = if (qty.isBlank()) 0.0 else qty.replace(',', '.').toDoubleOrNull()
@@ -700,19 +703,20 @@ private fun OrderForm(m: AppModel, o: JSONObject?, close: () -> Unit) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AutoField(who, { v -> who = v; known.firstOrNull { it.s("customer") == v && it.s("phone").isNotEmpty() }?.let { if (phone.isEmpty()) phone = it.s("phone") } }, known.map { it.s("customer") }.distinct(), Modifier.fillMaxWidth(), label = { Text(t("Customer")) }, picks = "buyer")
             InputField(phone, { phone = it.take(20) }, label = { Text(t("Phone, optional")) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
-            PickField(t("What kind"), kind, orderKinds.map { (k, w) -> Choice(k, t(w)) }) { k -> if (item.isBlank() || orderKinds.any { t(it.second) == item }) item = t(orderKinds.first { it.first == k }.second); kind = k; if (unit.isEmpty() && k in setOf("milk", "meat_sale", "fish_sale", "crop_sale", "honey")) unit = if (k == "milk") t("litres") else "kg" }
+            PickField(t("What kind"), kind, orderKinds.map { (k, w) -> Choice(k, t(w)) }) { k -> if (item.isBlank() || orderKinds.any { t(it.second) == item }) item = t(orderKinds.first { it.first == k }.second); if (k != kind) from = ""; kind = k; if (unit.isEmpty() && k in setOf("milk", "meat_sale", "fish_sale", "crop_sale", "honey")) unit = if (k == "milk") t("litres") else "kg" }
             InputField(item, { item = it.take(80) }, label = { Text(t("What they ordered")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = "order_item")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 InputField(qty, { qty = it.take(10) }, label = { Text(t("How much")) }, singleLine = true, isError = n == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), picks = "kg_day")
                 InputField(unit, { unit = it.take(12) }, label = { Text(t("Unit")) }, singleLine = true, modifier = Modifier.weight(1f), picks = "unit")
             }
+            if (kind in stockedSales) FromStock(stock, kind, from) { from = it }
             AmountField(t("Price of the order"), amount, { amount = it }, cur, picks = "price")
             DateField(t("Wanted on"), due, { due = it }, future = true)
             InputField(notes, { notes = it.take(300) }, label = { Text(t("Notes")) }, modifier = Modifier.fillMaxWidth())
         }
     }, confirmButton = {
         PopButton({
-            val b = JSONObject().put("customer", who).put("phone", phone).put("item", item).put("category", kind.ifEmpty { "other" }).put("qty", n).put("unit", unit).put("amount_minor", minor).put("due_on", due).put("notes", notes)
+            val b = JSONObject().put("customer", who).put("phone", phone).put("item", item).put("category", kind.ifEmpty { "other" }).put("qty", n).put("unit", unit).put("amount_minor", minor).put("due_on", due).put("notes", notes).put("stock_key", if (kind in stockedSales) from else "")
             m.change(t("Order saved")) { a, f -> if (o == null) a.post("$f/orders", b) else a.put("$f/orders/${o.s("id")}", b) }; close()
         }, enabled = who.isNotBlank() && item.isNotBlank() && n != null && minor != null) { ButtonText(t("Save")) }
     }, dismissButton = { TextButton(close) { ButtonText(t("Cancel")) } })

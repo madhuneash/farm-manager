@@ -158,6 +158,12 @@ func (s *Store) createAnimalTx(ctx context.Context, tx *sql.Tx, farmID, userID s
 	if in.PurchasePriceMinor < 0 {
 		return a, Invalid("the price can't be below zero")
 	}
+	if len([]rune(a.Nickname)) > 80 || len([]rune(a.OwnTag)) > 80 || len([]rune(a.Breed)) > 80 {
+		return a, Invalid("the name, your tag or the breed is too long (80 letters at most)")
+	}
+	if len([]rune(a.Notes)) > 1000 {
+		return a, Invalid("the note is too long (1000 letters at most)")
+	}
 	if a.DOB == nil && a.Sex == "unknown" && strings.TrimSpace(a.Nickname+a.OwnTag+a.Breed+a.Notes) == "" {
 		if err := ask(ctx, "Only the kind of animal is filled in. Save it like this?"); err != nil {
 			return a, err
@@ -298,6 +304,14 @@ func (s *Store) UpdateAnimal(ctx context.Context, farmID, userID, id string, p A
 	set := []string{}
 	args := []any{}
 	add := func(col string, v any) { set = append(set, col+"=?"); args = append(args, v) }
+	for _, f := range []*string{p.Nickname, p.OwnTag, p.Breed} {
+		if f != nil && len([]rune(strings.TrimSpace(*f))) > 80 {
+			return a, Invalid("the name, your tag or the breed is too long (80 letters at most)")
+		}
+	}
+	if p.Notes != nil && len([]rune(*p.Notes)) > 1000 {
+		return a, Invalid("the note is too long (1000 letters at most)")
+	}
 	if p.Nickname != nil {
 		add("nickname", strings.TrimSpace(*p.Nickname))
 	}
@@ -305,7 +319,7 @@ func (s *Store) UpdateAnimal(ctx context.Context, farmID, userID, id string, p A
 		add("own_tag", strings.TrimSpace(*p.OwnTag))
 	}
 	if p.Breed != nil {
-		add("breed", *p.Breed)
+		add("breed", strings.TrimSpace(*p.Breed))
 	}
 	if p.Notes != nil {
 		add("notes", *p.Notes)

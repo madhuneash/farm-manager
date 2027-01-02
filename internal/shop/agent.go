@@ -3,9 +3,12 @@ package shop
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/madhuneash/farm-manager/internal/farm"
 )
 
 // The order agent follows every order from the cart to after delivery. It works by fixed rules, not by a model:
@@ -138,6 +141,11 @@ func (s *Service) look(ctx context.Context, sh Shop) error {
 		return err
 	}
 	for _, o := range list {
+		if err := s.mayLeave(ctx, s.DB, o); errors.Is(err, farm.ErrInvalid) && !strings.Contains(err.Error(), "8 weeks") {
+			found = append(found, Alert{Key: "unfit-" + o.ID, OrderID: o.ID, Level: "alert", Title: "Website order " + o.Number + " can't be handed over", Detail: upperFirst(strings.TrimPrefix(err.Error(), farm.ErrInvalid.Error()+": ")) + "."})
+		} else if err != nil && !errors.Is(err, farm.ErrInvalid) {
+			return err
+		}
 		later := o.SlotOn > today
 		for _, i := range o.Items {
 			later = later || i.PreorderOn > today
@@ -199,7 +207,7 @@ func (s *Service) look(ctx context.Context, sh Shop) error {
 			a.Title, a.Detail = title+": fewer on the farm than you put on sale", "Your records have "+strings.TrimSuffix(amount(p.OnFarm, p.Unit), " ×")+", so only that is sold."
 		case p.Soon > 0 && p.OnHand > 0:
 			a.Key, a.Level = "soon-"+pool, "warn"
-			a.Title, a.Detail = title+" expires soon", strings.TrimSuffix(amount(p.Soon, p.Unit), " ×")+" must go by "+niceDate(addDays(today, soonDays(p.ShelfDays)))+"."
+			a.Title, a.Detail = "Sell soon: "+title, strings.TrimSuffix(amount(p.Soon, p.Unit), " ×")+" should be sold by "+niceDate(addDays(today, soonDays(p.ShelfDays)))+"."
 		default:
 			return nil
 		}
@@ -351,7 +359,7 @@ func (s *Service) sendOne(ctx context.Context, farmID, orderID string, withInvoi
 		if err != nil {
 			return err
 		}
-		if m.File, err = s.InvoicePDF(ctx, sh, o); err != nil {
+		if m.File, err = s.InvoicePDF(ctx, sh, o, ""); err != nil {
 			return err
 		}
 		m.FileName = o.Invoice + ".pdf"

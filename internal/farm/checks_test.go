@@ -107,3 +107,32 @@ func TestUnlikelyEntriesAskAndImpossibleOnesAreRefused(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// TestNameAndDateGuards covers the limits added after the security review: over-long
+// free text is refused, and a date with an impossible year is refused.
+func TestNameAndDateGuards(t *testing.T) {
+	s, f, u := setup(t)
+	ctx := context.Background()
+	today := s.today(f)
+	long := strings.Repeat("க", 81)
+	if _, err := s.CreateAnimal(ctx, f, u, "INR", NewAnimal{Animal: Animal{SpeciesID: "cow", Sex: "female", Nickname: long}}); err == nil {
+		t.Fatal("an 81-letter name should be refused")
+	}
+	ok := strings.Repeat("க", 80)
+	if _, err := s.CreateAnimal(ctx, f, u, "INR", NewAnimal{Animal: Animal{SpeciesID: "cow", Sex: "female", Nickname: ok}}); err != nil {
+		t.Fatalf("an 80-letter name should be fine: %v", err)
+	}
+	note := strings.Repeat("n", 1001)
+	if _, err := s.CreateAnimal(ctx, f, u, "INR", NewAnimal{Animal: Animal{SpeciesID: "cow", Sex: "female", Notes: note}}); err == nil {
+		t.Fatal("a 1001-letter note should be refused")
+	}
+	if _, err := ParseDate("0000-01-01"); err == nil {
+		t.Fatal("year 0 should be refused")
+	}
+	if _, err := ParseDate("0202-01-01"); err == nil {
+		t.Fatal("year 202 should be refused")
+	}
+	if _, err := ParseDate(today); err != nil {
+		t.Fatalf("today should parse: %v", err)
+	}
+}

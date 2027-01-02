@@ -48,24 +48,33 @@ const notesButton = (it) => h("button", { class: "btn small", onclick: () => mod
 export function itemModal(it = null) {
   const err = h("p", { class: "error-text" });
   const kg = field("kg_per_unit", "Kg in one bag, bale or other unit", { picks: "bag_kg", type: "number", min: 0, step: "any", value: it?.kg_per_unit || "", hint: "Needed to work out how long it lasts." });
+  const had = (it?.also_for || "").split(",");
+  const also = h("fieldset", { class: "field" }, h("legend", null, "Also eaten by"), h("div", { class: "row" }, enabledSpecies().map((s) =>
+    h("label", { class: "check" }, h("input", { type: "checkbox", "data-also": s.id, checked: had.includes(s.id) || null }), ` ${s.icon} ${s.name}`))));
   const form = h("form", { class: "form" },
     h("div", { class: "two" }, field("name", "Name", { picks: "feed_name", required: true, value: it?.name, placeholder: "e.g. Layer mash, Cattle feed, Fish pellets 2mm" }),
       field("kind", "Type", { options: [["feed", "Feed"], ["medicine", "Medicine"], ["bedding", "Bedding"], ["other", "Other"]], value: it?.kind })),
     h("div", { class: "two" }, field("unit", "Unit", { picks: "unit", required: true, value: it?.unit, placeholder: "kg, bag, litre, dose" }),
-      field("species_id", "Which animals eat or use it", { value: it?.species_id, hint: "For feed, the app counts these animals and takes their usual daily amount off the stock, even on days you log nothing.", options: [["", "All / several"], ...enabledSpecies().map((s) => [s.id, `${s.icon} ${s.name}`])] })),
+      field("species_id", "Which animals eat or use it", { value: it?.species_id, hint: "For feed, the app counts these animals and takes their usual daily amount off the stock, even on days you log nothing.", options: [["", "All animals"], ...enabledSpecies().map((s) => [s.id, `${s.icon} ${s.name}`])] })),
+    also,
     kg,
     it ? null : field("on_hand", "How much you have now (optional)", { picks: "stock", type: "number", min: 0, step: "any" }),
     h("div", { class: "two" }, field("low_days_threshold", "Warn when fewer than (days) left", { picks: "warn_days", type: "number", min: 1, value: it?.low_days_threshold || 7 }), field("expiry_date", "Expiry date (optional)", { type: "date", value: it?.expiry_date || "" })),
     err,
     h("div", { class: "modal-foot" }, h("button", { type: "button", class: "btn", onclick: () => m.close() }, "Cancel"), h("button", { class: "btn primary" }, "Save")));
+  const spIn = form.querySelector("[name=species_id]");
   const unitIn = form.querySelector("[name=unit]"), kindIn = form.querySelector("[name=kind]");
-  const syncKg = () => { kg.style.display = kindIn.value === "feed" && unitIn.value.trim() && unitIn.value.trim().toLowerCase() !== "kg" ? "" : "none"; };
+  const syncKg = () => { kg.style.display = kindIn.value === "feed" && unitIn.value.trim() && unitIn.value.trim().toLowerCase() !== "kg" ? "" : "none";
+    also.style.display = kindIn.value === "feed" && spIn.value ? "" : "none";
+    also.querySelectorAll("[data-also]").forEach((c) => { c.parentElement.style.display = c.dataset.also === spIn.value ? "none" : ""; });
+  };
+  spIn.addEventListener("change", syncKg);
   unitIn.addEventListener("input", syncKg); kindIn.addEventListener("change", syncKg); syncKg();
   const m = modal({ title: it ? "Change this item" : "Add stock item", icon: "🌾", body: form });
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const d = formData(form);
-    const body = { name: d.name, kind: d.kind, unit: d.unit.trim(), species_id: d.species_id, kg_per_unit: d.unit.trim().toLowerCase() === "kg" ? 0 : Number(d.kg_per_unit) || 0,
+    const body = { name: d.name, kind: d.kind, unit: d.unit.trim(), species_id: d.species_id, also_for: d.species_id && d.kind === "feed" ? [...also.querySelectorAll("[data-also]:checked")].map((c) => c.dataset.also).filter((x) => x !== d.species_id).join(",") : "", kg_per_unit: d.unit.trim().toLowerCase() === "kg" ? 0 : Number(d.kg_per_unit) || 0,
       low_days_threshold: Number(d.low_days_threshold), expiry_date: d.expiry_date || null };
     try {
       await busy(form.querySelector("button.primary"), async () => {
@@ -90,14 +99,16 @@ export const amount = (it, qty) => (kgPer(it) ? `${qtyText(qty * kgPer(it))} kg`
 const dayAfter = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const daysFrom = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
+const eats = (it, sp) => !it.species_id || it.species_id === sp || (it.also_for || "").split(",").includes(sp);
+
 // eaters lists who a feed can be logged for: everything it is for, one kind, or one group or animal.
 async function eaters(it) {
   const [animals, batches] = await Promise.all([api.get(farmPath("/animals")).catch(() => []), api.get(farmPath("/batches")).catch(() => [])]);
-  const mine = (x) => !it.species_id || x.species_id === it.species_id;
+  const mine = (x) => eats(it, x.species_id);
   const gone = ["sold", "died", "dead", "slaughtered", "given_away", "culled", "removed"];
   const a = animals.filter((x) => mine(x) && !gone.includes(x.status));
   const b = batches.filter((x) => mine(x) && x.status !== "closed" && x.status !== "incubating");
-  const kinds = it.species_id ? [] : [...new Set([...b, ...a].map((x) => x.species_id))];
+  const kinds = it.species_id && !it.also_for ? [] : [...new Set([...b, ...a].map((x) => x.species_id))];
   const name = (own, tag) => [own, tag].filter(Boolean).join(" · ");
   return [
     ...kinds.map((k) => ({ id: `species|${k}`, text: `All: ${species(k)?.name || k}`, head: 0 })),
@@ -109,7 +120,7 @@ async function eaters(it) {
 // feedUsedModal logs feed given to one animal or flock: which feed, then how much.
 export async function feedUsedModal(type, r) {
   const all = (await api.get(farmPath("/feed/track"))).feeds || [];
-  const feeds = all.filter((f) => !f.species_id || f.species_id === r.species_id), open = (f) => moveModal(f, "out", null, `${type}|${r.id}`);
+  const feeds = all.filter((f) => eats(f, r.species_id)), open = (f) => moveModal(f, "out", null, `${type}|${r.id}`);
   if (feeds.length === 1) return open(feeds[0]);
   const m = modal({ title: "Feed used", icon: "🌾", body: feeds.length
     ? h("div", { class: "list" }, feeds.map((f) => h("button", { type: "button", class: "item", onclick: () => { m.close(); open(f); } }, h("span", { class: "ico" }, "🌾"), h("div", { class: "main-text" }, h("div", { class: "title" }, f.name), h("div", { class: "meta" }, `${amount(f, f.on_hand)} left`)))))

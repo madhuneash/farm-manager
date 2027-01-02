@@ -648,7 +648,7 @@ func (s *Server) moneyCSV(w http.ResponseWriter, r *http.Request, u account.User
 	cw := csv.NewWriter(w)
 	_ = cw.Write([]string{"Date", "Kind", "Category", "Amount", "Currency", "For", "Description", "Entered by"})
 	for _, m := range entries {
-		_ = cw.Write([]string{m.Date, m.Kind, m.Category, formatMinor(m.AmountMinor, digits), m.Currency, m.LinkLabel, csvSafe(m.Description), m.CreatedByName})
+		_ = cw.Write([]string{m.Date, m.Kind, csvSafe(m.Category), formatMinor(m.AmountMinor, digits), m.Currency, csvSafe(m.LinkLabel), csvSafe(m.Description), csvSafe(m.CreatedByName)})
 	}
 	cw.Flush()
 }

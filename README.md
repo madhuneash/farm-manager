@@ -35,10 +35,11 @@ Get these from the [latest release](https://github.com/madhuneash/farm-manager/r
 | **Windows 10 or 11** | `FarmManager-…-setup.exe` | Open it and follow the steps. No administrator rights needed |
 | **Windows, without installing** | `FarmManager-…-windows.zip` | Unzip it and open **Start Farm Manager** |
 | **Android 9 or later (64-bit)** | `FarmManager-….apk` | Open it on the phone and allow the install |
+| **The shop, for your customers** | `FarmShop-….apk` | Open it on the phone; it asks for the shop's address the first time |
 
-Version 1.2.0 adds selling on other online markets, a one-minute setup, encrypted customer details and more: see [what changed](CHANGELOG.md#120). Update the laptop and
-the phone together. The customers' Farm Shop app isn't in the download, because each farm
-[builds it with its own shop's address](docs/SHOP.md#the-customers-phone-app).
+Version 1.3.0 adds Tamil and Hindi on the laptop and website, selling from your stock with refunds and GST invoices, per-age tree care, 3D shed planning and more: see [what changed](CHANGELOG.md#130). Update the laptop and
+the phone together. The customers' Farm Shop app now comes in the download and asks for the shop's address when first opened; a farm can also
+[build it with the address baked in](docs/SHOP.md#the-customers-phone-app).
 
 The files aren't signed with a paid certificate, so Windows may say "Windows protected your PC". [Installing](docs/INSTALL.md)
 explains that message, how to check a download, and how to pair the phone with the laptop. On Mac or Linux,

@@ -232,6 +232,12 @@ func (s *Store) TimeToSell(ctx context.Context, farmID, currency string) ([]Sell
 	if err != nil {
 		return nil, err
 	}
+	males := map[string]int{} // grown males of each kind: the only one is kept to breed
+	for _, a := range animals {
+		if a.Sex == "male" && a.AgeGroup == "adult" && isActiveStatus(a.Status) {
+			males[a.SpeciesID]++
+		}
+	}
 	for _, a := range animals {
 		sp, err := s.SpeciesFor(ctx, s.DB, farmID, a.SpeciesID)
 		if err != nil || !isActiveStatus(a.Status) || a.SpeciesID == "dog" || a.SpeciesID == "horse" {
@@ -244,7 +250,7 @@ func (s *Store) TimeToSell(ctx context.Context, farmID, currency string) ([]Sell
 		}
 		if len(series[dropSubject{"animal", a.ID}]["milk"]) >= 3 {
 			t.For, t.Item, t.Unit = "milk", "milk:"+a.SpeciesID, "litre"
-		} else if a.SpeciesID == "cow" || a.SpeciesID == "buffalo" || a.Status == "pregnant" || a.Status == "served" || a.Status == "lactating" || a.Status == "dry" {
+		} else if a.SpeciesID == "cow" || a.SpeciesID == "buffalo" || a.Status == "pregnant" || a.Status == "served" || a.Status == "lactating" || a.Status == "dry" || a.Sex == "male" && a.AgeGroup == "adult" && males[a.SpeciesID] == 1 {
 			continue // kept to breed
 		} else if len(weights["animal|"+a.ID]) == 0 {
 			continue

@@ -38,7 +38,7 @@ var SaidKinds = []SaidKind{
 	{Kind: "birth", On: []string{"animal"}, Who: true, Qty: "need", Unit: "count"},
 	{Kind: "hatch", On: []string{"batch"}, Who: true, Qty: "need", Unit: "count"},
 	{Kind: "death", On: []string{"batch", "animal"}, Who: true, Qty: "need", Unit: "count"},
-	{Kind: "sale", On: []string{"batch", "animal"}, Who: true, Qty: "need", Unit: "count", Money: "may"},
+	{Kind: "sale", On: []string{"batch", "animal", "propagation"}, Who: true, Qty: "need", Unit: "count", Money: "may"},
 	{Kind: "harvest", On: []string{"plot"}, Who: true, Qty: "need", Unit: "crop", Money: "may"},
 	{Kind: "watering", On: []string{"plot", "houseplant", "store"}, Who: true, Qty: "may", Unit: "litre"},
 	{Kind: "fertilizer", On: []string{"plot", "houseplant"}, Who: true, Qty: "may", Unit: "kg", Product: "may"},
@@ -46,7 +46,7 @@ var SaidKinds = []SaidKind{
 	{Kind: "weeding", On: []string{"plot"}, Who: true},
 	{Kind: "pruning", On: []string{"plot"}, Who: true},
 	{Kind: "ploughing", On: []string{"plot"}, Who: true},
-	{Kind: "sowing", On: []string{"plot"}, Who: true},
+	{Kind: "sowing", On: []string{"plot"}, Who: true, Qty: "may", Unit: "count"},
 	{Kind: "compost", On: []string{"store"}, Who: true, Qty: "need", Unit: "kg"},
 	{Kind: "turning", On: []string{"store"}, Who: true},
 	{Kind: "honey", On: []string{"hive"}, Who: true, Qty: "need", Unit: "kg"},
@@ -54,6 +54,7 @@ var SaidKinds = []SaidKind{
 	{Kind: "feed_bought", On: []string{"farm"}, Qty: "need", Unit: "kg", Item: true, Money: "may"},
 	{Kind: "expense", On: []string{"farm", "batch", "animal", "plot", "houseplant", "hive"}, Money: "need", Title: true},
 	{Kind: "income", On: []string{"farm", "batch", "animal", "plot", "houseplant", "hive"}, Money: "need", Title: true},
+	{Kind: "credit", On: []string{"farm"}, Qty: "need", Unit: "count", Product: "need", Money: "need", Title: true}, // sold, to be paid later
 	{Kind: "note", On: []string{"batch", "animal", "plot", "hive", "houseplant", "store"}, Who: true, Title: true},
 	{Kind: "reminder", On: []string{"farm", "batch", "animal", "plot", "hive", "houseplant", "store"}, Title: true},
 }
@@ -198,6 +199,15 @@ func (s *Store) SaidSubjects(ctx context.Context, farmID string) ([]SaidSubject,
 			continue
 		}
 		add(SaidSubject{SaidPick: SaidPick{Type: "houseplant", ID: p.ID, Name: called(firstOf(p.Nickname, p.Name), p.Code)}, Code: p.Code, names: []string{p.Nickname, p.Code}, crop: p.Name})
+	}
+	young, err := s.ListPropagations(ctx, farmID)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range young {
+		if p.Available > 0 {
+			add(SaidSubject{SaidPick: SaidPick{Type: "propagation", ID: p.ID, Name: called(p.Name, p.Code)}, Code: p.Code, names: []string{p.Code}, crop: p.Name})
+		}
 	}
 	stores, err := s.ListStores(ctx, farmID)
 	if err != nil {
@@ -747,6 +757,10 @@ func (s *Store) saveSaidMore(ctx context.Context, farmID, userID, currency strin
 	case "hatch":
 		return event("hatch", map[string]any{"count": d.Qty})
 	case "sale":
+		if d.SubjectType == "propagation" {
+			_, err := s.SellPropagation(ctx, farmID, userID, currency, d.SubjectID, int(math.Round(d.Qty)), d.AmountMinor, d.Date, "")
+			return err
+		}
 		data := map[string]any{}
 		if d.SubjectType == "batch" {
 			data["count"] = d.Qty
@@ -782,7 +796,36 @@ func (s *Store) saveSaidMore(ctx context.Context, farmID, userID, currency strin
 			return pot("pest")
 		}
 		return plot("spray", amount("kg"))
-	case "weeding", "pruning", "ploughing", "sowing":
+	case "credit":
+		if d.Title == "" || d.Title == d.Text || d.AmountMinor <= 0 {
+			return Invalid("enter who took it and what they owe")
+		}
+		o := Order{Customer: d.Title, Item: d.Product, Category: saidSaleCategory(d.Product), Qty: d.Qty, AmountMinor: d.AmountMinor, DueOn: d.Date, Notes: said}
+		if o.Unit = "kg"; o.Category == "milk" {
+			o.Unit = "litres"
+		} else if o.Category != "crop_sale" && o.Category != "honey" && o.Category != "other" {
+			o.Unit = ""
+		}
+		o, err := s.SaveOrder(ctx, farmID, userID, o)
+		if err != nil {
+			return err
+		}
+		_, err = s.SetOrderStatus(ctx, farmID, userID, o.ID, "delivered", d.Date)
+		return err
+	case "sowing":
+		p, err := s.GetPlot(ctx, farmID, d.SubjectID)
+		if err != nil {
+			return err
+		}
+		tree := p.TreeCrop && d.CropID == ""
+		for _, c := range p.Crops {
+			tree = tree || c.ID == d.CropID && c.TreeCrop
+		}
+		if tree && d.Qty >= 1 && d.Qty == math.Trunc(d.Qty) {
+			return plot(treeLog, map[string]any{"change": "planted", "count": d.Qty})
+		}
+		return plot(d.Kind, map[string]any{})
+	case "weeding", "pruning", "ploughing":
 		return plot(d.Kind, map[string]any{})
 	case "compost":
 		return heap("harvest", d.Qty)

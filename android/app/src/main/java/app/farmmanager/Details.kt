@@ -100,7 +100,7 @@ private fun LazyListScope.moneySection(m: AppModel, totals: JSONObject?, entries
                 MoneyField(t("Share of shared costs"), money(mo.optLong("shared_cost"), currency))
                 MoneyField(t("Earned"), money(mo.optLong("direct_income"), currency))
                 MoneyField(t("Net"), money(mo.optLong("net"), currency))
-                Text("Shared costs (feed for the whole shed, electricity) are split by head count.", fontSize = 12.sp, color = Muted)
+                Text(t("Shared costs are split by how much each animal eats."), fontSize = 12.sp, color = Muted)
             }
             MoneyButtons(m)
         }
@@ -522,12 +522,12 @@ fun PlotDetail(m: AppModel) {
                 NotesPanel(m, NoteSubject("plot", p.s("id"), plotLabel(p)), ifAny = true)
                 Panel(t("Growth")) {
                     val st = plan?.optJSONObject("stage")
-                    if (plan?.optInt("day_of_crop") ?: 0 > 0) Text("Day ${plan!!.optInt("day_of_crop")} of the crop", fontWeight = FontWeight.Bold)
+                    if (plan?.optInt("day_of_crop") ?: 0 > 0) Text(plan!!.s("age").let { if (it.isEmpty()) t("Day %d").format(plan.optInt("day_of_crop")) else said(it) }, fontWeight = FontWeight.Bold)
                     st?.let {
-                        Text("${it.s("name")} · ${it.optInt("days_left")} days left in this stage")
+                        Text(t(it.s("name")) + if (it.optInt("days_left") > 0) " · " + t("Days left in this stage: %d").format(it.optInt("days_left")) else "")
                         Spacer(Modifier.height(4.dp))
                         LinearProgressIndicator(progress = { it.optInt("progress_pct") / 100f }, modifier = Modifier.fillMaxWidth())
-                        if (it.s("tip").isNotEmpty()) Text("💡 ${it.s("tip")}", fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                        if (it.s("tip").isNotEmpty()) Text("💡 ${said(it.s("tip"))}", fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                     }
                     plan?.optJSONObject("harvest")?.let { hv -> harvestLine(hv)?.let { Text("🧺 $it", modifier = Modifier.padding(top = 6.dp)) } }
                 }
@@ -580,7 +580,7 @@ private fun plotLogLine(l: JSONObject, currency: String): String {
         "labour" -> "👷 " + line(t(d.optString("work").ifEmpty { "Labour" }), d.optInt("people").let { if (it > 0) t(if (it == 1) "%d person" else "%d people").format(it) else "" }, cost)
         "fertilizer" -> "🧪 " + line(t("Fertilizer"), *used)
         "spray" -> "🫧 " + line(t("Spraying"), *used)
-        "pruning" -> "✂️ " + t("Pruning"); "ploughing" -> "🚜 " + line(t("Ploughing"), cost); "weeding" -> "🌿 " + t("Weeding"); "sowing" -> "🌱 " + t("Sowing")
+        "pruning" -> "✂️ " + line(t("Pruning"), cost); "ploughing" -> "🚜 " + line(t("Ploughing"), cost); "weeding" -> "🌿 " + line(t("Weeding"), cost); "sowing" -> "🌱 " + t("Sowing")
         "trees" -> treeLine(l)
         else -> "📝 " + t("Note")
     }

@@ -400,7 +400,7 @@ fun PlotWorkForm(m: AppModel, start: String = "harvest", close: () -> Unit) {
     val counted = type != "harvest" || ((chosen != null || unitName.isNotBlank()) && (one.isBlank() || oneKg != null))
     val minor = if (price.isBlank()) 0L else toMinor(price, currency)
     val sells = type == "harvest"
-    val costs = type in setOf("fertilizer", "spray", "sowing", "labour", "ploughing")
+    val costs = type in setOf("fertilizer", "spray", "sowing", "labour", "ploughing", "weeding", "pruning")
     FormSheet(
         onDismissRequest = close,
         title = { Text("📝 " + t("Log work")) },
@@ -439,7 +439,7 @@ fun PlotWorkForm(m: AppModel, start: String = "harvest", close: () -> Unit) {
                 if (type in setOf("fertilizer", "watering")) InputField(qty, { qty = it.take(10) }, label = { Text(t(if (type == "watering") "Litres (optional)" else "How many kg")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = if (type == "watering") "litres" else "kg_day")
                 if (type == "fertilizer" || type == "spray") InputField(product, { product = it.take(80) }, label = { Text(t("What was used")) }, singleLine = true, modifier = Modifier.fillMaxWidth(), picks = if (type == "spray") "spray" else "fertilizer")
-                if (canSetUp(m) && (sells || costs)) InputField(price, { price = it.take(12) }, label = { Text(t(if (sells) "Sold for (optional)" else if (type == "labour") "Paid (optional)" else "Cost (optional)") + " ($currency)") }, singleLine = true, isError = minor == null,
+                if (canSetUp(m) && (sells || costs)) InputField(price, { price = it.take(12) }, label = { Text(t(if (sells) "Sold for (optional)" else if (type in setOf("labour", "weeding", "pruning")) "Paid (optional)" else "Cost (optional)") + " ($currency)") }, singleLine = true, isError = minor == null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), picks = "price")
                 if (sells) ChipRow {
                     PickChip(!end, { end = false }, label = { ChipText(t("More to pick")) })

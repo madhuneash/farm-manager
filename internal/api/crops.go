@@ -42,6 +42,7 @@ func (s *Server) setLand(w http.ResponseWriter, r *http.Request, u account.User,
 type plotSummary struct {
 	farm.Plot
 	DayOfCrop int              `json:"day_of_crop"`
+	Age       string           `json:"age,omitempty"`
 	Stage     advisor.Stage    `json:"stage"`
 	Harvest   *advisor.Harvest `json:"harvest"`
 	NextWater string           `json:"next_water"`
@@ -66,7 +67,7 @@ func (s *Server) listPlots(w http.ResponseWriter, r *http.Request, u account.Use
 			s.fail(w, r, err)
 			return
 		}
-		ps := plotSummary{Plot: p, DayOfCrop: plan.DayOfCrop, Stage: plan.Stage, Harvest: plan.Harvest}
+		ps := plotSummary{Plot: p, DayOfCrop: plan.DayOfCrop, Age: plan.Age, Stage: plan.Stage, Harvest: plan.Harvest}
 		if plan.Planted && !plan.Water.Rainfed {
 			ps.NextWater, ps.WaterL = plan.Water.NextDate, plan.Water.PerWateringL
 		}

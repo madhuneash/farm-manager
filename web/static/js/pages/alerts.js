@@ -49,7 +49,7 @@ export function tasksCard(reminders) {
   const now = reminders.filter((r) => groupOf(r) === "task" && r.days_left <= 0);
   const urgent = reminders.filter((r) => r.level === "alert" && groupOf(r) !== "task").length;
   return h("div", { class: "card" }, h("h2", null, "📋 Today's tasks", h("span", { class: "spacer" }), now.length ? h("span", { class: "pill" }, now.length) : null),
-    now.length ? h("div", { class: "list" }, now.slice(0, MOST_TASKS).map(taskRow)) : h("p", { class: "muted" }, "Nothing due today."),
+    now.length ? h("div", { class: "list" }, now.slice(0, MOST_TASKS).map(taskRow)) : h("p", { class: "muted" }, urgent ? "No tasks of yours for today, but look at the alerts." : "No tasks for today."),
     urgent ? h("p", null, h("a", { href: "#/health" }, `🔔 ${urgent} urgent ${urgent === 1 ? "alert" : "alerts"}`)) : null,
     h("div", { class: "actions" }, h("button", { class: "btn small primary", onclick: () => noteModal({ type: "farm", id: "", label: "" }, null, rerender) }, "＋ Add a task"),
       h("a", { class: "btn small", href: "#/reminders" }, now.length > MOST_TASKS ? `All ${now.length} tasks` : "All reminders")));

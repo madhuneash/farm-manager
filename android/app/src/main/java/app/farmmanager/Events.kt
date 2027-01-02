@@ -48,6 +48,7 @@ fun harvestLine(h: JSONObject): String? {
     val days = h.optInt("days_left")
     val window = if (to.isNotEmpty() && to != from) t("%s to %s").format(dayText(from), dayText(to)) else dayText(from)
     val wait = when {
+        days > 730 -> " (" + t("in about %d years").format(Math.round(days / 365.0).toInt()) + ")"
         days > 0 -> " (" + t("in %d days").format(days) + ")"
         days == 0 -> " (" + t("from today") + ")"
         else -> " (" + t("open now") + ")"

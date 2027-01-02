@@ -29,8 +29,8 @@ fun clock(ms: Long): String { val s = (maxOf(0, ms) + 999) / 1000; return "%02d:
 
 fun weight(g: Long): String = if (g < 1000) "$g g" else java.math.BigDecimal(g).divide(java.math.BigDecimal(1000)).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString() + " kg"
 
-val ICONS = mapOf("produce" to "🥕", "dairy" to "🥛", "eggs" to "🥚", "poultry" to "🐔", "meat" to "🍗", "ornamental" to "🐠", "fish" to "🐟", "puppies" to "🐕",
-    "livestock" to "🐐", "honey" to "🍯", "plants" to "🪴", "compost" to "🪱", "bundle" to "🧺", "other" to "🌾")
+val ICONS = mapOf("produce" to "🥕", "field" to "🌾", "dairy" to "🥛", "eggs" to "🥚", "poultry" to "🐔", "meat" to "🍗", "ornamental" to "🐠", "fish" to "🐟", "puppies" to "🐕",
+    "livestock" to "🐐", "honey" to "🍯", "plants" to "🪴", "compost" to "🪱", "bundle" to "🧺", "other" to "🛍️")
 val USES = mapOf("meat" to "For meat", "breeding" to "For breeding", "grow" to "To grow out")
 
 /** What the shop says about itself, once for the whole app. */
@@ -66,7 +66,8 @@ fun extra(shop: Shop, p: JSONObject): String {
 /** What is left, and only when nothing is: how many others are holding, unless [brief]. */
 fun stock(p: JSONObject, brief: Boolean = false): String {
     val n = p.optLong("available")
-    if (n > 0) return if (p.str("preorder_on").isNotEmpty()) "Pre-order: $n places" else "$n in stock"
+    if (n > 0) return if (p.str("preorder_on").isNotEmpty()) (if (n > 100) "Open for pre-order" else "$n left to pre-order") else "$n in stock"
+    if (p.optBoolean("sold")) return "Sold"
     val held = p.optLong("awaiting_payment")
     return (if (p.optBoolean("reserved")) "Reserved" else "Out of stock") + if (held > 0 && !brief) " · $held awaiting payment" else ""
 }

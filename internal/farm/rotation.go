@@ -185,7 +185,9 @@ func (s *Store) Rotations(ctx context.Context, farmID, plotID string) ([]Rotatio
 			describe(&x, c.CropInfo)
 			info := infoFor(c.CropID, c.CropName, c.CropInfo)
 			if c.Status == "growing" {
-				names = append(names, x.Name)
+				if !strings.Contains(", "+strings.Join(names, ", ")+",", ", "+x.Name+",") {
+					names = append(names, x.Name)
+				}
 				if info.Kind == "perennial" || info.Kind == "timber" {
 					r.Trees = true
 				} else if info.FirstHarvest > 0 {

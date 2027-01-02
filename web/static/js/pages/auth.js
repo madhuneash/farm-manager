@@ -1,5 +1,6 @@
 // Sign in / sign up, and the new-farm setup (country → currency, species picker).
 
+import { picker } from "../words.js";
 import { api } from "../api.js";
 import { h, clear, field, formData, busy, toast } from "../ui.js";
 import { state } from "../state.js";
@@ -40,8 +41,9 @@ export function authPage(el, onDone) {
     h("div", { class: "auth-hero" },
       h("img", { class: "logo-img big", src: "icon-192.png", alt: "Farm Manager" }),
       h("h1", null, "Farm Manager"),
-      h("p", null, "Livestock, poultry and fish: births, health, feed and profit in one place.")),
+      h("p", null, "Animals, crops, sales and your own web shop: health, feed and profit in one place.")),
     h("div", { class: "card" }, tabs, form),
+    picker(h, "language"),
     h("p", { class: "auth-foot" }, "Free and open source · works on phone and computer"))));
 }
 

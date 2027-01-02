@@ -479,11 +479,12 @@ internal class Eater(val choice: Choice, val head: Int)
 private fun feedEaters(m: AppModel, f: JSONObject): List<Eater> {
     val sp = f.s("species_id")
     val q = m.quick ?: return emptyList()
-    val batches = q.batches.filter { (sp.isEmpty() || it.s("species_id") == sp) && it.s("status") != "incubating" }
-    val animals = q.animals.filter { it.s("status") !in gone && (sp.isEmpty() || it.s("species_id") == sp) }
+    val eats = if (sp.isEmpty()) emptySet() else f.s("also_for").split(",").filter { it.isNotEmpty() }.toSet() + sp
+    val batches = q.batches.filter { (sp.isEmpty() || it.s("species_id") in eats) && it.s("status") != "incubating" }
+    val animals = q.animals.filter { it.s("status") !in gone && (sp.isEmpty() || it.s("species_id") in eats) }
     // A feed for no one kind can still be logged for one kind.
-    val kinds = if (sp.isEmpty()) (batches + animals).map { it.s("species_id") }.distinct() else emptyList()
-    return listOf(Eater(Choice("", if (sp.isEmpty()) t("All the animals") else t("All: %s").format(t(speciesName(sp)))), 0)) +
+    val kinds = if (eats.size != 1) (batches + animals).map { it.s("species_id") }.distinct() else emptyList()
+    return listOf(Eater(Choice("", if (eats.size != 1) t("All the animals") else t("All: %s").format(t(speciesName(sp)))), 0)) +
         kinds.map { Eater(Choice("species|$it", t("All: %s").format(t(speciesName(it)))), 0) } +
         batches.map { Eater(Choice("batch|" + it.s("id"), batchLabel(it), t("Groups")), it.optInt("live_count")) } +
         animals.map { Eater(Choice("animal|" + it.s("id"), animalLabel(it), t("Animals")), 1) }

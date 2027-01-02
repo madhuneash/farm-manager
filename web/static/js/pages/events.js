@@ -165,6 +165,8 @@ async function fieldsFor(type, subjectType, subject, sp) {
         options: [["", "— type a name below —"], ...products.map((p) => [p.id, `${p.name}${p.withdrawal_milk_days || p.withdrawal_meat_days || p.withdrawal_eggs_days ? " ⏳" : ""}`])],
         hint: "Products with ⏳ have a withdrawal period: the app will warn you not to sell milk, eggs or meat until it ends. Add products under Health › 🧴 Medicines." }),
         field("product_name", "Or name (if not in the list)", { picks: "medicine" }),
+        h("div", { class: "two" }, ["meat", ...["milk", "eggs"].filter((k) => (sp.products || []).includes(k))].map((k) => field("wait_" + k, `Days to wait for ${k}, from the label`, { picks: "days0", type: "number", min: 0, max: 365, step: 1 }))),
+        h("p", { class: "hint" }, "For a medicine you type in. Left empty, the legal minimum is used: 7 days for milk and eggs, 28 for meat."),
         h("div", { class: "two" }, field("dose", "Dose", { picks: "dose", placeholder: "e.g. 10 ml" }), field("next_due", "Next dose due (optional)", { type: "date" })),
         cost(), notes());
       break;
@@ -218,7 +220,7 @@ function toData(type, raw, subjectType) {
     if (v === "" || k === "date" || k.startsWith("kid_") || k === "price" || k === "cost" || k === "weight") continue;
     d[k] = v;
   }
-  for (const k of ["alive", "dead", "count", "qty", "broken", "eggs_set", "fertile", "sample_count", "sample_weight_g", "avg_weight_g", "weight_kg", "people", "sick"]) {
+  for (const k of ["alive", "dead", "count", "qty", "broken", "eggs_set", "fertile", "sample_count", "sample_weight_g", "avg_weight_g", "weight_kg", "people", "sick", "wait_meat", "wait_milk", "wait_eggs"]) {
     if (num(k) !== undefined) d[k] = num(k);
   }
   if (raw.weight) d.weight_kg = Math.round(conv.kgIn(Number(raw.weight)) * 100) / 100;

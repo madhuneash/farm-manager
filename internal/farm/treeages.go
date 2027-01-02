@@ -17,6 +17,9 @@ var treeStages = map[string]bool{"": true, "sapling": true, "growing": true, "yi
 var pastPrime = map[string]int{"coconut": 60}
 
 // factsOf fills in the growing times of a plant that was only typed by name, when the built-in list knows it.
+// IsTimber says whether a crop is grown for its wood.
+func IsTimber(i *catalog.CropInfo) bool { return i != nil && factsOf(*i).Kind == "timber" }
+
 func factsOf(i catalog.CropInfo) catalog.CropInfo {
 	if i.FirstHarvest > 0 || len(i.RotationYears) == 2 {
 		return i

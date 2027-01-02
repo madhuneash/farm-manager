@@ -3,13 +3,14 @@
 import { account } from "./me.js";
 import { BASE, h, api, Problem, setCurrency, money, day, when, toast, dialog, busy, form, input } from "./lib.js";
 import { checkout, signIn, askPassword } from "./checkout.js";
+import { loadWords, picker } from "./words.js";
 import { chatButton, forgetChat } from "./chat.js";
 
 export const S = { shop: null, me: null, cart: { items: [], total: 0, due_now: 0 }, skew: 0 };
 const main = document.getElementById("main");
 const glyph = (d) => { const s = h("span", { class: "glyph", "aria-hidden": "true" }); s.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`; return s; };
 const G = { box: '<path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/>', me: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>', cart: '<path d="M3 4h2l2.5 11h10L20 7H6"/><circle cx="9" cy="20" r="1.4"/><circle cx="16" cy="20" r="1.4"/>' };
-const ICONS = { produce: "🥕", dairy: "🥛", eggs: "🥚", poultry: "🐔", meat: "🍗", ornamental: "🐠", fish: "🐟", puppies: "🐕", livestock: "🐐", honey: "🍯", plants: "🪴", compost: "🪱", bundle: "🧺", other: "🌾" };
+const ICONS = { produce: "🥕", field: "🌾", dairy: "🥛", eggs: "🥚", poultry: "🐔", meat: "🍗", ornamental: "🐠", fish: "🐟", puppies: "🐕", livestock: "🐐", honey: "🍯", plants: "🪴", compost: "🪱", bundle: "🧺", other: "🛍️" };
 const catName = (id) => S.shop.categories.find((c) => c.id === id)?.name || "";
 export const isLive = (id) => !!S.shop.categories.find((c) => c.id === id)?.live;
 const now = () => Date.now() + S.skew;
@@ -63,7 +64,7 @@ function footer() {
   document.getElementById("foot").replaceChildren(h("div", null,
     h("div", null, h("strong", null, s.name), s.address ? h("p", { class: "pre" }, s.address) : null),
     h("div", null, s.phone ? h("p", null, "Phone ", h("a", { href: "tel:" + s.phone }, s.phone)) : null, s.email ? h("p", null, h("a", { href: "mailto:" + s.email }, s.email)) : null, s.food_licence ? h("p", null, "FSSAI " + s.food_licence) : null, s.dog_breeder_reg ? h("p", null, "Dog breeder registration " + s.dog_breeder_reg) : null),
-    h("div", null, h("a", { href: "/about" }, "Delivery, refunds and animal care"))));
+    h("div", null, h("a", { href: "/about" }, "Delivery, refunds and animal care"), picker(h, "language"))));
 }
 
 // ---------- Products ----------
@@ -71,7 +72,8 @@ function footer() {
 export const pic = (p, small) => h("div", { class: "pic" }, p.photos.length ? h("img", { src: "/api/photos/" + p.photos[0], alt: small ? "" : p.title, loading: "lazy" }) : h("span", { "aria-hidden": "true" }, p.icon || ICONS[p.category] || "🌾"));
 
 function stockLine(p) {
-  if (p.available > 0) return h("p", { class: "small stock-ok" }, p.preorder_on ? `Pre-order: ${p.available} places` : `${p.available} in stock`);
+  if (p.available > 0) return h("p", { class: "small stock-ok" }, p.preorder_on ? (p.available > 100 ? "Open for pre-order" : `${p.available} left to pre-order`) : `${p.available} in stock`);
+  if (p.sold) return h("p", { class: "small stock-no" }, "Sold");
   return h("p", { class: "small stock-no" }, p.reserved ? "Reserved" : "Out of stock", p.awaiting_payment > 0 ? h("span", { class: "badge sun", style: "margin-left:8px" }, `${p.awaiting_payment} awaiting payment`) : null);
 }
 
@@ -105,7 +107,7 @@ export async function add(p, qty, btn) {
 const productCard = (p) => h("article", { class: "card product" + (p.available ? "" : " out") }, h("a", { href: "/p/" + p.slug, tabindex: "-1", "aria-hidden": "true" }, pic(p, true)),
   h("div", { class: "body" }, h("div", { class: "tags" }, h("span", { class: "badge" }, catName(p.category)), p.preorder_on ? h("span", { class: "badge sun" }, "Pre-order") : null, tags(p)),
     h("h3", null, h("a", { href: "/p/" + p.slug }, p.title)), priceLine(p, true), stockLine(p),
-    p.available ? h("button", { class: "btn go", "aria-label": "Add " + p.title + " to cart", onclick: (e) => add(p, 1, e.currentTarget) }, "Add to cart") : h("a", { class: "btn", href: "/p/" + p.slug }, p.reserved ? "See details" : "Tell me when it's back")));
+    p.available ? h("button", { class: "btn go", "aria-label": "Add " + p.title + " to cart", onclick: (e) => add(p, 1, e.currentTarget) }, "Add to cart") : h("a", { class: "btn", href: "/p/" + p.slug }, p.reserved || p.sold ? "See details" : "Tell me when it's back")));
 
 async function home(_, q) {
   let list = await api("GET", "/products"), cat = q.get("c") || "", use = q.get("for") || "", find = q.get("q") || "";
@@ -146,7 +148,7 @@ async function product(slug) {
       h("h1", null, p.title), priceLine(p), p.rate ? h("p", { class: "small" }, "We weigh it before it leaves. You pay for the real weight, so the price can change a little.") : null,
       p.deposit ? h("p", { class: "small" }, `Pay ${money(p.deposit)} now to reserve, and the rest when you collect.`) : null, stockLine(p), p.use_by ? h("p", { class: "small soft" }, "Best before " + day(p.use_by) + ", or later") : null,
       p.available ? h("div", { class: "row" }, most > 1 ? h("div", { class: "qty", role: "group", "aria-label": "How many" }, less, out, more) : null, h("button", { class: "btn go", style: "flex:1", onclick: (e) => add(p, n, e.currentTarget) }, "Add to cart"))
-        : p.reserved ? null : h("div", { class: "card" }, form([h("h3", null, "Email me when it's back"), input("email", "Your email", { type: "email", required: true, autocomplete: "email", value: S.me?.email || "", "data-say": "Enter a valid email address" })], "Email me", async (f, el) => {
+        : p.reserved || p.sold ? null : h("div", { class: "card" }, form([h("h3", null, "Email me when it's back"), input("email", "Your email", { type: "email", required: true, autocomplete: "email", value: S.me?.email || "", "data-say": "Enter a valid email address" })], "Email me", async (f, el) => {
           await api("POST", "/wait", { listing_id: p.id, email: f.email });
           el.replaceChildren(h("p", null, "✓ We'll send one email when it's back in stock."));
         })),
@@ -225,6 +227,18 @@ async function orders() {
     h("div", { class: "row" }, h("span", { class: "badge" + (["cancelled", "refunded"].includes(o.status) ? " bad" : "") }, o.status_label), h("b", { class: "num" }, money(o.total_minor)), o.invoice ? h("a", { class: "btn", href: `/api/orders/${o.id}/invoice?pdf=1`, download: true }, "Invoice") : null))))];
 }
 
+// cancelling asks once more on the page itself before the order is cancelled.
+function cancelling(o) {
+  const box = h("div", { class: "stack" });
+  const ask = () => box.replaceChildren(h("p", null, h("b", null, "Cancel this order?"), o.paid_minor ? " What you paid goes back the way you paid it." : ""),
+    h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: start }, "Keep it"), h("button", { class: "btn danger", type: "button", onclick: (e) => busy(e.currentTarget, async () => {
+      try { await api("POST", `/orders/${o.id}/cancel`, {}); toast("Your order is cancelled"); draw(); } catch (ex) { toast(ex.message, true); }
+    }) }, "Cancel the order")));
+  const start = () => box.replaceChildren(h("button", { class: "btn", type: "button", onclick: ask }, "Cancel this order"), h("p", { class: "small soft" }, "You can cancel until the farm starts to prepare it."));
+  start();
+  return box;
+}
+
 async function order(id) {
   const o = await api("GET", "/orders/" + encodeURIComponent(id)), at = Object.fromEntries(o.events.filter((e) => e.kind === "status").map((e) => [e.status, e.at_ms]));
   live = async () => { const f = await api("GET", "/orders/" + encodeURIComponent(id)); if (f.status !== o.status || f.events.length !== o.events.length) draw(); };
@@ -234,12 +248,14 @@ async function order(id) {
     o.test ? h("p", { class: "note", style: "border-radius:12px;margin-bottom:14px" }, "Test order. No money was taken.") : null,
     h("div", { class: "cart" }, h("div", { class: "stack" }, h("section", { class: "card" }, h("h2", { style: "margin-bottom:14px" }, "Progress"), h("ol", { class: "steps" }, steps.map((s, n) => h("li", { class: (at[s] || !ended && n < steps.indexOf(o.status) ? "done" : "") + (ended && s === o.status ? " stop" : ""), "aria-current": s === o.status ? "step" : null }, stepName(o, s), at[s] ? h("small", null, when(at[s])) : null)))),
       o.notes.length ? h("section", { class: "card stack" }, h("h2", null, "What to expect"), o.notes.map((n) => h("p", null, n))) : null,
-      h("section", { class: "card" }, h("h2", null, "Items"), o.items.map((i) => h("div", { class: "row between", style: "padding:10px 0;border-top:1px solid var(--edge);margin-top:8px" }, h("span", null, `${i.qty} × ${i.title} `, h("span", { class: "soft small" }, sized(i))), h("b", { class: "num" }, money(i.line_minor)))), h("p", { class: "small", style: "margin-top:8px" }, h("a", { href: "/trace/" + o.trace_code }, "See where these came from")))),
+      h("section", { class: "card" }, h("h2", null, "Items"), o.items.map((i) => h("div", { class: "row between", style: "padding:10px 0;border-top:1px solid var(--edge);margin-top:8px" }, h("span", null, `${i.qty} × ${i.title} `, h("span", { class: "soft small" }, sized(i)), i.returned_qty ? h("span", { class: "small stock-no" }, h("br"), i.returned_qty < i.qty ? `${i.returned_qty} taken back` : "Taken back") : null), h("b", { class: "num" }, money(i.line_minor)))), h("p", { class: "small", style: "margin-top:8px" }, h("a", { href: "/trace/" + o.trace_code }, "See where these came from")))),
     h("aside", { class: "card stack" }, h("div", null, h("h2", null, o.mode === "pickup" ? "Pickup" : "Delivery"), h("p", null, o.slot_on ? `${day(o.slot_on)}, ${o.slot}` : "We'll contact you to arrange a time."), sent(o)),
       h("div", null, h("h3", null, o.mode === "pickup" ? "Your details" : "Delivery address"), h("p", { class: "small" }, o.address.name || o.name, h("br"), placed(o.address), o.address.phone || o.phone)),
       o.mode === "pickup" ? null : h("div", null, h("h3", null, "Billing address"), h("p", { class: "small" }, o.billing ? [o.billing.name || o.name, h("br"), placed(o.billing)] : "Same as delivery")),
       h("div", { class: "sum" }, [["Items", o.goods_minor], o.fee_minor && ["Delivery", o.fee_minor]].filter(Boolean).map(([a, b]) => h("div", null, h("span", null, a), h("span", { class: "num" }, money(b)))), h("div", { class: "total" }, h("span", null, "Total"), h("span", { class: "num" }, money(o.total_minor))),
-        [["Paid", o.paid_minor], o.owed_minor && ["Still to pay", o.owed_minor], o.over_minor && ["To be refunded", o.over_minor], o.refunded_minor && ["Refunded", o.refunded_minor]].filter(Boolean).map(([a, b]) => h("div", null, h("span", null, a), h("span", { class: "num" }, money(b)))))))];
+        [["Paid", o.paid_minor], o.owed_minor && ["Still to pay", o.owed_minor], o.over_minor && ["To be refunded", o.over_minor], o.credit_minor && ["Taken off this order", -o.credit_minor], o.refunded_minor && ["Refunded", o.refunded_minor]].filter(Boolean).map(([a, b]) => h("div", null, h("span", null, a), h("span", { class: "num" }, money(b))))),
+      o.credits?.length ? h("div", null, h("h3", null, "Credit notes"), o.credits.map((c) => h("p", { class: "small" }, h("a", { href: `/api/orders/${o.id}/invoice?credit=${c.number}`, target: "_blank" }, c.number), ` · ${money(c.amount_minor)} · ${day(c.on)}`))) : null,
+      o.can_cancel ? cancelling(o) : null))];
 }
 
 async function trace(code) {
@@ -265,6 +281,7 @@ const unsubscribe = (_, q) => { const box = h("div", { class: "card stack", styl
 // ---------- Start ----------
 
 (async () => {
+  await loadWords(BASE);
   try {
     S.shop = await api("GET", "/shop");
     setCurrency(S.shop.currency);

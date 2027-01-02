@@ -92,7 +92,7 @@ func tableByName(name string) (table, bool) {
 }
 
 // SchemaVersion is the newest migration both sides must have to sync.
-const SchemaVersion = "033_sync_boxes.sql"
+const SchemaVersion = "035_stock_sold.sql"
 
 // Store is the sync state of one device's database.
 type Store struct {

@@ -298,14 +298,14 @@ func TestSplitAddsUpExactly(t *testing.T) {
 	}
 }
 
-func TestProfitSplitsSharedCostsByHeadCount(t *testing.T) {
+func TestProfitSplitsSharedCostsByWhatTheyEat(t *testing.T) {
 	s, f, u := setup(t)
 	ctx := context.Background()
 	for i := 0; i < 2; i++ {
 		s.CreateAnimal(ctx, f, u, "INR", NewAnimal{Animal: Animal{SpeciesID: "cow", Sex: "female"}})
 	}
 	s.CreateBatch(ctx, f, u, "INR", NewBatch{Batch: Batch{SpeciesID: "chicken", LiveCount: 8, Stage: "laying"}})
-	// Shared labour for the whole farm: 10 head in total, so cows get 2/10 and chickens 8/10.
+	// Two cows eat far more than eight hens, so they carry most of the shared labour.
 	if _, err := s.AddMoney(ctx, f, u, "INR", MoneyEntry{Kind: "running", Category: "labour", AmountMinor: 1000000, Date: "2026-05-01", LinkType: "farm"}); err != nil {
 		t.Fatal(err)
 	}
@@ -324,7 +324,7 @@ func TestProfitSplitsSharedCostsByHeadCount(t *testing.T) {
 	for _, r := range rep.Species {
 		by[r.SpeciesID] = r
 	}
-	if by["cow"].Running != 200000 || by["chicken"].Running != 800000 {
+	if c, h := by["cow"].Running, by["chicken"].Running; c < 9*h/2 || c+h != 1000000 {
 		t.Errorf("labour split: cow %d chicken %d", by["cow"].Running, by["chicken"].Running)
 	}
 	// Shed: 1.2 lakh over 10 years; Jan-May is ~151 days, about 4,960 rupees.

@@ -119,6 +119,8 @@ type StockItem struct {
 	Kind             string   `json:"kind"`
 	Unit             string   `json:"unit"`
 	SpeciesID        string   `json:"species_id"`
+	AlsoFor          string   `json:"also_for"` // other kinds that eat it, separated by commas
+	usedBy           string   // kinds it was logged for lately
 	KgPerUnit        float64  `json:"kg_per_unit,omitempty"` // what one bag weighs, when the unit isn't kg
 	LowDaysThreshold int      `json:"low_days_threshold"`
 	ExpiryDate       *string  `json:"expiry_date"`
@@ -210,9 +212,12 @@ func (s *Store) AddStockItem(ctx context.Context, farmID, userID string, it Stoc
 		"%s is already in the store. Add a second one with the same name?", it.Name, farmID, it.Kind, it.Name); err != nil {
 		return it, err
 	}
+	if err := s.checkAlsoFor(ctx, farmID, &it); err != nil {
+		return it, err
+	}
 	it.ID = NewID()
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO stock_items(id,farm_id,name,kind,unit,species_id,low_days_threshold,expiry_date,created_at,kg_per_unit) VALUES (?,?,?,?,?,?,?,?,?,?)`,
-		it.ID, farmID, it.Name, it.Kind, it.Unit, it.SpeciesID, it.LowDaysThreshold, it.ExpiryDate, s.stamp(), it.KgPerUnit)
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO stock_items(id,farm_id,name,kind,unit,species_id,low_days_threshold,expiry_date,created_at,kg_per_unit,also_for) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+		it.ID, farmID, it.Name, it.Kind, it.Unit, it.SpeciesID, it.LowDaysThreshold, it.ExpiryDate, s.stamp(), it.KgPerUnit, it.AlsoFor)
 	if err != nil {
 		return it, err
 	}
@@ -337,8 +342,10 @@ func (s *Store) ListStock(ctx context.Context, farmID string) ([]StockItem, erro
 		COALESCE((SELECT SUM(qty) FROM stock_moves m WHERE m.item_id=i.id AND m.direction='out' AND m.date>=?),0),
 		COALESCE((SELECT MIN(date) FROM stock_moves m WHERE m.item_id=i.id AND m.direction='out' AND m.date>=?), ''),
 		COALESCE((SELECT MAX(date) FROM stock_moves m WHERE m.item_id=i.id AND m.direction='out'), ''),
-		COALESCE((SELECT MAX(date) FROM stock_moves m WHERE m.item_id=i.id), substr(i.created_at,1,10))
-		FROM stock_items i WHERE i.farm_id=? ORDER BY i.kind, i.name`, since, since, farmID)
+		COALESCE((SELECT MAX(date) FROM stock_moves m WHERE m.item_id=i.id), substr(i.created_at,1,10)), i.also_for,
+		COALESCE((SELECT GROUP_CONCAT(DISTINCT COALESCE(a.species_id,b.species_id,CASE m.link_type WHEN 'species' THEN m.link_id END)) FROM stock_moves m
+			LEFT JOIN animals a ON m.link_type='animal' AND a.id=m.link_id LEFT JOIN batches b ON m.link_type='batch' AND b.id=m.link_id WHERE m.item_id=i.id AND m.direction='out' AND m.date>=?),'')
+		FROM stock_items i WHERE i.farm_id=? ORDER BY i.kind, i.name`, since, since, since, farmID)
 	if err != nil {
 		return nil, err
 	}
@@ -351,7 +358,7 @@ func (s *Store) ListStock(ctx context.Context, farmID string) ([]StockItem, erro
 		var used float64
 		var firstUse, lo, lm string
 		var span logSpan
-		if err := rows.Scan(&it.ID, &it.Name, &it.Kind, &it.Unit, &it.SpeciesID, &it.KgPerUnit, &it.LowDaysThreshold, &it.ExpiryDate, &it.OnHand, &used, &firstUse, &lo, &lm); err != nil {
+		if err := rows.Scan(&it.ID, &it.Name, &it.Kind, &it.Unit, &it.SpeciesID, &it.KgPerUnit, &it.LowDaysThreshold, &it.ExpiryDate, &it.OnHand, &used, &firstUse, &lo, &lm, &it.AlsoFor, &it.usedBy); err != nil {
 			return nil, err
 		}
 		if used > 0 {
@@ -418,7 +425,9 @@ func (s *Store) estimateUse(ctx context.Context, farmID, today string, items []S
 	share := map[string]int{}
 	for _, it := range items {
 		if kgFeed(it) {
-			share[it.SpeciesID]++
+			for _, sp := range it.kinds() {
+				share[sp]++
+			}
 		}
 	}
 	for i := range items {
@@ -427,9 +436,12 @@ func (s *Store) estimateUse(ctx context.Context, farmID, today string, items []S
 			continue
 		}
 		var kg float64
-		if it.SpeciesID != "" {
-			if c := counts[it.SpeciesID]; c != nil {
-				it.Head, kg = c.Total, typical[it.SpeciesID]
+		if kinds := it.kinds(); len(kinds) > 0 {
+			for _, sp := range kinds {
+				if c := counts[sp]; c != nil {
+					it.Head += c.Total
+					kg += typical[sp] / float64(max(share[sp], 1))
+				}
 			}
 		} else {
 			// A feed for no one kind in particular: every kind of animal that has no feed of its own eats it.
@@ -444,7 +456,7 @@ func (s *Store) estimateUse(ctx context.Context, farmID, today string, items []S
 			continue
 		}
 		if kg > 0 {
-			it.TypicalDailyUse = roundStock(*it, kg/float64(max(share[it.SpeciesID], 1))/kgPer(*it))
+			it.TypicalDailyUse = roundStock(*it, kg/kgPer(*it))
 		}
 		// In the first week of logging, the days before it count at the animals' usual amount.
 		if l := logged[i]; it.UseBasis == "logs" && l.days < 7 && it.TypicalDailyUse > 0 {
@@ -466,6 +478,42 @@ func (s *Store) estimateUse(ctx context.Context, farmID, today string, items []S
 			it.EstimatedOnHand, it.NotLoggedSince = &left, since
 		}
 	}
+	return nil
+}
+
+// kinds lists the kinds of animal a feed is for; none means any. What it was logged for lately counts too.
+func (it StockItem) kinds() []string {
+	out, seen := []string{}, map[string]bool{"": true}
+	list := append([]string{it.SpeciesID}, strings.Split(it.AlsoFor, ",")...)
+	if it.SpeciesID != "" {
+		list = append(list, strings.Split(it.usedBy, ",")...)
+	}
+	for _, sp := range list {
+		if sp = strings.TrimSpace(sp); !seen[sp] {
+			seen[sp] = true
+			out = append(out, sp)
+		}
+	}
+	return out
+}
+
+// checkAlsoFor tidies the other kinds a feed is for.
+func (s *Store) checkAlsoFor(ctx context.Context, farmID string, it *StockItem) error {
+	out := []string{}
+	for _, sp := range strings.Split(it.AlsoFor, ",") {
+		if sp = strings.TrimSpace(sp); sp == "" || sp == it.SpeciesID {
+			continue
+		}
+		if _, err := s.SpeciesFor(ctx, s.DB, farmID, sp); err != nil {
+			return Invalid("unknown kind of animal %q", sp)
+		}
+		if it.SpeciesID == "" {
+			it.SpeciesID = sp
+			continue
+		}
+		out = append(out, sp)
+	}
+	it.AlsoFor = strings.Join(out, ",")
 	return nil
 }
 
@@ -945,7 +993,7 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 		if l.State == "over" {
 			add(Reminder{Kind: "crowded", Level: "warn", Date: today, SubjectType: "location", SubjectID: l.ID, SubjectTag: l.Code,
 				Title:  fmt.Sprintf("%s has %d animals and room for %d", called(l.Name, l.Code), l.Count, l.Limit),
-				Detail: "Crowded animals fall ill more easily. Move some, sell some or make the place bigger. Young ones need less room, but they grow into it."})
+				Detail: "Crowded animals fall ill more easily. Move some, sell some or make the place bigger. Young ones are counted as needing less room."})
 		}
 	}
 
@@ -994,7 +1042,18 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 		return nil, err
 	}
 	var crops []Plot // each crop of each plot
+	several := map[string]bool{}
+	type watering struct {
+		at     int // in out
+		total  float64
+		window string
+		crops  []string
+		litres []float64
+	}
+	fed := map[string]bool{}
+	water := map[string]*watering{} // one reminder for a field, whatever grows in it
 	for _, p := range plots {
+		several[p.ID] = len(p.Crops) > 0
 		crops = append(crops, p)
 		for _, c := range p.Crops {
 			crops = append(crops, p.asPlot(c))
@@ -1012,17 +1071,51 @@ func (s *Store) Reminders(ctx context.Context, farmID string) ([]Reminder, error
 		if p.Name != "" && p.Name != p.Code {
 			name = called(p.Name, p.Code)
 		}
+		field := name
+		if several[p.ID] && name != called(plan.CropName, p.Code) {
+			name += " (" + plan.CropName + ")"
+		}
 		for _, d := range plan.Fertilizer.Doses {
-			if d.Status == "due" {
-				add(Reminder{Kind: "fertilizer_due", Level: "warn", Date: d.Date, Title: "Feed " + name + ": " + strings.ToLower(d.Label), SubjectType: "plot", SubjectID: p.ID, SubjectTag: p.Code})
+			title := "Feed " + name + ": " + d.Label
+			if d.Status == "due" && !fed[title] { // once for the older and younger groups of a crop
+				fed[title] = true
+				add(Reminder{Kind: "fertilizer_due", Level: "warn", Date: d.Date, Title: title, SubjectType: "plot", SubjectID: p.ID, SubjectTag: p.Code})
 			}
 		}
 		if w := plan.Water; plan.Planted && plan.Stage.Index < 4 {
 			switch w.Status {
 			case "water_today":
-				add(Reminder{Kind: "water_due", Level: "info", Date: today, Title: fmt.Sprintf("Water %s today, %s: about %s litres", name, w.Window, thousands(w.PerWateringL)), SubjectType: "plot", SubjectID: p.ID, SubjectTag: p.Code})
+				x := water[p.ID]
+				if x == nil {
+					add(Reminder{Kind: "water_due", Level: "info", Date: today, SubjectType: "plot", SubjectID: p.ID, SubjectTag: p.Code})
+					x = &watering{at: len(out) - 1, window: w.Window}
+					water[p.ID] = x
+				}
+				x.total += w.PerWateringL
+				i := 0
+				for i < len(x.crops) && x.crops[i] != plan.CropName {
+					i++
+				}
+				if i < len(x.crops) { // an older and a younger group of one crop
+					x.litres[i] += w.PerWateringL
+				} else {
+					x.crops, x.litres = append(x.crops, plan.CropName), append(x.litres, w.PerWateringL)
+				}
+				r := &out[x.at]
+				r.Title = fmt.Sprintf("Water %s today, %s: about %s litres", field, x.window, thousands(x.total))
+				if len(x.crops) > 1 {
+					each := make([]string, len(x.crops))
+					for i, c := range x.crops {
+						each[i] = c + " " + thousands(x.litres[i]) + " litres"
+					}
+					r.Detail = strings.Join(each, ", ") + "."
+				}
 			case "rain_skip":
-				add(Reminder{Kind: "water_skip", Level: "info", Date: today, Title: "Skip watering " + name + " today: rain is expected", SubjectType: "plot", SubjectID: p.ID, SubjectTag: p.Code})
+				if water["skip"+p.ID] != nil {
+					break
+				}
+				water["skip"+p.ID] = &watering{}
+				add(Reminder{Kind: "water_skip", Level: "info", Date: today, Title: "Skip watering " + field + " today: rain is expected", SubjectType: "plot", SubjectID: p.ID, SubjectTag: p.Code})
 			case "rainfed":
 				if w.NextDate != "" && w.NextDate <= addDays(today, 2) {
 					add(Reminder{Kind: "water_due", Level: "warn", Date: w.NextDate, Title: fmt.Sprintf("Dry spell: %s may need a life-saving watering (about %s litres)", name, thousands(w.PerWateringL)), SubjectType: "plot", SubjectID: p.ID, SubjectTag: p.Code})

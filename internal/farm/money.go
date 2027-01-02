@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -29,6 +30,8 @@ type MoneyEntry struct {
 	LinkType        string  `json:"link_type"` // animal | batch | location | species | farm
 	LinkID          string  `json:"link_id"`
 	LinkLabel       string  `json:"link_label"`
+	StockKey        string  `json:"stock_key,omitempty"` // income: what it took from the farm's stock, and how much
+	StockQty        float64 `json:"stock_qty,omitempty"`
 	UsefulLifeYears *int    `json:"useful_life_years"`
 	SourceEventID   *string `json:"source_event_id"`
 	CreatedBy       string  `json:"created_by"`
@@ -64,7 +67,10 @@ func (s *Store) AddMoney(ctx context.Context, farmID, userID, currency string, m
 	m.Currency = currency
 	var out MoneyEntry
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
-		var err error
+		err := s.moneyStock(ctx, tx, farmID, &m)
+		if err != nil {
+			return err
+		}
 		out, err = s.insertMoney(ctx, tx, farmID, userID, m)
 		return err
 	})
@@ -72,6 +78,40 @@ func (s *Store) AddMoney(ctx context.Context, farmID, userID, currency string, m
 		return out, err
 	}
 	return s.getMoney(ctx, farmID, out.ID)
+}
+
+// moneyStock settles what a sale of milk, eggs, harvest or honey took from stock, and asks when that isn't clear.
+func (s *Store) moneyStock(ctx context.Context, q queryer, farmID string, m *MoneyEntry) error {
+	if m.Kind != "income" || m.StockKey == noStock {
+		m.StockQty = 0
+		if m.Kind != "income" {
+			m.StockKey = ""
+		}
+		return nil
+	}
+	stock, err := s.StockLeft(ctx, q, farmID, m.ID)
+	if err != nil {
+		return err
+	}
+	if m.StockKey == "" {
+		m.StockKey = guessStock(stock, m.Category, m.Description, m.LinkType, m.LinkID)
+	}
+	if m.StockKey == "" {
+		return nil
+	}
+	if !validStockKey(m.StockKey, stock) {
+		return Invalid("choose what was sold from your stock")
+	}
+	if m.StockQty < 0 || m.StockQty > 1e7 {
+		return Invalid("enter how much was sold")
+	}
+	if m.StockQty == 0 {
+		return ask(ctx, "How much was sold isn't filled in, so it stays in stock and can be sold again. Save it anyway?")
+	}
+	if day := addDays(s.today(farmID), -keepsFor[stockKind(m.StockKey)]); m.Date < day {
+		return nil
+	}
+	return s.enough(ctx, stock, m.StockKey, m.StockQty)
 }
 
 func (s *Store) insertMoney(ctx context.Context, tx *sql.Tx, farmID, userID string, m MoneyEntry) (MoneyEntry, error) {
@@ -106,9 +146,9 @@ func (s *Store) insertMoney(ctx context.Context, tx *sql.Tx, farmID, userID stri
 		m.ID = NewID()
 	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO money_entries(id,farm_id,kind,category,amount_minor,currency,date,description,link_type,link_id,
-		useful_life_years,source_event_id,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		useful_life_years,source_event_id,created_by,created_at,stock_key,stock_qty) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		m.ID, farmID, m.Kind, m.Category, m.AmountMinor, m.Currency, m.Date, strings.TrimSpace(m.Description), m.LinkType, m.LinkID,
-		m.UsefulLifeYears, m.SourceEventID, userID, s.stamp())
+		m.UsefulLifeYears, m.SourceEventID, userID, s.stamp(), m.StockKey, m.StockQty)
 	if err != nil {
 		return m, err
 	}
@@ -164,7 +204,7 @@ func (s *Store) checkLink(ctx context.Context, q queryer, farmID, linkType, link
 const moneyCols = `m.id, m.kind, m.category, m.amount_minor, m.currency, m.date, m.description, m.link_type, m.link_id,
 	CASE m.link_type WHEN 'animal' THEN COALESCE(NULLIF(a.nickname,'') || ' (' || a.tag || ')', a.tag, '') WHEN 'batch' THEN COALESCE(NULLIF(b.name,'') || ' (' || b.tag || ')', b.tag, '') WHEN 'location' THEN COALESCE(NULLIF(NULLIF(l.name,''), l.code) || ' (' || l.code || ')', l.code, '') WHEN 'plot' THEN COALESCE(NULLIF(NULLIF(p.name,''), p.code) || ' (' || p.code || ')', p.code, '') WHEN 'houseplant' THEN COALESCE(NULLIF(hp.nickname,'') || ' (' || hp.code || ')', hp.code, '') WHEN 'propagation' THEN COALESCE(pr.code,'') WHEN 'hive' THEN COALESCE(NULLIF(hv.name,'') || ' (' || hv.code || ')', hv.code, '') WHEN 'apiary' THEN 'Apiary'
 		WHEN 'species' THEN m.link_id ELSE 'Whole farm' END,
-	m.useful_life_years, m.source_event_id, m.created_by, COALESCE(u.name,''), m.created_at, m.voided_at, m.void_reason`
+	m.useful_life_years, m.source_event_id, m.created_by, COALESCE(u.name,''), m.created_at, m.voided_at, m.void_reason, m.stock_key, m.stock_qty`
 const moneyFrom = ` FROM money_entries m LEFT JOIN users u ON u.id=m.created_by
 	LEFT JOIN animals a ON m.link_type='animal' AND a.id=m.link_id
 	LEFT JOIN batches b ON m.link_type='batch' AND b.id=m.link_id
@@ -177,7 +217,7 @@ const moneyFrom = ` FROM money_entries m LEFT JOIN users u ON u.id=m.created_by
 func scanMoney(sc interface{ Scan(...any) error }) (MoneyEntry, error) {
 	var m MoneyEntry
 	err := sc.Scan(&m.ID, &m.Kind, &m.Category, &m.AmountMinor, &m.Currency, &m.Date, &m.Description, &m.LinkType, &m.LinkID, &m.LinkLabel,
-		&m.UsefulLifeYears, &m.SourceEventID, &m.CreatedBy, &m.CreatedByName, &m.CreatedAt, &m.VoidedAt, &m.VoidReason)
+		&m.UsefulLifeYears, &m.SourceEventID, &m.CreatedBy, &m.CreatedByName, &m.CreatedAt, &m.VoidedAt, &m.VoidReason, &m.StockKey, &m.StockQty)
 	return m, err
 }
 
@@ -269,6 +309,17 @@ func Split(amount int64, weights map[string]int) map[string]int64 {
 	if total == 0 {
 		return out
 	}
+	if total > 1e6 { // large sums times large weights must still fit
+		small := map[string]int{}
+		for _, k := range keys {
+			small[k] = max(1, int(float64(weights[k])*1e6/float64(total)))
+		}
+		total = 0
+		for _, n := range small {
+			total += int64(n)
+		}
+		weights = small
+	}
 	sort.Strings(keys)
 	type rem struct {
 		key string
@@ -293,7 +344,11 @@ func Split(amount int64, weights map[string]int) map[string]int64 {
 type allocator struct {
 	animalSpecies map[string]string
 	batchSpecies  map[string]string
-	farmWeights   map[string]int
+	farmWeights   map[string]int // by kind of animal, what all of it eats
+	cropWeights   map[string]int // by crop, its land in m²
+	subjects      map[string]int // "animal|id" or "batch|id": what it eats, its part of its kind's costs
+	animalSpent   int64          // running costs entered for animals, and for crops: how shared costs divide between them
+	cropSpent     int64
 	locWeights    map[string]map[string]int
 	plotCrop      map[string]string // plot id -> "crop:<id>"
 	logCrop       map[string]string // work entry id -> the further crop of the plot it was for
@@ -312,7 +367,30 @@ func CropKey(cropID, cropName string) string {
 
 func (s *Store) newAllocator(ctx context.Context, farmID string) (*allocator, error) {
 	al := &allocator{animalSpecies: map[string]string{}, batchSpecies: map[string]string{}, farmWeights: map[string]int{}, locWeights: map[string]map[string]int{},
-		plotCrop: map[string]string{}, logCrop: map[string]string{}}
+		plotCrop: map[string]string{}, logCrop: map[string]string{}, cropWeights: map[string]int{}}
+	var err error
+	if al.subjects, err = s.feedShares(ctx, farmID); err != nil {
+		return nil, err
+	}
+	plots, err := s.ListPlots(ctx, farmID)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range plots {
+		for _, c := range append([]Plot{p}, cropsOf(p)...) {
+			if c.Status == "growing" && c.CropID != "" {
+				m2 := p.AreaM2
+				if len(p.Crops) > 0 && c.ShareM2 > 0 {
+					m2 = c.ShareM2
+				}
+				al.cropWeights[CropKey(c.CropID, c.CropName)] += max(1, int(m2))
+			}
+		}
+	}
+	if err := s.DB.QueryRowContext(ctx, `SELECT COALESCE(SUM(CASE WHEN link_type IN ('animal','batch','species') THEN amount_minor END),0), COALESCE(SUM(CASE WHEN link_type='plot' THEN amount_minor END),0)
+		FROM money_entries WHERE farm_id=? AND kind='running' AND voided_at IS NULL`, farmID).Scan(&al.animalSpent, &al.cropSpent); err != nil {
+		return nil, err
+	}
 	prows, err := s.DB.QueryContext(ctx, `SELECT id, crop_id, crop_name FROM plots WHERE farm_id=?`, farmID)
 	if err != nil {
 		return nil, err
@@ -360,8 +438,8 @@ func (s *Store) newAllocator(ctx context.Context, farmID string) (*allocator, er
 		}
 		al.animalSpecies[id] = sp
 		if isActiveStatus(st) {
-			al.farmWeights[sp]++
-			addLoc(loc, sp, 1)
+			al.farmWeights[sp] += al.subjects["animal|"+id]
+			addLoc(loc, sp, al.subjects["animal|"+id])
 		}
 	}
 	rows.Close()
@@ -378,8 +456,8 @@ func (s *Store) newAllocator(ctx context.Context, farmID string) (*allocator, er
 		}
 		al.batchSpecies[id] = sp
 		if st == "active" && stage != "incubating" {
-			al.farmWeights[sp] += n
-			addLoc(loc, sp, n)
+			al.farmWeights[sp] += al.subjects["batch|"+id]
+			addLoc(loc, sp, al.subjects["batch|"+id])
 		}
 	}
 	return al, rows.Err()
@@ -417,8 +495,8 @@ func (al *allocator) allocate(m MoneyEntry) map[string]int64 {
 		}
 	case "farm":
 		// Farm-wide income (e.g. a subsidy) is not split; only shared costs are.
-		if m.Kind != "income" && len(al.farmWeights) > 0 {
-			return Split(m.AmountMinor, al.farmWeights)
+		if m.Kind != "income" {
+			return al.shareFarm(m)
 		}
 	}
 	return map[string]int64{Unallocated: m.AmountMinor}
@@ -701,7 +779,7 @@ func (s *Store) production(ctx context.Context, farmID, from, to string) (map[st
 type SubjectMoney struct {
 	DirectCost   int64 `json:"direct_cost"`
 	DirectIncome int64 `json:"direct_income"`
-	SharedCost   int64 `json:"shared_cost"` // its head-count share of species/location/farm costs
+	SharedCost   int64 `json:"shared_cost"` // its share, by what it eats, of species/location/farm costs
 	Net          int64 `json:"net"`
 }
 
@@ -716,7 +794,7 @@ func (s *Store) MoneyForSubject(ctx context.Context, farmID, currency, subjectTy
 	if err != nil {
 		return out, err
 	}
-	speciesHeads := al.farmWeights[speciesID]
+	mine, kind := al.subjects[subjectType+"|"+subjectID], al.farmWeights[speciesID]
 	for _, m := range all {
 		if m.Currency != currency {
 			continue
@@ -729,12 +807,12 @@ func (s *Store) MoneyForSubject(ctx context.Context, farmID, currency, subjectTy
 			}
 			continue
 		}
-		if m.Kind == "income" || heads <= 0 || speciesHeads <= 0 {
+		if m.Kind == "income" || heads <= 0 || mine <= 0 || kind <= 0 {
 			continue
 		}
 		if m.LinkType == "species" || m.LinkType == "location" || m.LinkType == "farm" {
 			part := al.allocate(m)[speciesID]
-			out.SharedCost += part * int64(heads) / int64(speciesHeads)
+			out.SharedCost += int64(math.Round(float64(part) * float64(mine) / float64(kind)))
 		}
 	}
 	out.Net = out.DirectIncome - out.DirectCost - out.SharedCost

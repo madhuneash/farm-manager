@@ -96,6 +96,9 @@ func edible(l *Listing) bool {
 	switch l.Category {
 	case "produce", "dairy", "eggs", "honey", "meat", "fish":
 		return true
+	case "field": // grain, not cane or timber
+		code := usualHSN(l.Category, l.Title, "")
+		return strings.HasPrefix(code, "10") || strings.HasPrefix(code, "12") && code != "1212"
 	case "poultry", "livestock":
 		return l.Purpose == "meat"
 	}

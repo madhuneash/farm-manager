@@ -195,6 +195,9 @@ does your taxes whether your records must be kept longer.
 
 ## Who can do what
 
+**Refunds** are for some or all items, or for an amount. Each item can be put back in stock. A refund on an invoiced order makes a credit
+note, which the customer can open from the order. **Customers can cancel** an order themselves until you start to prepare it.
+
 Owners and managers change products, stock, settings and refunds. Workers see orders and move them along. Animals can't be packed until
 someone confirms their health check, and puppies can't leave before 8 weeks.
 
@@ -212,20 +215,22 @@ background, about every 15 minutes at best.
 talks to the same address as the website, so there is nothing extra to run. An account, its cart and its orders are the same in both.
 It is separate from your own Farm Manager app, and can do nothing on your farm.
 
-- **Building it:** in `android`, run `gradlew :shop:assembleRelease -PshopUrl=https://shop.example.com` with your shop's address. The app
+- **Ready to install:** each release has `FarmShop-….apk`. It asks once for the shop's address, so it works with any farm's shop.
+- **Building your own,** which opens your shop straight away: in `android`, run `gradlew :shop:assembleRelease -PshopUrl=https://shop.example.com` with your shop's address. The app
   is `android/shop/build/outputs/apk/release/shop-release.apk`. Without `-PshopUrl`, it asks for the address the first time.
 - **The address** must start with https. Plain http works only for a computer on your own network, for trying it out.
 - **Trying it before you go live:** connect the phone by USB, run `adb reverse tcp:8090 tcp:8090`, and enter `localhost:8090` in the app.
 - **Paying** opens Razorpay inside the app, and UPI opens the customer's own UPI app. This has not been tried with real Razorpay keys.
 - **Google and Instagram sign-in** work only on the website. Those customers tap **Forgot password** to choose a password for the app.
-- **English only,** like the website. There are no notifications yet: customers get the same emails as from the website.
+- **English only.** The website has Tamil and Hindi too, chosen at the foot of the page. There are no notifications yet: customers get the same emails as from the website.
 
 ## Going live
 
 The shop works on your laptop with a test payment page. To sell to the public you need:
 
 1. **A computer that is always on**, and a web address with HTTPS that reaches port 8090 and nothing else. Never publish port 8080.
-   Set `FARM_SHOP_URL` to that address. Behind a proxy of your own, also set `FARM_SHOP_TRUST_PROXY=1`.
+   Set `FARM_SHOP_URL` to that address. Behind a proxy of your own, also set `FARM_SHOP_TRUST_PROXY=1`; if more than one proxy sits in
+   front (some hosts add two), set `FARM_SHOP_PROXY_HOPS` to how many, so per-visitor limits count the right address.
 2. **Payments:** a Razorpay account in `FARM_RAZORPAY_KEY_ID`, `FARM_RAZORPAY_KEY_SECRET` and `FARM_RAZORPAY_WEBHOOK_SECRET`. Point its
    webhook at `/hooks/razorpay`. Without keys, a shop on a public address stays off.
 3. **Email:** the `FARM_SMTP_` settings. Without them, invoices and order news wait unsent.

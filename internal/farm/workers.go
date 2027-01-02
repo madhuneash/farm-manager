@@ -39,6 +39,36 @@ type WorkDay struct {
 	Note       string  `json:"note"`
 }
 
+// monthlyPay adds a monthly worker's days that nobody marked: they earn every day, less those marked absent. It counts
+// from the day they were added to the app, or up to a month before it, as older months were settled on paper.
+func monthlyPay(w *Worker, marked map[string]bool, created, today, month string) {
+	if w.Pay != "month" {
+		return
+	}
+	from, to := w.StartedOn, today
+	if first := addDays(created, -31); from < first {
+		from = created[:7] + "-01"
+	}
+	if w.LeftOn != "" && w.LeftOn < to {
+		to = w.LeftOn
+	}
+	for m := from[:7]; m <= to[:7]; m = addDays(m+"-28", 7)[:7] {
+		n := monthLength(m + "-01")
+		free := 0
+		for d := 1; d <= n; d++ {
+			if day := fmt.Sprintf("%s-%02d", m, d); day >= from && day <= to && !marked[w.ID+day] {
+				free++
+			}
+		}
+		earned := int64(math.Round(float64(w.RateMinor) * float64(free) / float64(n)))
+		w.Owed += earned
+		if m == month {
+			w.MonthDays += float64(free)
+			w.MonthEarned += earned
+		}
+	}
+}
+
 // WorkerPayment is money given to a worker.
 type WorkerPayment struct {
 	ID          string `json:"id"`
@@ -275,17 +305,22 @@ func (s *Store) Workers(ctx context.Context, farmID, month string) ([]Worker, er
 	if _, err := ParseDate(month + "-01"); err != nil {
 		return nil, err
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT id,name,phone,pay,rate_minor,started_on,left_on,notes FROM workers WHERE farm_id=? ORDER BY left_on<>'', name COLLATE NOCASE`, farmID)
+	rows, err := s.DB.QueryContext(ctx, `SELECT id,name,phone,pay,rate_minor,started_on,left_on,notes,created_at FROM workers WHERE farm_id=? ORDER BY left_on<>'', name COLLATE NOCASE`, farmID)
 	if err != nil {
 		return nil, err
 	}
-	out, at := []Worker{}, map[string]int{}
+	out, at, since, marked := []Worker{}, map[string]int{}, []string{}, map[string]bool{}
 	for rows.Next() {
 		w := Worker{Days: []WorkDay{}, Payments: []WorkerPayment{}}
-		if err := rows.Scan(&w.ID, &w.Name, &w.Phone, &w.Pay, &w.RateMinor, &w.StartedOn, &w.LeftOn, &w.Notes); err != nil {
+		var created string
+		if err := rows.Scan(&w.ID, &w.Name, &w.Phone, &w.Pay, &w.RateMinor, &w.StartedOn, &w.LeftOn, &w.Notes, &created); err != nil {
 			rows.Close()
 			return nil, err
 		}
+		if _, err := ParseDate(created[:min(10, len(created))]); err != nil {
+			created = w.StartedOn
+		}
+		since = append(since, created[:10])
 		at[w.ID] = len(out)
 		out = append(out, w)
 	}
@@ -304,6 +339,7 @@ func (s *Store) Workers(ctx context.Context, farmID, month string) ([]Worker, er
 		if !ok {
 			continue
 		}
+		marked[d.WorkerID+d.Date] = true
 		earned := int64(math.Round(float64(d.RateMinor)*d.Part)) + d.ExtraMinor
 		out[i].Owed += earned
 		if d.Date[:7] == month {
@@ -313,6 +349,9 @@ func (s *Store) Workers(ctx context.Context, farmID, month string) ([]Worker, er
 		}
 	}
 	days.Close()
+	for i := range out {
+		monthlyPay(&out[i], marked, since[i], s.today(farmID), month)
+	}
 	pays, err := s.DB.QueryContext(ctx, `SELECT id,worker_id,date,amount_minor,note FROM worker_payments WHERE farm_id=? AND voided_at IS NULL ORDER BY date DESC, created_at DESC`, farmID)
 	if err != nil {
 		return nil, err

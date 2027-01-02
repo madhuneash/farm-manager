@@ -213,8 +213,23 @@ func (a *applier) income(category, linkType, linkID, desc string) error {
 // withdrawal stores the dates until which milk, meat and eggs may not be sold after a treatment.
 func (a *applier) withdrawal() error {
 	pid := a.str("product_id")
+	delete(a.e.Data, "withdrawal_until")
+	delete(a.e.Data, "withdrawal_usual")
 	if pid == "" {
-		return nil
+		name := strings.TrimSpace(a.str("product_name"))
+		if name == "" {
+			return nil
+		}
+		milk, meat, eggs, usual, err := a.typedWait(name)
+		if err != nil {
+			return err
+		}
+		a.waits(milk, meat, eggs)
+		if usual {
+			a.e.Data["withdrawal_usual"] = true
+			a.res.Warnings = append(a.res.Warnings, fmt.Sprintf("No waiting time is known for %s, so the legal minimum is used: %d days for milk and eggs, %d for meat. If its label says longer, correct this entry.", name, LeastMilkWait, LeastMeatWait))
+		}
+		return a.nextDue()
 	}
 	var name string
 	var milk, meat, eggs int
@@ -227,6 +242,11 @@ func (a *applier) withdrawal() error {
 		return err
 	}
 	a.e.Data["product_name"] = name
+	a.waits(milk, meat, eggs)
+	return a.nextDue()
+}
+
+func (a *applier) waits(milk, meat, eggs int) {
 	w := map[string]any{}
 	if milk > 0 {
 		w["milk"] = addDays(a.e.Date, milk)
@@ -240,6 +260,9 @@ func (a *applier) withdrawal() error {
 	if len(w) > 0 {
 		a.e.Data["withdrawal_until"] = w
 	}
+}
+
+func (a *applier) nextDue() error {
 	if nd := a.str("next_due"); nd != "" {
 		if _, err := ParseDate(nd); err != nil {
 			return err

@@ -125,6 +125,23 @@ func (c *Client) Cached(lat, lon float64) *Summary {
 	return nil
 }
 
+// Put takes in weather another computer of the same farm fetched, so both give the same advice.
+func (c *Client) Put(lat, lon float64, sum *Summary) {
+	if c == nil || sum == nil || len(sum.Forecast) == 0 {
+		return
+	}
+	at, err := time.Parse(time.RFC3339, sum.FetchedAt)
+	if err != nil || time.Since(at) >= c.TTL || time.Until(at) > time.Minute {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.cache == nil {
+		c.cache = map[string]cached{}
+	}
+	c.cache[key(lat, lon)] = cached{at: at, sum: sum}
+}
+
 // Get returns the weather around a place, from cache when fresh.
 func (c *Client) Get(ctx context.Context, lat, lon float64) (*Summary, error) {
 	if c == nil {

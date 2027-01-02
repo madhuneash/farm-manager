@@ -1,5 +1,7 @@
 // Small helpers: elements, requests, money, pop-ups.
 
+import { said, locale } from "./words.js";
+
 // BASE is where the shop lives: "" at an address of its own, "/shop" when it shares one.
 export const BASE = new URL(".", import.meta.url).pathname.slice(0, -1);
 
@@ -11,9 +13,9 @@ export function h(tag, attrs, ...kids) {
     if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
     else if (k === "class") el.className = v;
     else if (k in el && k !== "list" && typeof v !== "string") el[k] = v;
-    else el.setAttribute(k, v === true ? "" : v);
+    else el.setAttribute(k, v === true ? "" : ["placeholder", "title", "aria-label", "alt"].includes(k) ? said(v) : v);
   }
-  el.append(...kids.flat(5).filter((x) => x != null && x !== false).map((x) => (x instanceof Node ? x : String(x))));
+  el.append(...kids.flat(5).filter((x) => x != null && x !== false).map((x) => (x instanceof Node ? x : tag === "option" && !("value" in (attrs || {})) ? String(x) : said(String(x)))));
   return el;
 }
 
@@ -32,10 +34,10 @@ export async function api(method, path, body) {
 }
 
 let fmt = null, digits = 2;
-export function setCurrency(code) { fmt = new Intl.NumberFormat(code === "INR" ? "en-IN" : undefined, { style: "currency", currency: code }); digits = fmt.resolvedOptions().maximumFractionDigits; }
+export function setCurrency(code) { fmt = new Intl.NumberFormat(code === "INR" ? "en-IN" : locale(), { style: "currency", currency: code }); digits = fmt.resolvedOptions().maximumFractionDigits; }
 export const money = (minor) => fmt.format(minor / 10 ** digits).replace(/\.00$/, "");
-export const day = (iso) => new Date(iso + "T00:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
-export const when = (ms) => new Date(ms).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+export const day = (iso) => new Date(iso + "T00:00:00").toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+export const when = (ms) => new Date(ms).toLocaleString(locale(), { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 export function toast(text, bad) {
   const p = h("p", { class: bad ? "bad" : "" }, text);

@@ -319,7 +319,7 @@ internal fun ProductForm(m: AppModel, l: JSONObject?, c: JSONObject?, close: () 
     var size by remember { mutableStateOf(if (src == null) "" else fmtQty(src.optLong("qty", 1) / base.toDouble())) }
     var unit by remember { mutableStateOf(v.s("unit_label")) }
     var price by remember { mutableStateOf(plain(v.optLong("price_minor"), cur)) }
-    var most by remember { mutableStateOf(if (l != null) l.optLong("max_per_cart").toString() else if (kind == "animal") "1" else "10") }
+    var most by remember { mutableStateOf(if (l != null) l.optLong("max_per_cart").toString() else v.optLong("most").takeIf { it > 0 }?.toString() ?: if (kind == "animal") "1" else "10") }
     var all by remember { mutableStateOf(true) }
     var count by remember { mutableStateOf("") }
     var made by remember { mutableStateOf(farmToday().toString()) }
@@ -485,7 +485,8 @@ internal fun ProductForm(m: AppModel, l: JSONObject?, c: JSONObject?, close: () 
             NumberField(deposit, { deposit = it }, t("Deposit to reserve") + " ($cur)", t("The rest is paid on collection"), decimal = true, picks = "money")
             DateField(t("Pre-order: ready around"), ahead, { ahead = it }, optional = true, future = true)
             NumberField(tax, { tax = it.take(5) }, t("Tax included in the price, %"), decimal = true, picks = "tax")
-            WordsField(hsn, { hsn = it }, t("HSN code"), max = 12)
+            WordsField(hsn, { hsn = it }, t("HSN code"), t("The usual code is filled in. Ask your accountant if unsure."), max = 12)
+            if (m.shop.data?.optJSONObject("settings")?.s("tax_number").isNullOrEmpty()) Text(t("GST is shown on invoices only after you add your GSTIN in Setup."), color = Muted, fontSize = 13.sp)
         }
         if (l != null && c != null && c.optJSONArray("ways").list { getJSONObject(it) }.any { it.s("stage").isNotEmpty() }) GhostButton(another) { ButtonText("＋ " + t("Sell these another way too"), "＋ " + t("Another way")) }
         if (l != null) GhostButton({ removing = true }) { ButtonText("🗑️ " + t("Remove from the shop"), color = Bad) }
@@ -728,19 +729,40 @@ internal fun WeighForm(m: AppModel, o: JSONObject, close: () -> Unit) {
 internal fun RefundForm(m: AppModel, o: JSONObject, left: Long, close: () -> Unit) {
     val cur = o.s("currency")
     val over = o.optLong("over_minor")
+    val open = remember { o.optJSONArray("items").list { getJSONObject(it) }.filter { it.optLong("qty") > it.optLong("returned_qty") } }
+    var byItem by remember { mutableStateOf(over == 0L && open.isNotEmpty()) }
+    val counts = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
+    val stays = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() } // not put back in stock
+    val back = o.s("status") != "delivered"
+    var fee by remember { mutableStateOf(false) }
     var amount by remember { mutableStateOf(plain(if (over > 0) over else left, cur)) }
     var why by remember { mutableStateOf(if (over > 0) t("It weighed less than expected") else "") }
-    var back by remember { mutableStateOf(o.s("status") != "delivered" && over == 0L) }
     ShopForm(m, "↩️ " + t("Refund order %s").format(o.s("number")), close, t("Refund"), t("Refund started"), danger = true, ready = why.isNotBlank(),
         send = send@{
-            val n = toMinor(amount, cur)?.takeIf { it > 0 } ?: return@send refuse(t("Enter an amount of money."))
-            m.shopSend("POST", "/orders/${o.s("id")}/refund", JSONObject().put("amount_minor", n).put("restock", back && n == left).put("reason", why.trim()))
+            val body = JSONObject().put("reason", why.trim())
+            if (byItem) {
+                val lines = JSONArray()
+                open.forEach { i -> (counts[i.s("id")]?.toLongOrNull() ?: 0).takeIf { it > 0 }?.let { lines.put(JSONObject().put("id", i.s("id")).put("qty", it).put("restock", stays[i.s("id")]?.not() ?: back)) } }
+                if (lines.length() == 0 && !fee) return@send refuse(t("Say how many of an item to refund."))
+                body.put("lines", lines).put("fee", fee)
+            } else body.put("amount_minor", toMinor(amount, cur)?.takeIf { it > 0 } ?: return@send refuse(t("Enter an amount of money.")))
+            m.shopSend("POST", "/orders/${o.s("id")}/refund", body)
         }) {
         Text(t(if (o.optBoolean("test")) "This was a test payment, so no real money moves." else "The money goes back the way it was paid."))
-        NumberField(amount, { amount = it }, t("Amount") + " ($cur)", decimal = true, picks = "money")
+        if (over == 0L && open.isNotEmpty()) ChipRow {
+            PickChip(byItem, { byItem = true }, label = { ChipText(t("Some or all items")) })
+            PickChip(!byItem, { byItem = false }, label = { ChipText(t("An amount of money")) })
+        }
+        if (byItem) {
+            open.forEach { i ->
+                val k = i.s("id"); val max = i.optLong("qty") - i.optLong("returned_qty")
+                Text(itemLine(i, cur), fontWeight = FontWeight.SemiBold)
+                NumberField(counts[k].orEmpty(), { n -> counts[k] = n.toLongOrNull()?.coerceAtMost(max)?.toString() ?: "" }, t("How many to refund"), t("Up to %s").format("$max"))
+                YesChip(stays[k]?.not() ?: back, t("Put back in stock")) { stays[k] = !it }
+            }
+            if (o.optLong("fee_minor") > 0) YesChip(fee, t("Refund the delivery charge too")) { fee = it }
+        } else NumberField(amount, { amount = it }, t("Amount") + " ($cur)", decimal = true, picks = "money")
         WordsField(why, { why = it }, t("Why"), picks = "refund_reason")
-        YesChip(back, t("Put everything back in stock")) { back = it }
-        if (back && toMinor(amount, cur) != left) Text(t("Stock goes back only with a full refund."), color = Muted, fontSize = 13.sp)
     }
 }
 
@@ -760,7 +782,7 @@ internal fun OpenShopForm(m: AppModel, d: JSONObject, close: () -> Unit) {
         Text(t(if (open) "Customers can then see your products and buy them." else "Customers then see nothing. Orders already made stay."))
         if (open && m.shop.listings.none { it.s("status") == "live" }) Text(t("Nothing is on sale yet, so customers would see an empty shop."), color = Warn)
         if (open && (d.optJSONArray("zones")?.length() ?: 0) == 0) Text(t("No delivery area is set, so customers can only collect from the farm."), color = Warn)
-        if (open && d.s("payments") == "sandbox") Text(t("Test payments are on, so no money is taken. A test order still changes your stock and money until you refund it."), color = Warn)
+        if (open && d.s("payments") == "sandbox") Text(t("Test payments are on, so no money is taken. A test order still takes from your stock, but never counts as income."), color = Warn)
     }
 }
 

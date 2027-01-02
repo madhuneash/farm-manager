@@ -73,8 +73,14 @@ var (
 
 // Invalid wraps ErrInvalid with a message for the user.
 func Invalid(format string, a ...any) error {
-	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, a...))
+	return invalid(fmt.Sprintf(format, a...))
 }
+
+// invalid is a message for the user as it stands: it is shown wherever an error ends up.
+type invalid string
+
+func (e invalid) Error() string { return string(e) }
+func (e invalid) Unwrap() error { return ErrInvalid }
 
 type queryer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
@@ -100,6 +106,9 @@ func ParseDate(v string) (time.Time, error) {
 	t, err := time.Parse(dateLayout, v)
 	if err != nil {
 		return time.Time{}, Invalid("date must be YYYY-MM-DD, got %q", v)
+	}
+	if t.Year() < 1900 {
+		return time.Time{}, Invalid("that date looks wrong (%q): the year must be 1900 or later", v)
 	}
 	return t, nil
 }

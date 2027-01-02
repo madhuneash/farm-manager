@@ -334,7 +334,7 @@ function moneyBlock(m, type, r) {
       fact("Share of shared costs", money(m.shared_cost, c)),
       fact("Earned", money(m.direct_income, c)),
       h("div", { class: "fact" }, h("div", { class: "k" }, "Net"), h("div", { class: "v " + (m.net >= 0 ? "pos" : "neg") }, money(m.net, c)))),
-    h("p", { class: "hint" }, "Shared costs (feed for the whole species, farm labour…) are split by head count."));
+    h("p", { class: "hint" }, "Shared costs (feed for the whole species, farm labour…) are split by how much each animal eats."));
 }
 
 function treeNode(n, self) {

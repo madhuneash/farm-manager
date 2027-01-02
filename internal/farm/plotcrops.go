@@ -313,6 +313,7 @@ func (p Plot) asPlot(c PlotCrop) Plot {
 	q := p
 	q.CropID, q.CropName, q.CropInfo, q.Variety, q.Status, q.PlantedOn = c.CropID, c.CropName, c.CropInfo, c.Variety, c.Status, c.PlantedOn
 	q.Icon, q.Category, q.ShareM2, q.extra = c.Icon, c.Category, c.ShareM2, c.ID
+	q.TreeCrop, q.Trees = c.TreeCrop, c.Trees
 	return q
 }
 

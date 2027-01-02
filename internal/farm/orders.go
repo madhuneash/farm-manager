@@ -25,7 +25,8 @@ type Order struct {
 	Notes       string         `json:"notes"`
 	CreatedAt   string         `json:"created_at"`
 	Paid        int64          `json:"paid"`
-	Owed        int64          `json:"owed"` // 0 for a cancelled order
+	StockKey    string         `json:"stock_key"` // what it is taken from; "none" = not from stock
+	Owed        int64          `json:"owed"`      // 0 for a cancelled order
 	Payments    []OrderPayment `json:"payments"`
 }
 
@@ -91,6 +92,19 @@ func (s *Store) SaveOrder(ctx context.Context, farmID, userID string, o Order) (
 	if err := s.checkOrder(farmID, &o); err != nil {
 		return o, err
 	}
+	stock, err := s.StockLeft(ctx, s.DB, farmID, o.ID)
+	if err != nil {
+		return o, err
+	}
+	if o.StockKey == "" {
+		o.StockKey = guessStock(stock, o.Category, o.Item, "", "")
+		if _, ok := inStockUnits(o.StockKey, o.Qty, o.Unit); !ok {
+			o.StockKey = "" // in bunches or boxes: only the farmer knows how much that is
+		}
+	}
+	if err := s.orderStock(ctx, farmID, &o, stock, o.DueOn <= s.today(farmID)); err != nil {
+		return o, err
+	}
 	if o.ID != "" {
 		cur, err := s.order(ctx, farmID, o.ID)
 		if err != nil {
@@ -102,14 +116,14 @@ func (s *Store) SaveOrder(ctx context.Context, farmID, userID string, o Order) (
 		if o.AmountMinor < cur.Paid {
 			return o, Invalid("they already paid more than that; remove the payment first")
 		}
-		if _, err := s.DB.ExecContext(ctx, `UPDATE orders SET customer=?, phone=?, item=?, category=?, qty=?, unit=?, amount_minor=?, due_on=?, notes=? WHERE id=? AND farm_id=?`,
-			o.Customer, o.Phone, o.Item, o.Category, o.Qty, o.Unit, o.AmountMinor, o.DueOn, o.Notes, o.ID, farmID); err != nil {
+		if _, err := s.DB.ExecContext(ctx, `UPDATE orders SET customer=?, phone=?, item=?, category=?, qty=?, unit=?, amount_minor=?, due_on=?, notes=?, stock_key=? WHERE id=? AND farm_id=?`,
+			o.Customer, o.Phone, o.Item, o.Category, o.Qty, o.Unit, o.AmountMinor, o.DueOn, o.Notes, o.StockKey, o.ID, farmID); err != nil {
 			return o, err
 		}
 	} else {
 		o.ID = NewID()
-		if _, err := s.DB.ExecContext(ctx, `INSERT INTO orders(id,farm_id,customer,phone,item,category,qty,unit,amount_minor,due_on,notes,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			o.ID, farmID, o.Customer, o.Phone, o.Item, o.Category, o.Qty, o.Unit, o.AmountMinor, o.DueOn, o.Notes, userID, s.stamp()); err != nil {
+		if _, err := s.DB.ExecContext(ctx, `INSERT INTO orders(id,farm_id,customer,phone,item,category,qty,unit,amount_minor,due_on,notes,stock_key,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			o.ID, farmID, o.Customer, o.Phone, o.Item, o.Category, o.Qty, o.Unit, o.AmountMinor, o.DueOn, o.Notes, o.StockKey, userID, s.stamp()); err != nil {
 			return o, err
 		}
 	}
@@ -117,6 +131,34 @@ func (s *Store) SaveOrder(ctx context.Context, farmID, userID string, o Order) (
 		return o, err
 	}
 	return s.order(ctx, farmID, o.ID)
+}
+
+// orderStock checks what an order is taken from. leaves says that it goes now, so there must be enough.
+func (s *Store) orderStock(ctx context.Context, farmID string, o *Order, stock []StockLeft, leaves bool) error {
+	if o.StockKey == "" || o.StockKey == noStock {
+		return nil
+	}
+	if !validStockKey(o.StockKey, stock) {
+		if leaves {
+			return ask(ctx, "Nothing is logged to take this order from. Save it anyway?")
+		}
+		return nil
+	}
+	n, ok := inStockUnits(o.StockKey, o.Qty, o.Unit)
+	if !ok {
+		return Invalid("enter how much in %s, so it can be taken from your stock, or choose Not from stock", map[string]string{"egg": "eggs", "litre": "litres", "kg": "kg"}[stockUnit(o.StockKey)])
+	}
+	o.Qty = n
+	if u := stockUnit(o.StockKey); n != 0 {
+		o.Unit = map[string]string{"egg": "eggs", "litre": "litres", "kg": "kg"}[u]
+	}
+	if n == 0 {
+		return ask(ctx, "No amount is filled in, so nothing is taken from your stock. Save it anyway?")
+	}
+	if !leaves {
+		return nil
+	}
+	return s.enough(ctx, stock, o.StockKey, n)
 }
 
 func (s *Store) order(ctx context.Context, farmID, id string) (Order, error) {
@@ -131,7 +173,7 @@ func (s *Store) order(ctx context.Context, farmID, id string) (Order, error) {
 }
 
 func (s *Store) orders(ctx context.Context, farmID, id string) ([]Order, error) {
-	q, args := `SELECT id,customer,phone,item,category,qty,unit,amount_minor,due_on,status,delivered_on,notes,created_at FROM orders WHERE farm_id=?`, []any{farmID}
+	q, args := `SELECT id,customer,phone,item,category,qty,unit,amount_minor,due_on,status,delivered_on,notes,stock_key,created_at FROM orders WHERE farm_id=?`, []any{farmID}
 	if id != "" {
 		q, args = q+` AND id=?`, append(args, id)
 	}
@@ -142,7 +184,7 @@ func (s *Store) orders(ctx context.Context, farmID, id string) ([]Order, error) 
 	out, at := []Order{}, map[string]int{}
 	for rows.Next() {
 		o := Order{Payments: []OrderPayment{}}
-		if err := rows.Scan(&o.ID, &o.Customer, &o.Phone, &o.Item, &o.Category, &o.Qty, &o.Unit, &o.AmountMinor, &o.DueOn, &o.Status, &o.DeliveredOn, &o.Notes, &o.CreatedAt); err != nil {
+		if err := rows.Scan(&o.ID, &o.Customer, &o.Phone, &o.Item, &o.Category, &o.Qty, &o.Unit, &o.AmountMinor, &o.DueOn, &o.Status, &o.DeliveredOn, &o.Notes, &o.StockKey, &o.CreatedAt); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -234,6 +276,19 @@ func (s *Store) SetOrderStatus(ctx context.Context, farmID, userID, id, status, 
 		if day > addDays(s.today(farmID), 1) {
 			return o, Invalid("the date can't be in the future")
 		}
+		stock, err := s.StockLeft(ctx, s.DB, farmID, id)
+		if err != nil {
+			return o, err
+		}
+		if o.StockKey == "" { // logged only after the order was written down
+			o.StockKey = guessStock(stock, o.Category, o.Item, "", "")
+			if _, ok := inStockUnits(o.StockKey, o.Qty, o.Unit); !ok {
+				o.StockKey = ""
+			}
+		}
+		if err := s.orderStock(ctx, farmID, &o, stock, true); err != nil {
+			return o, err
+		}
 	case "cancelled":
 		if o.Paid > 0 {
 			return o, Invalid("they already paid for this order; remove the payment first")
@@ -244,7 +299,7 @@ func (s *Store) SetOrderStatus(ctx context.Context, farmID, userID, id, status, 
 	default:
 		return o, Invalid("an order is open, delivered or cancelled")
 	}
-	if _, err := s.DB.ExecContext(ctx, `UPDATE orders SET status=?, delivered_on=? WHERE id=? AND farm_id=?`, status, day, id, farmID); err != nil {
+	if _, err := s.DB.ExecContext(ctx, `UPDATE orders SET status=?, delivered_on=?, stock_key=?, qty=?, unit=? WHERE id=? AND farm_id=?`, status, day, o.StockKey, o.Qty, o.Unit, id, farmID); err != nil {
 		return o, err
 	}
 	if err := s.Audit(ctx, s.DB, farmID, userID, "order."+status, "order", id, o.Customer); err != nil {

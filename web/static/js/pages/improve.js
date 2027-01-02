@@ -215,14 +215,21 @@ const payments = (list, path, c, name = "Paid") => (list || []).map((p) => line(
 
 const ORDER_KIND = [["eggs", "Eggs"], ["milk", "Milk"], ["bird_sale", "Birds"], ["animal_sale", "Animals"], ["meat_sale", "Meat"], ["fish_sale", "Fish"], ["crop_sale", "Crops"], ["honey", "Honey"], ["manure", "Manure"], ["plant_sale", "Plants"], ["other", "Other"]];
 
-function orderModal(o = null) {
+async function orderModal(o = null) {
+  const { fromStock, stockOptions } = await import("./money.js");
+  const stock = await api.get(farmPath("/stock-left" + (o ? "?except=" + o.id : ""))).catch(() => []);
+  const from = h("div");
+  const drawFrom = (cat, value = "") => clear(from).append(...(fromStock(cat) ? [field("stock_key", "Taken from your stock when delivered", { options: stockOptions(stock, cat), value })] : []));
+  drawFrom(o?.category || "eggs", o?.stock_key || "");
+  setTimeout(() => document.querySelector('.modal [name="category"]')?.addEventListener("change", (e) => drawFrom(e.target.value)), 0);
   formModal(o ? "Change the order" : "New order", "📦", [
     h("div", { class: "two" }, field("customer", "Customer", { picks: "buyer", required: true, value: o?.customer || "" }), field("phone", "Phone (optional)", { type: "tel", value: o?.phone || "" })),
     h("div", { class: "two" }, field("category", "What kind", { value: o?.category || "eggs", options: ORDER_KIND }), field("item", "What they ordered", { picks: "order_item", required: true, value: o?.item || "" })),
     h("div", { class: "two" }, field("qty", "How much", { picks: "kg_day", value: o?.qty || "", inputmode: "decimal" }), field("unit", "Unit", { picks: "unit", value: o?.unit || "", placeholder: "kg, litres, trays" })),
+    from,
     h("div", { class: "two" }, field("amount", `Price of the order (${cur()})`, { picks: "money", value: plain(o?.amount_minor), inputmode: "decimal" }), field("due", "Wanted on", { type: "date", required: true, value: o?.due_on || today() })),
     field("notes", "Notes", { value: o?.notes || "" })], "Save", (f) => {
-    const b = { customer: f.customer, phone: f.phone || "", item: f.item, category: f.category, qty: number(f.qty), unit: f.unit || "", amount_minor: amount(f.amount, false), due_on: f.due, notes: f.notes || "" };
+    const b = { customer: f.customer, phone: f.phone || "", item: f.item, category: f.category, qty: number(f.qty), unit: f.unit || "", amount_minor: amount(f.amount, false), due_on: f.due, notes: f.notes || "", stock_key: f.stock_key || "" };
     return o ? api.put(farmPath("/orders/" + o.id), b) : api.post(farmPath("/orders"), b);
   }, "📦 Order saved");
 }
@@ -305,11 +312,11 @@ export async function workersPage(el) {
 // ---- say what you did
 
 const SAY = [
-  ["Animals", [["feed", "🌾 Feed used"], ["eggs", "🥚 Eggs"], ["milk", "🥛 Milk"], ["weight", "⚖️ Weight"], ["treatment", "💊 Medicine given"], ["vaccination", "💉 Vaccine given"], ["deworming", "🪱 Deworming"], ["sick", "🤒 Fell sick"], ["heat", "🌡️ In heat"], ["mating", "💞 Mating"], ["birth", "🍼 A birth"], ["hatch", "🐣 Chicks hatched"], ["death", "🕊️ A death"], ["sale", "🤝 Animals sold"]]],
+  ["Animals", [["feed", "🌾 Feed used"], ["eggs", "🥚 Eggs"], ["milk", "🥛 Milk"], ["weight", "⚖️ Weight"], ["treatment", "💊 Medicine given"], ["vaccination", "💉 Vaccine given"], ["deworming", "🪱 Deworming"], ["sick", "🤒 Fell sick"], ["heat", "🌡️ In heat"], ["mating", "💞 Mating"], ["birth", "🍼 A birth"], ["hatch", "🐣 Chicks hatched"], ["death", "🕊️ A death"], ["sale", "🤝 Animals or young plants sold"]]],
   ["Crops and plants", [["harvest", "🧺 Harvest"], ["watering", "💧 Watering"], ["fertilizer", "🌱 Fertilizer"], ["spray", "🧴 Spraying"], ["weeding", "🌿 Weeding"], ["pruning", "✂️ Pruning"], ["ploughing", "🚜 Ploughing"], ["sowing", "🌰 Sowing or planting"], ["compost", "🟤 Compost taken out"], ["turning", "🔄 Compost turned"]]],
   ["Bees", [["honey", "🍯 Honey"], ["inspection", "🔍 Hive checked"]]],
-  ["Money and the rest", [["feed_bought", "🛍️ Feed bought"], ["expense", "💸 An expense"], ["income", "💵 Money received"], ["note", "📝 A note"], ["reminder", "🔔 A reminder"]]]];
-const SAY_WHO = { batch: "Flocks and batches", animal: "Animals", plot: "Crops", hive: "Beehives", houseplant: "House plants", store: "Compost and fodder" };
+  ["Money and the rest", [["feed_bought", "🛍️ Feed bought"], ["expense", "💸 An expense"], ["income", "💵 Money received"], ["credit", "🧾 Sold, to be paid later"], ["note", "📝 A note"], ["reminder", "🔔 A reminder"]]]];
+const SAY_WHO = { batch: "Flocks and batches", animal: "Animals", plot: "Crops", hive: "Beehives", houseplant: "House plants", propagation: "Young plants", store: "Compost and fodder" };
 const TONGUES = [["en-IN", "English"], ["ta-IN", "தமிழ்"], ["hi-IN", "हिन्दी"]];
 
 // sayModal turns a spoken or typed sentence into an entry. Nothing is saved until it has been looked at.
@@ -399,17 +406,18 @@ async function draftModal(d, place = "", left = "", then = () => {}) {
     now.fit();
     const subjects = Object.entries(SAY_WHO).map(([type, words]) => [words, fits.filter((s) => s.type === type).sort((a, b) => guessed.has(key(b)) - guessed.has(key(a))).map((s) => [key(s), (s.species ? icon(s.species) + " " : "") + s.name])]);
     const could = new Set(o.subjects.flatMap((s) => s.kinds));
-    const kinds = SAY.map(([g, l]) => [g, l.filter(([v]) => v === d.kind || (!rules[v]?.who || could.has(v)) && (v !== "income" || isManager()))]);
+    const kinds = SAY.map(([g, l]) => [g, l.filter(([v]) => v === d.kind || (!rules[v]?.who || could.has(v)) && (!["income", "credit"].includes(v) || isManager()))]);
     clear(box).append(...[h("label", null, "What it is", groupedSelect("kind", k, kinds)),
       k !== "feed_bought" && fits.length ? h("label", null, k === "feed" ? "Who ate it" : "Which one", groupedSelect("who", kept.who, [["", [["", rule.who ? "Choose" : k === "feed" ? "All of them" : "The farm"]]], ...subjects])) : null,
       rule.item ? h("div", { class: "two" }, field("item", "Feed", { value: kept.item, options: o.items.map((i) => [i.id, i.name]) }), field("bag", "Unit", { value: kept.bag, options: [["kg", "kg"], ["bag", "bags"]] })) : null,
-      rule.product ? field("product", { vaccination: "Vaccine", treatment: "Medicine", deworming: "Medicine" }[k] || "What was used (optional)", { value: kept.product, required: rule.product === "need" }) : null,
-      counted ? field("qty", { milk: "Litres", eggs: "Number of eggs", death: "How many", sale: "How many", harvest: "How many", birth: "How many", hatch: "How many", watering: "Litres (optional)", fertilizer: "Kg used (optional)", spray: "Kg used (optional)", honey: "How many kg", compost: "How many kg", weight: subject?.type === "batch" ? "Weight of one in kg" : "Weight in kg" }[k] || "How much",
+      rule.product ? field("product", { vaccination: "Vaccine", treatment: "Medicine", deworming: "Medicine", credit: "What they took" }[k] || "What was used (optional)", { value: kept.product, required: rule.product === "need" }) : null,
+      counted ? field("qty", { milk: "Litres", eggs: "Number of eggs", death: "How many", sale: "How many", sowing: "How many (optional)", credit: "How much (litres, eggs or kg)", harvest: "How many", birth: "How many", hatch: "How many", watering: "Litres (optional)", fertilizer: "Kg used (optional)", spray: "Kg used (optional)", honey: "How many kg", compost: "How many kg", weight: subject?.type === "batch" ? "Weight of one in kg" : "Weight in kg" }[k] || "How much",
         { picks: { milk: "litres", eggs: "eggs", death: "count", sale: "count", hatch: "count", birth: "young", weight: "kg_one", watering: "litres" }[k] || "kg_day", value: kept.qty, inputmode: "decimal", required: rule.qty === "need" }) : null,
       k === "harvest" && units.length ? field("unit", "Counted in", { value: kept.unit, list: units.map((u) => u.label), required: true }) : null,
       weighs,
       cash ? field("amount", rule.money === "need" ? `Amount (${cur()})` : `${k === "feed_bought" ? "Price paid" : "Sold for"} (${cur()}, optional)`, { picks: "money", value: kept.amount, inputmode: "decimal", required: rule.money === "need" }) : null,
       k === "reminder" ? field("title", "What to do", { picks: "title", value: kept.title, required: true }) : null,
+      k === "credit" ? field("title", "Who took it", { picks: "customer", value: kept.title === d.text ? "" : kept.title, required: true }) : null,
       k === "note" ? field("title", "Note", { type: "textarea", value: kept.title }) : null,
       k !== "note" ? field("date", "Day", { type: "date", value: kept.date, max: k === "reminder" ? undefined : today(), required: true }) : null].filter(Boolean));
   };

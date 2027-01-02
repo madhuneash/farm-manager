@@ -136,7 +136,7 @@ fun ProductScreen(m: ShopModel, shop: Shop, slug: String) = Fetched("p/$slug", {
         if (left > 0) FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             if (most > 1) Counter(n, most, p.str("title")) { n = it }
             PopButton("Add to cart", Modifier.weight(1f).widthIn(min = 150.dp), !m.busy) { m.add(p, n) }
-        } else if (!p.optBoolean("reserved")) NotifyCard(m, p)
+        } else if (!p.optBoolean("reserved") && !p.optBoolean("sold")) NotifyCard(m, p)
         if (p.str("description").isNotEmpty()) Text(p.str("description"), style = MaterialTheme.typography.bodyLarge)
         p.objects("facts").takeIf { it.isNotEmpty() }?.let { Card { Heading("From our farm records"); Facts(it) } }
         p.optJSONObject("nutrition")?.let { Card { Heading("Nutrition in 100 g"); Facts(it.objects("facts")); Small("Typical figures for \"${it.str("food")}\" from USDA FoodData Central. This farm's food was not tested.") } }

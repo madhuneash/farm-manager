@@ -905,7 +905,7 @@ fun CropsScreen(m: AppModel) {
                         Text("${cropNames(p)} · ${m.area(p.optDouble("area_m2"))} · ${t(p.s("status"))}", fontSize = 13.sp, color = Muted)
                         treesIn(p)?.let { Text("🌳 " + t("Trees: %d").format(it), fontSize = 13.sp) }
                         val stage = p.optJSONObject("stage")?.s("name").orEmpty()
-                        if (p.optInt("day_of_crop") > 0) Text(t("Day %d").format(p.optInt("day_of_crop")) + if (stage.isNotEmpty()) " · ${t(stage)}" else "", fontSize = 13.sp)
+                        if (p.optInt("day_of_crop") > 0) Text((if (p.s("age").isEmpty()) t("Day %d").format(p.optInt("day_of_crop")) else said(p.s("age"))) + if (stage.isNotEmpty()) " · ${t(stage)}" else "", fontSize = 13.sp)
                         p.optJSONObject("harvest")?.let { hv -> harvestLine(hv)?.let { Text("🧺 $it", fontSize = 13.sp) } }
                         waterLine(p)?.let { (text, strong) -> Text(text, fontSize = 13.sp, fontWeight = if (strong) FontWeight.Bold else FontWeight.Normal, color = if (strong) MaterialTheme.colorScheme.primary else Color.Unspecified) }
                         if (p.optInt("due_doses") > 0) Text("🧪 " + t("Fertilizer doses due: %d").format(p.optInt("due_doses")), fontSize = 13.sp)

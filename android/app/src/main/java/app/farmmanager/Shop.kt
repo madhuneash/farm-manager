@@ -168,8 +168,8 @@ internal fun AppModel.shopView(view: String) { shop.view = view; viewModelScope.
 
 // ---------------------------------------------------------------- small pieces
 
-internal val shopIcons = mapOf("produce" to "🥕", "dairy" to "🥛", "eggs" to "🥚", "poultry" to "🐔", "meat" to "🍗", "ornamental" to "🐠", "fish" to "🐟", "puppies" to "🐕",
-    "livestock" to "🐐", "honey" to "🍯", "plants" to "🪴", "compost" to "🪱", "bundle" to "🧺", "other" to "🌾")
+internal val shopIcons = mapOf("produce" to "🥕", "field" to "🌾", "dairy" to "🥛", "eggs" to "🥚", "poultry" to "🐔", "meat" to "🍗", "ornamental" to "🐠", "fish" to "🐟", "puppies" to "🐕",
+    "livestock" to "🐐", "honey" to "🍯", "plants" to "🪴", "compost" to "🪱", "bundle" to "🧺", "other" to "🛍️")
 
 private val WHEN get() = DateTimeFormatter.ofPattern("d MMM, h:mm a", L.locale)
 private fun at(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(WHEN)
@@ -270,7 +270,7 @@ private fun ShopState(m: AppModel, d: JSONObject, manager: Boolean) {
             StatusPill(t(if (open) "Open" else "Closed").uppercase(), if (open) Palette.Green else Palette.Amber)
         }
         Text(t(if (open) "Customers can see and buy." else "Customers see nothing until you open the shop."), color = Muted, fontSize = 13.sp)
-        if (d.s("payments") == "sandbox") Text(t("Test payments are on, so no money is taken. A test order still changes your stock and money until you refund it."), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+        if (d.s("payments") == "sandbox") Text(t("Test payments are on, so no money is taken. A test order still takes from your stock, but never counts as income."), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
         if (!d.optBoolean("running")) Text(t("The website isn't running on the laptop now."), color = Warn, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
         if (!open && manager && m.shop.view != "setup") GhostButton({ m.shopView("setup") }, Modifier.padding(top = 8.dp)) { ButtonText(t("Open the shop")) }
         if (open && !d.optBoolean("local")) GhostButton({ openLink(ctx, d.s("url")) }, Modifier.padding(top = 8.dp)) { ButtonText("↗ " + t("See the shop")) }
@@ -423,6 +423,7 @@ fun ShopOrderScreen(m: AppModel) {
                     if (manager && o.optLong("owed_minor") > 0 && left > 0) GhostButton({ Ui.sheet = { BalanceForm(m, o, it) } }) { ButtonText("💵 " + t("Take %s").format(money(o.optLong("owed_minor"), cur))) }
                     if (manager && left > 0) GhostButton({ Ui.sheet = { RefundForm(m, o, left, it) } }) { ButtonText("↩️ " + t("Refund")) }
                     if (o.s("invoice").isNotEmpty()) GhostButton({ m.shareInvoice(ctx, id, o.s("invoice")) }) { ButtonText("🧾 " + t("Invoice")) }
+                    o.optJSONArray("credits").list { getJSONObject(it) }.forEach { c -> GhostButton({ m.shareInvoice(ctx, id, c.s("number"), credit = true) }) { ButtonText("🧾 " + c.s("number")) } }
                 }
             }
         }
@@ -475,9 +476,13 @@ fun ShopOrderScreen(m: AppModel) {
         }
         item {
             Panel(t("Items")) {
-                o.optJSONArray("items").list { getJSONObject(it) }.forEach { i -> LedgerLine(itemLine(i, cur), money(i.optLong("line_minor"), cur), strong = false) }
+                o.optJSONArray("items").list { getJSONObject(it) }.forEach { i ->
+                    LedgerLine(itemLine(i, cur), money(i.optLong("line_minor"), cur), strong = false)
+                    if (i.optLong("returned_qty") > 0) Text(t("Taken back: %s").format("${i.optLong("returned_qty")}"), color = Muted, fontSize = 13.sp)
+                }
                 if (o.optLong("fee_minor") > 0) LedgerLine(t("Delivery"), money(o.optLong("fee_minor"), cur), strong = false)
                 LedgerLine(t("Total"), money(o.optLong("total_minor"), cur))
+                if (o.optLong("credit_minor") > 0) LedgerLine(t("Taken off"), money(-o.optLong("credit_minor"), cur))
                 LedgerLine(t("Paid"), money(o.optLong("paid_minor"), cur), Good)
                 if (o.optLong("owed_minor") > 0) LedgerLine(t("Still to pay"), money(o.optLong("owed_minor"), cur), Warn)
                 if (o.optLong("refunded_minor") > 0) LedgerLine(t("Refunded"), money(o.optLong("refunded_minor"), cur))
@@ -527,10 +532,10 @@ private fun Events(list: List<JSONObject>, open: (String) -> Unit) = Column {
 }
 
 /** Fetches the invoice as a PDF and opens the phone's share sheet with it: WhatsApp, print, or any reader. */
-private fun AppModel.shareInvoice(ctx: Context, order: String, number: String) {
+private fun AppModel.shareInvoice(ctx: Context, order: String, number: String, credit: Boolean = false) {
     viewModelScope.launch {
         try {
-            val raw = api!!.bytes("/api/farms/${farm!!.id}/shop/orders/$order/invoice?pdf=1")
+            val raw = api!!.bytes("/api/farms/${farm!!.id}/shop/orders/$order/invoice?pdf=1" + if (credit) "&credit=" + Uri.encode(number) else "")
             val dir = File(ctx.cacheDir, "invoices").apply { deleteRecursively(); mkdirs() } // only ever the last one
             val file = File(dir, number.filter { it.isLetterOrDigit() || it == '-' }.ifEmpty { "invoice" } + ".pdf").apply { writeBytes(raw) }
             val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".photos", file)

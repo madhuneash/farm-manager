@@ -78,6 +78,7 @@ const (
 	typicalEmitterLPH   = 4.0
 	typicalSprinklerMMH = 10.0
 	canLitres           = 10.0
+	longestDrip         = 10 * 60 // minutes a day a drip line can sensibly run
 )
 
 // Water the root zone can hold for the crop, mm per metre of soil, between full and wilting.
@@ -307,7 +308,7 @@ func simulate(c catalog.Crop, in Input, past, next []weather.Day, o simOpts) sim
 				applied += math.Max(0, dr+etc)
 				dr = -etc
 			} else if in.AreaM2 > 0 {
-				net := math.Min(math.Max(0, dr+etc), l*eff/in.AreaM2)
+				net := math.Min(math.Max(0, dr+etc), l*eff/in.wateredM2())
 				applied += net
 				dr -= net
 			}
@@ -335,7 +336,7 @@ func simulate(c catalog.Crop, in Input, past, next []weather.Day, o simOpts) sim
 						r.postpones = append(r.postpones, *pendingPostpone)
 					}
 				} else {
-					r.events = append(r.events, Irrigation{Date: d.Date, NetMM: round(need, 1), GrossMM: round(need/eff, 1), Litres: round(need/eff*in.AreaM2, 0), TMaxC: d.TMaxC})
+					r.events = append(r.events, Irrigation{Date: d.Date, NetMM: round(need, 1), GrossMM: round(need/eff, 1), Litres: round(need/eff*in.wateredM2(), 0), TMaxC: d.TMaxC})
 					if pendingPostpone != nil {
 						r.postpones[len(r.postpones)-1].To = d.Date
 						pendingPostpone = nil
@@ -413,6 +414,12 @@ func water(c catalog.Crop, in Input, p Plan) Water {
 		dayOf[d.Date] = d
 	}
 
+	if w.Rainfed && in.Timber && in.years() >= grownTimber {
+		w.Status = "rainfed"
+		w.Headline = "Rain-fed: trees this old find their own water"
+		w.Advice = "These timber trees are past the age when they need watering. Their roots reach deep water, so leave them to the rain."
+		return w
+	}
 	if w.Rainfed {
 		w.Status = "rainfed"
 		// When would the soil run nearly dry with the rain in the forecast?
@@ -422,7 +429,7 @@ func water(c catalog.Crop, in Input, p Plan) Water {
 				break
 			}
 		}
-		litres := round(math.Max(main.morning, w.RAWMM)/0.7*in.AreaM2, 0)
+		litres := round(math.Max(main.morning, w.RAWMM)/0.7*in.wateredM2(), 0)
 		if w.NextDate != "" {
 			w.Headline = "Dry spell coming: plan a life-saving watering"
 			w.Advice = fmt.Sprintf("Rain-fed plot: the soil will be nearly dry by %s if the forecast holds. If you can, give a life-saving watering of about %s litres before then.", dayName(w.NextDate, in.Today), thousands(litres))
@@ -435,6 +442,9 @@ func water(c catalog.Crop, in Input, p Plan) Water {
 	}
 
 	for _, e := range main.events {
+		if in.coconut() {
+			e = palmWatering(e, in, w, eff)
+		}
 		w.Schedule = append(w.Schedule, describe(e, dayOf[e.Date], in, eff))
 	}
 	for _, pp := range main.postpones {
@@ -470,7 +480,7 @@ func water(c catalog.Crop, in Input, p Plan) Water {
 		w.Window = w.Schedule[0].Window
 	} else {
 		w.PerWateringMM = round(w.TriggerMM/eff, 1)
-		w.PerWateringL = round(w.TriggerMM/eff*in.AreaM2, 0)
+		w.PerWateringL = round(w.TriggerMM/eff*in.wateredM2(), 0)
 		if avg > 0 {
 			w.NextDate = addDays(next[len(next)-1].Date, int(math.Max(1, math.Ceil((w.TriggerMM-main.endDr)/avg))))
 		}
@@ -505,6 +515,19 @@ func water(c catalog.Crop, in Input, p Plan) Water {
 		}
 	}
 	return w
+}
+
+// palmWatering gives a palm the litres published for its age and the month, for each day until the next watering.
+func palmWatering(e Irrigation, in Input, w Water, eff float64) Irrigation {
+	trees := max(in.Trees, 1)
+	days := 1.0
+	if in.Irrigation != "drip" && w.CropMMDay > 0 {
+		days = math.Max(1, math.Min(15, math.Round(w.TriggerMM/w.CropMMDay)))
+	}
+	e.Litres = round(coconutLitres(e.Date, in.years())*days*float64(trees)*0.9/eff, 0)
+	e.GrossMM = round(e.Litres/in.wateredM2(), 1)
+	e.NetMM = round(e.GrossMM*eff, 1)
+	return e
 }
 
 func flooded(c catalog.Crop, in Input, w Water, next []weather.Day) Water {
@@ -553,6 +576,14 @@ func flooded(c catalog.Crop, in Input, w Water, next []weather.Day) Water {
 
 // describe adds the time of day and the amount in the farmer's terms.
 func describe(e Irrigation, d weather.Day, in Input, eff float64) Irrigation {
+	e = describeAll(e, d, in, eff)
+	if in.Tree && in.Trees > 1 {
+		e.How = fmt.Sprintf("%s That is about %s litres for each tree.", e.How, thousands(e.Litres/float64(in.Trees)))
+	}
+	return e
+}
+
+func describeAll(e Irrigation, d weather.Day, in Input, eff float64) Irrigation {
 	e.Hot = d.TMaxC >= 32
 	veryHot := d.TMaxC >= 37
 	e.Window, e.AltWindow = windows(d, in.Irrigation, e.Hot)
@@ -567,6 +598,12 @@ func describe(e Irrigation, d weather.Day, in Input, eff float64) Irrigation {
 			e.PerEmitL = round(e.Litres/float64(in.Kit.Emitters), 1)
 			e.Minutes = int(math.Max(1, math.Round(e.PerEmitL/lph*60)))
 			e.How = fmt.Sprintf("about %s litres (%.1f L per dripper): run the drip for %s.", litres, e.PerEmitL, duration(e.Minutes))
+			if e.Minutes > longestDrip {
+				need := int(math.Ceil(e.Litres / (lph * 4)))
+				e.Minutes = longestDrip
+				e.PerEmitL = round(lph*longestDrip/60, 1)
+				e.How = fmt.Sprintf("about %s litres are needed, more than %s drippers can give in a day. Run the drip for %s, and check the number of drippers in the plot's settings: about %s would do it in 4 hours.", litres, thousands(float64(in.Kit.Emitters)), duration(longestDrip), thousands(float64(need)))
+			}
 		} else {
 			e.How = fmt.Sprintf("about %s litres through the drip. Add the number of drippers in the plot's settings to get the run time.", litres)
 		}

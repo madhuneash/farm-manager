@@ -47,7 +47,7 @@
      "stage_tips": ["Sow in compost-filled pits.", "Train on a pandal or trellis.", "Use fruit-fly traps once fruits set.", "Pick tender fruits regularly."]},
     {"id": "watermelon", "name": "Watermelon", "icon": "🍉", "category": "vegetable", "kc": [0.4, 1.0, 0.75], "stage_days": [20, 30, 30, 30], "temp_c": [22, 32], "npk": [100, 50, 50], "organic_t_ha": 20,
      "stage_tips": ["Sow on raised beds in full sun.", "Mulch to keep fruits off wet soil.", "Reduce watering as fruits ripen for sweeter melons.", "Ripe when the ground spot turns yellow and the tendril dries."]},
-    {"id": "leafy_greens", "name": "Leafy greens (spinach, amaranth)", "icon": "🥬", "category": "vegetable", "kc": [0.7, 1.0, 0.95], "stage_days": [20, 20, 15, 5], "temp_c": [15, 30], "npk": [75, 25, 25], "organic_t_ha": 20,
+    {"id": "leafy_greens", "name": "Leafy greens (spinach, amaranth)", "icon": "🥬", "category": "vegetable", "kc": [0.7, 1.0, 0.95], "stage_days": [7, 10, 9, 4], "temp_c": [15, 30], "npk": [75, 25, 25], "organic_t_ha": 20,
      "stage_tips": ["Broadcast or line-sow thinly.", "Light, frequent watering; nitrogen keeps leaves green.", "Start cutting at 25–30 days.", "Cut regularly before flowering."]},
     {"id": "coriander", "name": "Coriander (leaf)", "icon": "🌿", "category": "vegetable", "kc": [0.6, 1.0, 0.9], "stage_days": [10, 15, 10, 5], "temp_c": [15, 28], "npk": [40, 40, 20], "organic_t_ha": 10,
      "stage_tips": ["Split seeds and soak overnight before sowing.", "Keep the soil moist until germination (8–12 days).", "Water lightly every 2–3 days.", "Pull or cut at 35–40 days."]},

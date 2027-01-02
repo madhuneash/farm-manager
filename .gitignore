@@ -22,3 +22,6 @@ evals/results/
 # The website shop: key file and archive
 shop-key.json
 shop-archive/
+
+# Kotlin build cache
+android/.kotlin/

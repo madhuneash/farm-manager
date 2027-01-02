@@ -108,7 +108,7 @@ function landMap(plots, land) {
 function plotItem(p, unit) {
   const bits = [fmtArea(p.area_m2, unit)], trees = treesIn(p);
   if (trees != null) bits.push(`🌳 ${trees.toLocaleString()} trees`);
-  if (p.status === "growing") bits.push(`day ${p.day_of_crop}`, p.stage?.name);
+  if (p.status === "growing") bits.push(p.age || `day ${p.day_of_crop}`, p.stage?.name);
   if (p.harvest && p.status === "growing") bits.push(`🧺 ${p.harvest.label.toLowerCase()} ${relDays(p.harvest.from)}`);
   if (p.water_status === "water_today") bits.push(`💧 water today${p.water_window ? ", " + p.water_window : ""}`);
   else if (p.water_status === "rain_skip") bits.push("🌧️ skip watering: rain expected");
@@ -125,6 +125,7 @@ function plotItem(p, unit) {
 
 function overallPct(p) {
   const c = cropById(p.crop_id);
+  if (p.age) return p.stage?.progress_pct || 0;
   if (!c) return 0;
   const total = c.stage_days.reduce((a, b) => a + b, 0);
   return p.day_of_crop / total * 100;
@@ -286,9 +287,9 @@ function stageCard(plan) {
   return h("div", { class: "card" },
     h("div", { class: "row between" },
       h("h2", null, "🌿 ", plan.stage.name, plan.stage.index < 4 && plan.stage.days_left > 0 ? h("span", { class: "faint small" }, ` · next stage in ${nDays(plan.stage.days_left)}`) : null),
-      h("div", { class: "row" }, h("span", { class: "pill" }, `day ${plan.day_of_crop}`),
-        plan.harvest ? h("span", { class: "pill active" }, `🧺 ${plan.harvest.label} ${plan.harvest.days_left > 0 ? "in " + plan.harvest.days_left + " days" : "now"}`) : null)),
-    h("div", { class: "stage-track" },
+      h("div", { class: "row" }, h("span", { class: "pill" }, plan.age || `day ${plan.day_of_crop}`),
+        plan.harvest ? h("span", { class: "pill active" }, `🧺 ${plan.harvest.label} ${plan.harvest.days_left > 0 ? relDays(plan.harvest.from) : "now"}`) : null)),
+    plan.stages.length === 0 ? null : h("div", { class: "stage-track" },
       plan.stages.map((s, i) => h("div", { class: `seg${i === plan.stage.index ? " on" : ""}${i < plan.stage.index ? " done" : ""}`, style: { flexGrow: String(s.days) } },
         h("span", null, s.name), h("small", null, `${s.days} d`))),
       cycleDay != null ? h("div", { class: "marker", style: { left: `${day / total * 100}%` } }, plan.icon) : null),
@@ -640,7 +641,7 @@ export function logModal(p, type, dose = null) {
     isManager() ? field("cost", `Cost (${cur}, optional)`, { picks: "money", type: "number", step: "any", min: 0, hint: "Added to this plot's costs" }) : null);
     if (t === "labour") extra.append(h("div", { class: "two" }, field("work", "Which work", { list: ["Harvesting", "Weeding", "Pruning", "Planting", "Ploughing", "Spraying", "Watering", "Carrying"], value: "Harvesting", required: true }),
       field("people", "How many people", { type: "number", step: 1, min: 1, value: 1 })));
-    if ((t === "labour" || t === "ploughing") && isManager()) extra.append(field("cost", `Paid (${cur}, optional)`, { picks: "money", type: "number", step: "any", min: 0, hint: "Added to this plot's costs" }));
+    if (["labour", "ploughing", "weeding", "pruning"].includes(t) && isManager()) extra.append(field("cost", `Paid (${cur}, optional)`, { picks: "money", type: "number", step: "any", min: 0, hint: "Added to this plot's costs" }));
     if (t === "sowing" && isManager()) extra.append(field("cost", `Seed / seedling cost (${cur}, optional)`, { picks: "money", type: "number", step: "any", min: 0 }));
     if (t === "harvest") extra.append(harvestFields(p, cropSel?.querySelector("select").value),
       isManager() ? field("price", `Sold for (${cur}, optional)`, { picks: "money", type: "number", step: "any", min: 0, hint: "Adds income for this crop" }) : "",

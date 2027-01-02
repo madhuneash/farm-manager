@@ -23,6 +23,11 @@ type rig struct {
 }
 
 // newRig is a made-up farm with an open shop, on a real file so several connections can compete.
+// livePay works like the test page, under another name.
+type livePay struct{ Sandbox }
+
+func (livePay) Name() string { return "live" }
+
 func newRig(t *testing.T) *rig {
 	t.Helper()
 	conn, err := db.Open(filepath.Join(t.TempDir(), "farm.db"))
@@ -34,6 +39,7 @@ func newRig(t *testing.T) *rig {
 	f := farm.New(conn)
 	f.Now = func() time.Time { r.mu.Lock(); defer r.mu.Unlock(); return r.now }
 	r.s = New(f)
+	r.s.Pay = livePay{} // counts as real money; the tests about test orders change it
 	r.unlock()
 	r.exec(`INSERT INTO users(id,email,name,password_hash,created_at) VALUES ('u1','owner@example.com','Asha','x','now')`)
 	r.exec(`INSERT INTO farms(id,name,country,currency,created_at) VALUES ('f1','Green Test Farm','IN','INR','now')`)

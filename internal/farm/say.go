@@ -39,6 +39,8 @@ type Said struct {
 	Items       []SaidPick `json:"items"`
 	More        []Said     `json:"more,omitempty"` // the other things the same sentence said
 	Left        string     `json:"left,omitempty"` // words that could not be made into an entry
+
+	byName bool // the subjects are the ones it names
 }
 
 // SaidPick is one animal, flock, crop or feed it could be.
@@ -62,6 +64,8 @@ var saidWords = map[string][]string{
 	"gave": {"gave", "கொடுத்த", "குடுத்த", "दिया", "दिए", "दिये"},
 	"sold": {"sold", "sale", "sell", "earned", "income", "received", "விற்ற", "வித்த", "விற்பனை", "வருமான", "बेच", "बिक", "आमदनी"},
 
+	"credit":      {"credit", "கடன்", "கடனு", "उधार"},
+	"young":       {"sapling", "seedling", "cutting", "நாற்று", "கன்று", "पौध"},
 	"note":        {"note", "குறிப்பு", "नोट"},
 	"harvest":     {"harvest", "picked", "plucked", "cut", "அறுவட", "பறிச்ச", "பறித்த", "அறுத்த", "வெட்டின", "तोड़", "काटा", "काटी", "काटे", "कटाई"},
 	"honey":       {"honey", "தேன்", "शहद"},
@@ -365,6 +369,9 @@ func (s *Store) Understand(ctx context.Context, farmID, text string) (Said, erro
 		}
 		return true
 	})
+	if n := len(whole.Subjects); whole.Kind == "milk" && whole.byName && n > 1 && n <= 6 && whole.Qty > 0 && len(pieces) < 2 {
+		return sharedMilk(whole), nil
+	}
 	if len(pieces) < 2 {
 		return whole, nil
 	}
@@ -511,8 +518,9 @@ func (s *Store) understandOne(ctx context.Context, farmID, text string) (Said, e
 			feed = append(feed, SaidPick{Type: "stock", ID: it.ID, Name: it.Name})
 		}
 	}
-	weighed := false
+	weighed, litres := false, false
 	for _, n := range nums {
+		litres = litres || n.unit == "litre"
 		weighed = weighed || n.unit == "kg" || n.unit == "bag"
 	}
 	switch {
@@ -520,6 +528,10 @@ func (s *Store) understandOne(ctx context.Context, farmID, text string) (Said, e
 		d.Kind = "reminder"
 	case has("note") && toks[0] != "" && saidHas(toks[:1], saidWords["note"]):
 		d.Kind = "note"
+	case has("credit") && !saidHas(toks[:1], saidWords["bought"]):
+		d.Kind = "credit"
+	case has("sold") && named["propagation"] > 0 && !animal && (has("young") || named["plot"] == 0):
+		d.Kind = "sale"
 	case has("sold"):
 		d.Kind = "income"
 		if animal && !has("eggs") && !has("milk") && named["plot"] == 0 {
@@ -560,6 +572,8 @@ func (s *Store) understandOne(ctx context.Context, farmID, text string) (Said, e
 	case has("eggs"):
 		d.Kind = "eggs"
 	case has("milk"):
+		d.Kind = "milk"
+	case litres && (named["animal"] > 0 || kind == "cow" || kind == "buffalo" || kind == "goat") && !has("watering") && !has("treatment"): // "Lakshmi gave 8 litres"
 		d.Kind = "milk"
 	case has("weight"):
 		d.Kind = "weight"
@@ -604,6 +618,14 @@ func (s *Store) understandOne(ctx context.Context, farmID, text string) (Said, e
 				d.Date = addDays(today, min(0, x.past))
 			}
 			break
+		}
+	}
+
+	if d.Date == today && !saidHas(toks, []string{"today", "இன்று", "இன்னை", "इन्नि", "आज"}) {
+		if ahead, ok := saidWeekday(toks, today); ok && d.Kind == "reminder" {
+			d.Date = addDays(today, ahead)
+		} else if ok && ahead < 7 {
+			d.Date = addDays(today, ahead-7)
 		}
 	}
 
@@ -656,6 +678,7 @@ func (s *Store) understandOne(ctx context.Context, farmID, text string) (Said, e
 		d.Needs = append(d.Needs, "subject")
 	}
 	if d.SubjectID == "" {
+		d.byName = best >= 4
 		for _, p := range picks {
 			if len(d.Subjects) < 40 {
 				d.Subjects = append(d.Subjects, p.SaidPick)
@@ -686,7 +709,7 @@ func (s *Store) understandOne(ctx context.Context, farmID, text string) (Said, e
 		return nil
 	}
 	switch d.Kind {
-	case "feed", "eggs", "milk", "weight", "death", "feed_bought", "honey", "compost", "watering", "fertilizer", "spray", "harvest", "birth", "hatch", "sale":
+	case "feed", "eggs", "milk", "weight", "death", "feed_bought", "honey", "compost", "watering", "fertilizer", "spray", "harvest", "birth", "hatch", "sale", "sowing", "credit":
 		n := pick(want)
 		if (d.Kind == "death" || d.Kind == "sale") && d.SubjectType == "animal" {
 			if d.Kind == "death" && n != nil && n.v != 1 {
@@ -694,6 +717,14 @@ func (s *Store) understandOne(ctx context.Context, farmID, text string) (Said, e
 			}
 			if n == nil || d.Kind == "sale" {
 				n = &saidNumber{v: 1}
+			}
+		}
+		if d.Kind == "credit" {
+			for i := range nums { // "10 litres of milk": the amount is the first number that isn't money
+				if nums[i].unit != "money" {
+					n = &nums[i]
+					break
+				}
 			}
 		}
 		if d.Kind == "watering" && n != nil && n.unit != "litre" { // "watered 2 rows" isn't litres
@@ -760,9 +791,18 @@ func (s *Store) understandOne(ctx context.Context, farmID, text string) (Said, e
 			break
 		}
 		d.Category = expenseCategory(toks)
+		if d.Category == "other" || d.Category == "labour" {
+			w, err := s.saidWorker(ctx, farmID, toks)
+			if err != nil {
+				return d, err
+			}
+			if w != nil {
+				d.Category, d.Title = "labour", wagesTo+w.Name
+			}
+		}
 	}
 
-	if about.Money == "may" { // "sold 5 hens for 2000": the money is the number with a unit, or the larger one after "for"
+	if about.Money == "may" || d.Kind == "credit" { // "sold 5 hens for 2000": the money is the number with a unit, or the larger one after "for"
 		v := 0.0
 		if money >= 0 {
 			v = nums[money].v
@@ -781,7 +821,18 @@ func (s *Store) understandOne(ctx context.Context, farmID, text string) (Said, e
 			d.AmountMinor = int64(math.Round(v * math.Pow10(geo.MinorDigits(currency))))
 		}
 	}
-	if about.Product != "" {
+	if d.Kind == "credit" {
+		d.Title, d.Product = saidBuyer(text), saidGoods(toks)
+		if d.Title == "" {
+			d.Needs = append(d.Needs, "title")
+		}
+		if d.Product == "" {
+			d.Needs = append(d.Needs, "product")
+		}
+		if d.AmountMinor == 0 {
+			d.Needs = append(d.Needs, "amount")
+		}
+	} else if about.Product != "" {
 		species := kind
 		if d.SubjectID != "" {
 			species = picks[0].Species
@@ -851,7 +902,7 @@ func reminderTitle(text string) string {
 	out := []string{}
 	for _, w := range strings.Fields(text) {
 		l := strings.ToLower(strings.Trim(w, ".,!?"))
-		drop := l == "எனக்கு" || l == "मुझे" || l == "दिलाना" || l == "दिला" || l == "दो" && strings.Contains(text, "याद") || l == "செய்" || l == "படுத்து"
+		drop := saidDay(l) >= 0 || l == "எனக்கு" || l == "मुझे" || l == "दिलाना" || l == "दिला" || l == "दो" && strings.Contains(text, "याद") || l == "செய்" || l == "படுத்து"
 		for _, x := range saidWords["remind"] {
 			drop = drop || strings.HasPrefix(l, x)
 		}
@@ -863,6 +914,12 @@ func reminderTitle(text string) string {
 		if !drop {
 			out = append(out, w)
 		}
+	}
+	if n := len(out); n > 1 && strings.EqualFold(out[n-1], "on") { // "… on Monday"
+		out = out[:n-1]
+	}
+	if len(out) > 2 && strings.EqualFold(out[0], "on") && strings.EqualFold(out[1], "to") { // "Remind me on Monday to …"
+		out = out[2:]
 	}
 	t := []rune(strings.Trim(strings.Join(out, " "), " .,!?"))
 	if len(t) == 0 {
@@ -927,6 +984,18 @@ func (s *Store) SaveSaid(ctx context.Context, farmID, userID, currency string, d
 		}
 		return event("death", map[string]any{})
 	case "expense", "income":
+		if name, ok := strings.CutPrefix(d.Title, wagesTo); ok && d.Kind == "expense" && d.Category == "labour" {
+			workers, err := s.Workers(ctx, farmID, "")
+			if err != nil {
+				return err
+			}
+			for _, w := range workers {
+				if w.Name == name && w.LeftOn == "" { // so that what is owed goes down too
+					_, err := s.PayWorker(ctx, farmID, userID, currency, WorkerPayment{WorkerID: w.ID, Date: d.Date, AmountMinor: d.AmountMinor})
+					return err
+				}
+			}
+		}
 		m := MoneyEntry{Kind: map[string]string{"expense": "running", "income": "income"}[d.Kind], Category: d.Category, AmountMinor: d.AmountMinor, Date: d.Date, Description: clipRunes(d.Title, 200)}
 		if d.SubjectID != "" {
 			m.LinkType, m.LinkID = d.SubjectType, d.SubjectID

@@ -4,10 +4,13 @@ import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import java.util.concurrent.TimeUnit
 
 /**
@@ -17,6 +20,11 @@ import java.util.concurrent.TimeUnit
  */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        if (inputData.getBoolean("soon", false)) return try {
+            val api = Api(Engine.start(applicationContext), Engine.token(applicationContext))
+            if (!api.status().isNull("link")) api.sync()
+            Result.success()
+        } catch (e: Exception) { if (runAttemptCount < 3) Result.retry() else Result.success() } // then the 15-minute turn
         return try {
             val base = Engine.start(applicationContext)
             val api = Api(base, Engine.token(applicationContext))
@@ -61,6 +69,13 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     }
 
     companion object {
+        /** Sends what was just written, when the farmer leaves the app before it was sent. */
+        fun soon(context: Context) {
+            val req = OneTimeWorkRequestBuilder<SyncWorker>().setInputData(workDataOf("soon" to true))
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()
+            WorkManager.getInstance(context).enqueueUniqueWork("farm-sync-soon", ExistingWorkPolicy.REPLACE, req)
+        }
+
         fun schedule(context: Context) {
             val req = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())

@@ -28,6 +28,7 @@ type ShopLine struct {
 	Unit                         string
 	AmountMinor, PaidMinor       int64
 	DueOn                        string
+	Test                         bool   // a test payment: no money came in
 	LinkType, LinkID             string // what the money belongs to: an animal, a plot ... or the farm
 }
 
@@ -44,10 +45,13 @@ func (s *Store) BookShopLine(ctx context.Context, tx *sql.Tx, farmID, ownerID, c
 	if l.PaidMinor <= 0 {
 		return nil
 	}
-	return s.payShopLine(ctx, tx, farmID, ownerID, currency, l.PaymentID, l.OrderID, l.LinkType, l.LinkID, l.PaidMinor)
+	return s.payShopLine(ctx, tx, farmID, ownerID, currency, l.PaymentID, l.OrderID, l.LinkType, l.LinkID, l.PaidMinor, l.Test)
 }
 
-func (s *Store) payShopLine(ctx context.Context, tx *sql.Tx, farmID, ownerID, currency, paymentID, orderID, linkType, linkID string, amount int64) error {
+// notMoney is why a test payment never counts as income. The order still shows as paid.
+const notMoney = "test payment, no money came in"
+
+func (s *Store) payShopLine(ctx context.Context, tx *sql.Tx, farmID, ownerID, currency, paymentID, orderID, linkType, linkID string, amount int64, test bool) error {
 	var item, customer, category string
 	if err := tx.QueryRowContext(ctx, `SELECT item,customer,category FROM orders WHERE id=? AND farm_id=?`, orderID, farmID).Scan(&item, &customer, &category); err != nil {
 		return err
@@ -60,6 +64,11 @@ func (s *Store) payShopLine(ctx context.Context, tx *sql.Tx, farmID, ownerID, cu
 	if err != nil {
 		return err
 	}
+	if test {
+		if _, err := tx.ExecContext(ctx, `UPDATE money_entries SET voided_at=?, void_reason=? WHERE id=?`, s.stamp(), notMoney, m.ID); err != nil {
+			return err
+		}
+	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO order_payments(id,farm_id,order_id,date,amount_minor,money_entry_id,created_by,created_at) VALUES (?,?,?,?,?,?,?,?)`,
 		paymentID, farmID, orderID, s.today(farmID), amount, m.ID, ownerID, s.stamp())
 	return err
@@ -71,6 +80,12 @@ func (s *Store) SetShopLineAmount(ctx context.Context, tx *sql.Tx, farmID, order
 	return err
 }
 
+// LessenShopLine takes off a website order line what was returned or let go.
+func (s *Store) LessenShopLine(ctx context.Context, tx *sql.Tx, farmID, orderID string, less int64) error {
+	_, err := tx.ExecContext(ctx, `UPDATE orders SET amount_minor=MAX(0,amount_minor-?) WHERE id=? AND farm_id=?`, less, orderID, farmID)
+	return err
+}
+
 // ShopOwed is what is still to pay on a website order line.
 func ShopOwed(ctx context.Context, tx *sql.Tx, orderID string) (owed int64, err error) {
 	err = tx.QueryRowContext(ctx, `SELECT o.amount_minor - COALESCE((SELECT SUM(p.amount_minor) FROM order_payments p WHERE p.order_id=o.id AND p.voided_at IS NULL),0)
@@ -79,8 +94,8 @@ func ShopOwed(ctx context.Context, tx *sql.Tx, orderID string) (owed int64, err 
 }
 
 // PayShopLine adds a later payment on a website order line: the rest of the price when an animal is collected.
-func (s *Store) PayShopLine(ctx context.Context, tx *sql.Tx, farmID, ownerID, currency, orderID, linkType, linkID string, amount int64) error {
-	return s.payShopLine(ctx, tx, farmID, ownerID, currency, NewID(), orderID, linkType, linkID, amount)
+func (s *Store) PayShopLine(ctx context.Context, tx *sql.Tx, farmID, ownerID, currency, orderID, linkType, linkID string, amount int64, test bool) error {
+	return s.payShopLine(ctx, tx, farmID, ownerID, currency, NewID(), orderID, linkType, linkID, amount, test)
 }
 
 // RefundShopLine takes up to amount back out of a line's payments and income, and returns how much it took.
@@ -88,8 +103,9 @@ func (s *Store) RefundShopLine(ctx context.Context, tx *sql.Tx, farmID, ownerID,
 	type pay struct {
 		id, money, linkType, linkID string
 		amount                      int64
+		test                        bool
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT p.id,p.money_entry_id,p.amount_minor,m.link_type,m.link_id FROM order_payments p JOIN money_entries m ON m.id=p.money_entry_id
+	rows, err := tx.QueryContext(ctx, `SELECT p.id,p.money_entry_id,p.amount_minor,m.link_type,m.link_id,COALESCE(m.void_reason,'')='`+notMoney+`' FROM order_payments p JOIN money_entries m ON m.id=p.money_entry_id
 		WHERE p.order_id=? AND p.farm_id=? AND p.voided_at IS NULL ORDER BY p.created_at DESC`, orderID, farmID)
 	if err != nil {
 		return 0, err
@@ -97,7 +113,7 @@ func (s *Store) RefundShopLine(ctx context.Context, tx *sql.Tx, farmID, ownerID,
 	var pays []pay
 	for rows.Next() {
 		var p pay
-		if err := rows.Scan(&p.id, &p.money, &p.amount, &p.linkType, &p.linkID); err != nil {
+		if err := rows.Scan(&p.id, &p.money, &p.amount, &p.linkType, &p.linkID, &p.test); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -120,7 +136,7 @@ func (s *Store) RefundShopLine(ctx context.Context, tx *sql.Tx, farmID, ownerID,
 			return took, err
 		}
 		if rest := p.amount - n; rest > 0 { // part refunded: what was kept stays as income
-			if err := s.payShopLine(ctx, tx, farmID, ownerID, currency, NewID(), orderID, p.linkType, p.linkID, rest); err != nil {
+			if err := s.payShopLine(ctx, tx, farmID, ownerID, currency, NewID(), orderID, p.linkType, p.linkID, rest, p.test); err != nil {
 				return took, err
 			}
 		}
@@ -190,7 +206,10 @@ func (s *Store) UnsellForShop(ctx context.Context, tx *sql.Tx, farmID, kind, id,
 	case "houseplant":
 		_, err = tx.ExecContext(ctx, `UPDATE houseplants SET status='active' WHERE id=? AND farm_id=?`, id, farmID)
 	case "store":
-		_, err = tx.ExecContext(ctx, `UPDATE store_logs SET voided_at=?, void_reason='website order cancelled' WHERE id=? AND farm_id=?`, s.stamp(), key, farmID)
+		kg := float64(qty) / 1000
+		if _, err = tx.ExecContext(ctx, `UPDATE store_logs SET voided_at=?, void_reason='website order cancelled' WHERE id=? AND farm_id=? AND qty_kg<=?`, s.stamp(), key, farmID, kg+1e-6); err == nil {
+			_, err = tx.ExecContext(ctx, `UPDATE store_logs SET qty_kg=qty_kg-? WHERE id=? AND farm_id=? AND voided_at IS NULL`, kg, key, farmID)
+		}
 	}
 	return err
 }

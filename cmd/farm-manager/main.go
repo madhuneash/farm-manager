@@ -251,7 +251,7 @@ func main() {
 			os.Exit(1)
 		}
 		srv.LocalToken = strings.TrimSpace(string(token))
-		srv.LinkClient = &farmsync.Client{Store: syncStore, Name: *deviceName}
+		srv.LinkClient = &farmsync.Client{Store: syncStore, Name: *deviceName, Weather: farms.Weather}
 		srv.SingleUser = true
 		*link, *assistantListen = "off", "off"
 	}
@@ -407,7 +407,7 @@ func startLink(ctx context.Context, srv *api.Server, st *farmsync.Store, dbPath,
 	if err != nil {
 		return err
 	}
-	hub := &farmsync.Hub{Store: st, Cert: cert, Log: log, Ask: srv.LinkAsk}
+	hub := &farmsync.Hub{Store: st, Cert: cert, Log: log, Ask: srv.LinkAsk, Weather: srv.Farms.Weather}
 	srv.Hub = hub
 	srv.HubPort = farmsync.DefaultPort
 	if _, p, err := net.SplitHostPort(addr); err == nil {

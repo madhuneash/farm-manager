@@ -59,6 +59,9 @@ type Order struct {
 	ToWeigh       bool        `json:"to_weigh"`   // something sold by weight isn't weighed yet, so the total is about right
 	Over          int64       `json:"over_minor"` // paid too much, as it weighed less than expected
 	overBack      int64       // of that, already refunded
+	Credit        int64       `json:"credit_minor"` // what was returned or let go: the order is worth this much less
+	Credits       []Credit    `json:"credits"`
+	CanCancel     bool        `json:"can_cancel"` // the customer may still cancel it
 	say           string      // a note for the customer, in the next email
 }
 
@@ -82,7 +85,26 @@ type OrderItem struct {
 	UnitG       int64  `json:"unit_g"`     // about what one weighs
 	Weighed     int64  `json:"weighed_g"`  // the whole line on the scale; 0 = not yet
 	Line        int64  `json:"line_minor"` // what the line costs
+	Returned    int64  `json:"returned_qty"`
+	Credit      int64  `json:"credit_minor"`
 	FarmOrderID string `json:"-"`
+}
+
+// Credit is a credit note: what was taken off an order after its invoice.
+type Credit struct {
+	Number string       `json:"number"`
+	On     string       `json:"issued_on"`
+	Amount int64        `json:"amount_minor"`
+	Reason string       `json:"reason"`
+	Lines  []CreditLine `json:"lines"`
+}
+
+// CreditLine is part of an order line, or with no item the delivery charge or an amount let go.
+type CreditLine struct {
+	ItemID string `json:"item_id"`
+	Title  string `json:"title"`
+	Qty    int64  `json:"qty"`
+	Amount int64  `json:"amount_minor"`
 }
 
 func (i OrderItem) line() int64 {
@@ -207,7 +229,7 @@ func (o *Order) expect() {
 }
 
 const orderCols = `o.id,o.farm_id,o.number,o.trace_code,o.customer_id,o.cart_id,o.status,o.mode,o.name,o.email,o.phone,o.address,o.slot_on,o.slot,o.note,o.currency,o.goods_minor,o.fee_minor,o.total_minor,o.due_now_minor,
-	o.paid_minor,o.refunded_minor,o.over_refunded_minor,o.courier,o.tracking,o.billing,o.bill_no,o.checked_by,o.fee_order_id,o.test,o.created_ms,o.status_ms,COALESCE((SELECT number FROM shop_invoices WHERE order_id=o.id),''),
+	o.paid_minor,o.refunded_minor,o.over_refunded_minor,o.credit_minor,o.courier,o.tracking,o.billing,o.bill_no,o.checked_by,o.fee_order_id,o.test,o.created_ms,o.status_ms,COALESCE((SELECT number FROM shop_invoices WHERE order_id=o.id),''),
 	COALESCE((SELECT method FROM shop_payments WHERE order_id=o.id AND status IN ('paid','refunded') ORDER BY created_ms LIMIT 1),''),COALESCE((SELECT payment_ref FROM shop_payments WHERE order_id=o.id AND status IN ('paid','refunded') ORDER BY created_ms LIMIT 1),'')`
 
 // orders reads orders with their items; events too when full.
@@ -217,15 +239,15 @@ func (s *Service) orders(ctx context.Context, q queryer, full bool, where string
 	}
 	list, sealed := []*Order{}, [][2]string{}
 	err := each(ctx, q, func(scan func(...any) error) error {
-		o := &Order{Items: []OrderItem{}, Events: []Event{}, Notes: []string{}}
+		o := &Order{Items: []OrderItem{}, Events: []Event{}, Credits: []Credit{}, Notes: []string{}}
 		var addr, bill string
 		if err := scan(&o.ID, &o.FarmID, &o.Number, &o.TraceCode, &o.CustomerID, &o.CartID, &o.Status, &o.Mode, &o.Name, &o.Email, &o.Phone, &addr, &o.SlotOn, &o.Slot, &o.Note, &o.Currency, &o.Goods, &o.Fee, &o.Total, &o.DueNow,
-			&o.Paid, &o.Refunded, &o.overBack, &o.Courier, &o.Tracking, &bill, &o.BillNo, &o.CheckedBy, &o.FeeOrderID, &o.Test, &o.CreatedMS, &o.StatusMS, &o.Invoice, &o.PaymentMethod, &o.PaymentRef); err != nil {
+			&o.Paid, &o.Refunded, &o.overBack, &o.Credit, &o.Courier, &o.Tracking, &bill, &o.BillNo, &o.CheckedBy, &o.FeeOrderID, &o.Test, &o.CreatedMS, &o.StatusMS, &o.Invoice, &o.PaymentMethod, &o.PaymentRef); err != nil {
 			return err
 		}
 		if o.Status != "cancelled" && o.Status != "refunded" && o.Status != "awaiting_payment" {
-			o.Owed = max(0, o.Total-o.Paid+o.overBack)
-			o.Over = max(0, min(o.Paid-o.overBack-o.Total, o.Paid-o.Refunded))
+			due := o.Total - o.Credit - (o.Paid - o.Refunded)
+			o.Owed, o.Over = max(0, due), max(0, -due)
 		}
 		o.TrackURL = trackURL(o.Courier, o.Tracking)
 		list, sealed = append(list, o), append(sealed, [2]string{addr, bill})
@@ -246,7 +268,7 @@ func (s *Service) orders(ctx context.Context, q queryer, full bool, where string
 		err = each(ctx, q, func(scan func(...any) error) error {
 			var i OrderItem
 			var origin string
-			if err := scan(&i.ID, &i.ListingID, &i.CartItemID, &i.Title, &i.Category, &i.UnitLabel, &i.Qty, &i.Price, &i.Deposit, &i.TaxBP, &i.HSN, &i.PreorderOn, &origin, &i.FarmOrderID, &i.Purpose, &i.Rate, &i.UnitG, &i.Weighed); err != nil {
+			if err := scan(&i.ID, &i.ListingID, &i.CartItemID, &i.Title, &i.Category, &i.UnitLabel, &i.Qty, &i.Price, &i.Deposit, &i.TaxBP, &i.HSN, &i.PreorderOn, &origin, &i.FarmOrderID, &i.Purpose, &i.Rate, &i.UnitG, &i.Weighed, &i.Returned, &i.Credit); err != nil {
 				return err
 			}
 			err := json.Unmarshal([]byte(origin), &i.Origin)
@@ -254,12 +276,26 @@ func (s *Service) orders(ctx context.Context, q queryer, full bool, where string
 			o.ToWeigh = o.ToWeigh || i.Rate > 0 && i.Weighed == 0
 			o.Items = append(o.Items, i)
 			return err
-		}, `SELECT id,listing_id,cart_item_id,title,category,unit_label,qty,price_minor,deposit_minor,tax_bp,hsn,preorder_on,origin,farm_order_id,purpose,rate_minor,unit_g,weighed_g FROM shop_order_items WHERE order_id=? ORDER BY rowid`, o.ID)
+		}, `SELECT id,listing_id,cart_item_id,title,category,unit_label,qty,price_minor,deposit_minor,tax_bp,hsn,preorder_on,origin,farm_order_id,purpose,rate_minor,unit_g,weighed_g,returned_qty,credit_minor FROM shop_order_items WHERE order_id=? ORDER BY rowid`, o.ID)
 		if err != nil {
 			return nil, err
 		}
 		o.expect()
 		o.StatusLabel, o.Next = statusLabel(o), nextStatuses(o)
+		o.CanCancel = o.Status == "paid" || o.Status == "awaiting_payment"
+		err = each(ctx, q, func(scan func(...any) error) error {
+			var c Credit
+			var lines string
+			if err := scan(&c.Number, &c.On, &c.Amount, &c.Reason, &lines); err != nil {
+				return err
+			}
+			err := json.Unmarshal([]byte(lines), &c.Lines)
+			o.Credits = append(o.Credits, c)
+			return err
+		}, `SELECT number,issued_on,amount_minor,reason,lines FROM shop_credit_notes WHERE order_id=? ORDER BY rowid`, o.ID)
+		if err != nil {
+			return nil, err
+		}
 		if full {
 			err = each(ctx, q, func(scan func(...any) error) error {
 				var e Event
@@ -532,8 +568,15 @@ func (s *Service) SaveDelivery(ctx context.Context, sh Shop, userID string, zone
 		for _, sl := range slots {
 			a, err1 := time.Parse("15:04", sl.From)
 			b, err2 := time.Parse("15:04", sl.To)
-			if err1 != nil || err2 != nil || !a.Before(b) || sl.Weekday < 0 || sl.Weekday > 6 || sl.Capacity < 1 || sl.Mode != "delivery" && sl.Mode != "pickup" {
-				return farm.Invalid("check the day, times and number of orders of each slot")
+			switch {
+			case sl.Weekday < 0 || sl.Weekday > 6 || sl.Mode != "delivery" && sl.Mode != "pickup":
+				return farm.Invalid("choose the day, and delivery or pickup, for each time slot")
+			case err1 != nil || err2 != nil:
+				return farm.Invalid("enter when each time slot starts and ends, such as 09:00 and 12:00")
+			case !a.Before(b):
+				return farm.Invalid("a time slot must end after it starts: check %s to %s", sl.From, sl.To)
+			case sl.Capacity < 1:
+				return farm.Invalid("say how many orders you can take in each time slot: at least 1")
 			}
 			if _, err := tx.ExecContext(ctx, `INSERT INTO shop_slots(id,farm_id,mode,weekday,from_t,to_t,capacity) VALUES (?,?,?,?,?,?,?)`, farm.NewID(), sh.FarmID, sl.Mode, sl.Weekday, sl.From, sl.To, sl.Capacity); err != nil {
 				return err
@@ -631,6 +674,13 @@ func (s *Service) Checkout(ctx context.Context, sh Shop, c Customer, cartID stri
 	}
 	if o.SlotOn != "" && o.SlotOn < from {
 		return nil, nil, farm.Invalid("something in your cart is ready only from %s: choose a later day", niceDate(from))
+	}
+	hand := o.SlotOn
+	if hand == "" {
+		hand = addDays(s.Farms.Today(sh.FarmID), 1)
+	}
+	if err := s.freshFor(ctx, s.DB, sh.FarmID, cartID, cart.Items, hand); err != nil {
+		return nil, nil, err
 	}
 	o.Total = o.Goods + o.Fee
 	origins := map[string]string{}
@@ -882,7 +932,7 @@ func (s *Service) confirm(ctx context.Context, tx *sql.Tx, sh Shop, paymentID, o
 			if len(parts) == 1 {
 				link, linkID = moneyLink(pool)
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO shop_sales(id,order_item_id,pool_id,qty_base,date) VALUES (?,?,?,?,?)`, farm.NewID(), i.ID, x.id, x.qty*i.Qty, s.Farms.Today(sh.FarmID)); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO shop_sales(id,order_item_id,pool_id,qty_base,date) VALUES (?,?,?,?,?)`, farm.NewID(), i.ID, x.id, x.qty*i.Qty, max(s.Farms.Today(sh.FarmID), o.SlotOn)); err != nil {
 				return err
 			}
 			if _, err := tx.ExecContext(ctx, `UPDATE shop_pools SET limit_base=MAX(0,limit_base-?) WHERE id=? AND limit_base IS NOT NULL`, x.qty*i.Qty, x.id); err != nil {
@@ -902,7 +952,7 @@ func (s *Service) confirm(ctx context.Context, tx *sql.Tx, sh Shop, paymentID, o
 			unit = ""
 		}
 		if err := s.Farms.BookShopLine(ctx, tx, sh.FarmID, sh.OwnerID, sh.Currency, farm.ShopLine{OrderID: o.Items[n].FarmOrderID, PaymentID: farm.NewID(), Customer: shopBuyer(o.Number), Item: i.Title,
-			Notes: o.bookNote(), Category: c.Income, Qty: float64(i.Qty), Unit: unit, AmountMinor: i.line(), PaidMinor: pay, DueOn: due, LinkType: link, LinkID: linkID}); err != nil {
+			Notes: o.bookNote(), Category: c.Income, Qty: float64(i.Qty), Unit: unit, AmountMinor: i.line(), PaidMinor: pay, DueOn: due, Test: o.Test, LinkType: link, LinkID: linkID}); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE shop_order_items SET farm_order_id=? WHERE id=?`, o.Items[n].FarmOrderID, i.ID); err != nil {
@@ -912,7 +962,7 @@ func (s *Service) confirm(ctx context.Context, tx *sql.Tx, sh Shop, paymentID, o
 	if o.Fee > 0 {
 		o.FeeOrderID = farm.ShopOrderPrefix + farm.NewID()
 		if err := s.Farms.BookShopLine(ctx, tx, sh.FarmID, sh.OwnerID, sh.Currency, farm.ShopLine{OrderID: o.FeeOrderID, PaymentID: farm.NewID(), Customer: shopBuyer(o.Number), Item: "Delivery",
-			Notes: o.bookNote(), Category: "other", AmountMinor: o.Fee, PaidMinor: min(o.Fee, paid), DueOn: max(o.SlotOn, s.Farms.Today(sh.FarmID))}); err != nil {
+			Notes: o.bookNote(), Category: "other", AmountMinor: o.Fee, PaidMinor: min(o.Fee, paid), DueOn: max(o.SlotOn, s.Farms.Today(sh.FarmID)), Test: o.Test}); err != nil {
 			return err
 		}
 	}
@@ -1066,6 +1116,11 @@ func (s *Service) Advance(ctx context.Context, sh Shop, userID, userName, id str
 		if !ok {
 			return farm.Invalid("this order can't go from %q to that step", o.StatusLabel)
 		}
+		if o.Live && st.Status != "preparing" {
+			if err := s.mayLeave(ctx, tx, o); err != nil && !strings.Contains(err.Error(), "8 weeks") {
+				return err
+			}
+		}
 		if o.Live && o.CheckedBy == "" && st.Status != "preparing" {
 			if !st.Healthy {
 				return farm.Invalid("confirm that the animals passed their health check first")
@@ -1084,17 +1139,12 @@ func (s *Service) Advance(ctx context.Context, sh Shop, userID, userName, id str
 			if o.Over > 0 && st.Status == "delivered" {
 				return farm.Invalid("it weighed less than was paid for: refund %s first", farm.FormatMoney(o.Over, o.Currency))
 			}
-			for _, i := range o.Items {
-				l, err := s.anyListing(ctx, tx, i.ListingID)
-				if err != nil {
+			if err := s.mayLeave(ctx, tx, o); err != nil {
+				return err
+			}
+			if today := s.Farms.Today(sh.FarmID); o.SlotOn > today && o.Status == "paid" {
+				if err := farm.Ask(ctx, "This order is for %s and isn't packed yet. Mark it as handed over today?", niceDate(o.SlotOn)); err != nil {
 					return err
-				}
-				day, err := s.minHandover(ctx, tx, sh.FarmID, l)
-				if err != nil {
-					return err
-				}
-				if day > s.Farms.Today(sh.FarmID) {
-					return farm.Invalid("%s is under 8 weeks old: it can leave from %s", i.Title, niceDate(day))
 				}
 			}
 		}
@@ -1200,7 +1250,7 @@ func (s *Service) TakeBalance(ctx context.Context, sh Shop, userID, userName, id
 			if err != nil {
 				return err
 			}
-			if err := s.Farms.PayShopLine(ctx, tx, sh.FarmID, sh.OwnerID, sh.Currency, i.FarmOrderID, link, linkID, owed); err != nil {
+			if err := s.Farms.PayShopLine(ctx, tx, sh.FarmID, sh.OwnerID, sh.Currency, i.FarmOrderID, link, linkID, owed, o.Test); err != nil {
 				return err
 			}
 		}
@@ -1220,152 +1270,6 @@ func (s *Service) TakeBalance(ctx context.Context, sh Shop, userID, userName, id
 		return nil, err
 	}
 	return s.order(ctx, s.DB, id)
-}
-
-// Refund gives money back. Refunding everything ends the order; restock puts what it had back on sale.
-func (s *Service) Refund(ctx context.Context, sh Shop, userID, userName, id string, amount int64, restock bool, reason string) (*Order, error) {
-	if reason = clip(reason, 200); reason == "" {
-		return nil, farm.Invalid("say why it is refunded")
-	}
-	err := s.changed(ctx, sh.FarmID, func(tx *sql.Tx) error {
-		o, err := s.order(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		if o.FarmID != sh.FarmID {
-			return farm.ErrNotFound
-		}
-		left := o.Paid - o.Refunded
-		if left <= 0 {
-			return farm.Invalid("nothing is left to refund on this order")
-		}
-		if amount <= 0 || amount > left {
-			return farm.Invalid("enter an amount up to %s", farm.FormatMoney(left, o.Currency))
-		}
-		all := amount == left
-		if restock && !all {
-			return farm.Invalid("stock goes back only when the whole order is refunded")
-		}
-		type pay struct {
-			id   string
-			left int64
-		}
-		var pays []pay
-		if err := each(ctx, tx, func(scan func(...any) error) error {
-			var p pay
-			err := scan(&p.id, &p.left)
-			pays = append(pays, p)
-			return err
-		}, `SELECT p.id, p.amount_minor-COALESCE((SELECT SUM(r.amount_minor) FROM shop_refunds r WHERE r.payment_id=p.id),0) FROM shop_payments p WHERE p.order_id=? AND p.status='paid' ORDER BY p.created_ms DESC`, id); err != nil {
-			return err
-		}
-		todo := amount
-		for _, p := range pays {
-			if n := min(todo, p.left); n > 0 {
-				if _, err := tx.ExecContext(ctx, `INSERT INTO shop_refunds(id,payment_id,order_id,amount_minor,reason,created_ms) VALUES (?,?,?,?,?,?)`, farm.NewID(), p.id, id, n, reason, s.ms()); err != nil {
-					return err
-				}
-				todo -= n
-			}
-		}
-		if todo > 0 {
-			return farm.Invalid("the payments on this order don't cover that")
-		}
-		todo = amount
-		if back := min(amount, o.Over); back > 0 && !all {
-			if _, err := tx.ExecContext(ctx, `UPDATE shop_orders SET over_refunded_minor=over_refunded_minor+? WHERE id=?`, back, id); err != nil {
-				return err
-			}
-			for _, fid := range o.farmOrders() { // from the lines that were paid too much
-				owed, err := farm.ShopOwed(ctx, tx, fid)
-				if err != nil {
-					return err
-				}
-				if n := min(todo, -owed); n > 0 {
-					took, err := s.Farms.RefundShopLine(ctx, tx, sh.FarmID, sh.OwnerID, sh.Currency, fid, n)
-					if err != nil {
-						return err
-					}
-					todo -= took
-				}
-			}
-		}
-		for _, fid := range o.farmOrders() {
-			if todo > 0 {
-				took, err := s.Farms.RefundShopLine(ctx, tx, sh.FarmID, sh.OwnerID, sh.Currency, fid, todo)
-				if err != nil {
-					return err
-				}
-				todo -= took
-			}
-			if all {
-				if err := s.Farms.SetShopLineStatus(ctx, tx, sh.FarmID, fid, "cancelled"); err != nil {
-					return err
-				}
-			}
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE shop_orders SET refunded_minor=refunded_minor+? WHERE id=?`, amount, id); err != nil {
-			return err
-		}
-		if err := s.event(ctx, tx, id, userName, "refund", "", farm.FormatMoney(amount, o.Currency)+" refunded: "+reason); err != nil {
-			return err
-		}
-		if all {
-			if err := s.setStatus(ctx, tx, o, userName, "refunded", reason); err != nil {
-				return err
-			}
-			if restock {
-				if err := s.giveBack(ctx, tx, sh.FarmID, o); err != nil {
-					return err
-				}
-			}
-		} else if err := s.email(ctx, tx, sh.FarmID, o.CustomerID, id, o.Email, "A refund for order "+o.Number, "Hello "+o.Name+",\n\nWe've refunded "+farm.FormatMoney(amount, o.Currency)+" of order "+o.Number+": "+reason+".\n\nBanks usually take 5 to 7 working days.\n\n"+sh.Name, false); err != nil {
-			return err
-		}
-		return s.Farms.Audit(ctx, tx, sh.FarmID, userID, "shop.refund", "shop_order", id, o.Number+": "+farm.FormatMoney(amount, o.Currency)+", "+reason)
-	})
-	if err != nil {
-		return nil, err
-	}
-	if err := s.SendRefunds(ctx, sh.FarmID); err != nil {
-		s.Log.Error("refund", "err", err) // the agent tries again
-	}
-	return s.order(ctx, s.DB, id)
-}
-
-// giveBack puts an order's stock back on sale, and back into the farm's records if it had left them.
-func (s *Service) giveBack(ctx context.Context, tx *sql.Tx, farmID string, o *Order) error {
-	type sale struct {
-		id, pool, kind, source string
-		qty                    int64
-		applied                bool
-	}
-	var sales []sale
-	if err := each(ctx, tx, func(scan func(...any) error) error {
-		var x sale
-		err := scan(&x.id, &x.pool, &x.kind, &x.source, &x.qty, &x.applied)
-		sales = append(sales, x)
-		return err
-	}, `SELECT x.id,x.pool_id,p.kind,p.source_id,x.qty_base,x.applied FROM shop_sales x JOIN shop_order_items i ON i.id=x.order_item_id JOIN shop_pools p ON p.id=x.pool_id WHERE i.order_id=? AND x.returned=0`, o.ID); err != nil {
-		return err
-	}
-	for _, x := range sales {
-		if x.applied && (x.kind == "animal" || x.kind == "batch") {
-			return farm.Invalid("the animals have already left: undo the sale on their own page, then refund without putting stock back")
-		}
-		if x.applied {
-			if err := s.Farms.UnsellForShop(ctx, tx, farmID, x.kind, x.source, "shop-"+x.id, x.qty); err != nil {
-				return err
-			}
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE shop_sales SET returned=1 WHERE id=?`, x.id); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE shop_pools SET limit_base=limit_base+? WHERE id=? AND limit_base IS NOT NULL`, x.qty, x.pool); err != nil {
-			return err
-		}
-	}
-	return s.event(ctx, tx, o.ID, "agent", "stock", "", "Stock put back on sale")
 }
 
 // SendRefunds asks the payment provider for every refund not sent yet.

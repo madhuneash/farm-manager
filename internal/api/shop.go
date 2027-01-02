@@ -307,15 +307,11 @@ func (s *Server) shopRoutes(f func(pattern, role string, h farmHandler)) {
 		return s.Shop.TakeBalance(r.Context(), sh, u.ID, u.Name, r.PathValue("id"), in.Method)
 	})
 	on("POST"+at+"/orders/{id}/refund", "manager", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
-		var in struct {
-			Amount  int64  `json:"amount_minor"`
-			Restock bool   `json:"restock"`
-			Reason  string `json:"reason"`
-		}
+		var in shop.Refunding
 		if !decode(w, r, &in) {
 			return nil, nil
 		}
-		return s.Shop.Refund(r.Context(), sh, u.ID, u.Name, r.PathValue("id"), in.Amount, in.Restock, in.Reason)
+		return s.Shop.Return(r.Context(), sh, u.ID, u.Name, r.PathValue("id"), in)
 	})
 	on("GET"+at+"/log", "worker", func(w http.ResponseWriter, r *http.Request, u account.User, sh shop.Shop) (any, error) {
 		log, mails, err := s.Shop.AgentLog(r.Context(), sh.FarmID)

@@ -50,7 +50,7 @@ func TestDeliverAndTrack(t *testing.T) {
 		t.Fatal("another farm's order:", err)
 	}
 
-	page, err := r.s.InvoiceHTML(r.ctx, r.sh, o)
+	page, err := r.s.InvoiceHTML(r.ctx, r.sh, o, "")
 	r.must(err)
 	for _, v := range []string{"9 Office Road", "Ravi Sample", "1 Test Street"} {
 		if !strings.Contains(string(page), v) {
@@ -106,7 +106,7 @@ func TestDeliverAndTrack(t *testing.T) {
 	if mine.Tracking != "77" {
 		t.Fatal("the customer sees the number")
 	}
-	if _, err := r.s.InvoicePDF(r.ctx, r.sh, o); err != nil {
+	if _, err := r.s.InvoicePDF(r.ctx, r.sh, o, ""); err != nil {
 		t.Fatal(err)
 	}
 }

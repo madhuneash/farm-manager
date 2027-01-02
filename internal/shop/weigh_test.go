@@ -89,7 +89,7 @@ func TestSoldByLiveWeight(t *testing.T) {
 	if _, err := r.s.Weigh(r.ctx, r.sh, "u1", "Asha", o.ID, []Scale{{o.Items[0].ID, 1}}); err == nil {
 		t.Fatal("it already left")
 	}
-	html, err := r.s.InvoiceHTML(r.ctx, r.sh, o)
+	html, err := r.s.InvoiceHTML(r.ctx, r.sh, o, "")
 	r.must(err)
 	if !strings.Contains(string(html), "4.5 kg weighed") {
 		t.Fatal("the invoice shows the weight")

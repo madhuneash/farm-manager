@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/madhuneash/farm-manager/internal/weather"
 	"io"
 	"net"
 	"net/http"
@@ -21,6 +22,8 @@ import (
 type Client struct {
 	Store *Store
 	Name  string // shown on the laptop, e.g. the phone's model
+	// Weather takes in the laptop's forecast. May be nil.
+	Weather *weather.Client
 
 	mu sync.Mutex // one sync at a time
 }
@@ -329,6 +332,9 @@ func (c *Client) run(ctx context.Context, l Link) (Summary, error) {
 		sum.Sent += reply.Result.Applied
 		sum.Received += res.Applied
 		sum.Renumbered = append(sum.Renumbered, reply.Result.Renumber...)
+		for _, w := range reply.Weather {
+			c.Weather.Put(w.Latitude, w.Longitude, w)
+		}
 		l.lastSent, l.lastRecv = sentUpto, reply.Upto
 		if _, err := c.Store.DB.ExecContext(ctx, `UPDATE sync_link SET last_sent=?, last_recv=? WHERE id=1`, l.lastSent, l.lastRecv); err != nil {
 			return sum, err

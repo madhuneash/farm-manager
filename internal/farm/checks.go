@@ -51,6 +51,9 @@ func ask(ctx context.Context, format string, args ...any) error {
 	return &Unsure{Question: q, Code: code}
 }
 
+// Ask is the same for the shop's pages: a question unless it was answered, or nobody is there to answer.
+func Ask(ctx context.Context, format string, args ...any) error { return ask(ctx, format, args...) }
+
 // limits are the most an animal of each kind gives or weighs. Above it the app asks, as a farmer may enter a
 // week's milk in one go; far above it the entry is refused.
 type limit struct {

@@ -1195,8 +1195,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A cost ("running" or "setup") or income, for the whole farm or one animal, flock, plot, hive or plant. */
-    fun addMoney(kind: String, category: String, amountMinor: Long, note: String, date: String, linkType: String?, linkId: String?) = work { a ->
-        a.post("/api/farms/${farm!!.id}/money", JSONObject().put("kind", kind).put("category", category).put("amount_minor", amountMinor)
+    fun addMoney(kind: String, category: String, amountMinor: Long, note: String, date: String, linkType: String?, linkId: String?, stockKey: String = "", stockQty: Double = 0.0) = work { a ->
+        a.post("/api/farms/${farm!!.id}/money", JSONObject().put("stock_key", stockKey).put("stock_qty", stockQty).put("kind", kind).put("category", category).put("amount_minor", amountMinor)
             .put("date", date).put("description", note.trim()).put("link_type", linkType ?: "farm").put("link_id", linkId.takeIf { linkType != null } ?: ""))
         message = saved((if (kind == "income") "💵 " + t("Income saved: %s") else "💸 " + t("Expense saved: %s")).format(money(amountMinor, farm!!.currency)))
         refreshNow(a)

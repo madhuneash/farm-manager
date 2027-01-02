@@ -16,6 +16,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"github.com/madhuneash/farm-manager/internal/weather"
 	"io"
 	"log/slog"
 	"math/big"
@@ -43,6 +44,8 @@ type Hub struct {
 	// Ask answers a paired phone's request for work only the laptop can do ("plant-id": its local agent
 	// identifies a photo). It gets the phone's account and the request body and returns a status and JSON.
 	Ask func(ctx context.Context, userID, kind string, body []byte) (int, []byte)
+	// Weather is the laptop's, sent along so that both plan the watering by the same forecast. May be nil.
+	Weather *weather.Client
 
 	mu       sync.Mutex
 	pairing  *pairing
@@ -307,12 +310,13 @@ type SyncRequest struct {
 
 // SyncReply is one page of the laptop's changes.
 type SyncReply struct {
-	Node      string     `json:"node"`
-	Rows      []Row      `json:"rows"`
-	Upto      int64      `json:"upto"`
-	More      bool       `json:"more"`
-	Sequences []Sequence `json:"sequences"`
-	Result    Result     `json:"result"` // what the laptop did with the phone's page
+	Node      string             `json:"node"`
+	Rows      []Row              `json:"rows"`
+	Upto      int64              `json:"upto"`
+	More      bool               `json:"more"`
+	Sequences []Sequence         `json:"sequences"`
+	Weather   []*weather.Summary `json:"weather,omitempty"`
+	Result    Result             `json:"result"` // what the laptop did with the phone's page
 }
 
 type peer struct{ id, user, node string }
@@ -407,10 +411,32 @@ func (h *Hub) sync(w http.ResponseWriter, r *http.Request) {
 	if res.Applied > 0 || len(rows) > 0 {
 		h.Log.Info("phone link: synced", "received", res.Applied, "sent", len(rows), "refused", res.Refused, "renumbered", len(res.Renumber))
 	}
-	writeJSON(w, 200, SyncReply{Node: h.Store.Node, Rows: rows, Upto: upto, More: more, Sequences: seqs, Result: res})
+	writeJSON(w, 200, SyncReply{Node: h.Store.Node, Rows: rows, Upto: upto, More: more, Sequences: seqs, Result: res, Weather: h.weather(r.Context(), p.user)})
 }
 
 // scopeFor is what a phone paired by this user receives: the farms they own or manage.
+// weather is the forecast the laptop has now for the farms this account can open.
+func (h *Hub) weather(ctx context.Context, userID string) []*weather.Summary {
+	if h.Weather == nil {
+		return nil
+	}
+	rows, err := h.Store.DB.QueryContext(ctx, `SELECT DISTINCT l.latitude, l.longitude FROM land l JOIN farm_members m ON m.farm_id=l.farm_id WHERE m.user_id=? AND l.latitude IS NOT NULL AND l.longitude IS NOT NULL LIMIT 5`, userID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []*weather.Summary
+	for rows.Next() {
+		var lat, lon float64
+		if rows.Scan(&lat, &lon) == nil {
+			if s := h.Weather.Cached(lat, lon); s != nil {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
 func (s *Store) scopeFor(ctx context.Context, userID string) (*Scope, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT farm_id FROM farm_members WHERE user_id=? AND role IN ('owner','manager')`, userID)
 	if err != nil {

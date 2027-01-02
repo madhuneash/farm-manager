@@ -81,7 +81,8 @@ func startShop(ctx context.Context, srv *api.Server, dbPath, addr string, log *s
 		return nil
 	}
 	srv.ShopRunning = true
-	site := &http.Server{Handler: (&shop.Web{S: s, Pages: web.Shop(), Shared: web.Files(), TrustProxy: os.Getenv("FARM_SHOP_TRUST_PROXY") == "1"}).Handler(),
+	hops, _ := strconv.Atoi(os.Getenv("FARM_SHOP_PROXY_HOPS"))
+	site := &http.Server{Handler: (&shop.Web{S: s, Pages: web.Shop(), Shared: web.Files(), TrustProxy: os.Getenv("FARM_SHOP_TRUST_PROXY") == "1", ProxyHops: hops}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute}
 	go func() {
 		<-ctx.Done()

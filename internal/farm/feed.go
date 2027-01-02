@@ -385,7 +385,9 @@ func (s *Store) FeedNeeds(ctx context.Context, farmID string) ([]FeedNeed, error
 	used := map[string]float64{}
 	for _, it := range stock {
 		if it.Kind == "feed" && it.SpeciesID != "" && it.UseBasis == "logs" && (it.Unit == "kg" || it.Unit == "kgs") {
-			used[it.SpeciesID] += it.AvgDailyUse
+			if len(it.kinds()) == 1 { // of a shared feed nobody knows how much each kind ate
+				used[it.SpeciesID] += it.AvgDailyUse
+			}
 		}
 	}
 	groups, err := s.feedGroups(ctx, farmID)

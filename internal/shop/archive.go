@@ -37,6 +37,7 @@ type Archived struct {
 	Items    []map[string]any `json:"items,omitempty"`
 	Payments []map[string]any `json:"payments,omitempty"`
 	Refunds  []map[string]any `json:"refunds,omitempty"`
+	Credits  []map[string]any `json:"credits,omitempty"`
 	Events   []map[string]any `json:"events,omitempty"`
 	Personal string           `json:"personal,omitempty"` // encrypted with the customer's key
 	Count    int              `json:"count,omitempty"`
@@ -178,7 +179,7 @@ func (s *Service) archiveOld(ctx context.Context, farmID string) (int, error) {
 			}
 			for _, q := range []string{
 				`DELETE FROM shop_sales WHERE order_item_id IN (SELECT id FROM shop_order_items WHERE order_id=?)`,
-				`DELETE FROM shop_refunds WHERE order_id=?`, `DELETE FROM shop_payments WHERE order_id=?`, `DELETE FROM shop_invoices WHERE order_id=?`,
+				`DELETE FROM shop_refunds WHERE order_id=?`, `DELETE FROM shop_payments WHERE order_id=?`, `DELETE FROM shop_invoices WHERE order_id=?`, `DELETE FROM shop_credit_notes WHERE order_id=?`,
 				`DELETE FROM shop_order_events WHERE order_id=?`, `DELETE FROM shop_order_items WHERE order_id=?`, `DELETE FROM shop_alerts WHERE order_id=?`,
 				`DELETE FROM shop_orders WHERE id=?`,
 			} {
@@ -209,7 +210,7 @@ func (s *Service) archivedOrder(ctx context.Context, ks *keyring, id string, gon
 	a.FarmID = o.FarmID
 	for into, q := range map[*[]map[string]any]string{
 		&a.Items: `SELECT * FROM shop_order_items WHERE order_id=? ORDER BY rowid`, &a.Payments: `SELECT * FROM shop_payments WHERE order_id=? ORDER BY created_ms`,
-		&a.Refunds: `SELECT * FROM shop_refunds WHERE order_id=? ORDER BY created_ms`, &a.Events: `SELECT at_ms,actor,kind,status,note FROM shop_order_events WHERE order_id=? ORDER BY id`,
+		&a.Refunds: `SELECT * FROM shop_refunds WHERE order_id=? ORDER BY created_ms`, &a.Credits: `SELECT number,issued_on,amount_minor,reason,lines FROM shop_credit_notes WHERE order_id=? ORDER BY number`, &a.Events: `SELECT at_ms,actor,kind,status,note FROM shop_order_events WHERE order_id=? ORDER BY id`,
 	} {
 		if *into, err = rows(ctx, s.DB, q, id); err != nil {
 			return a, err
@@ -227,6 +228,9 @@ func (s *Service) archivedOrder(ctx context.Context, ks *keyring, id string, gon
 		}
 		for _, p := range a.Payments {
 			without(p, "provider_ref", "payment_ref")
+		}
+		for _, c := range a.Credits {
+			without(c, "reason")
 		}
 		for _, r := range a.Refunds {
 			without(r, "reason", "error", "provider_ref")

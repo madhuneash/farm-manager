@@ -1,6 +1,7 @@
 # Builds the files to attach to a GitHub release, into dist\:
 #   FarmManager-<version>-setup.exe      Windows installer, for one user, no administrator rights (needs WiX 3)
 #   FarmManager-<version>-windows.zip    the same app without installing: unzip, double-click "Start Farm Manager.cmd"
+#   FarmShop-<version>.apk               the customers' Android app, which asks for a shop's address
 #   FarmManager-<version>.apk            Android app (Android 9 or later, 64-bit)
 #   SHA256SUMS.txt                       fingerprints, so a download can be checked
 # The version is versionName in android\app\build.gradle.kts, so both apps share it.
@@ -69,8 +70,9 @@ if (-not $NoPhone) {
     if (-not (Test-Path "$env:USERPROFILE\.farm-manager-signing\release.p12")) { throw 'No release key: see docs/RELEASING.md, or use -NoPhone.' }
     if (-not $env:JAVA_HOME) { $env:JAVA_HOME = "$env:ProgramFiles\Android\Android Studio\jbr" }
     Push-Location android
-    try { Run 'phone build' { .\gradlew.bat --console=plain -q :app:testDebugUnitTest :app:assembleRelease }; .\gradlew.bat --stop | Out-Null } finally { Pop-Location }
+    try { Run 'phone build' { .\gradlew.bat --console=plain -q :app:testDebugUnitTest :shop:testDebugUnitTest :app:assembleRelease :shop:assembleRelease }; .\gradlew.bat --stop | Out-Null } finally { Pop-Location }
     Copy-Item android\app\build\outputs\apk\release\app-release.apk "dist\FarmManager-$version.apk"
+    Copy-Item android\shop\build\outputs\apk\release\shop-release.apk "dist\FarmShop-$version.apk" # asks for the shop's address
 }
 
 # Plain line feeds, or sha256sum on Mac and Linux can't read it

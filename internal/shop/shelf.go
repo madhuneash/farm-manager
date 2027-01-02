@@ -65,7 +65,7 @@ var madeShelf = []struct {
 
 var categoryShelf = map[string]Shelf{
 	"eggs": {12, room, srcEggs}, "dairy": {2, fridge, ""}, "meat": {2, fridge, srcMeat}, "fish": {2, fridge, srcMeat},
-	"produce": {5, cool, ""}, "honey": {730, room, ""},
+	"produce": {5, cool, ""}, "field": {365, dry, ""}, "honey": {730, room, ""},
 }
 
 // UsualShelf is how long something keeps. crop is the plot's crop, title and category are the listing's.
@@ -81,6 +81,9 @@ func UsualShelf(kind, crop, title, category string) Shelf {
 		}
 		if c, ok := catalog.GetCrop(crop); ok && (c.Category == "cereal" || c.Category == "oilseed") {
 			return Shelf{180, dry, ""}
+		}
+		if category == "field" { // timber and dry crops
+			return categoryShelf[category]
 		}
 		if category == "other" { // timber, fodder, fibre
 			return Shelf{}

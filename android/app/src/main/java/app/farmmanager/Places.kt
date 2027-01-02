@@ -53,9 +53,11 @@ internal fun surfaceText(m2: Double, feet: Boolean) = if (feet) "%,.0f ".format(
 internal fun waysFor(guide: JSONObject?, species: String): List<JSONObject> = guide?.optJSONArray("ways").list { getJSONObject(it) }.filter { it.s("species") == species }
 
 /** How many full-grown animals fit under the roof and in the yard; null where the size or need isn't known. The engine counts the same way. */
-internal fun roomFor(way: JSONObject?, coveredM2: Double, openM2: Double): Pair<Int?, Int?> {
+internal fun roomFor(way: JSONObject?, coveredM2: Double, openM2: Double, tiers: Int = 0): Pair<Int?, Int?> {
+    val usual = way?.optInt("tiers") ?: 0
+    val cages = if (tiers > 0 && usual > 0) usual.toDouble() / tiers else 1.0
     fun fit(area: Double, each: Double) = if (area > 0 && each > 0) (area / each + 1e-6).toInt() else null
-    return fit(coveredM2, way?.optDouble("covered_m2", 0.0) ?: 0.0) to fit(openM2, way?.optDouble("open_m2", 0.0) ?: 0.0)
+    return fit(coveredM2, (way?.optDouble("covered_m2", 0.0) ?: 0.0) * cages) to fit(openM2, way?.optDouble("open_m2", 0.0) ?: 0.0)
 }
 
 internal fun placeIcon(l: JSONObject): String = l.s("species_id").ifEmpty { null }?.let { speciesIcon(it) } ?: placeKinds.toMap()[l.s("kind")]?.substringBefore(' ') ?: "🏠"
@@ -219,6 +221,7 @@ internal fun PlaceForm(m: AppModel, kind: String, species: String?, place: JSONO
     var name by rememberSaveable { mutableStateOf(place?.let { p -> placeName(p).takeIf { it != p.s("code") } } ?: "") }
     var animal by rememberSaveable { mutableStateOf(place?.s("species_id") ?: species ?: "") }
     var system by rememberSaveable { mutableStateOf(place?.s("system") ?: "") }
+    var high by rememberSaveable { mutableStateOf(place?.optInt("tiers") ?: 0) }
     var feet by rememberSaveable { mutableStateOf(inFeet(m.landInfo?.optString("area_unit"))) }
     fun shown(k: String) = place?.optDouble(k, 0.0)?.takeIf { it > 0 }
     var length by rememberSaveable { mutableStateOf(shown("length_m")?.let { lengthText(it, feet) } ?: "") }
@@ -237,7 +240,9 @@ internal fun PlaceForm(m: AppModel, kind: String, species: String?, place: JSONO
     val holds = type !in setOf("store", "field", "incubator")
     val ways = waysFor(guide, animal)
     val way = ways.firstOrNull { it.s("id") == system } ?: ways.firstOrNull()
-    val (fits, yardFits) = roomFor(way, l * w, open)
+    val caged = holds && (way?.optDouble("cage_m2", 0.0) ?: 0.0) > 0
+    val tiers = if (!caged) 0 else if (high > 0) high else way?.optInt("tiers") ?: 0
+    val (fits, yardFits) = roomFor(way, l * w, open, tiers)
     val minor = toMinor(cost, currency)
     val half = (length.isBlank()) != (width.isBlank())
     FormSheet(
@@ -257,6 +262,10 @@ internal fun PlaceForm(m: AppModel, kind: String, species: String?, place: JSONO
                 if (holds && ways.size > 1) {
                     Text(t("How are they kept?"), fontWeight = FontWeight.Bold)
                     ChipRow { ways.forEach { x -> PickChip(way?.s("id") == x.s("id"), { system = x.s("id") }, label = { ChipText(t(x.s("name"))) }) } }
+                }
+                if (caged) {
+                    Text(t("Cages one above another"), fontWeight = FontWeight.Bold)
+                    ChipRow { (1..maxOf(way?.optInt("max_tiers") ?: 1, high)).forEach { n -> PickChip(tiers == n, { high = n }, label = { ChipText("$n") }) } }
                 }
                 Text(t("Size (optional)"), fontWeight = FontWeight.Bold)
                 ChipRow {
@@ -294,7 +303,7 @@ internal fun PlaceForm(m: AppModel, kind: String, species: String?, place: JSONO
             PopButton({
                 val b = (place?.let { JSONObject(it.toString()) } ?: JSONObject().put("notes", "")).put("kind", type).put("name", name.trim()).put("capacity", capacity.toIntOrNull()?.takeIf { it > 0 } ?: JSONObject.NULL)
                     .put("species_id", if (holds) animal else "").put("system", if (holds && animal.isNotEmpty()) way?.s("id") ?: "" else "")
-                    .put("length_m", l).put("width_m", w).put("open_m2", if (holds) open else 0.0).put("built_on", built)
+                    .put("length_m", l).put("width_m", w).put("open_m2", if (holds) open else 0.0).put("tiers", tiers).put("built_on", built)
                 if (place == null) { b.put("cost_minor", minor ?: 0L); m.addPlace(b) } else m.savePlace(place.s("id"), b)
                 close()
             }, enabled = !half && (cost.isBlank() || (minor != null && minor >= 0))) { ButtonText(t("Save")) }

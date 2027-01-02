@@ -37,7 +37,8 @@ type EarnersReport struct {
 }
 
 // Earners works out, for each animal and flock now on the farm, what the last days brought and cost. Milk and egg money
-// entered for the whole farm is shared by the litres and eggs each one gave, and shared running costs by head count.
+// entered for the whole farm is shared by the litres and eggs each one gave, shared running costs by what
+// each eats, and feed by what was used of it.
 func (s *Store) Earners(ctx context.Context, farmID, currency string, days int) (EarnersReport, error) {
 	if days <= 0 {
 		days = 90
@@ -156,7 +157,32 @@ func (s *Store) Earners(ctx context.Context, farmID, currency string, days int) 
 	if err != nil {
 		return rep, err
 	}
+	// Feed counts when it is eaten, not when a year's worth is bought.
+	eaten, bought, err := s.feedEaten(ctx, farmID, currency, from, today)
+	if err != nil {
+		return rep, err
+	}
+	for _, f := range eaten {
+		if w := at[f.subject]; w != nil {
+			w.Costs += f.cost
+			continue
+		}
+		total := 0
+		for _, w := range list {
+			if f.kinds[w.SpeciesID] || len(f.kinds) == 0 {
+				total += al.subjects[w.SubjectType+"|"+w.SubjectID]
+			}
+		}
+		for _, w := range list {
+			if total > 0 && (f.kinds[w.SpeciesID] || len(f.kinds) == 0) {
+				w.Costs += int64(math.Round(float64(f.cost) * float64(al.subjects[w.SubjectType+"|"+w.SubjectID]) / float64(total)))
+			}
+		}
+	}
 	for _, m := range money {
+		if bought[m.ID] {
+			continue
+		}
 		if m.Currency != currency || m.Date < from || m.Date > today || m.Kind == "setup" {
 			continue
 		}
@@ -195,7 +221,7 @@ func (s *Store) Earners(ctx context.Context, farmID, currency string, days int) 
 		parts := al.allocate(m)
 		for _, w := range list {
 			if n := al.farmWeights[w.SpeciesID]; n > 0 {
-				w.Costs += parts[w.SpeciesID] * int64(w.Head) / int64(n)
+				w.Costs += int64(math.Round(float64(parts[w.SpeciesID]) * float64(al.subjects[w.SubjectType+"|"+w.SubjectID]) / float64(n)))
 			}
 		}
 	}
@@ -237,6 +263,87 @@ func (s *Store) Earners(ctx context.Context, farmID, currency string, days int) 
 		return a.NetHeadMonth > b.NetHeadMonth
 	})
 	return rep, nil
+}
+
+type eatenFeed struct {
+	subject string          // "animal|id" or "batch|id", or "" when shared
+	kinds   map[string]bool // shared among these kinds; empty = all
+	cost    int64
+}
+
+// feedEaten prices the feed used in a period, and lists the purchases it stands for. Where use wasn't logged, what the
+// animals usually eat is taken, as the store's own count does.
+func (s *Store) feedEaten(ctx context.Context, farmID, currency, from, to string) ([]eatenFeed, map[string]bool, error) {
+	bought := map[string]bool{}
+	price := map[string]float64{}
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.item_id, m.qty, e.id, e.amount_minor FROM stock_moves m JOIN stock_items i ON i.id=m.item_id JOIN money_entries e ON e.id=m.money_entry_id
+		WHERE m.farm_id=? AND i.kind='feed' AND m.direction='in' AND e.voided_at IS NULL AND e.currency=?`, farmID, currency)
+	if err != nil {
+		return nil, nil, err
+	}
+	qty, paid := map[string]float64{}, map[string]float64{}
+	for rows.Next() {
+		var item, id string
+		var n float64
+		var cost int64
+		if err := rows.Scan(&item, &n, &id, &cost); err != nil {
+			rows.Close()
+			return nil, nil, err
+		}
+		bought[id] = true
+		qty[item] += n
+		paid[item] += float64(cost)
+	}
+	rows.Close()
+	for item, n := range qty {
+		if n > 0 {
+			price[item] = paid[item] / n
+		}
+	}
+	stock, err := s.ListStock(ctx, farmID)
+	if err != nil {
+		return nil, nil, err
+	}
+	out, kinds := []eatenFeed{}, map[string]map[string]bool{}
+	for _, it := range stock {
+		kinds[it.ID] = map[string]bool{}
+		for _, sp := range it.kinds() {
+			kinds[it.ID][sp] = true
+		}
+		if it.Kind != "feed" || it.EstimatedOnHand == nil || price[it.ID] == 0 {
+			continue
+		}
+		days, inside := daysBetween(it.NotLoggedSince, to), daysBetween(max(it.NotLoggedSince, from), to)
+		if gone := it.OnHand - *it.EstimatedOnHand; gone > 0 && days > 0 {
+			out = append(out, eatenFeed{kinds: kinds[it.ID], cost: int64(math.Round(gone * price[it.ID] * float64(inside) / float64(days)))})
+		}
+	}
+	rows, err = s.DB.QueryContext(ctx, `SELECT m.item_id, m.link_type, m.link_id, SUM(m.qty) FROM stock_moves m JOIN stock_items i ON i.id=m.item_id
+		WHERE m.farm_id=? AND i.kind='feed' AND m.direction='out' AND m.date>=? AND m.date<=? GROUP BY 1,2,3 ORDER BY 1,2,3`, farmID, from, to)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var item, typ, id string
+		var n float64
+		if err := rows.Scan(&item, &typ, &id, &n); err != nil {
+			return nil, nil, err
+		}
+		f := eatenFeed{cost: int64(math.Round(n * price[item])), kinds: kinds[item]}
+		switch typ {
+		case "animal", "batch":
+			f.subject = typ + "|" + id
+		case "species":
+			if len(f.kinds) < 2 {
+				f.kinds = map[string]bool{id: true}
+			}
+		}
+		if f.cost > 0 {
+			out = append(out, f)
+		}
+	}
+	return out, bought, rows.Err()
 }
 
 func judgeEarner(e *Earner, young bool, rest string, days int) {

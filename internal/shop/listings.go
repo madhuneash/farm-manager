@@ -27,6 +27,7 @@ type Category struct {
 // Categories in the order the shop shows them.
 var Categories = []Category{
 	{"produce", "Vegetables & fruit", "crop_sale", false},
+	{"field", "Grain, cane & timber", "crop_sale", false},
 	{"dairy", "Milk & dairy", "milk", false},
 	{"eggs", "Eggs", "eggs", false},
 	{"poultry", "Poultry", "bird_sale", true},
@@ -96,6 +97,9 @@ type Listing struct {
 	StageName   string   `json:"stage_name,omitempty"`   // in the animal's own word: chicks, kids ...
 	Stages      []Stage  `json:"stages,omitempty"`       // the words to choose from, for live animals
 	NoNutrition bool     `json:"no_nutrition,omitempty"` // the farmer hid what it contains
+	Gone        bool     `json:"gone,omitempty"`         // this one animal or plant left the farm
+	Sold        bool     `json:"sold,omitempty"`         // this one animal or plant is sold, and waits to be handed over
+	MeatWait    string   `json:"meat_wait,omitempty"`    // sold for meat, and still waiting for a medicine to leave it
 	species     string
 }
 
@@ -165,6 +169,15 @@ func (s *Service) listings(ctx context.Context, q queryer, farmID, where string,
 	}
 	for _, l := range list {
 		l.stock(ps)
+		if forMeat(l.Purpose, l.Category) {
+			until, err := s.meatWait(ctx, q, farmID, l.Parts)
+			if err != nil {
+				return nil, err
+			}
+			if l.MeatWait = until; until != "" {
+				l.Available, l.Why = 0, "It had medicine, so it can't be sold for meat until after "+niceDate(until)
+			}
+		}
 		l.StageName = stageName("", l.Stage)
 		if c, _ := category(l.Category); c.Live || l.Category == "fish" {
 			l.Stages = stages(catalog.Species{})
@@ -173,6 +186,10 @@ func (s *Service) listings(ctx context.Context, q queryer, farmID, where string,
 			continue
 		}
 		p := l.Parts[0]
+		if x := ps[p.PoolID]; x != nil && (p.Kind == "animal" || p.Kind == "houseplant") {
+			l.Gone = x.OnFarm == 0 && x.Why != statusWhy["sick"] && x.Why != statusWhy["quarantine"]
+			l.Sold = x.OnFarm > 0 && x.OnHand == 0 && (x.Limit == nil || *x.Limit > 0)
+		}
 		query := map[string]string{"animal": `SELECT species_id FROM animals WHERE id=?`, "batch": `SELECT species_id FROM batches WHERE id=?`, "crop": `SELECT crop_id FROM plots WHERE id=?`}[p.Kind]
 		usual := UsualShelf(p.Kind, s.cropID(ctx, q, &Pool{SourceID: p.Source, Product: ps[p.PoolID].Product}), l.Title, l.Category)
 		if usual.Days > 0 {
@@ -303,7 +320,7 @@ func (l *Listing) price(market map[string]farm.MarketPrice, crops map[string]str
 		}
 		l.Price = round(sum)
 	}
-	l.OnShow = l.Status == "live" && l.Price > 0 && len(l.Parts) > 0 && !l.Expired
+	l.OnShow = l.Status == "live" && l.Price > 0 && len(l.Parts) > 0 && !l.Expired && !l.Gone
 }
 
 // byWeight is what so many grams cost at a price for a kg.

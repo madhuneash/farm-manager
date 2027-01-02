@@ -5,8 +5,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"math"
 	"sort"
 
+	"github.com/madhuneash/farm-manager/internal/catalog"
 	"github.com/madhuneash/farm-manager/internal/farm"
 )
 
@@ -28,6 +30,7 @@ type Pool struct {
 	Soon      int64  `json:"soon,omitempty"`    // how much of it is near its end
 	Expired   bool   `json:"expired,omitempty"` // the newest stock went past its time, and nothing fresh is left
 	gone      []lot  // what expired unsold
+	lots      []lot  // what is left, oldest first
 }
 
 // Free is what can still be put in a cart.
@@ -167,6 +170,19 @@ func (s *Service) onFarm(ctx context.Context, q queryer, farmID string, p *Pool)
 	return n, why, err
 }
 
+// farmStockKey names a pool as the farm's order book and money do.
+func farmStockKey(p *Pool) string {
+	switch p.Kind {
+	case "eggs", "milk":
+		return p.Kind + ":" + p.SourceID
+	case "crop":
+		return "crop:" + p.SourceID + ":" + p.Product
+	case "honey":
+		return "honey:"
+	}
+	return ""
+}
+
 type lot struct {
 	date string
 	qty  int64
@@ -197,8 +213,23 @@ func (s *Service) countLots(ctx context.Context, q queryer, farmID string, p *Po
 		return err
 	}
 	today := s.Farms.Today(farmID)
+	if key := farmStockKey(p); key != "" { // sold at the gate, to the dairy, through the order book
+		per := 1000.0
+		if p.Unit == "piece" {
+			per = 1
+		}
+		if err := farm.FarmStockOut(ctx, q, farmID, key, p.Since, func(day string, n float64) { out = append(out, lot{day, round(n * per)}) }); err != nil {
+			return err
+		}
+	}
+	first := today
+	if p.ShelfDays > 0 {
+		if first, err = s.firstDay(ctx, q, farmID); err != nil {
+			return err
+		}
+	}
 	sum, over, rest := left(in, out, p.ShelfDays, today)
-	p.OnHand = sum
+	p.OnHand, p.lots = sum, rest
 	for i, l := range rest {
 		end := addDays(l.date, p.ShelfDays)
 		switch {
@@ -213,6 +244,17 @@ func (s *Service) countLots(ctx context.Context, q queryer, farmID string, p *Po
 			if end <= addDays(today, soonDays(p.ShelfDays)) {
 				p.Soon += l.qty
 			}
+		}
+	}
+	if p.ShelfDays > 0 && !p.Expired { // what would be past its time before anyone can have it isn't sold
+		var late int64
+		for _, l := range rest {
+			if end := addDays(l.date, p.ShelfDays); end >= today && end < first {
+				late += l.qty
+			}
+		}
+		if p.OnHand -= late; late > 0 && p.OnHand == 0 {
+			p.Why = "What is left is best before the next delivery or pickup day"
 		}
 	}
 	if p.Expired {
@@ -293,7 +335,28 @@ func (s *Service) logged(ctx context.Context, q queryer, farmID string, p *Pool)
 			farmID, p.Since, p.Kind, p.SourceID)
 		return in, err
 	case "crop":
-		err := each(ctx, q, func(scan func(...any) error) error { return add(scan, 1000) }, `SELECT l.date, COALESCE(json_extract(l.data,'$.qty_kg'),0) FROM plot_logs l
+		pieces, err := pieceGrams(ctx, q, p.ID)
+		if err != nil {
+			return in, err
+		}
+		err = each(ctx, q, func(scan func(...any) error) error {
+			var l lot
+			var kg, n, one float64
+			if err := scan(&l.date, &kg, &n, &one); err != nil {
+				return err
+			}
+			l.qty = round(kg * 1000)
+			for _, g := range pieces { // a hundred nuts picked are a hundred nuts for sale, whatever they weigh
+				if one > 0 && n > 0 && math.Abs(one-float64(g)) <= 0.35*float64(g) {
+					l.qty = round(n * float64(g))
+					break
+				}
+			}
+			if l.qty > 0 {
+				in = append(in, l)
+			}
+			return nil
+		}, `SELECT l.date, COALESCE(json_extract(l.data,'$.qty_kg'),0), COALESCE(json_extract(l.data,'$.qty'),0), COALESCE(json_extract(l.data,'$.unit_g'),0) FROM plot_logs l
 			WHERE l.farm_id=? AND l.plot_id=? AND l.type='harvest' AND l.voided_at IS NULL AND l.date>=? AND COALESCE(json_extract(l.data,'$.plot_crop_id'),'')=?
 			AND COALESCE(json_extract(l.data,'$.price_minor'),0)=0`, farmID, p.SourceID, p.Since, p.Product)
 		return in, err
@@ -303,6 +366,23 @@ func (s *Service) logged(ctx context.Context, q queryer, farmID string, p *Pool)
 		return in, err
 	}
 	return in, nil // entered by hand
+}
+
+// pieceGrams is what one piece is taken to weigh in the listings of a pool that are sold by the piece.
+func pieceGrams(ctx context.Context, q queryer, pool string) ([]int64, error) {
+	var out []int64
+	err := each(ctx, q, func(scan func(...any) error) error {
+		var label string
+		var g int64
+		if err := scan(&label, &g); err != nil {
+			return err
+		}
+		if catalog.LabelGrams(label) == 0 && g > 1 {
+			out = append(out, g)
+		}
+		return nil
+	}, `SELECT l.unit_label, p.qty_base FROM shop_listing_parts p JOIN shop_listings l ON l.id=p.listing_id WHERE p.pool_id=? ORDER BY p.qty_base`, pool)
+	return out, err
 }
 
 // SetStock makes a listing's stock the given number of its units, or with units nil lets the farm's own count decide.

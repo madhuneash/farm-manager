@@ -183,6 +183,11 @@ func KindOf(p Product) string {
 		return "flowers"
 	case has(n, "oil", "powder", "copra", "dried", "dry", "jaggery", "pickle", "flour", "chip", "rice", "dal", "spice", "kernel", "roasted", "groundnut", "grain", "pulse", "jam", "vinegar", "desiccated"):
 		return "packed_food"
+	case p.Category == "field":
+		if has(n, "sugarcane", "paddy", "wheat", "maize", "sorghum", "millet", "mustard", "cotton") {
+			return "fresh"
+		}
+		return "timber"
 	case p.Category == "produce" && p.Made:
 		return "packed_food"
 	case p.Category == "produce", p.Category == "bundle":
